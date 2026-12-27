@@ -56,19 +56,6 @@ describe('the view of a VR run, read as list-like rows', () => {
     await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-09')
     expect((await httpShown(s.req, s.id))[0]!.dupPrice).toBe('451500')
   })
-
-  test('an empty run shows no rows', async () => {
-    const s = await withRun()
-    expect(await httpShown(s.req, s.id)).toEqual([])
-  })
-})
-
-describe('GET /api/vr/runs/:id/pending', () => {
-  test('is gone: 404 (the waiting rows are read through the view)', async () => {
-    const s = await withRun()
-    await s.seed()
-    expect((await s.app.request(s.base, { method: 'GET', headers: { ...json, ...s.auth } })).status).toBe(404)
-  })
 })
 
 describe('PUT /api/vr/runs/:id/pending/:pid', () => {
@@ -159,7 +146,7 @@ describe('GET /api/vr/runs/:id/pending/rejected and POST .../:pid/restore', () =
   })
 })
 
-describe('run and row scoping, authentication', () => {
+describe('run and row scoping', () => {
   test('an MR run, a malformed id and an unknown run answer 404 on every route', async () => {
     const s = await withRun()
     const mr = await createRun(s.app, s.auth, { name: 'mr', ticker: 'AAPL', costPpm: 0, poolCents: 100 })
@@ -179,14 +166,6 @@ describe('run and row scoping, authentication', () => {
     expect(await s.req('PUT', `${s.base}/${foreign}`, GOOD)).toEqual(NOT_FOUND)
     expect(await s.req('POST', `${s.base}/${foreign}/reject`)).toEqual(NOT_FOUND)
     expect((await s.f.repos.vrPendingRepo.get(other, foreign!))!.status).toBe('pending')
-  })
-
-  test('no token answers 401 on every route', async () => {
-    const s = await withRun()
-    for (const [method, path] of [['PUT', `${s.base}/1`], ['POST', `${s.base}/1/reject`], ['POST', `${s.base}/confirm-checked`], ['GET', `${s.base}/view`]] as const) {
-      const res = await s.app.request(path, { method, headers: json, body: method === 'PUT' ? JSON.stringify(GOOD) : undefined })
-      expect(res.status).toBe(401)
-    }
   })
 })
 

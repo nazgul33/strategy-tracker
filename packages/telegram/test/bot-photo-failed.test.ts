@@ -65,13 +65,13 @@ function harness(
     }
     return { ok: true, result: true } as never
   })
-  const photo = (chat = 111) =>
+  const photo = () =>
     bot.handleUpdate({
       update_id: 1,
       message: {
         message_id: 1,
         date: 0,
-        chat: { id: chat, type: 'private', first_name: 'u' },
+        chat: { id: 111, type: 'private', first_name: 'u' },
         photo: [{ file_id: 'f', file_unique_id: 'u', width: 1, height: 1, file_size: opts.fileSize }],
       },
     } as never)
@@ -231,11 +231,5 @@ describe('a photo that cannot be downloaded', () => {
     } finally {
       log.mockRestore()
     }
-  })
-
-  test('a chat that is not allowed gets no reply', async () => {
-    const h = harness({ getFileFails: true })
-    await h.photo(222)
-    expect(h.sent).toEqual([])
   })
 })

@@ -57,7 +57,6 @@ const routes = () => [
   },
 ];
 
-
 // Which elements were scrolled into view, and the spy that saw the calls.
 const watchScroll = () => {
   const scrolled: Element[] = [];
@@ -122,20 +121,11 @@ describe('IbRunPage Pending tab and the page around it', () => {
       expect(spy).toHaveBeenCalledWith({ block: 'start' });
       expect(byId('ibTab-pending')!.className).toContain('scroll-mt-28');
       expect(document.activeElement).toBe(byId('ibTab-pending'));
-    } finally {
-      spy.mockRestore();
-    }
-  });
 
-  it('"Open Pending" on the open Pending tab scrolls and focuses again, and keeps the same panel', async () => {
-    const { scrolled, spy } = watchScroll();
-    try {
-      detail = ibAssumedDetail();
-      await render({ initialTab: 'pending' });
-      const panel = byId('ibPendingPanel');
+      // The tab is open now: the button still brings it to the top and focuses it.
+      (document.activeElement as HTMLElement).blur();
       await h.click('Open Pending', byId('ibAssumedBanner')!);
-      expect(byId('ibPendingPanel')).toBe(panel);
-      expect(scrolled).toHaveLength(1);
+      expect(scrolled).toHaveLength(2);
       expect(document.activeElement).toBe(byId('ibTab-pending'));
     } finally {
       spy.mockRestore();

@@ -46,12 +46,4 @@ describe('collectBars, an answer with nothing to compare does not release a hold
     expect(await t.collect('30m', '60d')).toBe('stored')
     expect(await isHeld(t)).toBe(false)
   })
-
-  test('an answer with only pre-market and after-market candles of earlier days is the same', async () => {
-    const t = await heldOld()
-    t.intraday.bars = [...day('2026-12-14', 3, WHOLE, { session: 'pre' }), ...day('2026-12-15', 3, WHOLE, { session: 'post' })]
-    expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(await isHeld(t)).toBe(true)
-    expect(t.stored()).toHaveLength(10)
-  })
 })

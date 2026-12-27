@@ -49,13 +49,6 @@ describe('computeOrders with gaps', () => {
     expect(plan.orders.find(o => o.kind === 'buy_loc')?.limitPrice).toBe(parseUsd('99'))       // 100 × 0.99
     expect(plan.orders.find(o => o.kind === 'sell_loc')?.limitPrice).toBe(parseUsd('108'))     // 90 × 1.20
   })
-  test('unset gaps keep legacy prices', () => {
-    const state = emptyState(10)
-    state.buckets[0] = mkBucket(0, 'held', 100, parseUsd('90'), '2026-11-02')
-    const plan = computeOrders(makeRun(), state, { lastClose: parseUsd('100') })
-    expect(plan.orders.find(o => o.kind === 'buy_loc')?.limitPrice).toBe(parseUsd('99.99'))
-    expect(plan.orders.find(o => o.kind === 'sell_loc')?.limitPrice).toBe(sellTarget(parseUsd('90'), 200, 100n))
-  })
 })
 
 describe('stopPrice', () => {

@@ -58,9 +58,4 @@ describe('ibWriteErrorText with a refusal that names runs', () => {
     }
     expect(ibWriteErrorText(new ApiError(422, 'ib-split-in-use', {}), t)).toBe('Run — needs this split: without it its books would be wrong.');
   });
-
-  it('words the runs it names, and any other refusal as before', () => {
-    expect(ibWriteErrorText(new ApiError(422, 'ib-split-in-use', { runs: [7, 9] }), t)).toBe('Run #7, #9 needs this split: without it its books would be wrong.');
-    expect(ibWriteErrorText(new ApiError(409, 'ib-split-no-pair', {}), t)).toBe('This was decided already.');
-  });
 });

@@ -27,18 +27,10 @@ describe('the paused line of the IB 04:30 job', () => {
     expect(sent).toEqual([LINE(2)])
     expect(f.notifications.filter((n) => n.runId === runId).map((n) => n.text)).toEqual([LINE(2)])
     expect(f.ib.logs.filter((l) => l.tradeDate === IB_TODAY).map((l) => l.kind)).toEqual(['paused'])
+    expect(f.ib.refs).toEqual([])
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
     expect(sent).toEqual([LINE(2)])
     expect(f.ib.logs.filter((l) => l.tradeDate === IB_TODAY)).toHaveLength(1)
-  })
-
-  test('a paused run with no open day: the paused row only, no message', async () => {
-    const { f, deps, sent, runId } = await ibDaySetup()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
-    expect(f.ib.logs.map((l) => l.kind)).toEqual(['paused'])
-    expect(sent).toEqual([])
-    expect(f.notifications).toEqual([])
   })
 
   test('the next trading day, still two open days: one line again', async () => {
@@ -61,13 +53,5 @@ describe('the paused line of the IB 04:30 job', () => {
     expect(sent[0]).toContain('$5.00')
     expect(sent[0]).toContain('The run is paused')
     expect(sent.filter((s) => s.includes('no orders go out today'))).toEqual([])
-  })
-
-  test('the line sends no orders: no morning row and no stored reference', async () => {
-    const { f, deps, sent, runId } = await pausedWithTwoDays()
-    await runIbMorning(deps, { kind: 'early' })
-    expect(sent).toEqual([LINE(2)])
-    expect(f.ib.logs.filter((l) => l.runId === runId && l.tradeDate === IB_TODAY && l.kind !== 'paused')).toEqual([])
-    expect(f.ib.refs).toEqual([])
   })
 })

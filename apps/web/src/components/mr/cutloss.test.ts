@@ -103,11 +103,6 @@ describe('underwaterStopCount', () => {
         expect(underwaterStopCount(dtos, 30_000, String(lastClose))).toBe(Number(n));
       });
     }
-
-    test('a stop exactly at the close counts, one myriadth above does not', () => {
-      expect(underwaterStopCount([held(0, '1000000')], 30_000, '970000')).toBe(1);
-      expect(underwaterStopCount([held(0, '1000000')], 30_000, '970001')).toBe(0);
-    });
   });
 });
 

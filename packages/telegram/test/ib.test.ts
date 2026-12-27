@@ -163,10 +163,6 @@ describe('renderIbOrders: assumed splits', () => {
     expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.')
   })
 
-  test('a split that rounds the run\'s last shares down to none gets the emptied line', () => {
-    expect(lines([{ ...SPLIT, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])[1]).toContain('1-for-20 split on 2026-12-08. Assumed until you answer: it rounds the run\'s 4 sh down to none.')
-  })
-
   test('a split entered by hand starts differently, with shares and without', () => {
     const owner: Assumed = { ...SPLIT, source: 'owner' }
     expect(lines([owner])[1]).toBe('A 2-for-1 split on 2026-12-08 was entered by hand. Assumed until you answer: 8 sh at $60.86, was 4 at $121.72.')

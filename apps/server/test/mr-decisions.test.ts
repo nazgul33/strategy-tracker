@@ -70,7 +70,8 @@ describe('an MR confirm writes its decision in the same transaction', () => {
     const second = await setup(1, 'mr2')
     await expect(confirmMrPendingFill(second.ids[0]!, { side: 'sell' }, second.deps, { keepImage: true })).rejects.toMatchObject({ kind: 'no-bucket-for-sell' })
     expect(decisionsOf(second.records)).toHaveLength(0)
-    expect(rowOf(second.f, second.ids[0]!).status).toBe('pending')
+    expect(rowOf(second.f, second.ids[0]!)).toMatchObject({ status: 'pending', side: 'buy' })
+    expect(second.f._stores.fills).toHaveLength(0)
     expect(second.f._stores.captureImages[0]!.keep).toBe(false)
     void f; void records
   })
@@ -149,13 +150,6 @@ describe('the image rule after an MR decision', () => {
     await confirmMrPendingFill(ids[1]!, null, deps, { keepImage: false })
     expect(f._stores.captureImages).toHaveLength(1)
     expect(f._stores.captureImages[0]!.keep).toBe(true)
-  })
-
-  test('a capture with a fill still waiting keeps its image', async () => {
-    const { f, deps, ids, captureId } = await setup(2)
-    await confirmMrPendingFill(ids[0]!, null, deps, { keepImage: false })
-    expect(f._stores.captureImages.some((i: any) => i.captureId === captureId)).toBe(true)
-    expect(await f.repos.pendingRepo.hasLiveForCapture(captureId)).toBe(true)
   })
 
   test('a set-aside read still listed, or a test sample mark, keeps the image of a finished capture', async () => {

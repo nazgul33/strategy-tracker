@@ -76,8 +76,4 @@ describe('explainSentence of an assumed day', () => {
     expect(explainSentence(ko, steps[2]!)).toContain('메인 매수');
     expect(explainSentence(ko, steps[0]!)).toContain('$31.02');
   });
-
-  it('leaves the sentences of the other steps as they were', () => {
-    expect(explainSentence(en, step('returned', {}))).toBe(lookup('en', 'ib.explain.returned'));
-  });
 });

@@ -34,7 +34,6 @@ describe('splitJumpOf', () => {
   test.each([
     ['a non-cash correction dated today', { correction: true }, ref(505_000n), IB_TODAY],
     ['a provider\'s split recorded for today (the stored closes are already refreshed)', { provider: true, close: 500_000n }, ref(505_000n), IB_TODAY],
-    ['an owner\'s split recorded for today', { owner: true }, ref(505_000n), IB_TODAY],
     ['a plan day that is not today', {}, ref(505_000n), '2026-12-09'],
     ['no shares on the morning', { shares: 0 }, ref(505_000n), IB_TODAY],
     ['a move inside no band (1_010_000n)', {}, ref(1_010_000n), IB_TODAY],
@@ -49,12 +48,6 @@ describe('splitJumpOf', () => {
     expect(without.morning.lastClose).toBe(1_000_000n)
     expect(splitJumpOf(without.parts, ref(505_000n), without.morning, IB_TODAY, IB_TODAY)).not.toBeNull()
     const split = await read({ owner: true })
-    expect(split.morning.lastClose).toBe(500_000n)
-    expect(splitJumpOf(split.parts, ref(505_000n), split.morning, IB_TODAY, IB_TODAY)).toBeNull()
-  })
-
-  test('a provider\'s split recorded for today leaves the stored close as it is, which the recorder\'s refresh has adjusted already: 500_000n, no jump', async () => {
-    const split = await read({ provider: true, close: 500_000n })
     expect(split.morning.lastClose).toBe(500_000n)
     expect(splitJumpOf(split.parts, ref(505_000n), split.morning, IB_TODAY, IB_TODAY)).toBeNull()
   })

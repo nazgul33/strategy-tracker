@@ -170,7 +170,6 @@ describe('SettingsPage: Find models', () => {
     ['no-list', { ok: false, reason: 'no-list', detail: 'http 404' }, 'No model list was found at this address. Check the base URL, or type the model name.\nOriginal error: http 404'],
     ['timeout', { ok: false, reason: 'timeout', detail: 'vision timed out' }, 'The vision service did not answer within the time limit.'],
     ['not-configured', { ok: false, reason: 'not-configured' }, 'Enter a base URL first.'],
-    ['an empty list', { ok: true, models: [] }, 'The server lists no models. Type the model name.'],
   ];
   for (const [name, answer, text] of failures) {
     it(`${name}: says what happened and leaves the field`, async () => {
@@ -190,6 +189,8 @@ describe('SettingsPage: Find models', () => {
     models.json = { ok: true, models: [] };
     await find();
     expect(region?.textContent).toBe('The server lists no models. Type the model name.');
+    expect(list()).toBeNull();
+    expect(inputByTestId('visionModel').value).toBe('stored-model');
   });
 
   it('a failed request to the app is worded and shows no list', async () => {
@@ -230,24 +231,6 @@ describe('SettingsPage: Find models', () => {
     await act(async () => releases[1]!({ ok: true, models: ['new'] }));
     await flush();
     expect(names().map((b) => b.textContent)).toEqual(['new']);
-  });
-
-  it('an edited URL can be asked at once, and the old request ending does not touch the new one', async () => {
-    await render();
-    const releases = holdModels();
-    await act(async () => button().click());
-    await type('visionBaseUrl', 'http://typed/v1');
-    expect(button().disabled).toBe(false);
-    await act(async () => button().click());
-    expect(releases).toHaveLength(2);
-    await act(async () => releases[0]!({ ok: true, models: ['old'] }));
-    await flush();
-    expect(list()).toBeNull();
-    expect(button().disabled).toBe(true);
-    await act(async () => releases[1]!({ ok: true, models: ['new'] }));
-    await flush();
-    expect(names().map((b) => b.textContent)).toEqual(['new']);
-    expect(button().disabled).toBe(false);
   });
 
   it('removing the saved key clears the list', async () => {

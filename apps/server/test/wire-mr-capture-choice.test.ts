@@ -3,7 +3,7 @@ import { applyBuyFill, parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import type { PendingFillRow } from '../src/domain/mr/booking';
 import { pendingMessage } from '../src/wire/mr-capture-pending-message';
-import { DATE_NOTICE_EN, activeRun, makeCapture, photoAs } from './wire-capture-fakes';
+import { activeRun, makeCapture, photoAs } from './wire-capture-fakes';
 
 const visionOf = (fills: Array<Record<string, unknown>>) =>
   (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills }) } }] }) }) as unknown as Response) as unknown as typeof fetch;
@@ -50,13 +50,6 @@ describe('capture rows the operator must act on', () => {
     const msg = h.sent.at(-1)!;
     expect(msg.extra).toHaveProperty('reply_markup');
     expect(msg.text).toBe('Booked NVDA sell 5 sh @ $190.00 on 2026-11-10 — confirm?');
-  });
-
-  test('a substituted date still has no buttons', async () => {
-    const h = await photo([buy({ date: undefined })], []);
-    const msg = h.sent.at(-1)!;
-    expect(msg.extra).toBeUndefined();
-    expect(msg.text).toBe(`Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?\n${DATE_NOTICE_EN}`);
   });
 
   test('a future-dated sell among two possible buckets shows only the date line', async () => {

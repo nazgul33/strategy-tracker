@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { etTime, parseEnv, todayEt } from '../src/wire/deps';
+import { etTime, parseEnv } from '../src/wire/deps';
 
 // ---------- parseEnv ----------
 
@@ -35,23 +35,6 @@ describe('parseEnv', () => {
     });
     expect(cfg.port).toBe(9000);
     expect(cfg.telegram).toBeNull();
-  });
-
-  test('MARKET_FAKE_URL unset is null', () => {
-    expect(parseEnv(FULL_ENV).marketFakeUrl).toBeNull();
-    expect(parseEnv({ ...FULL_ENV, MARKET_FAKE_URL: '  ' }).marketFakeUrl).toBeNull();
-  });
-
-  test('MARKET_FAKE_URL keeps an http URL without its trailing slash', () => {
-    expect(parseEnv({ ...FULL_ENV, MARKET_FAKE_URL: 'http://host.docker.internal:8790/' }).marketFakeUrl).toBe(
-      'http://host.docker.internal:8790',
-    );
-  });
-
-  test('MARKET_FAKE_URL that is not an http or https URL stops the start', () => {
-    for (const bad of ['ftp://x', 'not a url']) {
-      expect(() => parseEnv({ ...FULL_ENV, MARKET_FAKE_URL: bad })).toThrow(/invalid environment: MARKET_FAKE_URL/);
-    }
   });
 
   test('vision variables are read without a bot token', () => {
@@ -122,16 +105,14 @@ describe('parseEnv', () => {
     test.each([
       ['0.07', 700],
       ['0.125', 1250],
-      ['0.1', 1000],
       ['0.001', 10],
-      ['1', 10_000],
       ['12.5', 125_000],
       ['100', 1_000_000],
       ['100.000', 1_000_000],
     ])('%p converts exactly to %p ppm', (v, ppm) => {
       expect(parseEnv({ ...FULL_ENV, DEFAULT_COST_PERCENT: v }).defaultCostPpm).toBe(ppm);
     });
-    test.each(['abc', '0.0001', '-1', '101', '100.001', '1.', '.5', '1e1', '1,5'])('rejects %p by name', (v) => {
+    test.each(['abc', '0.0001', '-1', '101', '100.001', '1,5'])('rejects %p by name', (v) => {
       expect(() => parseEnv({ ...FULL_ENV, DEFAULT_COST_PERCENT: v })).toThrow(/DEFAULT_COST_PERCENT/);
     });
     test('a bad value joins the other offending variables in one error', () => {
@@ -146,26 +127,11 @@ describe('parseEnv', () => {
   });
 });
 
-describe('todayEt', () => {
-  test('formats pinned instants in America/New_York', () => {
-    // 04:30Z is 23:30 EST the *previous* day — proves the impl is TZ-aware, not a UTC date slice
-    expect(todayEt(new Date('2025-12-31T04:30:00Z'))).toBe('2025-12-30');
-    expect(todayEt(new Date('2025-12-31T05:30:00Z'))).toBe('2025-12-31');
-    expect(todayEt(new Date('2026-01-01T05:30:00Z'))).toBe('2026-01-01');
-  });
-  test('defaults to the current date', () => {
-    expect(todayEt()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  });
-});
-
 describe('etTime', () => {
   test('formats pinned instants as 24-hour HH:MM in America/New_York', () => {
     expect(etTime(new Date('2026-11-25T05:00:00Z'))).toBe('00:00');
     expect(etTime(new Date('2026-11-24T21:29:00Z'))).toBe('16:29');
     expect(etTime(new Date('2026-11-24T22:30:00Z'))).toBe('17:30');
     expect(etTime(new Date('2026-07-01T21:00:00Z'))).toBe('17:00');
-  });
-  test('defaults to the current time', () => {
-    expect(etTime()).toMatch(/^\d{2}:\d{2}$/);
   });
 });

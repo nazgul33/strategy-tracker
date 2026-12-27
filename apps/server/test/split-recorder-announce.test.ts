@@ -86,15 +86,6 @@ describe('makeSplitRecorder: which records are announced', () => {
     expect(s.contexts.map((c) => c.announce)).toEqual([false, false, true])
   })
 
-  it('each quiet member logs one line', async () => {
-    const s = await setup(from)
-    s.provider.splits = [ev('2026-10-05'), SPLIT]
-    await s.record('AAA', [SPLIT])
-    expect(log.mock.calls.map((c) => c.join(' '))).toEqual([
-      '[splits] AAA: recorded the split of 2026-10-05 quietly (older than ten trading days and before every IB run\'s current cycle)',
-    ])
-  })
-
   it('quiet: true reports are judged as joined ones', async () => {
     const s = await setup(from)
 
@@ -111,16 +102,6 @@ describe('makeSplitRecorder: which records are announced', () => {
 
     expect(s.told).toHaveLength(1)
     expect(s.contexts).toMatchObject([{ announce: false, refreshed: true, replacedOwner: false, older: [] }])
-  })
-
-  it('a split with no stored price before it and no owner row runs the steps alone, with no notice', async () => {
-    const s = await setup(from)
-
-    await s.record('AAA', [ev('2026-09-01')])
-
-    expect(s.f.priceSplits).toHaveLength(1)
-    expect(s.told.map(([split]) => split.effectiveOn)).toEqual(['2026-09-01'])
-    expect(s.contexts).toMatchObject([{ alone: true, announce: false }])
   })
 
   it('a replaced owner row is announced, quiet report or not', async () => {

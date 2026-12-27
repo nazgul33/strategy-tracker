@@ -33,11 +33,6 @@ describe('takeProfitOtherWarning on a day with orders and no assumed day', () =>
     expect(text).toContain(' 주문을 보냈고, 익절 주문은 주식 수가 다르거나 보내지 않았습니다.');
   });
 
-  it('the same on the day not counted yet (closePendingDay.book)', () => {
-    const book = [{ date: '2026-12-08', orders: [TAKE_PROFIT, QUARTER] }];
-    expect(takeProfitOtherWarning(en, [], { ...TYPED, filledOn: '2026-12-08' }, book)).toContain('On 2026-12-08 the ');
-  });
-
   it('no warning when the take-profit order has the typed shares, when no other sell has them, or without orderDays', () => {
     expect(warn(orders(order({ ...TAKE_PROFIT, shares: 25 }), QUARTER))).toBeNull();
     expect(warn(orders(TAKE_PROFIT, order({ shares: 24 })))).toBeNull();

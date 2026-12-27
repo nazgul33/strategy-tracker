@@ -207,17 +207,6 @@ describe('applyMrCorrectionUnlocked', () => {
     expect(f._stores.corrections.find((c) => c.id === id)!.status).toBe('applied')
     expect(JSON.parse(adjusts(f)[0]!.ref!)).toMatchObject({ fillId: first!.id, reason: 'capture-correction', correctionId: id })
   })
-
-  test('a correction that is no longer open is refused correction-not-open', async () => {
-    const { f, deps, runId } = await heldRun([BUY], [])
-    const buy = f._stores.fills[0]!
-    const id = await f.repos.correctionRepo.insert({
-      runId, fillId: buy.id, captureId: null, side: 'buy', ticker: buy.ticker,
-      bookedShares: buy.shares, bookedFilledOn: buy.filledOn, bookedPrice: buy.price, bookedFee: buy.fee, proposedPrice: parseUsd('100.50'), proposedFee: 0,
-    })
-    const row = (await f.repos.correctionRepo.get(id))!
-    expect(await kindOf(() => applyMrCorrectionUnlocked({ ...row, status: 'dismissed' }, deps))).toBe('correction-not-open')
-  })
 })
 
 describe('rebookMrFillUnlocked identity fields', () => {

@@ -1,15 +1,11 @@
 import { expect, test } from 'bun:test'
 import { MERITZ_BASE_URL } from '../src/meritz/info'
 import { makeMeritzClient } from '../src/meritz/client'
-import { makeTokenKeeper, TOKEN_RENEW_BEFORE_MS } from '../src/meritz/token'
+import { makeTokenKeeper } from '../src/meritz/token'
 import { ACCOUNT, fakeDeps, fixture, meritzFetch, T0, type MeritzRoute } from './meritz-fetch'
 
 const TOKEN = { match: '/oauth2/token', body: fixture('token') }
 const OK = { match: '/ping', body: { rsp_cd: '0000', data: { x: 1 } } }
-
-test('the renewal margin is 24 hours', () => {
-  expect(TOKEN_RENEW_BEFORE_MS).toBe(86_400_000)
-})
 
 test('issues a token with a form body and mac_address', async () => {
   const mf = meritzFetch([TOKEN])

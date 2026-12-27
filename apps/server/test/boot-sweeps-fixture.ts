@@ -1,7 +1,6 @@
 export const now = new Date('2026-11-20T12:00:00Z')
 
 export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: (today: string) => Promise<number[]>; sweepPendingDelivery?: () => Promise<number>; deleteOlderThan?: (d: Date) => Promise<{ chatId: string; unanswered: number }[]>; requeueUnfinished?: () => Promise<{ chatId: string; count: number }[]> } = {}) {
-  const draftArgs: Date[] = []
   const choiceCutoffs: Date[] = []
   const calls: string[] = []
   let orphanCalls = 0
@@ -10,7 +9,6 @@ export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sw
     simRepo: {
       sweepDrafts: async (d: Date) => {
         calls.push('sweepDrafts')
-        draftArgs.push(d)
         return over.sweepDrafts ? over.sweepDrafts(d) : 0
       },
     },
@@ -38,5 +36,5 @@ export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sw
       },
     },
   }
-  return { repos, draftArgs, choiceCutoffs, calls, orphanDays, orphanCalls: () => orphanCalls }
+  return { repos, choiceCutoffs, calls, orphanDays, orphanCalls: () => orphanCalls }
 }

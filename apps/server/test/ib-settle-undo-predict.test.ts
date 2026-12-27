@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { loadIbDetail } from '../src/domain/ib/runs'
 import { settleByHand } from '../src/domain/ib/settle'
-import { lastSettleView, undoRefusal } from '../src/domain/ib/settle-undo'
 import { A_DAY, A_NEXT } from './ib-assumed-fixture'
 import { fillBody } from './ib-assumed-http-fixture'
 import { undoSetup } from './ib-settle-undo-fixture'
@@ -57,21 +55,13 @@ describe('the run detail predicts the Undo\'s two refusals', () => {
     const id = u.s.f.ib.fills.find((f) => f.side === 'sell')!.id
     expect((await u.s.editFill(id, fillBody('sell', 10, '33', '2026-12-09'))).status).toBe(204)
     expect(await blockedBy(u)).toBeNull()
-    expect((await u.undo(record.id)).status).toBe(200)
+    expect(await u.undo(record.id)).toMatchObject({ status: 200, body: { days: [A_NEXT], fills: 1 } })
+    expect(u.s.f.ib.cycles.map((c) => c.seq)).toEqual([1])
   })
 
   test('a later entry still comes first', async () => {
     const { u } = await saleResting('2026-12-09', 112)
     expect((await u.s.addFill(fillBody('buy', 1, '31', '2026-12-09'))).status).toBe(201)
     expect(await blockedBy(u)).toBe('later-entry')
-  })
-
-  test('undoRefusal is the part of the Undo after the record checks: the same answer from the domain function and the view', async () => {
-    const { u, record } = await saleResting('2026-12-09', 112)
-    const parts = await u.s.partsAt('2026-12-09')
-    const cycle = parts.cycles.at(-1)!
-    expect(undoRefusal(parts, record, cycle, parts.assumeBefore)).toEqual({ code: 'ib-undo-ends-cycle', why: 'ends-cycle' })
-    expect(lastSettleView(parts, record, parts.assumeBefore)).toMatchObject({ undoable: false, blockedBy: 'ends-cycle' })
-    expect((await loadIbDetail(await u.run(), u.deps)).lastSettle).toMatchObject({ blockedBy: 'ends-cycle' })
   })
 })

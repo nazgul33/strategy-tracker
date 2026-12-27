@@ -1,4 +1,4 @@
-import { test, expect } from 'bun:test'
+// Compile-time pins of the repository surfaces. Nothing here runs: `bun run typecheck` (`tsc -b`) is what checks them.
 import type { getRepos } from '../src/db/repos'
 import type { RepoSurface } from '../src/domain/mr/booking'
 import type { DayRepoSurface } from '../src/domain/repo-types'
@@ -196,5 +196,3 @@ export type _realIb = Expect<IsNever<ArityMismatches<ReturnType<typeof getIbRepo
 export type _ibFake = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>
 // @ts-expect-error a fake that drops listForRun's date is caught
 export type _neg = Expect<IsNever<ArityMismatches<{ orderRepo: { listForRun(runId: number): Promise<[]> } }, Pick<RepoSurface, 'orderRepo'>>>>
-
-test('repository surface type pins compile', () => { expect(true).toBe(true) })

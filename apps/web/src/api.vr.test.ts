@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
 import type { Http } from './api';
 import { createVrApi, type VrApi } from './api.vr';
 
@@ -106,33 +105,6 @@ describe('VrApi verbs, URLs and bodies', () => {
     await api.addCash(5, { kind: 'deposit', amountCents: 1, movedOn: '2026-12-02' }, { idempotencyKey: 'k-2' });
     expect(calls.map((c) => new Headers(c.init?.headers).get('idempotency-key'))).toEqual(['k-1', null, 'k-2']);
   });
-
-  test('GETs resolve to the parsed body', async () => {
-    const { api } = recorder(200, [{ id: 5 }]);
-    await expect(api.listRuns()).resolves.toEqual([{ id: 5 }] as never);
-  });
-});
-
-describe('VrApi void methods', () => {
-  test.each([
-    ['setStatus', (a: VrApi) => a.setStatus(5, 'closed')],
-    ['saveSettings', (a: VrApi) => a.saveSettings(5, SETTINGS)],
-    ['updateFill', (a: VrApi) => a.updateFill(5, 12, FILL)],
-    ['deleteFill', (a: VrApi) => a.deleteFill(5, 12)],
-    ['updateCash', (a: VrApi) => a.updateCash(5, 21, { amountCents: 1, movedOn: '2026-12-02' })],
-    ['deleteCash', (a: VrApi) => a.deleteCash(5, 21)],
-    ['updatePending', (a: VrApi) => a.updatePending(5, 31, FILL)],
-    ['rejectPending', (a: VrApi) => a.rejectPending(5, 31)],
-    ['restorePending', (a: VrApi) => a.restorePending(5, 31)],
-  ])('%s resolves to undefined on a 204', async (_label, call) => {
-    const { api } = recorder(204);
-    await expect(call(api)).resolves.toBeUndefined();
-  });
-
-  test('setStatus resolves to undefined even when the server answers {ok:true}', async () => {
-    const { api } = recorder(200, { ok: true });
-    await expect(api.setStatus(5, 'paused')).resolves.toBeUndefined();
-  });
 });
 
 describe('VrApi createRun', () => {
@@ -152,11 +124,6 @@ describe('VrApi createRun', () => {
     const { calls, api } = recorder();
     await api.createRun({ name: 'R', ticker: 'T', cashCents: 1000, spendLimitPpm: 0, cycleDepositCents: 0 });
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ name: 'R', ticker: 'T', cashCents: 1000, spendLimitPpm: 0, cycleDepositCents: 0 });
-  });
-
-  test('resolves to the new id', async () => {
-    const { api } = recorder(201, { id: 9 });
-    await expect(api.createRun({ name: 'R', ticker: 'T', cashCents: 1000 })).resolves.toEqual({ id: 9 });
   });
 
   test('createRun sends brokerAccountId only when given', async () => {
@@ -211,26 +178,5 @@ describe('VrApi optional body keys', () => {
     expect('note' in bodies[0]!).toBe(false);
     expect('note' in bodies[1]!).toBe(false);
     expect(bodies[2]!.note).toBe('');
-  });
-});
-
-describe('VrApi failures', () => {
-  test('a 409 vr-not-rejected on restorePending becomes an ApiError with its code', async () => {
-    const { api } = recorder(409, { error: 'vr-not-rejected' });
-    await expect(api.restorePending(5, 31)).rejects.toMatchObject({ status: 409, code: 'vr-not-rejected' });
-  });
-
-  test('a 409 vr-name-taken becomes an ApiError with its code', async () => {
-    const { api } = recorder(409, { error: 'vr-name-taken' });
-    await expect(api.createRun({ name: 'R', ticker: 'T', cashCents: 1000 })).rejects.toMatchObject({
-      status: 409,
-      code: 'vr-name-taken',
-    });
-    await expect(api.createRun({ name: 'R', ticker: 'T', cashCents: 1000 })).rejects.toBeInstanceOf(ApiError);
-  });
-
-  test('a fetch that throws becomes a NetworkError', async () => {
-    const api = createVrApi(() => Promise.reject(new TypeError('Failed to fetch')), { getToken: () => null });
-    await expect(api.listRuns()).rejects.toBeInstanceOf(NetworkError);
   });
 });

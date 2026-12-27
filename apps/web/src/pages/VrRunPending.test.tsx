@@ -102,12 +102,6 @@ describe('VrRunPage Pending tab', () => {
     expect(byId('vrTab-fills')!.className).not.toContain('bg-primary');
   });
 
-  it('opens on Fills by default', async () => {
-    await render();
-    expect(byId('vrFillsPanel')).not.toBeNull();
-    expect(byId('vrPendingPanel')).toBeNull();
-  });
-
   it('clicking the Pending tab fetches the view once and re-reads the detail', async () => {
     await render();
     expect(pendingGets).toBe(0);

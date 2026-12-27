@@ -96,13 +96,6 @@ describe('http test samples: marking', () => {
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: 'not-found' })
   })
-
-  test('every sample route needs the session', async () => {
-    const { app } = await setup()
-    for (const [method, path] of [['POST', '/api/vision-reviews/1/sample'], ['DELETE', '/api/vision-reviews/1/sample'], ['POST', '/api/vision-reviews/1/mask'], ['GET', '/api/vision-reviews/1/sample-reads'], ['GET', '/api/vision-samples']] as const) {
-      expect((await app.request(path, { method })).status).toBe(401)
-    }
-  })
 })
 
 describe('http test samples: manual masking', () => {

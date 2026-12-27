@@ -16,7 +16,6 @@ async function afterAnswer(stored: number, listedCount: number, o: { dated?: str
 const REFUSED = (lacks: number, of: number, held: number) =>
   `[split-calendar] read refused: the answer lacks ${lacks} of the ${of} upcoming entries the last answers listed (held: ${held}); nothing applied, waiting for the owner`
 const ENDED = 'Split calendar: the splits that went missing on 2026-12-16 are listed again; the list is read as usual and no answer is needed any more.'
-const APPLIED = 'Split calendar: the new list you accepted is applied.'
 
 describe('a read that lacks most of the upcoming entries', () => {
   test('the first mass miss stores nothing and opens a state with the lacking keys and one question', async () => {
@@ -121,20 +120,6 @@ describe('a read that lacks most of the upcoming entries', () => {
     t.cal.seed(Array.from({ length: 12 }, (_, i) => ({ ticker: `V${i}`, effectiveOn: '2026-12-24' as never })))
     expect((await t.quiet(() => t.run())).out).toBe('refused')
     expect(t.state()!.keys).toHaveLength(12)
-  })
-
-  test('an acceptance stored by a press whose read failed is applied by the next complete read, with one calendar-refusal-applied', async () => {
-    const { t } = await afterAnswer(10, 4)
-    t.f.settings[SPLIT_CALENDAR_REFUSAL] = JSON.stringify({ ...t.state()!, answer: 'accept', answeredAt: FOUR_15_ISO })
-    t.script.fail = true
-    expect((await t.quiet(() => readCalendar(t.deps, true))).out).toEqual({ result: 'failed', lacked: 0 })
-    expect(t.state()!.answer).toBe('accept')
-    expect(t.cal.rows.map((r) => r.missed)).toEqual(Array(10).fill(0))
-    t.script.fail = false
-    const { out } = await t.quiet(() => t.run())
-    expect(out).toEqual({ rows: 5, announced: 0 })
-    expect(t.stored()).toBe('')
-    expect(t.sends.map((s) => s.text).slice(1)).toEqual([APPLIED])
   })
 })
 

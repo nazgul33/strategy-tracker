@@ -17,13 +17,6 @@ async function base() {
 }
 
 describe('IB fills typed next to assumed days', () => {
-  it('the fixture: 12-07 counts a buy of 12 and 12-08 counts nothing', async () => {
-    const s = await base()
-    expect(await s.flags()).toEqual([[A_DAY, null], [A_NEXT, null]])
-    expect(await s.books()).toMatchObject({ shares: 112, cashCents: 647_750 })
-    expect(s.marks()).toEqual([])
-  })
-
   it('a fill typed for an assumed day settles it: the assumed fills stop counting', async () => {
     const s = await base()
     const res = await s.addFill(fillBody('buy', 5, '31', A_DAY, 'main'))

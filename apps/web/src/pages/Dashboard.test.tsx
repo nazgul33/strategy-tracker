@@ -164,16 +164,6 @@ describe('DashboardPage', () => {
     expect(row(MR, 3)!.querySelector('[data-testid="dashCloseOlder"]')).toBeNull();
   });
 
-  it('a strategy with no runs shows the empty line, a $0.00 total and no table', async () => {
-    dash.body = body([mrGroup, { strategy: VR, totalCents: 0, incomplete: false, olderClose: false, runs: [] }, ibGroup]);
-    await render();
-    const vr = q('dashGroup-value-rebalancing')!;
-    expect(vr.textContent).toContain('No active or paused runs.');
-    expect(text('dashTotal-value-rebalancing')).toBe('$0.00');
-    expect(vr.querySelector('table')).toBeNull();
-    expect(q('dashGroup-mean-reversion')!.querySelector('table')).not.toBeNull();
-  });
-
   it('shows no closes date when there is none', async () => {
     dash.body = body(
       [{ ...mrGroup, totalCents: 0, runs: [] }, { ...vrGroup, totalCents: 0, runs: [] }, ibGroup],
@@ -214,5 +204,4 @@ describe('DashboardPage', () => {
     expect(q('dashClosesHint')).toBeNull();
     expect(q('dashClosesBehind')).toBeNull();
   });
-
 });

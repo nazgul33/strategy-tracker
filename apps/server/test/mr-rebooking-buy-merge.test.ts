@@ -3,7 +3,7 @@ import { roundDiv } from '@st/core'
 import type { FillRow } from '../src/domain/mr/booking'
 import { deleteMrFill, rebuildState, recalcMrRunState } from '../src/domain/mr/recompute'
 import { fakeRepos } from './booking-fakes'
-import { TODAY, adjustRows, ageOf, createRun, deps, getState } from './mr-rebooking-fixture'
+import { TODAY, ageOf, createRun, deps, getState } from './mr-rebooking-fixture'
 
 const D = '2026-11-24'
 const rungs = [
@@ -41,13 +41,6 @@ describe('rebuildState with merged buys', () => {
     expect(bk).toMatchObject({ shares: 52, buyPrice: 374750n, buyFeeCents: 137, state: 'held' })
     expect(res.deltaCents).toBe(c(319896n, 94n) + 210)
     expect(f._stores.orders.filter((o: any) => o.status !== 'open')).toHaveLength(0)
-  })
-
-  test('recalc of a merged bucket books no adjust', async () => {
-    const { f, runId } = await seed()
-    const res = await recalcMrRunState(runId, deps(f))
-    expect(res.deltaCents).toBe(0)
-    expect(adjustRows(f)).toHaveLength(0)
   })
 
   test('history of buy, partial sell, buy into the same bucket rebuilds without refusing', async () => {

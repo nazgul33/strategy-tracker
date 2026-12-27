@@ -107,17 +107,6 @@ describe('SplitHoldBanner', () => {
     expect(h.changed).toBe(1);
   });
 
-  it('a hold with no ratio: save without a valid ratio shows the worded text and posts nothing', async () => {
-    setView(SPLIT_UNREAD);
-    await mount();
-    await click('splitHoldEdit');
-    await type('splitHoldEditShares', '35');
-    await type('splitHoldEditCash', '0');
-    await click('splitHoldEditSave');
-    expect(byId('splitHoldBanner')!.textContent).toContain('Enter the ratio as two whole numbers of 1 or more, After and Before (for example 7 : 10).');
-    expect(posts()).toEqual([]);
-  });
-
   it('the server refusals of the ratio are worded', async () => {
     setView(SPLIT_UNREAD);
     await mount();

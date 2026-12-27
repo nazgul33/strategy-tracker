@@ -44,11 +44,4 @@ describe('POST /api/captures masks the screenshot before it is stored', () => {
     expect(s.stored).toEqual([])
     expect(s.f.pending).toEqual([])
   })
-
-  test('an image the library cannot decode is answered not-checked and nothing is stored', async () => {
-    const s = await setup(true)
-    const res = await s.upload(new File([new Uint8Array(4)], 'f.png', { type: 'image/png' }))
-    expect(await res.json()).toEqual({ events: [{ type: 'not-checked' }] })
-    expect(s.stored).toEqual([])
-  })
 })

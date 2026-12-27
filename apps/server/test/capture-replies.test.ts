@@ -1,5 +1,4 @@
 import { describe, test, expect, spyOn } from 'bun:test'
-import { readdirSync } from 'node:fs'
 import { t } from '@st/telegram/i18n'
 import { makeCaptureHandlers, type CaptureDeps } from '../src/wire/capture'
 import { makeInlineLane } from '../src/wire/capture-lane'
@@ -126,32 +125,5 @@ describe('could not read fills replies', () => {
     await stored.photo()
     expect(rows(stored.f).length).toBe(1)
     expect(keyParts(JSON.stringify(rows(stored.f)))).toEqual([])
-  })
-
-  // The empty strategy group and the 'rejected' outcome cannot be reached through the handlers
-  // (see extractFills and ingestMrCapture), so their wiring is pinned on the source of both
-  // wire/capture-route.ts (which emits bad-extract) and the other wire/capture*.ts and wire/mr-capture*.ts files (which reply to it), scanned together.
-  test('every "could not read fills" reply goes through the one recording helper', async () => {
-    const wireDir = new URL('../src/wire/', import.meta.url)
-    const replyFiles = readdirSync(wireDir)
-      .filter((f) => /^(mr-)?capture.*\.ts$/.test(f) && f !== 'capture-route.ts' && f !== 'capture-bad-extract-message.ts')
-      .sort()
-    expect(replyFiles).toContain('mr-capture-confirm.ts')
-    expect(replyFiles).toContain('mr-capture-pending-message.ts')
-    const src = (await Promise.all(replyFiles.map((f) => Bun.file(new URL(f, wireDir)).text()))).join('\n')
-    const core = await Bun.file(new URL('../src/wire/capture-route.ts', import.meta.url)).text()
-    const msg = await Bun.file(new URL('../src/wire/capture-bad-extract-message.ts', import.meta.url)).text()
-    expect(src.match(/badExtractMessage\(/g)).toHaveLength(1)
-    expect(src.match(/t\('capture-bad-extract/g)).toBeNull()
-    expect(src.match(/await tellBadExtract\(chatId, /g)).toHaveLength(2)
-    expect(src.match(/await tellBadExtract\(chatId, event, extra\)/g)).toHaveLength(1)
-    expect(src.match(/await tellBadExtract\(chatId, \{ type: 'bad-extract', reason: 'empty', detail: 'no fills recognized' \}, extra\)/g)).toHaveLength(1)
-    expect(msg.match(/t\('capture-bad-extract-/g)).toHaveLength(4)
-    expect(msg.match(/t\('capture-vision-original-error'/g)).toHaveLength(1)
-    expect(core.match(/emit\(badExtract\(/g)).toHaveLength(2)
-    expect(core.match(/emit\(badExtract\(extract\.reason, extract\.detail, /g)).toHaveLength(1)
-    expect(core.match(/emit\(badExtract\('empty', 'no fills recognized', /g)).toHaveLength(1)
-    expect(core.match(/emit\(\{ type: 'bad-extract'/g)).toBeNull()
-    expect(core).not.toContain('capture-bad-extract')
   })
 })

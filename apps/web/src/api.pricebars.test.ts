@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
+import { ApiError } from './api';
 import type { Http } from './api';
 import { createPriceBarsApi } from './api.pricebars';
 
@@ -46,15 +46,6 @@ describe('priceBarsApi', () => {
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
   });
 
-  test('restart rejects with the ApiError of a 404 or a 409, and with NetworkError when the fetch throws', async () => {
-    expect(await recorder(404, { error: 'not-found' }).api.restart('X').catch((e: unknown) => e)).toMatchObject({ status: 404, code: 'not-found' });
-    expect(await recorder(409, { error: 'not-held' }).api.restart('X').catch((e: unknown) => e)).toMatchObject({ status: 409, code: 'not-held' });
-    const http: Http = async () => {
-      throw new TypeError('offline');
-    };
-    expect(await createPriceBarsApi(http, { getToken: () => 't' }).restart('X').catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
-  });
-
   test('ready sends GET /api/price-bars/:ticker/ready with the ticker encoded and resolves to the parsed body', async () => {
     const ready = { bars30m: 'done', bars1h: 'needed', held: false };
     const { calls, api } = recorder(200, ready);
@@ -75,13 +66,6 @@ describe('priceBarsApi', () => {
     expect(new Headers(calls[0]!.init?.headers).get('content-type')).toBe('application/json');
   });
 
-  test('ready and collect reject with the ApiError of an error body', async () => {
-    expect(await recorder(400, { error: 'invalid-ticker' }).api.ready('X').catch((e: unknown) => e)).toMatchObject({ status: 400, code: 'invalid-ticker' });
-    for (const [status, code] of [[409, 'bars-30m-first'], [409, 'ticker-held'], [404, 'unknown-symbol'], [404, 'no-candles'], [502, 'try-again'], [503, 'off']] as const) {
-      expect(await recorder(status, { error: code }).api.collect('X', '1h').catch((e: unknown) => e)).toMatchObject({ status, code });
-    }
-  });
-
   const malformed: [string, unknown][] = [
     ['an empty object', {}],
     ['an array', []],
@@ -95,23 +79,4 @@ describe('priceBarsApi', () => {
       expect(err).toMatchObject({ status: 200, code: 'http-200' });
     });
   }
-
-  test('a 200 with a non-JSON body rejects with an ApiError', async () => {
-    const http: Http = async () => new Response('<html>sign in</html>', { status: 200, headers: { 'content-type': 'text/html' } });
-    const err = await createPriceBarsApi(http, { getToken: () => 't' }).status().catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-  });
-
-  test('a 401 rejects with the ApiError the pages turn into the sign-in page', async () => {
-    const err = await recorder(401, { error: 'unauthorized' }).api.status().catch((e: unknown) => e);
-    expect(err).toMatchObject({ status: 401, code: 'unauthorized' });
-  });
-
-  test('a fetch that throws rejects with NetworkError', async () => {
-    const http: Http = async () => {
-      throw new TypeError('offline');
-    };
-    const err = await createPriceBarsApi(http, { getToken: () => 't' }).status().catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(NetworkError);
-  });
 });

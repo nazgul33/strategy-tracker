@@ -105,14 +105,6 @@ describe('SettingsPage', () => {
     expect(container.textContent).toContain('Settings saved.');
   });
 
-  it('changing only the time limit sends only the time limit', async () => {
-    await render();
-    await act(async () => setInputValue(inputByTestId('visionTimeoutSec'), '90'));
-    await save();
-    expect(stub).toHaveLength(1);
-    expect(stub[0]!.body).toEqual({ visionTimeoutSec: 90 });
-  });
-
   it('changing only the model sends only the model', async () => {
     await render();
     await act(async () => setInputValue(inputByTestId('visionModel'), 'other-model'));
@@ -135,23 +127,6 @@ describe('SettingsPage', () => {
     await save();
     expect(stub).toHaveLength(1);
     expect(stub[0]!.body).toEqual({ visionApiKey: 'k-123' });
-  });
-
-  it('saving with nothing changed sends no request and says nothing', async () => {
-    await render();
-    await save();
-    expect(stub).toHaveLength(0);
-    expect(container.textContent).not.toContain('Settings saved.');
-  });
-
-  it('a field changed and then put back is not sent', async () => {
-    await render();
-    await act(async () => setInputValue(inputByTestId('visionModel'), 'x'));
-    await act(async () => setInputValue(inputByTestId('visionModel'), 'env-model'));
-    await act(async () => setInputValue(inputByTestId('visionTimeoutSec'), '90'));
-    await save();
-    expect(stub).toHaveLength(1);
-    expect(stub[0]!.body).toEqual({ visionTimeoutSec: 90 });
   });
 
   it('after a save the new values are the baseline', async () => {

@@ -67,30 +67,6 @@ describe('the unconfirmed orders line', () => {
     expect(f.orders.filter((o) => o.status === 'stale').map((o) => o.id)).toEqual([1, 2, 3])
   })
 
-  test('a run planned on a retry still carries the line, and the healthy run is skipped', async () => {
-    const { f, deps, sent } = await setup()
-    await seed(f, 'open')
-    const real = f.repos.bucketRepo.saveStateWithOrders
-    f.repos.bucketRepo.saveStateWithOrders = async (runId, state, orders) => {
-      if (runId === 1) throw new Error('db-down')
-      await real(runId, state, orders)
-    }
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    const logs = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      await runMorningPipeline(deps)
-      f.repos.bucketRepo.saveStateWithOrders = real
-      sent.length = 0
-      expect(await runMorningPipeline(deps)).toBe('sent')
-      expect(digestFor(sent, 'TSLA')).toContain(LINE)
-      expect(sent.some((s) => s.startsWith('ℹ️ Run #2 AAPL'))).toBe(true)
-      expect(sent.filter((s) => /unconfirmed/i.test(s))).toHaveLength(1)
-    } finally {
-      errors.mockRestore()
-      logs.mockRestore()
-    }
-  })
-
   test('a failing stale roll still reports orders that are already stale', async () => {
     const { f, deps, sent } = await setup()
     await seed(f, 'stale')

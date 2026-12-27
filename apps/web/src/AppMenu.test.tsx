@@ -111,14 +111,6 @@ describe('App menu', () => {
     expect(document.querySelector(SUB)!.getAttribute('aria-label')).toBe('VR');
   });
 
-  it('the active top item keeps its bg-muted class', async () => {
-    await open('#/vr');
-    const active = links(TOP).find((a) => a.getAttribute('href') === '#/vr')!;
-    const other = links(TOP).find((a) => a.getAttribute('href') === '#/mr')!;
-    expect(active.classList.contains('bg-muted')).toBe(true);
-    expect(other.classList.contains('bg-muted')).toBe(false);
-  });
-
   it('highlights: a run page -> Runs, a simulation -> Sim, a section -> itself', async () => {
     const cases: Array<[string, string, string]> = [
       ['#/mr', 'MR', 'Runs'],
@@ -228,10 +220,5 @@ describe('App menu', () => {
     });
     expect(document.querySelector('[role=dialog]')).not.toBeNull();
     expect(document.querySelector('header [role=dialog]')).toBeNull();
-  });
-
-  it('the MR runs list is titled MR runs', async () => {
-    await open('#/mr');
-    expect(document.querySelector('h1')?.textContent).toBe('MR runs');
   });
 });

@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
-import { loadIbParts } from '../src/domain/ib/load'
-import { checkLog } from '../src/domain/ib/log-check'
 import type { NyNow } from '../src/domain/ib/order-day'
 import { logIbPlan, resendIfChanged } from '../src/domain/ib/resend'
 import { loadIbDetail } from '../src/domain/ib/runs'
@@ -52,13 +50,6 @@ describe('planView with an expected split', () => {
     const input = await inputs({ status: 'paused' })
     expect(planView({ ...input, expectedSplit: EXPECTED })).toMatchObject({ blocked: 'paused', expectedSplit: EXPECTED, orders: [] })
   })
-
-  test('a caller that leaves it out does not compile', async () => {
-    const { expectedSplit: _left, ...input } = { ...(await inputs()), expectedSplit: null }
-    // @ts-expect-error expectedSplit is required
-    const leftOut = () => planView(input)
-    expect(leftOut).toBeInstanceOf(Function)
-  })
 })
 
 describe('the plan the run page and the resend read', () => {
@@ -96,18 +87,5 @@ describe('the plan the run page and the resend read', () => {
     expect((await loadIbDetail(await s.run(), s.deps)).plan.blocked).toBeNull()
     const evening = { repos: s.f.repos, now: nyNow(IB_TODAY, '17:00') }
     expect((await loadIbDetail(await s.run(), evening)).plan).toMatchObject({ blocked: 'split-expected', date: '2026-12-09' })
-  })
-})
-
-describe('a logged row read again', () => {
-  test('is not blocked by the calendar: the check expects no split', async () => {
-    const s = await setup({ listed: false })
-    const logged = await logIbPlan(await s.run(), 'en', s.deps)
-    if (logged === 'blocked') throw new Error('the plan is blocked')
-    s.f.ib.logs[0]!.kind = 'morning'
-    s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: IB_TODAY }])
-    const parts = await loadIbParts(await s.run(), s.f.repos, IB_TODAY)
-    const check = checkLog(s.f.ib.logs[0]!, parts)
-    expect(check).toMatchObject({ same: true, now: { blocked: null, expectedSplit: null } })
   })
 })

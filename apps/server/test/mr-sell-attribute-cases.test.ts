@@ -57,14 +57,6 @@ describe('attributeSell: the steps of case B', () => {
     expect(alts(pick)).toEqual([orders[0]!.id])
   })
 
-  test('23: a stop never uses step 1; the fill price picks the nearest trigger', () => {
-    const orders = stops()
-    const pick = attributeSell(orders, two(), sell(10, '96.50', ev('stop')))
-    expect([pick.bucketIdx, pick.orderId]).toEqual([0, orders[0]!.id])
-    expect(pick.attribution).toMatchObject({ rule: 'price' })
-    expect(alts(pick)).toEqual([orders[1]!.id])
-  })
-
   test('24: ordered shares that match no candidate skip step 2', () => {
     const orders = stops()
     const pick = attributeSell(orders, two(), sell(10, '96.50', ev('stop', undefined, 7)))
@@ -83,11 +75,12 @@ describe('attributeSell: the steps of case B', () => {
   })
 
   test('26: on the same buy date the lower bucket index is the older one', () => {
-    const orders = [ord(0, S, '97.00', 10), ord(1, S, '97.00', 10)]
+    // the higher bucket first, so that the order of the list cannot be what picks
+    const orders = [ord(1, S, '97.00', 10), ord(0, S, '97.00', 10)]
     const pick = attributeSell(orders, two(), sell(10, '96.50', ev('stop')))
-    expect([pick.bucketIdx, pick.orderId]).toEqual([0, orders[0]!.id])
+    expect([pick.bucketIdx, pick.orderId]).toEqual([0, orders[1]!.id])
     expect(pick.attribution).toMatchObject({ rule: 'older' })
-    expect(alts(pick)).toEqual([orders[1]!.id])
+    expect(alts(pick)).toEqual([orders[0]!.id])
   })
 })
 
@@ -117,6 +110,8 @@ describe('attributeSell: the pool and the gates', () => {
     const orders = stops()
     const pick = attributeSell(orders, two(6, 10), sell(10, '96.50', ev('stop')))
     expect([pick.bucketIdx, pick.orderId, pick.attribution]).toEqual([1, orders[1]!.id, null])
+    const untyped = attributeSell(orders, two(6, 10), sell(10, '96.50'))
+    expect([untyped.bucketIdx, untyped.orderId, untyped.attribution]).toEqual([1, orders[1]!.id, null])
   })
 
   test('31: an order that does not fit the price is not a candidate', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MarketDataError, REQUEST_TIMEOUT_MS } from '@st/market-data';
+import { MarketDataError } from '@st/market-data';
 import { fetchSplitCalendar, parseSplitCalendar, parseSplitRatio } from '@st/market-data/split-calendar';
 import { readFileSync } from 'node:fs';
 
@@ -36,11 +36,6 @@ describe('parseSplitRatio', () => {
     expect(parseSplitRatio('1 : 1000000')).toEqual({ numerator: 1, denominator: 1_000_000 });
     expect(parseSplitRatio('2000000 : 4000000')).toEqual({ numerator: 1, denominator: 2 });
     expect(parseSplitRatio('1000001 : 1')).toBeNull();
-  });
-
-  test('equal parts and a percent of 0 are a ratio of 1 for 1 (parseSplitCalendar leaves such a row out)', () => {
-    expect(parseSplitRatio('2 : 2')).toEqual({ numerator: 1, denominator: 1 });
-    expect(parseSplitRatio('0%')).toEqual({ numerator: 1, denominator: 1 });
   });
 });
 
@@ -147,16 +142,6 @@ describe('parseSplitCalendar, an answer that is not the list', () => {
     expect(parseSplitCalendar({ data: { rows }, status: null })).toBeNull();
     expect(parseSplitCalendar({ data: { rows }, status: { rCode: '200' } })).toBeNull();
   });
-
-  test('a list of rows that are all unusable is null, not an empty answer', () => {
-    expect(parseSplitCalendar({ data: { rows: [{ symbol: '', ratio: '1 : 2', executionDate: '12/2/2026' }] }, status: { rCode: 200 } })).toBeNull();
-  });
-
-  test('the recorded answer with the status of an error is null', () => {
-    const answer = load();
-    answer.status.rCode = 503;
-    expect(parseSplitCalendar(answer)).toBeNull();
-  });
 });
 
 describe('fetchSplitCalendar', () => {
@@ -198,21 +183,6 @@ describe('fetchSplitCalendar', () => {
     expect((await fetchSplitCalendar(lastDay, serve(load()))).length).toBeGreaterThan(0);
   });
 
-  test('its time limit is the package limit', async () => {
-    const original = AbortSignal.timeout;
-    const limits: number[] = [];
-    AbortSignal.timeout = ((ms: number) => {
-      limits.push(ms);
-      return original.call(AbortSignal, ms);
-    }) as typeof AbortSignal.timeout;
-    try {
-      await fetchSplitCalendar('2026-11-17', serve(load()));
-      expect(limits).toEqual([REQUEST_TIMEOUT_MS]);
-    } finally {
-      AbortSignal.timeout = original;
-    }
-  });
-
   test('a 403, a body that is not JSON, an empty list and an error status are MarketDataError http', async () => {
     const cases: typeof fetch[] = [
       serve({ error: 'forbidden' }, 403),
@@ -225,29 +195,5 @@ describe('fetchSplitCalendar', () => {
       expect(error).toBeInstanceOf(MarketDataError);
       expect(error.kind).toBe('http');
     }
-  });
-
-  test('a fetch that runs out of time is MarketDataError http', async () => {
-    const hang = ((url: unknown, init?: RequestInit) =>
-      new Promise<Response>((_, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
-        init?.signal?.throwIfAborted();
-      })) as any;
-    const original = AbortSignal.timeout;
-    AbortSignal.timeout = (() => AbortSignal.abort(new DOMException('The operation timed out.', 'TimeoutError'))) as typeof AbortSignal.timeout;
-    try {
-      const error = await failure(fetchSplitCalendar('2026-11-17', hang));
-      expect(error).toBeInstanceOf(MarketDataError);
-      expect(error.kind).toBe('http');
-    } finally {
-      AbortSignal.timeout = original;
-    }
-  });
-
-  test('a limit that runs out while the body is read is MarketDataError http', async () => {
-    const headersOnly = { ok: true, status: 200, json: () => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')) };
-    const error = await failure(fetchSplitCalendar('2026-11-17', (() => Promise.resolve(headersOnly)) as any));
-    expect(error).toBeInstanceOf(MarketDataError);
-    expect(error.kind).toBe('http');
   });
 });

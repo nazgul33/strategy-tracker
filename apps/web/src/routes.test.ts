@@ -57,7 +57,7 @@ describe('parseHash', () => {
     expect(parseHash('#/ib/sim/x').page).toBe('notFound');
     expect(parseHash('#/ib/sim/12/x').page).toBe('notFound');
     expect(parseHash('#/vr/7?tab=pending')).toStrictEqual({ page: 'vrRun', id: 7, tab: 'pending' });
-    for (const h of ['#/vr/sim/3', '#/ib/pending/x', '#/ib/vision-review/x', '#/vr/vision-review/x']) expect(parseHash(h).page).toBe('notFound');
+    for (const h of ['#/vr/sim/3', '#/vr/pending/x', '#/ib/pending/x', '#/ib/vision-review/x', '#/vr/vision-review/x']) expect(parseHash(h).page).toBe('notFound');
   });
 
   it('parses the VR routes', () => {

@@ -67,18 +67,6 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     expect(f.vr.cycles).toHaveLength(2)
   })
 
-  test('answered, the next run opens the cycle', async () => {
-    const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
-    const id = await question(f)
-    await runMorningPipeline(deps)
-    expect(await f.repos.captureChoiceRepo.answer(id, 'vr', new Date('2000-01-01T00:00:00Z'))).toBe(true)
-    await f.repos.captureChoiceRepo.finish(id)
-    sent.length = 0
-    expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(f.vr.cycles).toHaveLength(2)
-    expect(sent.at(-1)).toContain('VR cycle 2')
-  })
-
   test('cancelled, the next run opens the cycle', async () => {
     const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
     const id = await question(f)

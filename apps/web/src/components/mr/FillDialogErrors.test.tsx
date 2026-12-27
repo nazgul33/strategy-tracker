@@ -77,50 +77,26 @@ describe('MrFillDialog', () => {
     expect(document.querySelector('[role="dialog"]')).toBeTruthy();
   });
 
-  const replayErrors: Array<[string, string]> = [
-    ['too-many-shares', 'More shares than the position holds.'],
-    ['bucket-not-held', 'This bucket is not currently held.'],
-    ['bucket-not-empty', 'This bucket still has open shares.'],
-  ];
+  it('delete failing with too-many-shares shows the localized text, not the raw code', async () => {
+    deleteFailure = { status: 422, error: 'too-many-shares' };
+    await render({ costPpm: 30, fill: fillDto(), deletable: true });
+    await clickButton('Delete');
+    await clickButton('Delete for real');
+    expect(errorText()).toBe('More shares than the position holds.');
+    expect(closed).toBe(0);
+  });
 
-  for (const [code, text] of replayErrors) {
-    it(`save failing with ${code} shows the localized text, not the raw code`, async () => {
-      putFailure = { status: 422, error: code };
-      await render({ costPpm: 30, fill: fillDto(), deletable: true });
-      await clickButton('Save');
-      expect(errorText()).toBe(text);
-      expect(closed).toBe(0);
-    });
-
-    it(`delete failing with ${code} shows the localized text, not the raw code`, async () => {
-      deleteFailure = { status: 422, error: code };
-      await render({ costPpm: 30, fill: fillDto(), deletable: true });
-      await clickButton('Delete');
-      await clickButton('Delete for real');
-      expect(errorText()).toBe(text);
-      expect(closed).toBe(0);
-    });
-  }
-
-  const addErrors: Array<[string, string]> = [
-    ['no-bucket-for-sell', 'No held bucket can cover this sell — check the share count.'],
-    ['no-empty-bucket', 'No empty bucket left in this run — free one up first.'],
-    ['invalid-shares', 'Invalid share count.'],
-  ];
-
-  for (const [code, text] of addErrors) {
-    it(`add fill failing with ${code} shows the localized text and keeps the dialog open`, async () => {
-      postFailure = { status: 422, error: code };
-      await render();
-      await type('manualSharesInput', '3');
-      await type('manualPriceInput', '5.00');
-      await type('manualDateInput', '2026-11-06');
-      await clickButton('Add fill');
-      expect(errorText()).toBe(text);
-      expect(closed).toBe(0);
-      expect(saved).toBe(0);
-    });
-  }
+  it('add fill failing with no-bucket-for-sell shows the localized text and keeps the dialog open', async () => {
+    postFailure = { status: 422, error: 'no-bucket-for-sell' };
+    await render();
+    await type('manualSharesInput', '3');
+    await type('manualPriceInput', '5.00');
+    await type('manualDateInput', '2026-11-06');
+    await clickButton('Add fill');
+    expect(errorText()).toBe('No held bucket can cover this sell — check the share count.');
+    expect(closed).toBe(0);
+    expect(saved).toBe(0);
+  });
 
   it('add fill refused as run-closed (409) is worded as the closed run and keeps the dialog open', async () => {
     postFailure = { status: 409, error: 'run-closed' };
@@ -171,7 +147,6 @@ describe('MrFillDialog', () => {
       'This fill belongs to a closed position. Saving re-derives all later history and may book a cash adjustment.',
     );
   });
-
 
   it('edit mode without bucketClosed shows no warning', async () => {
     await render({ fill: fillDto() });

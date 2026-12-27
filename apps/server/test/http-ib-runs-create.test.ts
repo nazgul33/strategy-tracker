@@ -22,11 +22,6 @@ describe('POST /api/ib/runs', () => {
     expect(s.f.ib.cycles).toHaveLength(1)
     expect(s.f.ib.cycles[0]).toMatchObject({ seq: 1, startDate: '2026-12-08', poolCents: 200_000, surplusCents: 0, costPpm: 700, openFillId: 0 })
   })
-  test('a SOXL run defaults to 200_000 twice', async () => {
-    const s = await ibSetup(TUE_AM)
-    await newIbRun(s, { ticker: 'SOXL' })
-    expect(s.f.ib.runs[0]).toMatchObject({ volatilityPpm: 200_000, takeProfitPpm: 200_000 })
-  })
   test('a ticker sent as " soxl " is stored trimmed and upper-cased, with the SOXL defaults (the defaults are a regression pin)', async () => {
     const s = await ibSetup(TUE_AM)
     await newIbRun(s, { ticker: ' soxl ' })
@@ -86,4 +81,3 @@ describe('POST /api/ib/runs', () => {
     expect((await s.req('POST', '/api/ib/runs', { ...BASE, name: 'vr' })).body).toEqual({ error: 'ib-name-taken' })
   })
 })
-

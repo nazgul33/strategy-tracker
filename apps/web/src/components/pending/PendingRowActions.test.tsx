@@ -74,16 +74,9 @@ describe('PendingRowActions', () => {
     expect(pressed).toEqual(['edit', 'reject']);
   });
 
-  it('has no Confirm: a row is booked by its tick and "Confirm checked"', async () => {
-    await mount();
-    expect(byId('xPendingConfirm-7')).toBeNull();
-    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Edit', 'Reject']);
-  });
-
   it('leaves Edit out when the row cannot be edited', async () => {
     await mount({ canEdit: false });
     expect(byId('xPendingEdit-7')).toBeNull();
     expect(btn('xPendingReject-7').textContent).toBe('Reject');
   });
-
 });

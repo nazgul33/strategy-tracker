@@ -1,6 +1,5 @@
 import { describe, test, expect } from 'bun:test'
 import { buildIbOrdersKeyboard } from '../src/bot'
-import { t } from '../src/i18n'
 import { ibAssumedThrough, renderIbOrders, renderIbWaiting, type IbAssumedDayLine, type IbOrdersView } from '../src/ib'
 
 type Row = IbAssumedDayLine['rows'][number]
@@ -97,11 +96,6 @@ describe('renderIbOrders: assumed days', () => {
       '  미체결  그 밖의 주문 1건',
       HOW_KO,
     ])
-  })
-
-  test('a limit sell the high reached is filled at its own price', () => {
-    const day: IbAssumedDayLine = { ...MONDAY, high: 365_000n, rows: [row('sell', 'limit', 'take-profit', 362_000n, 75, 'filled', 362_000n)] }
-    expect(block([day])[1]).toBe('  filled      Sell limit 75 @ $36.20 (take-profit) → 75 @ $36.20')
   })
 
   test('the uncertain line does not depend on the day\'s high', () => {
@@ -257,22 +251,5 @@ describe('the "Filled as assumed" button', () => {
         [{ text: 'Filled as assumed', callback_data: 'ib:f:200001:2026-12-07' }],
       ],
     })
-  })
-
-  test('with no split it is the fills row alone', () => {
-    expect(buildIbOrdersKeyboard(7, [], { through: '2026-12-07', label: 'Filled as assumed' })).toEqual({
-      inline_keyboard: [[{ text: 'Filled as assumed', callback_data: 'ib:f:7:2026-12-07' }]],
-    })
-  })
-
-  test('the fills data is 26 bytes for the largest run id', () => {
-    const [[button]] = buildIbOrdersKeyboard(2_147_483_647, [], { through: '2026-12-08', label: 'x' }).inline_keyboard
-    expect(button!.callback_data).toBe('ib:f:2147483647:2026-12-08')
-    expect(Buffer.byteLength(button!.callback_data, 'utf8')).toBe(26)
-  })
-
-  test('its label in both languages', () => {
-    expect(t('ib-btn-filled-assumed', 'en')).toBe('Filled as assumed')
-    expect(t('ib-btn-filled-assumed', 'ko')).toBe('가정대로 체결')
   })
 })

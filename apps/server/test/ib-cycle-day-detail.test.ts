@@ -79,13 +79,4 @@ describe('cycleDayDetail', () => {
     const cycle = latestCycle(parts)
     expect(cycleDayDetail(parts, await rows(A_DAY), { ...cycle, id: 99, seq: 2, startDate: '2026-12-09' }, A_DAY)).toBeNull()
   })
-
-  test('a day with fills and no row: rows [], headId null, fills listed', async () => {
-    const { s } = await setup()
-    const parts = await s.partsAt(A_NEXT)
-    const detail = cycleDayDetail(parts, [], latestCycle(parts), '2026-12-01')!
-    expect(detail).toMatchObject({ rows: [], headId: null, assumed: null, open: false, notCountedYet: false })
-    expect(detail.fills).toHaveLength(1)
-    expect(detail.fills[0]).toMatchObject({ side: 'buy', shares: 100, filledOn: '2026-12-01' })
-  })
 })

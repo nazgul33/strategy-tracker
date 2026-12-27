@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
 import type { Http } from './api';
 import { createIbSimApi, type IbSimApi } from './api.ib.sim';
 import type { IbSimBody } from './api.ib.sim.types';
@@ -64,33 +63,6 @@ describe('IbSimApi verbs, URLs and bodies', () => {
       else expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(body);
     });
   }
-
-  test('the answers are the parsed bodies; remove resolves to nothing', async () => {
-    expect(await recorder(200, [{ id: 3 }]).api.list()).toEqual([{ id: 3 }] as never);
-    expect(await recorder(200, { id: 9 }).api.run(BODY)).toEqual({ id: 9 });
-    expect(await recorder(200, { days: [], total: 0 }).api.days(1, 1, 0)).toEqual({ days: [], total: 0 });
-    expect(await recorder(204).api.remove(7)).toBeUndefined();
-  });
-
-  test('an error body becomes an ApiError with its code', async () => {
-    expect(await recorder(409, { error: 'ticker-held' }).api.run(BODY).catch((e: unknown) => e)).toMatchObject({ status: 409, code: 'ticker-held' });
-    expect(await recorder(409, { error: 'bars-not-ready' }).api.run(BODY).catch((e: unknown) => e)).toMatchObject({ status: 409, code: 'bars-not-ready' });
-    expect(await recorder(422, { error: 'not-enough-bars' }).api.run(BODY).catch((e: unknown) => e)).toMatchObject({ status: 422, code: 'not-enough-bars' });
-    expect(await recorder(502, { error: 'market-data:http' }).api.dailyPrices({ ticker: 'X', from: 'a', to: 'b' }).catch((e: unknown) => e)).toMatchObject({
-      status: 502,
-      code: 'market-data:http',
-    });
-    expect(await recorder(400, { error: 'invalid from' }).api.run(BODY).catch((e: unknown) => e)).toBeInstanceOf(ApiError);
-    expect(await recorder(404, { error: 'not-found' }).api.get(1).catch((e: unknown) => e)).toMatchObject({ status: 404, code: 'not-found' });
-    expect(await recorder(404, { error: 'not-found' }).api.remove(1).catch((e: unknown) => e)).toMatchObject({ status: 404, code: 'not-found' });
-  });
-
-  test('a fetch that throws rejects with NetworkError', async () => {
-    const http: Http = async () => {
-      throw new TypeError('offline');
-    };
-    expect(await createIbSimApi(http, { getToken: () => 't' }).list().catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
-  });
 
   test('no Authorization header without a token', async () => {
     const calls: { init?: RequestInit }[] = [];

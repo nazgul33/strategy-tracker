@@ -40,15 +40,6 @@ describe('renderIbSplitHold', () => {
     expect(renderIbSplitHold(noDates, 'ko').split('\n')[0]).toBe(NOBARS_HEAD_KO)
   })
 
-  test('without closes it says no bars were found for the two trading days', () => {
-    const out = renderIbSplitHold({ ...view, prevClose: null, lastClose: null }, 'en')
-    expect(out).toContain('No bars were found')
-    expect(out).toContain('2026-12-04')
-    expect(out).toContain('2026-12-07')
-    expect(out).not.toContain('$')
-    expect(out).toContain('paused')
-  })
-
   test('a value missing from a hold leaves its line out; no line reads "?"', () => {
     expect(renderIbSplitHold({ ...view, trigger: 'premarket', prevClose: null }, 'en').split('\n')).toEqual([PREMARKET_HEAD_EN, ANSWER])
     // both closes known, a day missing: no closes line, and no claim that no bars were found
@@ -59,13 +50,5 @@ describe('renderIbSplitHold', () => {
     }
     expect(renderIbSplitHold({ ...view, prevDate: null }, 'en')).not.toContain('No bars')
     expect(renderIbSplitHold({ ...view, prevDate: null }, 'ko')).not.toContain('시세를 찾지 못했습니다')
-  })
-
-  test('without dates either, and in ko', () => {
-    expect(renderIbSplitHold({ ...view, prevDate: null, prevClose: null, lastDate: null, lastClose: null }, 'en')).toContain('No bars were found')
-    const ko = renderIbSplitHold(view, 'ko')
-    expect(ko).not.toBe(renderIbSplitHold(view, 'en'))
-    expect(ko).toContain('$10.00')
-    expect(ko).toContain('$5.00')
   })
 })

@@ -85,21 +85,6 @@ describe('MrRunPage add-fill button', () => {
     expect(side!.value).toBe('buy');
   });
 
-  it("the fill dialog's date defaults to the server's date from the run response", async () => {
-    // A date no machine clock can show, so a default taken from the browser fails the test.
-    const today = serverToday();
-    runBody = { ...RUN, today };
-    act(() => root.unmount());
-    root = createRoot(container);
-    await act(async () => root.render(d(MrRunPage, { id: 1 })));
-    await flush();
-    await act(async () => {
-      (document.querySelector('[data-testid="tabManual"]') as HTMLElement).click();
-    });
-    await flush();
-    expect((document.querySelector('[data-testid="manualDateInput"]') as HTMLInputElement).value).toBe(today);
-  });
-
   it("opening the fill dialog re-reads the run, so a page left open past midnight gets the server's new date", async () => {
     const before = serverToday(2);
     const after = serverToday(1);

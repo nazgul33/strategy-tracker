@@ -42,12 +42,6 @@ describe('checkLog with a reverse threshold', () => {
     expect(JSON.parse(row.stateJson)).toMatchObject({ kind: 'second-half', reverseAboveTenths: 190 })
   })
 
-  test('a 04:30 row logged with 190, then a change from that day to 174: the row checks same: true', async () => {
-    const { f, runId, row, change } = await logged()
-    change(IB_TODAY, 174)
-    expect(await check(f, runId, row)).toMatchObject({ same: true, fields: [], ordersChanged: false })
-  })
-
   test('the resend row logged after the change (174) checks same: true', async () => {
     const { f, runId, row, change, logPlan } = await logged()
     change(IB_TODAY, 174)

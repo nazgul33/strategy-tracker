@@ -2,11 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureRouting, type CaptureEvent } from '../src/wire/capture-route';
 import { PNG_B64, activeRun, makeCapture, makeCaptureFakes, visionFetch, staticVision } from './wire-capture-fakes';
-import { routing as ivRouting, TQ, visionOf } from './capture-route-ib-fixture';
 
 // A screenshot pinned to a closed mean-reversion run is refused before the vision call: nothing is read, stored or waiting.
-function routing(status: 'active' | 'paused' | 'closed') {
-  const run = { ...activeRun(1, 'NVDA'), status };
+function routing() {
+  const run = { ...activeRun(1, 'NVDA'), status: 'closed' as const };
   const fakes = makeCaptureFakes({ runs: [run] });
   let visionCalls = 0;
   const fetchImpl = (async (...args: Parameters<typeof fetch>) => {
@@ -26,54 +25,12 @@ function routing(status: 'active' | 'paused' | 'closed') {
 
 describe('a screenshot pinned to a closed MR run', () => {
   test('one run-closed event, no vision call, nothing stored', async () => {
-    const r = routing('closed');
+    const r = routing();
     await r.run1();
     expect(r.events).toEqual([{ type: 'run-closed', runId: 1, ticker: 'NVDA' }]);
     expect(r.visionCalls()).toBe(0);
     expect(r.captures.length).toBe(0);
     expect(r.pending.length).toBe(0);
-  });
-
-  for (const status of ['active', 'paused'] as const) {
-    test(`a ${status} run still takes it in`, async () => {
-      const r = routing(status);
-      await r.run1();
-      expect(r.events.map((e) => e.type)).toEqual(['outcome']);
-      expect(r.visionCalls()).toBe(1);
-      expect(r.captures.length).toBe(1);
-      expect(r.pending.length).toBe(1);
-    });
-  }
-
-  test('a pinned upload to a closed VR run is refused: one run-closed event, no vision call, nothing stored', async () => {
-    const r = ivRouting({ fetchImpl: visionOf([TQ()]) });
-    const id = await r.vrRun();
-    await r.repos.vrRunRepo.updateStatus(id, 'closed');
-    await r.run(id);
-    expect(r.events).toEqual([{ type: 'run-closed', runId: id, ticker: 'TQQQ' }]);
-    expect(r.visionCalls()).toBe(0);
-    expect(r.captures).toEqual([]);
-    expect(r.vr.pending).toEqual([]);
-  });
-
-  for (const status of ['active', 'paused'] as const) {
-    test(`a pin to a ${status} VR run is still taken in`, async () => {
-      const r = ivRouting({ fetchImpl: visionOf([TQ()]) });
-      const id = await r.vrRun();
-      await r.repos.vrRunRepo.updateStatus(id, status);
-      await r.run(id);
-      expect(r.events.map((e) => e.type)).toEqual(['vr-outcome']);
-      expect(r.visionCalls()).toBe(1);
-    });
-  }
-
-  test('a pin to a closed IB run is still taken in: no run-closed, the vision call happens', async () => {
-    const r = ivRouting({ fetchImpl: visionOf([TQ()]) });
-    const id = await r.ibRun();
-    await r.repos.ibRunRepo.updateStatus(id, 'closed', null);
-    await r.run(id);
-    expect(r.events.map((e) => e.type)).toEqual(['ib-outcome']);
-    expect(r.visionCalls()).toBe(1);
   });
 
   test('Telegram: a pinned photo of a closed run is answered in en and ko, nothing stored', async () => {

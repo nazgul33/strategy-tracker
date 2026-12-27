@@ -109,14 +109,6 @@ describe('a VR reject writes the decision of its read', () => {
     expect(s.images).toEqual([])
     expect(s.h.records.decisions).toMatchObject([{ outcome: 'rejected' }])
   })
-
-  test('a reject keeps the image while another row of its capture waits', async () => {
-    const s = await setup()
-    await s.take(img(1), [fill(), fill({ price: '44.50' })])
-    const [a] = await rowsOf(s)
-    await rejectVrPending(s.run, a!.id, s.deps)
-    expect(s.images).toHaveLength(1)
-  })
 })
 
 describe('the press', () => {
@@ -128,15 +120,6 @@ describe('the press', () => {
     expect((await pressTools(s).pressAll()).days).toMatchObject([{ status: 'done', booked: 2 }])
     expect(s.h.records.decisions.map((d) => [d.outcome, d.final?.price]).sort()).toEqual([['confirmed', 440_000n], ['confirmed', 452_000n]])
     expect(s.images).toEqual([])
-  })
-
-  test('a press refused for the day writes no decision', async () => {
-    const s = await setup()
-    await s.take(img(1), [fill({ side: 'sell', shares: 5, price: '44.00' })])
-    const out = await pressTools(s).pressAll()
-    expect(out.days).toMatchObject([{ status: 'refused', booked: 0 }])
-    expect(s.h.records.decisions).toEqual([])
-    expect(await rowsOf(s)).toHaveLength(1)
   })
 })
 

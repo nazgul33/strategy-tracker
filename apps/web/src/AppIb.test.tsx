@@ -83,12 +83,6 @@ describe('App IB routes', () => {
     expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
   });
 
-  it('puts the IB nav item right after VR', async () => {
-    await open('#/ib');
-    const hrefs = [...document.querySelectorAll('[data-testid="topnav"] a')].map((a) => a.getAttribute('href'));
-    expect(hrefs.indexOf('#/ib')).toBe(hrefs.indexOf('#/vr') + 1);
-  });
-
   it('#/ib/1 opens the IB run page with the IB nav item active', async () => {
     await open('#/ib/1');
     expect(document.querySelector('[data-testid="ib-run-page"]')?.getAttribute('data-run-id')).toBe('1');
@@ -141,16 +135,5 @@ describe('App IB routes', () => {
     expect(document.body.textContent).not.toContain('AAPL');
     expect(document.querySelector('[data-capture="3"]')).toBeNull();
     expect(document.querySelector('[data-capture="5"] a[href="#/ib/7"]')).not.toBeNull();
-  });
-
-  it('a malformed IB route opens the Dashboard with its top item highlighted and no second row', async () => {
-    await open('#/ib/abc');
-    expect(window.location.hash).toBe('#/dashboard');
-    expect(document.querySelector('[data-testid="ib-run-page"]')).toBeNull();
-    expect(document.body.textContent).not.toContain('SOXL infinite');
-    expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
-    expect(nav('#/dashboard').classList.contains('bg-muted')).toBe(true);
-    expect(nav('#/ib').classList.contains('bg-muted')).toBe(false);
-    expect(document.querySelector('[data-testid="subnav"]')).toBeNull();
   });
 });

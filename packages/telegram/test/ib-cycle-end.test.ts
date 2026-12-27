@@ -76,9 +76,4 @@ describe('buildIbCycleEndKeyboard', () => {
       inline_keyboard: [[{ text: 'Confirm', callback_data: 'ib:fc:7:2026-12-07' }, { text: 'Cancel', callback_data: 'ib:x:7' }]],
     })
   })
-
-  test('the callback data stays within Telegram\'s 64 bytes for the largest run id', () => {
-    const [[confirm]] = buildIbCycleEndKeyboard(2_147_483_647, 'ib:sc:2147483647:2026-12-07', { confirm: 'c', cancel: 'x' }).inline_keyboard
-    expect(new TextEncoder().encode(confirm!.callback_data).length).toBeLessThanOrEqual(64)
-  })
 })

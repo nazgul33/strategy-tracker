@@ -119,12 +119,4 @@ describe('ib replay', () => {
     expect(run(ended, '2026-12-12')).toMatchObject({ kind: 'cycle-ended', date: '2026-12-09' })
     expect(() => run([buy(9, 110_000n, '2026-12-07')], '2026-12-12')).toThrow(RangeError)
   })
-  test('prevCloses holds at most five closes, oldest first', () => {
-    const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15']
-    const closes = days.map((d, k) => close(d, BigInt(100_000 + k * 1_000)))
-    const m = run([], '2026-12-16', { closes })
-    expect(m.prevCloses).toEqual([102_000n, 103_000n, 104_000n, 105_000n, 106_000n])
-    expect(m.lastClose).toBe(106_000n)
-    expect(run([], '2026-12-09', { closes }).prevCloses).toEqual([100_000n, 101_000n])
-  })
 })

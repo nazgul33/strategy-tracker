@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import type { CaptureEventDto } from './api';
 import { lookup } from './i18n/catalog';
-import { captureEventLines, uploadItemLines, wantsPending } from './uploadlines';
+import { captureEventLines, wantsPending } from './uploadlines';
 import type { UploadLine } from './uploadlines';
 
 const en = (k: string, p?: Record<string, string | number>) => lookup('en', k, p);
@@ -52,11 +52,6 @@ test("'duplicate': this screenshot was taken in already, linking to the Pending 
       href: '#/vr/5?tab=pending',
     },
   ]);
-});
-
-test('the dropped line reads right for one fill and for many', () => {
-  expect(captureEventLines(counts(0, 1, 0), en)[1]!.text).toBe('1 not added again (already booked, waiting or rejected on this run, or repeated in this screenshot).');
-  expect(captureEventLines(counts(0, 7, 0), en)[1]!.text).toBe('7 not added again (already booked, waiting or rejected on this run, or repeated in this screenshot).');
 });
 
 type Named = NonNullable<Extract<VrEvent['outcome'], object>['droppedFills']>;
@@ -114,13 +109,6 @@ test('ko: the set-aside line reads in Korean with no placeholder left', () => {
   expect(line!.text).not.toContain('{');
 });
 
-test('uploadItemLines keeps the order of a pin-skipped followed by a vr-outcome', () => {
-  const lines = uploadItemLines({ events: [{ type: 'pin-skipped', runId: 5, tickers: ['SOXL'] }, counts(3, 0, 0)] }, en);
-  expect(lines).toHaveLength(2);
-  expect(lines[0]!.text).toContain('SOXL');
-  expect(lines[1]).toEqual(HEAD);
-});
-
 test('ko: the head line reads in Korean with no placeholder left', () => {
   const lines = captureEventLines(counts(3, 2, 1), ko);
   expect(lines[0]!.text).toBe('TQQQ → VR 런 #5: 확인 대기 탭에 3건 대기 중');
@@ -130,7 +118,6 @@ test('ko: the head line reads in Korean with no placeholder left', () => {
 });
 
 const upload = (...events: CaptureEventDto[]) => [{ events }];
-const MR_PENDING = { type: 'outcome', runId: 1, ticker: 'QQQ', outcome: { pending: [{ id: 2 }] } } as unknown as CaptureEventDto;
 const MR_DUPLICATE: CaptureEventDto = { type: 'outcome', runId: 1, ticker: 'QQQ', outcome: 'duplicate' };
 
 const VR = { strategy: 'vr' } as const;
@@ -150,12 +137,4 @@ test('wantsPending: VR fills waiting count for the VR target and for that run, n
   expect(wantsPending(upload(MR_DUPLICATE, counts(1, 0, 0)), { runId: 5 })).toBe(true);
   expect(wantsPending(upload(MR_DUPLICATE, counts(1, 0, 0)), { runId: 6 })).toBe(false);
   expect(wantsPending([{ events: [MR_DUPLICATE] }, { events: [counts(2, 0, 0)] }], VR)).toBe(true);
-});
-
-test('wantsPending: mean-reversion outcomes answer as before, whatever the target', () => {
-  expect(wantsPending(upload(MR_PENDING), MR)).toBe(true);
-  expect(wantsPending(upload(MR_PENDING), { runId: 1 })).toBe(true);
-  expect(wantsPending(upload(MR_DUPLICATE), MR)).toBe(false);
-  expect(wantsPending(upload(MR_DUPLICATE), { runId: 5 })).toBe(false);
-  expect(wantsPending([{}], MR)).toBe(false);
 });

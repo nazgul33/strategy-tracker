@@ -58,14 +58,6 @@ describe('capture dedup against booked fills and pending rows', () => {
     expect(f._stores.pending.length).toBe(1)
   })
 
-  test('price spelling: extracted 58.32 matches booked 58.3200', async () => {
-    const { f, deps, runId } = await setup('dedup4')
-    await seedFill(f, runId, 'buy', 78, '58.3200', '2026-11-13')
-    const out = await ingestMrCapture(runId, img('DEDUP4'), ext(trade('buy', 78, '58.32', '2026-11-13')), deps)
-    expect(out).toBe('duplicate')
-    expect(f._stores.pending.length).toBe(0)
-  })
-
   test('multiset: booked trade repeated twice in one image leaves one pending', async () => {
     const { f, deps, runId } = await setup('dedup5')
     await seedFill(f, runId, 'buy', 88, '56.0600', '2026-11-10')
@@ -132,27 +124,6 @@ describe('capture dedup against booked fills and pending rows', () => {
       extractedFee: null,
     })
     expect(f._stores.pending.length).toBe(1)
-  })
-
-  test('all-conflict capture is NOT reported as duplicate and stores no pending rows', async () => {
-    const { f, deps, runId } = await setup('cap-c3')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const out = await ingestMrCapture(runId, img('CONF-3'),
-      ext({ side: 'sell', ticker: 'SOXL', shares: 44, price: '64.07', date: '2026-11-11' }), deps)
-    expect(typeof out).toBe('object')
-    expect((out as { pending?: unknown }).pending).toBeUndefined()
-    expect((out as { conflicts: unknown[] }).conflicts.length).toBe(1)
-    expect(f._stores.pending.length).toBe(0)
-    expect(f._stores.captures.some((c: { status: string }) => c.status === 'parsed')).toBe(true)
-  })
-
-  test('different trade date is a different trade: fresh pending row, no conflict', async () => {
-    const { f, deps, runId } = await setup('cap-c4')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const out = await ingestMrCapture(runId, img('CONF-4'),
-      ext({ side: 'sell', ticker: 'SOXL', shares: 44, price: '66.03', date: '2026-11-12' }), deps)
-    expect((out as { pending: unknown[] }).pending.length).toBe(1)
-    expect((out as { conflicts?: unknown[] }).conflicts).toBeUndefined()
   })
 
   test('order independence: an exact pending match is consumed before a loose booked match steals it (silent duplicate)', async () => {

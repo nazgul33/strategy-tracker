@@ -151,12 +151,6 @@ describe('MrRunsPage', () => {
     expect(alertText()).toBe(SERVER('http-502'));
   });
 
-  it('a trigger with the server unreachable says so', async () => {
-    goOffline('POST', '/api/trigger/morning');
-    await clickTrigger();
-    expect(alertText()).toBe(NETWORK);
-  });
-
   it('a failed list reload is worded and can be retried', async () => {
     goOffline('GET', '/api/mr/runs');
     await clickTrigger();

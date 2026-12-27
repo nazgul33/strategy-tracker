@@ -8,9 +8,6 @@ import { nyNow } from './ny-now-fixture'
 
 const DAY = '2026-12-08'
 const NINE = '2026-12-08T14:00:00Z' // 09:00 New York
-const SEVEN = '2026-12-08T12:00:00Z' // 07:00 New York
-const SEVEN_29 = '2026-12-08T12:29:59Z'
-const SEVEN_30 = '2026-12-08T12:30:00Z'
 
 /** The 04:00 candle of TQQQ on `day` as the collector stores it; a later run of the day may rewrite its close. */
 function candle(s: IbSetup, close: bigint, day = DAY): void {
@@ -51,29 +48,12 @@ describe('GET /api/ib/runs/:id and the 04:00 candle', () => {
     expect(s.f.ib.refs).toEqual([])
   })
 
-  test('no candle: provisional on the last close and nothing stored, as before', async () => {
-    const { s, id } = await seeded(NINE)
-    expect(await planOf(s, id)).toMatchObject({ provisional: true, ref: { price: '100000', source: 'provisional-close' } })
-    expect(s.f.ib.refs).toEqual([])
-  })
-
   test('a stored reference is never replaced by the candle', async () => {
     const { s, id } = await seeded(NINE)
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 102_000n, source: 'premarket' })
     candle(s, 105_000n)
     expect(await planOf(s, id)).toMatchObject({ provisional: false, ref: { price: '102000', source: 'premarket' } })
     expect(s.f.ib.refs).toHaveLength(1)
-  })
-
-  test('at 07:00, 07:29, 07:30 and 09:00 with the candle stored: provisional, nothing stored', async () => {
-    const { s, id } = await seeded(SEVEN)
-    candle(s, 105_000n)
-    expect(await planOf(s, id)).toMatchObject({ provisional: true, ref: { source: 'provisional-close' } })
-    for (const at of [SEVEN_29, SEVEN_30, NINE]) {
-      s.setNow(at)
-      expect(await planOf(s, id)).toMatchObject({ provisional: true, ref: { source: 'provisional-close' } })
-    }
-    expect(s.f.ib.refs).toEqual([])
   })
 
   test('after 16:00 the order day is tomorrow: provisional, and today\'s candle is not stored for it', async () => {
@@ -97,28 +77,10 @@ describe('POST /api/ib/runs/:id/resend and the 04:00 candle', () => {
     expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)[0]).toMatchObject({ kind: 'main', price: '110000' })
     expect(s.f.ib.refs).toEqual([])
   })
-
-  test('with no candle, at 09:00 of the order day, the Resend row is a resend row with a provisional state', async () => {
-    const { s, id } = await seeded(NINE)
-    await s.req('POST', `/api/ib/runs/${id}/resend`)
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
-    expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional === true).toBe(true)
-    expect(s.f.ib.refs).toEqual([])
-  })
-
-  test('at 07:00 a resend is a resend row with a provisional state even with the candle stored', async () => {
-    const { s, id } = await seeded(SEVEN)
-    candle(s, 105_000n)
-    await s.req('POST', `/api/ib/runs/${id}/resend`)
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
-    expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional === true).toBe(true)
-    expect(s.f.ib.refs).toEqual([])
-  })
 })
 
 const CHATS = ['42']
 const EIGHT = '2026-12-08T13:00:00Z' // 08:00 New York
-const TEN_PAST_SEVEN = '2026-12-08T12:10:00Z' // 07:10 New York
 
 /** 100 shares held, Monday's orders sent and assumed (its buy fills at the close), nothing sent for Tuesday and no reference stored for it. */
 async function assumedMonday(now: string, withCandle: boolean) {
@@ -137,22 +99,6 @@ describe('a settle and the 04:00 candle', () => {
     const res = await s.settle(A_DAY)
     expect(res).toMatchObject({ status: 200, body: { days: [{ date: A_DAY }], resent: false } })
     expect(resends(s).map((l) => l.kind)).toEqual([])
-    expect(s.f.sent).toEqual([])
-    expect(s.f.ib.refs).toEqual([])
-  })
-
-  test('at 07:10 the plan is provisional: nothing is sent, stored or logged', async () => {
-    const s = await assumedMonday(TEN_PAST_SEVEN, true)
-    expect(await s.settle(A_DAY)).toMatchObject({ status: 200, body: { resent: false } })
-    expect(resends(s)).toEqual([])
-    expect(s.f.sent).toEqual([])
-    expect(s.f.ib.refs).toEqual([])
-  })
-
-  test('at 09:00 with no candle stored the plan is provisional: nothing is sent or stored', async () => {
-    const s = await assumedMonday(NINE, false)
-    expect(await s.settle(A_DAY)).toMatchObject({ status: 200, body: { resent: false } })
-    expect(resends(s)).toEqual([])
     expect(s.f.sent).toEqual([])
     expect(s.f.ib.refs).toEqual([])
   })

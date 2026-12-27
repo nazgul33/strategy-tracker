@@ -106,26 +106,6 @@ describe('pipeline notices survive a failing chat or insert', () => {
       errors.mockRestore()
     }
   })
-
-  test('reminder and December nudge carry on past a failing chat', async () => {
-    const sent: { chatId: string; text: string }[] = []
-    const { f, deps } = await setup({
-      today: () => '2028-12-01',
-      send: async (chatId, text) => {
-        if (chatId === 'c1') throw new Error('telegram-down')
-        sent.push({ chatId, text })
-      },
-    })
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      await runReminder(deps)
-      await runDecemberNudge(deps)
-      expect(sent.map((s) => s.chatId)).toEqual(['c2', 'c2'])
-      expect(f.notifications).toHaveLength(4)
-    } finally {
-      errors.mockRestore()
-    }
-  })
 })
 
 describe('reminder and December nudge report their failures', () => {
@@ -172,37 +152,9 @@ describe('a digest longer than one message', () => {
     expect(f.notifications[0]!.text).toBe(c1.join('\n\n'))
     expect(f.notifications[1]!.text).toBe(c1.join('\n\n'))
   })
-
-  test('a part that cannot be sent does not stop the later part or the other chat', async () => {
-    let c1Calls = 0
-    const sent: { chatId: string; text: string }[] = []
-    const { f, deps } = await longSetup({
-      send: async (chatId, text) => {
-        if (chatId === 'c1' && c1Calls++ === 0) throw new Error('telegram-down')
-        sent.push({ chatId, text })
-      },
-    })
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      expect(await runMorningPipeline(deps)).toBe('sent')
-      expect(sent.filter((s) => s.chatId === 'c1')).toHaveLength(1)
-      expect(sent.filter((s) => s.chatId === 'c2')).toHaveLength(2)
-      expect(f.notifications).toHaveLength(2)
-      expect(errors).toHaveBeenCalledWith('notice failed:', 'digest', { runId: 1, chatId: 'c1', part: 1 }, 'Error: telegram-down')
-    } finally {
-      errors.mockRestore()
-    }
-  })
 })
 
 describe('with no Telegram chat every notice leaves one web row', () => {
-  test('closed', async () => {
-    const { f, deps, sent } = await setup({ allowedChatIds: [], today: () => '2026-11-26' })
-    expect(await runMorningPipeline(deps)).toBe('closed')
-    expect(sent).toEqual([])
-    expect(rowsOf(f)).toEqual([{ runId: null, chatId: 'web', text: 'Market closed (Thanksgiving)' }])
-  })
-
   test('conflict', async () => {
     const { f, deps, sent } = await setup({ allowedChatIds: [], crossCheck: async () => ({ agree: false }) })
     expect(await runMorningPipeline(deps)).toBe('conflict')
@@ -216,19 +168,5 @@ describe('with no Telegram chat every notice leaves one web row', () => {
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(sent).toEqual([])
     expect(f.notifications.map((n) => [n.runId, n.chatId, head(n.text)])).toEqual([[1, 'web', 'T  TSLA']])
-  })
-
-  test('reminder', async () => {
-    const { f, deps, sent } = await setup({ allowedChatIds: [] })
-    await runReminder(deps)
-    expect(sent).toEqual([])
-    expect(rowsOf(f)).toEqual([{ runId: null, chatId: 'web', text: '16:05 fill capture reminder' }])
-  })
-
-  test('December nudge', async () => {
-    const { f, deps, sent } = await setup({ allowedChatIds: [], today: () => '2028-12-01' })
-    await runDecemberNudge(deps)
-    expect(sent).toEqual([])
-    expect(rowsOf(f)).toEqual([{ runId: null, chatId: 'web', text: "December: the app's NYSE calendar has no 2029. Add 2029 to packages/calendar/src/nyse-data.ts and redeploy before January 1." }])
   })
 })

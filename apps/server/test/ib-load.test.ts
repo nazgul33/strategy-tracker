@@ -210,12 +210,6 @@ describe('loadIbParts', () => {
     expect([day!.cycleSeq, day!.orders![0]!.shares]).toEqual([2, 2])
   })
 
-  test('assumeBefore is what the caller gave', async () => {
-    const { load } = await setup()
-    expect((await load('2026-12-09')).assumeBefore).toBe('2026-12-09')
-    expect((await load('2026-12-21')).assumeBefore).toBe('2026-12-21')
-  })
-
   test('ensureCycle loads the parts with its target, also after it opened a cycle', async () => {
     const { f, runId, log } = await setup()
     const run = (await f.repos.ibRunRepo.get(runId))!

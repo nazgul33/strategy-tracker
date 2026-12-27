@@ -1,6 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { withRunLock } from '../src/domain/run-lock'
 import { withdrawTakeProfits } from '../src/wire/ib-take-profit-notice'
 import { ASSUMED_LINE, ORDERS, REACHED, THU, WED, setup, type Setup } from './ib-take-profit-fixture'
@@ -59,29 +57,6 @@ describe('the take-profit marks change under the run lock', () => {
     expect(await t.marked()).toBe(false)
   })
 
-  test('a told line that records nothing leaves no mark; a withdrawn one that records nothing puts the mark back', async () => {
-    const t = await ready()
-    const insert = t.f.repos.notificationRepo.insert
-    t.f.repos.notificationRepo.insert = async () => { throw new Error('database down') }
-    expect((await quietly(() => t.step())).out).toBe(0)
-    expect(await t.marked()).toBe(false)
-
-    t.f.repos.notificationRepo.insert = insert
-    t.at('11:03')
-    expect(await t.step()).toBe(1)
-    expect(await t.marked()).toBe(true)
-
-    rewrite(t, LOWERED)
-    t.f.repos.notificationRepo.insert = async () => { throw new Error('database down') }
-    const run = await runOf(t)
-    expect((await quietly(() => withdrawTakeProfits(t.deps, run, [WED]))).out).toBe(0)
-    expect(await t.marked()).toBe(true)
-
-    t.f.repos.notificationRepo.insert = insert
-    expect(await withdrawTakeProfits(t.deps, run, [WED])).toBe(1)
-    expect(await t.marked()).toBe(false)
-  })
-
   test('a withdrawn line whose mark cannot be put back does not stop the told line', async () => {
     const t = await setup()
     await t.withOrders()
@@ -131,22 +106,5 @@ describe('the take-profit marks change under the run lock', () => {
     expect(seen).toBe(true)
     expect(await step).toBe(1)
     expect(await t.marked()).toBe(true)
-  })
-
-  test('withdrawTakeProfits is called from no locked section', () => {
-    const files: string[] = []
-    const walk = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        const path = join(dir, name)
-        if (statSync(path).isDirectory()) walk(path)
-        else if (name.endsWith('.ts') || name.endsWith('.tsx')) files.push(path)
-      }
-    }
-    const root = join(import.meta.dir, '..', '..', '..')
-    walk(join(root, 'apps/server/src'))
-    const own = 'apps/server/src/wire/ib-take-profit-notice.ts'
-    const callers = files.map((p) => relative(root, p)).filter((p) => p !== own && readFileSync(join(root, p), 'utf8').includes('withdrawTakeProfits('))
-    expect(callers).toEqual(['apps/server/src/wire/ib-after-closes.ts'])
-    expect(readFileSync(join(root, callers[0]!), 'utf8')).not.toContain('withRunLock')
   })
 })

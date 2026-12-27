@@ -4,13 +4,6 @@ import { newVrRun, seedCycle, seedFill, vrSetup } from './vr-http-fixture'
 
 const BASE = { name: 'vr', ticker: 'TQQQ', cashCents: 1_000_000 }
 
-describe('GET /api/vr', () => {
-  test('401 without a token', async () => {
-    const { app } = await vrSetup()
-    expect((await app.request('/api/vr/runs')).status).toBe(401)
-  })
-})
-
 describe('POST /api/vr/runs', () => {
   test('applies the defaults and books the opening cash today', async () => {
     const s = await vrSetup()

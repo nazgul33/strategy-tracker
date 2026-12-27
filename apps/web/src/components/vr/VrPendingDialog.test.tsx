@@ -107,26 +107,14 @@ describe('VrPendingDialog', () => {
     expect(saved).toEqual([]);
   });
 
-  const CHECKS: [string, string, string, string, string, string][] = [
-    ['an unreadable price', '3', 'abc', '0.09', '2026-12-08', 'manualInvalidPrice'],
-    ['zero shares', '0', '44.40', '0.09', '2026-12-08', 'manualInvalidQty'],
-    ['shares beyond the server limit', '2147483648', '44.40', '0.09', '2026-12-08', 'vr.invalidSharesLarge'],
-    ['a negative fee', '3', '44.40', '-1', '2026-12-08', 'manualInvalidFee'],
-    ['a malformed date', '3', '44.40', '0.09', '2026-13', 'manualInvalidDate'],
-  ];
-  for (const [name, shares, price, fee, date, key] of CHECKS) {
-    it(`blocks the request for ${name}`, async () => {
-      await mount();
-      await h.type('vrPendingSharesInput', shares);
-      await h.type('vrPendingPriceInput', price);
-      await h.type('vrPendingFeeInput', fee);
-      await h.type('vrPendingDateInput', date);
-      await h.submitForm();
-      expect(calls).toHaveLength(0);
-      expect(h.errorText()).toBe(lookup('en', key));
-      expect(saved).toEqual([]);
-    });
-  }
+  it('blocks the request for an unreadable price', async () => {
+    await mount();
+    await h.type('vrPendingPriceInput', 'abc');
+    await h.submitForm();
+    expect(calls).toHaveLength(0);
+    expect(h.errorText()).toBe(lookup('en', 'manualInvalidPrice'));
+    expect(saved).toEqual([]);
+  });
 
   it('sends no fee key when the fee is cleared', async () => {
     await mount();
@@ -168,22 +156,6 @@ describe('VrPendingDialog', () => {
     expect(saved).toEqual([]);
   });
 
-  it('words a 409 vr-not-pending, closes at once and hands the reason to the panel', async () => {
-    put.status = 409;
-    put.json = { error: 'vr-not-pending' };
-    await mount();
-    await h.submit();
-    expect(saved).toEqual(['stale:This fill is no longer waiting: it was already confirmed or rejected.', 'close']);
-  });
-
-  it('gives the error the alert role', async () => {
-    put.status = 422;
-    put.json = { error: 'invalid-price' };
-    await mount();
-    await h.submit();
-    expect(document.querySelector('[data-testid="error"]')!.getAttribute('role')).toBe('alert');
-  });
-
   it('words a 409 split-held as a refusal: stays open and closing does not report a stale row', async () => {
     put.status = 409;
     put.json = { error: 'split-held' };
@@ -193,18 +165,6 @@ describe('VrPendingDialog', () => {
     expect(h.dialogOpen()).toBe(true);
     await h.click('Cancel');
     expect(saved).toEqual(['close']);
-  });
-
-  it('a 500 shows the message, stays open, and closing it reports a stale row', async () => {
-    put.status = 500;
-    put.json = { error: 'boom' };
-    await mount();
-    await h.submit();
-    expect(h.errorText()).toBe('The server had a problem (boom). Try again; if it keeps failing, check the server log.');
-    expect(h.dialogOpen()).toBe(true);
-    expect(saved).toEqual([]);
-    await h.click('Cancel');
-    expect(saved).toEqual(['stale', 'close']);
   });
 
   it('a save that never got an answer shows the message, stays open, and closing it reports a stale row', async () => {

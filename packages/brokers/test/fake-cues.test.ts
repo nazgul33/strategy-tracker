@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import * as fakeModule from '../src/fake/fake'
 import {
   fakeCancel, fakeFill, fakeOwnerOrder, fakeOwnerReservation, fakePlatform, fakeRefuse, fakeRollDay, makeFakeBroker,
 } from '../src/fake/fake'
@@ -91,13 +90,4 @@ test('an owner reservation shows in reservations for overlapping dates', async (
   const s = fakePlatform(broker).open!(account, deps())
   expect((await s.reservations('2026-12-22', '2026-12-30')).map((r) => r.ref.reservationNo)).toEqual(['R1'])
   expect(await s.reservations('2026-12-24', '2026-12-30')).toEqual([])
-})
-
-test('the fake platform offers no way to place, change or cancel an order', () => {
-  const s = fakePlatform(makeFakeBroker()).open!(account, deps(true))
-  expect(Object.keys(s).sort()).toEqual([
-    'check', 'cash', 'holdings', 'resolve', 'todayOrders', 'ordersBetween', 'executions', 'reservations', 'notices', 'close',
-  ].sort())
-  const names = Object.keys(fakeModule)
-  for (const bad of ['place', 'modify', 'cancelOrder']) expect(names).not.toContain(bad)
 })

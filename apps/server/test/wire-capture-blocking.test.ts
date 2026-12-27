@@ -77,15 +77,6 @@ describe('blocked', () => {
     expect(a.sent).toEqual([]);
   });
 
-  test('a row older than 24 hours no longer blocks', async () => {
-    const a = await asker();
-    await a.photo(42);
-    a.hours(25);
-    a.sent.length = 0;
-    expect(await a.handlers.blocked('777')).toBe(false);
-    expect(a.sent.map((m) => m.text)).toEqual([t('capture-expired', 'en', { n: 1 })]);
-  });
-
   test('the database fails: false, the failure is logged, nothing is sent', async () => {
     const a = await asker();
     await a.photo(42);

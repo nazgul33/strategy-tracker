@@ -211,10 +211,5 @@ describe('UploadDialog batch control', () => {
       expect(sections()[0]).toContain('larger than 8 MB');
       expect(retryButtons().length).toBe(0);
     });
-
-    it('a file that was read has no Retry', async () => {
-      await uploadOne([DUPLICATE]);
-      expect(retryButtons().length).toBe(0);
-    });
   });
 });

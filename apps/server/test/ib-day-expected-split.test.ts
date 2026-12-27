@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, silence } from './ib-day-fixture'
 import { FRI, SPLIT, bar, waiting, type Setup, type SetupOpts } from './ib-expected-split-fixture'
 
 const TEXT = `Tq (TQQQ): the split calendar lists 2-for-1 for ${IB_TODAY} and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split, and at once when you dismiss the calendar entry on the run's page (if it is wrong), enter the split or fix shares and price there.`
@@ -21,21 +21,6 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
         expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, waiting: 1 })
       }
       expect(rows(s)).toEqual([['skipped', IB_TODAY]])
-      expect(s.f.ib.holds).toEqual(HOLD(s.runId))
-      expect(s.sent).toEqual([TOLD])
-      expect(s.f.notifications).toHaveLength(1)
-      expect(s.f.ib.cycles).toHaveLength(1)
-    } finally {
-      restore()
-    }
-  })
-
-  test('the first pass writes one skipped row, the day hold and the message, and a later pass adds nothing and counts the run waiting', async () => {
-    const restore = silence()
-    try {
-      const s = await waiting()
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, skipped: 1 })
-      expect(rows(s)).toEqual([['skipped', IB_TODAY]])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({
         blocked: 'split-expected', cycleSeq: 1, expectedSplit: { effectiveOn: IB_TODAY, numerator: 2, denominator: 1, ratioText: '2 : 1' },
       })
@@ -43,12 +28,7 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
       expect(s.f.ib.holds).toEqual(HOLD(s.runId))
       expect(s.sent).toEqual([TOLD])
       expect(s.f.notifications).toHaveLength(1)
-      expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: TOLD })
-      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
-
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
-      expect(rows(s)).toEqual([['skipped', IB_TODAY]])
-      expect(s.sent).toHaveLength(1)
+      expect(s.f.ib.cycles).toHaveLength(1)
     } finally {
       restore()
     }
@@ -180,12 +160,5 @@ describe('the IB 04:30 job: the reference price of a run that waits', () => {
     } finally {
       restore()
     }
-  })
-
-  test('a run that is not blocked is provisional on the last close, nothing stored', async () => {
-    const s = await ibDaySetup({}, { premarket: null })
-    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, sent: 1 })
-    expect(s.f.ib.refs).toEqual([])
-    expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional).toBe(true)
   })
 })

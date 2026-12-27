@@ -40,10 +40,6 @@ describe('isIbEdited: a waiting row against its read', () => {
     expect(isIbEdited(read({ fee: null }), values({ fee: 12 }))).toBe(true)
   })
 
-  test('a fee that was not read and stays empty is not an edit', () => {
-    expect(isIbEdited(read({ fee: null }), values({ fee: null }))).toBe(false)
-  })
-
   test('a fee that was read and is kept is not an edit', () => {
     expect(isIbEdited(read({ fee: 12 }), values({ fee: 12 }))).toBe(false)
   })

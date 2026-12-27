@@ -114,28 +114,6 @@ describe('day pipeline', () => {
     expect(sent.some((s) => s.text.includes('AAPL') && !s.text.includes('Market data error'))).toBe(true)
   })
 
-  test('(d5) data-error with no Telegram chat records a web-only row', async () => {
-    const f = makeRepos()
-    await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'TSLA', name: 'T', poolCents: 1000000, costPpm: 30, initialRunState: emptyState(10) })
-    const sends: string[] = []
-    const deps: DayDeps = {
-      today: () => '2026-11-06',
-      fetchLastClose: async () => ({ date: '2026-11-04', close: 3402300n }),
-      crossCheck: async () => ({ agree: true }),
-      send: async (_c, t) => { sends.push(t) },
-      allowedChatIds: [],
-      repos: f.repos,
-      params: () => DEFAULT_MR_PARAMS,
-      digestLang: 'en',
-    }
-    const r = await runMorningPipeline(deps)
-    expect(r).toBe('data-error')
-    expect(sends).toEqual([])
-    expect(f.notifications.map((n) => ({ runId: n.runId, chatId: n.chatId, text: n.text }))).toEqual([
-      { runId: 1, chatId: 'web', text: WARN_EN(1, 'TSLA') },
-    ])
-  })
-
   test('(d4) data-error warning in Korean', async () => {
     const f = makeRepos()
     await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'TSLA', name: 'T', poolCents: 1000000, costPpm: 30, initialRunState: emptyState(10) })

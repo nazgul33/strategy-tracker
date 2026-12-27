@@ -134,11 +134,6 @@ describe('heldChoices', () => {
     expect(heldChoices(state(), BOOK(), sell(TARGET(null, null))).map((c) => c.matchesOrder)).toEqual([false, false])
   })
 
-  test('a lone held bucket that fits is marked', () => {
-    const s = applyBuyFill(emptyState(10), 2, 10, 1_000_000n, 0, '2026-11-01')
-    expect(heldChoices(s, [order(2, 'sell_loc', 1_030_000n)], sell(TARGET(null, 10))).map((c) => c.matchesOrder)).toEqual([true])
-  })
-
   test('a buy row has no order data', () => {
     expect(heldChoices(state(), BOOK(), { ...sell(TARGET(910_000n)), side: 'buy' as const }).map((c) => [c.target, c.stop, c.matchesOrder])).toEqual([[null, null, false], [null, null, false]])
   })

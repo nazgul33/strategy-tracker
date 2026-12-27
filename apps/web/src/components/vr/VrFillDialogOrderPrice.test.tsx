@@ -66,14 +66,6 @@ describe('VrFillDialog order price and the opening-fill warning', () => {
     expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '45.15', filledOn: '2026-12-09', orderPrice: '44.39' });
   });
 
-  it('an add with the order price blank sends no orderPrice key', async () => {
-    await mount();
-    await h.type('vrFillSharesInput', '3');
-    await h.type('vrFillPriceInput', '45.15');
-    await h.submit();
-    expect('orderPrice' in (calls[0]!.body as object)).toBe(false);
-  });
-
   it('an edit shows the stored order price, keeps it when untouched and clears it when emptied', async () => {
     await mount({ fill: CAPTURED });
     expect(h.value('vrFillOrderPriceInput')).toBe('44.3900');

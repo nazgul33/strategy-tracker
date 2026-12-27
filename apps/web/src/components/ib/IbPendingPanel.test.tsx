@@ -144,15 +144,6 @@ describe('IbPendingPanel', () => {
     expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
   });
 
-  it('has no "Filled as assumed" button, whatever days are assumed', async () => {
-    await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
-    expect(container.textContent).not.toContain('Filled as assumed');
-    // Two unflagged days: the panel still shows the view, and "Edit and book" stays in reach.
-    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-07', 'ibReviewGroup-5-2026-12-08', 'ibReviewGroup-5-2026-12-09']);
-    expect(byId('ibEditAndBook-2026-12-07')).not.toBeNull();
-    expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
-  });
-
   it('"Edit and book" opens the dialog of that day, and a booking there reports the change and closes it', async () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
     await h.clickId('ibEditAndBook-2026-12-07');

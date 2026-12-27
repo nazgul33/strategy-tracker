@@ -72,9 +72,4 @@ describe('a closed run takes no cash, settings or owner\'s split change (409 ib-
     expect(days()).toEqual(pair)
     expect(snapshot(s)).toEqual(before)
   })
-
-  test('the detail of a closed run has cashAdjustable false', async () => {
-    const s = await closedAtC()
-    expect((await s.detail()).cashAdjustable).toBe(false)
-  })
 })

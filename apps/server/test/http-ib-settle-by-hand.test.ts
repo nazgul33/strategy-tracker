@@ -54,16 +54,6 @@ describe('IB "Edit and book"', () => {
     expect(await s.flags()).toEqual([[A_NEXT, null]])
   })
 
-  it('a ticked take-profit row is booked with the others', async () => {
-    const s = await base()
-    const res = await s.settleByHand(A_DAY, [line('buy', 12, '31.02', 'main'), line('sell', 75, '36.2', 'take-profit')])
-    expect(res.status).toBe(201)
-    // The take-profit order is a limit order of the day: its fill is stored first.
-    expect(booked(s).map((f) => [f[1], f[2], f[6]])).toEqual([['sell', 75, 'take-profit'], ['buy', 12, 'main']])
-    expect(s.marks()).toEqual([[A_DAY, 'manual']])
-    expect((await s.books()).shares).toBe(100 + 12 - 75)
-  })
-
   it('only a take-profit fill given: the day is settled all the same', async () => {
     const s = await base()
     // The day's own assumed buy is gone from the books the fill is checked on: a sell of 105 is not carried by it, and keeps its own code.

@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
-import { buildDashboard, loadDashboard, type DashboardRunInput } from '../src/domain/dashboard'
+import { loadDashboard } from '../src/domain/dashboard'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { makeFakes } from './http-fakes'
 
@@ -42,6 +42,7 @@ describe('the dashboard on a split hold', () => {
     expect(d.groups[0].incomplete).toBe(true)
     expect(d.groups[1].incomplete).toBe(true)
     expect(d.groups[0].totalCents).toBe(1_000)
+    expect(d.closeDate).toBeNull()
   })
 
   test('an answered hold values as before, the row carries no hold', async () => {
@@ -83,15 +84,5 @@ describe('the dashboard on a split hold', () => {
     expect(d.groups[1].runs[0]).toMatchObject({ stockCents: 0, valueCents: 1_000_000 })
     expect(d.groups[1].runs[0]!.splitHold).toBeUndefined()
     expect(d.groups[1].incomplete).toBe(false)
-  })
-})
-
-describe('buildDashboard with a held row', () => {
-  test('a held input is valued at its cash and its group is incomplete', () => {
-    const input: DashboardRunInput = { id: 1, name: 'r', ticker: 'X', status: 'active', shares: 5, cashCents: 70, waiting: 0, lastClose: { date: EXPECTED, close: 100_000n }, splitHold: BADGE }
-    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [], vr: [input], ib: [] })
-    expect(d.groups[1].runs[0]).toMatchObject({ stockCents: null, valueCents: 70, splitHold: BADGE })
-    expect(d.groups[1].incomplete).toBe(true)
-    expect(d.closeDate).toBeNull()
   })
 })

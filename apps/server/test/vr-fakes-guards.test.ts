@@ -51,11 +51,4 @@ describe('fake writeDay refuses duplicate ids as the database does', () => {
     expect(f.fills.map((x) => x.id)).toEqual([typed])
     expect(f.pending.map((p) => p.status)).toEqual(['pending', 'pending'])
   })
-
-  test('distinct ids still work', async () => {
-    const { f, a, b, typed } = await world()
-    await f.repos.vrPendingRepo.writeDay({ runId: 7, confirm: [{ rowId: a, fill: fillFor(7), record: NO_RECORD }, { rowId: b, fill: fillFor(7), record: NO_RECORD }], deleteFillIds: [typed], clear: [], stamp: [] })
-    expect(f.pending.map((p) => p.status)).toEqual(['confirmed', 'confirmed'])
-    expect(f.fills).toHaveLength(2)
-  })
 })

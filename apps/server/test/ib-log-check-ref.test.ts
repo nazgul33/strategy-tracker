@@ -14,17 +14,6 @@ async function check(s: Pick<Setup, 'f' | 'runId'>, row: IbDayLogRow) {
 }
 
 describe('the log check judges a row by the reference it was sent with', () => {
-  test('a provisional morning row checks same after the day\'s reference is stored', async () => {
-    const s = await premarketSetup()
-    await s.pass('04:30')
-    const row = s.f.ib.logs[0]!
-    expect(JSON.parse(row.stateJson)).toMatchObject({ provisional: true, ref: { source: 'provisional-close' } })
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
-    const res = await check(s, row)
-    expect(res).toMatchObject({ same: true, fields: [], ordersChanged: false })
-    expect(res.now.provisional).toBe(true)
-  })
-
   test('the provisional morning row and the resend row that replaced it both check same', async () => {
     const s = await premarketSetup()
     await s.pass('04:30')

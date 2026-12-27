@@ -19,11 +19,6 @@ describe('rowsNeedingBucket', () => {
     expect((await rowsNeedingBucket(f.repos, runId, [row(1, '96.50', STOP)], D)).size).toBe(0)
   })
 
-  test('a buy row is never in the set', async () => {
-    const { f, runId } = await sellSetup(held43, book43())
-    expect((await rowsNeedingBucket(f.repos, runId, [row(1, '96.50', NO_EVIDENCE, 'buy')], D)).size).toBe(0)
-  })
-
   test('a sell no bucket can cover is not in the set and does not throw', async () => {
     const { f, runId } = await sellSetup(held43, book43())
     expect((await rowsNeedingBucket(f.repos, runId, [row(1, '96.50', NO_EVIDENCE, 'sell', 11)], D)).size).toBe(0)

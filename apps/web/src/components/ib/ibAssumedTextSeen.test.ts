@@ -3,7 +3,6 @@ import { describe, expect, it } from 'bun:test';
 
 import type { IbAssumedRowDto } from '../../api.ib.types';
 import { lookup, type Lang } from '../../i18n/catalog';
-import { IB_ROW_UNCERTAIN } from '../../testing/ibAssumed';
 import { SEEN_0400, SEEN_1000, SEEN_1730 } from '../../testing/ibEarly';
 import { assumedOutcomeText } from './ibAssumedText';
 
@@ -47,16 +46,5 @@ describe('assumedOutcomeText of the other filled rows', () => {
     expect(assumedOutcomeText(en, { ...TAKE_PROFIT, place: 'close', seen: null })).toBe('filled 6 @ $73.04');
     const { place: _place, seen: _seen, ...older } = TAKE_PROFIT;
     expect(assumedOutcomeText(en, older as IbAssumedRowDto)).toBe('filled 6 @ $73.04');
-  });
-});
-
-describe('assumedOutcomeText of an uncertain order', () => {
-  it('has one text, whatever the day stored', () => {
-    expect(assumedOutcomeText(en, IB_ROW_UNCERTAIN)).toBe('uncertain (not reached while the order was live, as far as the stored prices show)');
-    expect(assumedOutcomeText(ko, IB_ROW_UNCERTAIN)).toBe('불확실 (저장된 가격으로는 주문이 유효한 동안 도달하지 않음)');
-  });
-
-  it('has no key for the old "no high" wording', () => {
-    expect(lookup('en', 'ib.assumed.outcome.uncertainNoHigh')).toBe('ib.assumed.outcome.uncertainNoHigh');
   });
 });

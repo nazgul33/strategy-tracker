@@ -61,7 +61,7 @@ describe('a recorded split releases the IB split holds it explains', () => {
     try {
       const s = await held('closes', IB_PREV)
       // raised on 12-07 from the closes of 12-03 and 12-04: the split of 12-04 explains it
-      await s.after({ ticker: 'TQQQ', effectiveOn: FRI })
+      await s.after({ ticker: 'tqqq', effectiveOn: FRI })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
       expect(s.f.ib.holds[0]).toMatchObject({ toDate: IB_TODAY })
       expect(kinds(s)).toEqual([])
@@ -133,17 +133,6 @@ describe('a recorded split releases the IB split holds it explains', () => {
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
       expect(kinds(s)).toEqual(['morning'])
       expect(s.sent).toHaveLength(0)
-    } finally {
-      restore()
-    }
-  })
-
-  test('the release takes the run lock itself: it answers the released runs whose hold was raised today with no sent row', async () => {
-    const restore = silence()
-    try {
-      const s = await held('closes')
-      const answered = await releaseExplainedHolds(deps(s), { ticker: 'tqqq', effectiveOn: IB_PREV }, IB_TODAY)
-      expect(answered.map((r) => r.id)).toEqual([s.runId])
     } finally {
       restore()
     }

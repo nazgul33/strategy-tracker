@@ -35,11 +35,3 @@ describe('a Telegram photo pinned to an IB run', () => {
     expect(h.ib.pending).toHaveLength(1)
   })
 })
-
-describe('the strategy label of the no-run and ambiguous lines', () => {
-  test('each strategy has its own key, and ib reads IB in both languages', () => {
-    expect(t('capture-choice-ib', 'en')).toBe('IB')
-    expect(t('capture-choice-ib', 'ko')).toBe('IB')
-    expect(t('capture-no-run', 'en', { ticker: 'TQQQ', strategy: t('capture-choice-ib', 'en') })).toBe('No active IB run for TQQQ — use /capture <runId> to pick one.')
-  })
-})

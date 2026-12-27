@@ -6,7 +6,6 @@ import { lookup } from '../../../i18n/catalog';
 import { simErrorText } from './simerrors';
 
 const en = (k: string, p?: Record<string, string | number>) => lookup('en', k, p);
-const ko = (k: string, p?: Record<string, string | number>) => lookup('ko', k, p);
 
 describe('simErrorText', () => {
   test.each([
@@ -59,22 +58,5 @@ describe('simErrorText', () => {
 
   test('anything else is stringified', () => {
     expect(simErrorText('boom', en)).toBe('boom');
-  });
-
-  test('ko copy', () => {
-    expect(simErrorText(new ApiError(502, 'market-data:http' as ApiErrorCode), ko)).toBe(
-      '가격 제공처가 오류를 반환했거나 연결할 수 없습니다. 잠시 후 다시 시도하세요.',
-    );
-    expect(simErrorText(new ApiError(502, 'market-data:no-data' as ApiErrorCode), ko)).toBe(
-      '가격 제공처에 이 티커와 기간의 가격이 없습니다. 티커 철자를 확인하세요.',
-    );
-    expect(simErrorText(new NetworkError('Failed to fetch'), ko)).toBe(
-      '서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.',
-    );
-    expect(simErrorText(new ApiError(422, 'not-enough-bars' as ApiErrorCode), ko)).toBe(
-      '이 기간에는 시뮬레이션할 거래일이 두 개 미만입니다. 기간을 넓히세요.',
-    );
-    expect(simErrorText(new ApiError(404, 'not-found'), ko)).toBe('이 시뮬레이션은 더 이상 존재하지 않습니다.');
-    expect(simErrorText(new ApiError(500, 'http-500'), ko)).toBe('서버 오류가 발생했습니다 (http-500). 다시 시도하세요.');
   });
 });

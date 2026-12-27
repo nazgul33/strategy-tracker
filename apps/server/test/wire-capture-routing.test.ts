@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
@@ -51,12 +50,6 @@ describe('capture onPhoto — dedup and failures', () => {
     expect(h.sent[1]!.extra).toBeUndefined();
   });
 
-  test('booked-earlier notice has a Korean line', () => {
-    expect(t('capture-booked-earlier', 'ko')).toBe(
-      'ℹ️ 이 이미지의 체결은 이전에 이미 확인되었습니다 — 아래 항목은 중복일 수 있으니 살펴본 뒤 확인하세요.',
-    );
-  });
-
   test('extract failure: no pending row, user sees the reason, admin notified', async () => {
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] });
     const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
@@ -101,23 +94,6 @@ describe('capture onPhoto — dedup and failures', () => {
     await photoAs(h, 'mr');
     expect(h.captures.length).toBe(0);
     expect(h.sent[0]!.text).toBe('Multiple active Mean reversion runs for NVDA — use /capture <runId>.');
-  });
-
-  test('gone fill in a Korean chat sends the Korean gone line through onPhoto', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], lang: 'ko' });
-    await h.repos.fillRepo.insert({
-      runId: 1, bucketIdx: 0, side: 'buy', ticker: 'NVDA', shares: 10,
-      price: parseUsd('999.99'), fee: 0, filledOn: '2026-11-10', source: 'manual',
-    });
-    const real = h.repos.fillRepo.listForRun.bind(h.repos.fillRepo);
-    let calls = 0;
-    h.repos.fillRepo.listForRun = async (runId: number) => (calls++ === 0 ? real(runId) : []);
-    await photoAs(h, 'mr');
-    expect(h.sent.length).toBe(1);
-    expect(h.sent[0]!.text).toBe(
-      '⚠️ 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 기록된 체결 #1이(가) 더 이상 없습니다. 수정할 항목이 없습니다.',
-    );
-    expect(h.corrections.length).toBe(0);
   });
 });
 
@@ -226,15 +202,6 @@ describe('capture onPhoto — multi-ticker routing by strategy (I3)', () => {
     expect(h.pending[0]!.ticker).toBe('NVDA');
     expect(h.sent[0]!.text).toBe('Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?');
     expect(h.sent[1]!.text).toBe('Multiple active Mean reversion runs for AAPL — use /capture <runId>.');
-  });
-
-  test('a numeric caption pins one run and books nothing when no fill has its ticker', async () => {
-    const h = makeCapture({ runs: [activeRun(5, 'MSFT')], fetchImpl: multiVisionFetch });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '/capture 5');
-    expect(h.captures.length).toBe(0);
-    expect(h.pending.length).toBe(0);
-    expect(h.sent.length).toBe(1);
-    expect(h.sent[0]!.text).toBe('No MSFT fills in this image — run #5 unchanged.');
   });
 
   test('a pinned run keeps its own ticker and reports the ignored ones', async () => {

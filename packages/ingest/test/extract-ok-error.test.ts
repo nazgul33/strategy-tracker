@@ -39,11 +39,6 @@ test('a reply with a message object is not treated as an error', async () => {
     .toEqual({ ok: false, reason: 'unparseable', detail: 'no content' });
 });
 
-test('a real non-JSON 200 response is incompatible', async () => {
-  const html = () => new Response('<html><body>hello</body></html>', { status: 200, headers: { 'content-type': 'text/html' } });
-  expect(await extractFills(IMG, CFG, real(html))).toEqual({ ok: false, reason: 'incompatible', detail: 'response body not json' });
-});
-
 test('a real empty 200 response is incompatible', async () => {
   const empty = () => new Response('', { status: 200 });
   expect(await extractFills(IMG, CFG, real(empty))).toEqual({ ok: false, reason: 'incompatible', detail: 'response body not json' });

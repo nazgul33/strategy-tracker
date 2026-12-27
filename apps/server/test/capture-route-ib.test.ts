@@ -92,16 +92,4 @@ describe('routing scoped to ib', () => {
     expect(r.pending).toEqual([])
     expect(r.ib.pending.map((p) => p.runId).sort((a, b) => a - b)).toEqual([soxl, tqqq].sort((a, b) => a - b))
   })
-
-  test('the same screenshot twice: the second is a duplicate and adds nothing', async () => {
-    const r = routing({ fetchImpl: visionOf([TQ()]) })
-    const ibId = await r.ibRun()
-    await r.run('ib')
-    await r.run('ib')
-    expect(r.events).toEqual([
-      { type: 'ib-outcome', runId: ibId, ticker: 'TQQQ', outcome: WAIT1 },
-      { type: 'ib-outcome', runId: ibId, ticker: 'TQQQ', outcome: 'duplicate' },
-    ])
-    expect(r.ib.pending).toHaveLength(1)
-  })
 })

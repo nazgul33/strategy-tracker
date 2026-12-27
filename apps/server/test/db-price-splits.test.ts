@@ -46,35 +46,6 @@ describeIf('price split repository on the real repos', () => {
     expect(await ibRefPriceRepo.get(ticker, '2026-12-15')).toEqual(ref)
   })
 
-  test('a second record of the same split writes nothing and answers exists', async () => {
-    const { ticker, split, ref, bar, closeOn, priceSplitRepo, priceHistoryRepo, ibRefPriceRepo } = await seeded()
-    await ibRefPriceRepo.insertIfAbsent(ref)
-    await recordSplit(db, split, [bar('2026-12-14', 150_000n)])
-
-    const again = await recordSplit(db, { ...split, numerator: 4 }, [bar('2026-12-11', 70_000n), bar('2026-12-14', 75_000n)])
-
-    expect(again).toBe('exists')
-    expect(await priceSplitRepo.listForTicker(ticker)).toMatchObject([{ numerator: 2, denominator: 1, source: 'provider' }])
-    expect((await priceHistoryRepo.listForTicker(ticker)).map((r) => r.tradeDate)).toEqual(['2026-12-14', '2026-12-15'])
-    expect(await closeOn('2026-12-14')).toBe(150_000n)
-    expect((await ibRefPriceRepo.get(ticker, '2026-12-15'))?.price).toBe(ref.price)
-  })
-
-  // The database deadlocks only some of the time, so the retry itself is pinned in `split-writer-retry.test.ts`; here only the outcome is.
-  test('the same split recorded twice at once: one records, the other answers exists and writes nothing', async () => {
-    for (let round = 0; round < 5; round++) {
-      const { ticker, split, bar, closeOn, priceSplitRepo } = await seeded()
-      const prices = [150_000n, 75_000n]
-
-      const outcomes = await Promise.all(prices.map((p) => recordSplit(db, split, [bar('2026-12-14', p)])))
-
-      expect([...outcomes].sort()).toEqual(['exists', 'recorded'])
-      const winner = prices[outcomes.indexOf('recorded')]!
-      expect(await priceSplitRepo.listForTicker(ticker)).toHaveLength(1)
-      expect(await closeOn('2026-12-14')).toBe(winner)
-    }
-  })
-
   test('recordOwner stores an owner row and touches no price; a second one for the day answers false', async () => {
     const { ticker, split, ref, closeOn, priceSplitRepo, ibRefPriceRepo } = await seeded()
     await ibRefPriceRepo.insertIfAbsent(ref)

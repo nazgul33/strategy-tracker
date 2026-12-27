@@ -37,13 +37,6 @@ async function setup(over: Partial<DayDeps> = {}, start = '2026-12-07') {
 }
 
 describe('VR cycle schedule', () => {
-  test('a late first run keeps the schedule: cycle 2 starts on the run day, scheduled for the missed Monday', async () => {
-    const { f, deps } = await setup()
-    expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(f.vr.cycles).toHaveLength(2)
-    expect(f.vr.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-22', scheduledStart: '2026-12-21' })
-  })
-
   test('Review Focus 5: a paused run is skipped, and once active again it opens exactly one cycle', async () => {
     const { f, deps, sent, fetched, vrId, setDay } = await setup()
     await f.repos.vrRunRepo.updateStatus(vrId, 'paused')

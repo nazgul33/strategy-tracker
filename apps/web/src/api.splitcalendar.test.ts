@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
+import { ApiError } from './api';
 import type { Http } from './api';
 import { createSplitCalendarApi } from './api.splitcalendar';
 
@@ -26,7 +26,8 @@ describe('splitCalendarApi', () => {
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
   });
 
-  test('a board without refusal is still a board; with one it is passed through', async () => {
+  test('a board without refusal or never read is still a board; with a refusal it is passed through', async () => {
+    expect(await recorder(200, { ...BOARD, readAt: null }).api.board()).toEqual({ ...BOARD, readAt: null });
     expect(await recorder(200, { ...BOARD, refusal: null }).api.board()).toEqual({ ...BOARD, refusal: null });
     const refusal = {
       token: 'a1b2c3d4e5f6', since: '2026-12-09T13:00:00.000Z', listed: 12, missing: 9,
@@ -57,10 +58,6 @@ describe('splitCalendarApi', () => {
     expect(await recorder(200, { ok: true }).api.answerRefusal('keep', 'a1b2c3d4e5f6').catch((e: unknown) => e)).toMatchObject({ status: 200, code: 'http-200' });
   });
 
-  test('a board that was never read has a null readAt', async () => {
-    expect(await recorder(200, { ...BOARD, readAt: null }).api.board()).toMatchObject({ readAt: null });
-  });
-
   test('decide sends POST /api/split-calendar/:id/decision with the action as a JSON body and the session header', async () => {
     const { calls, api } = recorder(200, { ok: true });
     expect(await api.decide(7, 'dismiss')).toBeUndefined();
@@ -71,18 +68,6 @@ describe('splitCalendarApi', () => {
     const headers = new Headers(calls[0]!.init?.headers);
     expect(headers.get('authorization')).toBe('Bearer t');
     expect(headers.get('content-type')).toBe('application/json');
-  });
-
-  test.each(['dismiss', 'restore', 'watch', 'ack'] as const)('decide sends the action %s as it is', async (action) => {
-    const { calls, api } = recorder(200, { ok: true });
-    await api.decide(3, action);
-    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ action });
-  });
-
-  test('decide rejects with the ApiError of a 409 not-open, a 404 and a 400', async () => {
-    expect(await recorder(409, { error: 'not-open' }).api.decide(1, 'watch').catch((e: unknown) => e)).toMatchObject({ status: 409, code: 'not-open' });
-    expect(await recorder(404, { error: 'not-found' }).api.decide(1, 'watch').catch((e: unknown) => e)).toMatchObject({ status: 404, code: 'not-found' });
-    expect(await recorder(400, { error: 'invalid-body' }).api.decide(1, 'watch').catch((e: unknown) => e)).toMatchObject({ status: 400, code: 'invalid-body' });
   });
 
   const malformed: [string, unknown][] = [
@@ -100,22 +85,4 @@ describe('splitCalendarApi', () => {
       expect(err).toMatchObject({ status: 200, code: 'http-200' });
     });
   }
-
-  test('a 200 with a non-JSON body rejects with an ApiError', async () => {
-    const http: Http = async () => new Response('<html>sign in</html>', { status: 200, headers: { 'content-type': 'text/html' } });
-    expect(await createSplitCalendarApi(http, { getToken: () => 't' }).board().catch((e: unknown) => e)).toBeInstanceOf(ApiError);
-  });
-
-  test('a 401 rejects with the ApiError the pages turn into the sign-in page', async () => {
-    expect(await recorder(401, { error: 'unauthorized' }).api.board().catch((e: unknown) => e)).toMatchObject({ status: 401, code: 'unauthorized' });
-  });
-
-  test('a fetch that throws rejects with NetworkError', async () => {
-    const http: Http = async () => {
-      throw new TypeError('offline');
-    };
-    const api = createSplitCalendarApi(http, { getToken: () => 't' });
-    expect(await api.board().catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
-    expect(await api.decide(1, 'dismiss').catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
-  });
 });

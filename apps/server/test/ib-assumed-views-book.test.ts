@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { feeCents } from '@st/core/money'
-import { assumedDayViews, assumedForPlan } from '../src/domain/ib/assumed-views'
+import { assumedForPlan } from '../src/domain/ib/assumed-views'
 import { logRow } from '../src/domain/ib/day-log'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { A_COST_PPM, A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
@@ -15,28 +15,6 @@ const TP_FEE = feeCents(362_000n, 75, A_COST_PPM)
 const SEEN = { by: 'candle', startAt: nyAt(FRI, '10:00'), session: 'regular' } as const
 
 describe('book: every order of a day with its outcome', () => {
-  it('book equals rows for an unflagged and a misfit day', async () => {
-    const s = await assumedSetup()
-    await s.fill('buy', 100, 315_000n, A_START)
-    await s.sent(A_DAY, DAY_ORDERS)
-    await s.close(A_DAY, 310_200n, 318_000n)
-    const day = assumedOf(await s.partsAt(A_NEXT)).days[0]!
-    expect(day.rows).toHaveLength(4)
-    expect(day.book).toEqual(day.rows)
-
-    const m = await assumedSetup()
-    await m.fill('buy', 20, 315_000n, A_START)
-    await m.sent(A_DAY, [order('sell', 'moc', 'quarter', null, 25)])
-    await m.close(A_DAY, 310_200n)
-    const misfit = assumedOf(await m.partsAt(A_NEXT)).days[0]!
-    expect(misfit.flag).toBe('misfit')
-    expect(misfit.rows).toHaveLength(1)
-    expect(misfit.book).toEqual(misfit.rows)
-    // The view carries the same list in its own form.
-    const [view] = assumedDayViews(assumedOf(await m.partsAt(A_NEXT)), A_NEXT)
-    expect(view!.book).toEqual(view!.rows)
-  })
-
   it('a no-close day\'s book is judged with a null close: MOC filled with no price, LOC uncertain, a candle-seen take-profit filled', async () => {
     const s = await assumedSetup()
     const k = candlesKit(s.f, s.runId, A_TICKER)
@@ -53,14 +31,6 @@ describe('book: every order of a day with its outcome', () => {
       { order: DAY_ORDERS[0]!, outcome: 'uncertain', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false },
       { order: TP, outcome: 'filled', fillPrice: 362_000n, feeCents: TP_FEE, place: 'before-close', seen: SEEN, highReached: false },
     ])
-  })
-
-  it('a bad-log day lists none', async () => {
-    const s = await assumedSetup()
-    await s.sent(A_DAY, 'not json')
-    await s.close(A_DAY, 310_200n)
-    const day = assumedOf(await s.partsAt(A_NEXT)).days[0]!
-    expect(day).toMatchObject({ flag: 'bad-log', rows: [], book: [] })
   })
 })
 

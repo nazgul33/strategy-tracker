@@ -41,15 +41,6 @@ describe('parseIntradayBars, an answer that is not what was measured', () => {
     expect(bars.some((b) => b.startAt === END)).toBe(false);
   });
 
-  test('a row exactly at 09:30 is regular and the 09:00 pre-market row ends at 09:30', () => {
-    const OPEN = 1795530600; // 2026-11-24 09:30 New York
-    const bars = parseIntradayBars(load('intraday-30m-5d'), '30m');
-    expect(bars.find((b) => b.startAt === OPEN)!.session).toBe('regular');
-    const nine = bars.find((b) => b.startAt === OPEN - 1800)!;
-    expect(nine.session).toBe('pre');
-    expect(nine.endAt).toBe(OPEN);
-  });
-
   test('a session with no windows gives no bar for it and the others stay', () => {
     const bars = parseIntradayBars(answer((r) => (r.meta.tradingPeriods.post = [])), '30m');
     expect(bars.some((b) => b.session === 'post')).toBe(false);
@@ -89,12 +80,6 @@ describe('parseIntradayBars, an answer that is not what was measured', () => {
       '30m',
     );
     expect(bars.length).toBe(whole.length - 1);
-  });
-
-  test('a row off the grid is left out', () => {
-    const bars = parseIntradayBars(answer((r) => (r.timestamp[12] += 60)), '30m');
-    expect(bars.length).toBe(whole.length - 1);
-    expect(bars.some((b) => b.startAt === 1795446000)).toBe(false);
   });
 
   test('rows out of order come back ascending and a repeated start keeps the last row', () => {

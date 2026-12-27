@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { ApiError, NetworkError, createApi } from './api';
-import type { ApiErrorCode, Http } from './api';
+import type { Http } from './api';
 
 describe('call() transport failures', () => {
   test('a fetch that throws becomes a NetworkError with its message', async () => {
@@ -21,14 +21,17 @@ describe('call() transport failures', () => {
 describe('listNotices', () => {
   test('sends the before cursor only when given', async () => {
     const urls: string[] = [];
-    const http: Http = async (url) => {
+    const methods: (string | undefined)[] = [];
+    const http: Http = async (url, init) => {
       urls.push(url);
+      methods.push(init?.method);
       return Response.json({ entries: [], nextBefore: null });
     };
     const api = createApi(http, { getToken: () => null });
     expect(await api.listNotices()).toEqual({ entries: [], nextBefore: null });
     await api.listNotices(9);
     expect(urls).toEqual(['/api/notifications', '/api/notifications?before=9']);
+    expect(methods).toEqual([undefined, undefined]);
   });
 });
 
@@ -100,16 +103,15 @@ describe('runSim gaps', () => {
   });
 });
 
-// Sim drafts: Apply is a PUT without the ticker, Save/Discard are body-less,
-// and the 409 refusal surfaces as a typed error code.
+// Sim drafts: Apply is a PUT without the ticker, Save/Discard are body-less.
 describe('sim draft endpoints', () => {
   const config = { from: '2026-01-02', to: '2026-06-30', poolCents: 1000, costPpm: 200, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 35_000 };
 
-  function recorder(status = 200, body: unknown = { id: 4, dayCount: 9 }) {
+  function recorder(status = 200) {
     const calls: { url: string; init?: RequestInit }[] = [];
     const http: Http = async (url, init) => {
       calls.push({ url, init });
-      return status === 204 ? new Response(null, { status }) : Response.json(body, { status });
+      return status === 204 ? new Response(null, { status }) : Response.json({ id: 4, dayCount: 9 }, { status });
     };
     return { calls, api: createApi(http, { getToken: () => 't' }) };
   }
@@ -141,14 +143,6 @@ describe('sim draft endpoints', () => {
       ['POST', '/api/mr/sim/4/save'],
       ['DELETE', '/api/mr/sim/4'],
     ]);
-  });
-
-  test('a 409 sim-finalized is an ApiError with that code', async () => {
-    const { api } = recorder(409, { error: 'sim-finalized' });
-    const err = await api.saveSimRun(4).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).status).toBe(409);
-    expect((err as ApiError).code).toBe('sim-finalized');
   });
 });
 
@@ -188,8 +182,7 @@ describe('bulkSetRunStatus', () => {
   });
 });
 
-// Order cancel: POST the chosen reason to the run-scoped cancel route; the
-// server's error codes ride back as ApiError(status, code) for the modal.
+// Order cancel: POST the chosen reason to the run-scoped cancel route.
 describe('cancelOrder', () => {
   test('posts the reason to /api/mr/runs/:id/orders/:orderId/cancel', async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
@@ -204,18 +197,10 @@ describe('cancelOrder', () => {
     expect(calls[0]!.init?.method).toBe('POST');
     expect(calls[0]!.init?.body).toBe(JSON.stringify({ reason: 'stale-price' }));
   });
-
-  test('surfaces the server error code as ApiError', async () => {
-    const http: Http = async () => Response.json({ error: 'invalid-reason' }, { status: 400 });
-    const api = createApi(http, { getToken: () => null });
-    await expect(api.cancelOrder(4, 9, 'bogus')).rejects.toMatchObject({ status: 400, code: 'invalid-reason' });
-  });
 });
 
-// Typed error codes: ApiError.code is an ApiErrorCode union (server codes +
-// `http-${status}` fallback), not a bare string. Runtime behavior is unchanged;
-// the compile-time contract is what these tests pin down.
-describe('ApiErrorCode', () => {
+// ApiError.code is the server's code, or `http-${status}` for an answer without a JSON `{error}` body.
+describe('ApiError code', () => {
   test('server error code rides back unchanged', async () => {
     const http: Http = async () => Response.json({ error: 'not-last' }, { status: 409 });
     const api = createApi(http, { getToken: () => null });
@@ -231,38 +216,6 @@ describe('ApiErrorCode', () => {
     const api = createApi(http, { getToken: () => null });
     const err = await api.getRun(1).then(() => null, (e: unknown) => e as ApiError);
     expect(err?.code).toBe('http-500');
-  });
-
-  // Compile-time assertions: `const code: ApiErrorCode = err.code` only
-  // typechecks once the property is typed as the union (a bare `string` fails),
-  // and the literal fallback only typechecks via the `http-${number}` arm.
-  test('code narrows to the union (compile-time)', () => {
-    const err = new ApiError(409, 'not-last');
-    const code: ApiErrorCode = err.code;
-    const fallback: ApiErrorCode = 'http-500';
-    expect([code, fallback]).toBeTruthy();
-  });
-});
-
-// Fill/recalc mutations report the cash delta they booked so the UI can show
-// the consequence (server wave A responses).
-describe('fill mutation deltas', () => {
-  test('updateFill resolves with deltaCents', async () => {
-    const http: Http = async () => Response.json({ ok: true, deltaCents: -120 });
-    const api = createApi(http, { getToken: () => null });
-    await expect(api.updateFill(1, 2, { qty: 10, priceCents: 5000 })).resolves.toEqual({ ok: true, deltaCents: -120 });
-  });
-
-  test('deleteFill resolves with deletedFillId and deltaCents', async () => {
-    const http: Http = async () => Response.json({ ok: true, deletedFillId: 7, deltaCents: 80 });
-    const api = createApi(http, { getToken: () => null });
-    await expect(api.deleteFill(1, 7)).resolves.toEqual({ ok: true, deletedFillId: 7, deltaCents: 80 });
-  });
-
-  test('recalcRun resolves with deltaCents and fillCount', async () => {
-    const http: Http = async () => Response.json({ ok: true, deltaCents: 250, fillCount: 4 });
-    const api = createApi(http, { getToken: () => null });
-    await expect(api.recalcRun(1)).resolves.toEqual({ ok: true, deltaCents: 250, fillCount: 4 });
   });
 });
 

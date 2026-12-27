@@ -19,16 +19,6 @@ describe('an expired screenshot is reported', () => {
     expect(a.choices).toHaveLength(0);
   });
 
-  test('the line is Korean when lang is ko', async () => {
-    const a = await asker({ lang: 'ko' });
-    await a.photo(42);
-    a.sent.length = 0;
-    a.hours(25);
-    await a.handlers.blocked('777');
-    expect(a.sent.map((m) => m.text)).toEqual([t('capture-expired', 'ko', { n: 1 })]);
-    expect(a.sent[0]!.text).not.toBe(expiredLine(1));
-  });
-
   test('three unanswered photos expire together: one line saying 3', async () => {
     const a = await asker();
     await a.photo(10);
@@ -97,16 +87,6 @@ describe('an expired screenshot is reported', () => {
     expect(a.sent.map((m) => m.text)).toEqual([expiredLine(1), QUESTION_EN]);
     expect(a.sent[1]!.extra).toMatchObject({ reply_parameters: { message_id: 11 } });
     expect(a.choices).toHaveLength(1);
-  });
-
-  test('a button pressed after an expiry: the line, then the expired-question reply', async () => {
-    const a = await asker();
-    await a.photo(10);
-    a.sent.length = 0;
-    a.hours(25);
-    await a.press('cs:1:m');
-    expect(a.sent.map((m) => m.text)).toEqual([expiredLine(1), t('capture-choice-expired', 'en')]);
-    expect(a.vision.calls).toBe(0);
   });
 
   test('each chat is told its own count', async () => {

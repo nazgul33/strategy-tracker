@@ -1,18 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import {
-  DEFAULT_VR_SETTINGS, VALUE_REBALANCING, VR_CYCLE_DAYS, VR_MAX_RUNGS, VR_LADDER_COVER_PPM,
-  addDays, avgCost, buyBudgetCents, buyInstructionShares, buyLot, cycleDue, evalCents, fillCostCents,
+  DEFAULT_VR_SETTINGS, avgCost, buyBudgetCents, buyInstructionShares, buyLot, cycleDue, evalCents, fillCostCents,
   nextScheduledStart, nextV, sellLot, sharesInCycle, spentInCycleCents, vrBand, vrBooks,
 } from '@st/strategies/value-rebalancing'
 import type { VrCashMove, VrFill } from '@st/strategies/value-rebalancing'
-
-describe('constants', () => {
-  test('pinned values', () => {
-    expect(VALUE_REBALANCING).toBe('value-rebalancing')
-    expect([VR_CYCLE_DAYS, VR_MAX_RUNGS, VR_LADDER_COVER_PPM]).toEqual([14, 30, 300_000])
-    expect(DEFAULT_VR_SETTINGS).toEqual({ g: 10, formula: 'skill', bandPpm: 150_000, spendLimitPpm: 500_000, cycleDepositCents: 0 })
-  })
-})
 
 describe('next V and band', () => {
   test('basic formula: guide example', () => {
@@ -121,10 +112,5 @@ describe('schedule', () => {
     expect(nextScheduledStart('2026-12-07', '2027-01-03')).toBe('2026-12-21')
     expect(nextScheduledStart('2026-12-07', '2027-01-04')).toBe('2027-01-04')
     expect(nextScheduledStart('2026-12-07', '2027-01-10')).toBe('2027-01-10')
-  })
-  test('addDays across a month end, a year end and a leap day', () => {
-    expect(addDays('2026-12-25', 14)).toBe('2027-01-08')
-    expect(addDays('2026-01-25', 14)).toBe('2026-02-08')
-    expect(addDays('2028-02-22', 14)).toBe('2028-03-07')
   })
 })

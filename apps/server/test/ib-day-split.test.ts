@@ -14,12 +14,14 @@ describe('the IB 04:30 job: the split check', () => {
       id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'closes', priceBefore: 100_000n, priceAfter: 50_000n,
     }])
     expect(f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['paused', IB_TODAY]])
-    expect(JSON.parse(f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'paused', cycleSeq: 1 })
+    expect(JSON.parse(f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'paused', cycleSeq: 1, assumedSplits: [] })
     expect(sent).toHaveLength(1)
-    expect(sent[0]).toContain('$10.00')
-    expect(sent[0]).toContain('$5.00')
-    expect(sent[0]).toContain('paused')
-    expect(sent[0]).not.toContain('Buy ')
+    expect(sent[0]!.split('\n')).toEqual([
+      '⚠️ Tq  TQQQ — prices moved like a stock split, and the provider reports none. The run is paused.',
+      'The last two closes: 2026-12-04 $10.00, 2026-12-07 $5.00.',
+      'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split by hand, fix shares and price, or say there was no split.',
+    ])
+    expect(f.priceSplits).toEqual([])
     expect(f.notifications[0]).toMatchObject({ runId, text: sent[0] })
     expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
     expect(fetched).toEqual(['TQQQ'])
@@ -101,15 +103,21 @@ describe('the IB 04:30 job: the split check', () => {
   test('two trading days without a close, an older one stored and the fetch failing: an early pass skips and holds the day (no-data), it does not pause the run', async () => {
     const restore = silence()
     try {
-      const { f, deps, sent, fetched, runId } = await ibDaySetup({}, { close: 'throw' })
+      const { f, deps, sent, fetched, preCalls, runId } = await ibDaySetup({}, { close: 'throw' })
       await seedCloses(f, 'TQQQ', [['2026-12-03', 100_000n]])
       expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
+      expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
+      expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
       expect(fetched).toEqual(['TQQQ', 'TQQQ'])
       expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', holdReason: null })
       expect(f.ib.holds).toEqual([{ id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
       expect(f.ib.logs.map((l) => l.kind)).toEqual(['skipped'])
-      expect(JSON.parse(f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'no-close' })
+      expect(JSON.parse(f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'no-close', cycleSeq: 1 })
       expect(sent).toHaveLength(1)
+
+      expect(await runIbMorning(deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
+      expect(await f.repos.ibRunRepo.get(runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(f.ib.holds.map((h) => h.reason)).toContain('split-suspected')
     } finally {
       restore()
     }

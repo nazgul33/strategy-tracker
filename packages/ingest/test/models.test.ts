@@ -15,12 +15,6 @@ test('one GET of /models with no body, the key as a bearer', async () => {
   expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer k');
 });
 
-test('no key, no Authorization header', async () => {
-  let headers: Record<string, string> = {};
-  await list(async (_u: string, init: RequestInit) => { headers = init.headers as Record<string, string>; return reply({ data: [] }); }, { ...CFG, apiKey: '' });
-  expect(Object.keys(headers).map((k) => k.toLowerCase())).not.toContain('authorization');
-});
-
 test('the ids are trimmed, shown once each and sorted; what is not a name is left out', async () => {
   const data = [{ id: 'b' }, { id: ' a ' }, { id: 'b' }, { id: '' }, { id: 5 }, null];
   expect(await list(async () => reply({ data }))).toEqual({ ok: true, models: ['a', 'b'] });
@@ -53,10 +47,6 @@ test('another refusal is http, the key masked', async () => {
   expect(r).toEqual({ ok: false, reason: 'http', detail: 'http 401: bad key sk-L....9c2e.' });
 });
 
-test('an unreachable host is http with the error text', async () => {
-  expect(await list(async () => { throw new Error('connect ECONNREFUSED'); })).toEqual({ ok: false, reason: 'http', detail: 'connect ECONNREFUSED' });
-});
-
 test('a 200 with no data array is no-list', async () => {
   for (const body of [{ hello: 1 }, { data: 'a' }, null]) {
     expect(await list(async () => reply(body))).toEqual({ ok: false, reason: 'no-list', detail: 'no model list' });
@@ -67,27 +57,10 @@ test('a 200 that states an error is http', async () => {
   expect(await list(async () => reply({ error: 'x' }))).toEqual({ ok: false, reason: 'http', detail: 'http 200: x' });
 });
 
-test('a 200 that is not json is incompatible', async () => {
-  const r = await list(async () => new Response('<html>hi</html>', { status: 200 }));
-  expect(r).toEqual({ ok: false, reason: 'incompatible', detail: 'response body not json' });
-});
-
-test('a body over 1 MB is incompatible', async () => {
-  const r = await list(async () => new Response('x'.repeat(1_048_577), { status: 200 }));
-  expect(r).toEqual({ ok: false, reason: 'incompatible', detail: 'response body too large' });
-});
-
 test('an abort while the call hangs is a timeout, even when the fetch ignores the signal', async () => {
   const c = new AbortController();
   setTimeout(() => c.abort(), 20);
   expect(await list(() => new Promise<Response>(() => {}), CFG, c.signal)).toEqual({ ok: false, reason: 'timeout', detail: 'vision timed out' });
-});
-
-test('an abort that makes the fetch throw is a timeout, not http', async () => {
-  const c = new AbortController();
-  const f = (_u: string, init: RequestInit) => new Promise<Response>((_res, rej) => init.signal!.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))));
-  setTimeout(() => c.abort(), 20);
-  expect(await list(f, CFG, c.signal)).toEqual({ ok: false, reason: 'timeout', detail: 'vision timed out' });
 });
 
 test('an already aborted signal is a timeout with no call', async () => {

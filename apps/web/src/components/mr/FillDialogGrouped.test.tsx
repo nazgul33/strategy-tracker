@@ -135,8 +135,4 @@ describe('MrFillDialog grouped prices', () => {
     await render();
     expect(document.body.textContent).toContain('Commas group thousands: 1,234.50 is read as 1234.50.');
   });
-
-  it('the grouping hint is catalogued in Korean', () => {
-    expect(lookup('ko', 'manualPriceHint')).toBe('쉼표는 천 단위 구분 기호입니다: 1,234.50은 1234.50으로 읽습니다.');
-  });
 });

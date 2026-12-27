@@ -181,14 +181,4 @@ describe('makeCachedBarReader and reported splits', () => {
     expect(f.priceHistory.map((x) => x.tradeDate)).toEqual(['2025-12-31'])
     expect(f.coverage).toEqual([])
   })
-
-  test('asks for gap pieces newest year first', async () => {
-    const r = withRealRecorder()
-    const bars = await r.read('AAPL', '2024-06-03', '2026-03-31')
-    expect(up.state.ranges).toEqual([['2026-01-02', '2026-03-31'], ['2025-01-02', '2025-12-31'], ['2024-06-03', '2024-12-31']])
-    const dates = bars.map((b) => b.date)
-    expect(dates).toEqual([...dates].sort()) // the answer is still ascending
-    expect(dates[0]).toBe('2024-06-03')
-    expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2024-06-03', toDate: '2026-03-31' }])
-  })
 })

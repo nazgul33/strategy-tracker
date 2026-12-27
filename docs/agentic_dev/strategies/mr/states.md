@@ -140,9 +140,9 @@ stateDiagram-v2
 | `MorningResult` | `weekend`, `closed`, `conflict`, `data-error`, `sent` | [the morning pipeline](engine-morning.md#the-morning-pipeline) |
 | `SimEvent` | `fill`, `skipped` (reason `stop-preempted` or `insufficient-cash`) | [the fill model](sim.md#the-fill-model) |
 - Code: `apps/server/src/db/schema.ts` (`strategyRuns`, `mrBuckets`, `mrOrders`, `mrFills`, `mrPendingFills`, `mrFillCorrections`, `captures`, `mrLedger`, `mrSimRuns`), `apps/server/src/domain/repo-types.ts` (`FillSource`, `CaptureStatus`), `apps/server/src/domain/mr/booking.ts` (`CaptureOutcome`), `apps/server/src/domain/mr/capture-dedup.ts` (`ConflictCorrection`), `apps/server/src/domain/mr/order-type.ts` (`SellOrderType`), `apps/server/src/domain/mr/sell-match.ts` (`AttributionRule`), `apps/server/src/pipeline/day.ts` (`MorningResult`), `apps/server/src/sim/mr-sim.ts` (`SimEvent`)
-- Tests: `apps/server/test/migration-sql-broker-fill-source.test.ts`
+- Tests: `apps/server/test/db-broker-fill-source.test.ts`
 
 ## Removed or legacy
-- Run status `done`: removed from the enum (migrated to `closed`); `PATCH /api/mr/runs/:id` still reads an unknown stored status as having no move (`?? []`), so such a row answers 409.
+- Run status `done`: removed from the enum (migrated to `closed`).
 - `captures.status` `pending`, `duplicate` and `confirmed`: no code writes them now; a row stored by an older version may hold one (a capture answered `duplicate` once got a row of its own).
 - Order status `skipped` and `mr_orders.skip_reason`: `skipped` is not in the enum and no code writes `skip_reason`; the web still gives `skipped` a neutral tone and shows a `skip_reason` with the `orderReason*` labels.

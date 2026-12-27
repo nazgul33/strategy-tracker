@@ -45,5 +45,5 @@ One row per platform and ticker (the primary key): the `order_exchange` and the 
 
 `broker_fills` holds one row per execution: `broker_order_id` (`broker_fills_order_fk`), `exec_no`, `shares`, `price` (BIGINT myriadths), `fee` (INT cents, null), `filled_at`, `created_at`; unique `broker_fills_exec_unique` on (`broker_order_id`, `exec_no`). The six pending and fill tables point to it with `<table>_broker_fill_fk` on `broker_fill_id`, which each also holds unique (`<table>_broker_fill_unique`). The instants of the three tables are read as epoch milliseconds, like the accounts'.
 - Code: `apps/server/src/db/schema-broker-orders.ts` (`runBrokers`, `brokerOrders`, `brokerFills`), `apps/server/src/domain/broker/repo-types.ts` (`BrokerOrderRow`, `BrokerFillRow`, `RunBrokerRow`, `BrokerOrderType`, `BrokerOrderStatus`, `BrokerRoute`, `BrokerLevel`)
-- Tests: `apps/server/test/db-broker-orders.test.ts`, `apps/server/test/migration-sql-broker-orders.test.ts`
+- Tests: `apps/server/test/db-broker-orders.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (Data model)

@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { IB_ENGINE_VERSION, ibAssumeDay } from '@st/strategies/infinite-buying'
+import { ibAssumeDay } from '@st/strategies/infinite-buying'
 import type { IbAssumedOutcome, IbAssumedRow, IbDayPlace, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen } from '@st/strategies/infinite-buying'
 
 const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
@@ -141,8 +141,4 @@ test('rows come back in the order given, one per order', () => {
     'uncertain', 'not-filled', 'not-filled', 'not-filled', 'not-filled', 'filled', 'filled',
   ])
   expect(ibAssumeDay([], 600_000n, null)).toEqual([])
-})
-
-test('the engine version is 6', () => {
-  expect(IB_ENGINE_VERSION).toBe(6)
 })

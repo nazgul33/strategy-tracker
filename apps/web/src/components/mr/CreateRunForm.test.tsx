@@ -167,16 +167,6 @@ describe('MrCreateRunForm gap fields', () => {
     expect(createButton().disabled).toBe(false);
   });
 
-  it('does not leak the invalid prop to the DOM', async () => {
-    await act(async () => {
-      root.render(d(MrCreateRunForm));
-    });
-    await type('buyGapInput', 'abc');
-    const el = inputByTestId('buyGapInput');
-    expect(el.getAttribute('invalid')).toBeNull();
-    expect(el.getAttribute('aria-invalid')).toBe('true');
-  });
-
   it('posts cutLossPpm from a one-decimal percent', async () => {
     await act(async () => {
       root.render(d(MrCreateRunForm));

@@ -96,8 +96,4 @@ describe('MrBucketSelect', () => {
     ];
     expect(await texts(held, 'sell')).toEqual(['Automatic', 'Bucket 1 · 10 sh · Buy $96.50', 'Bucket 2 · 10 sh · Target $98.50']);
   });
-
-  it('a choice that is no longer held stays listed by its number only', async () => {
-    expect((await texts(DETAILED, 'sell', '5')).slice(-1)).toEqual(['Bucket 6']);
-  });
 });

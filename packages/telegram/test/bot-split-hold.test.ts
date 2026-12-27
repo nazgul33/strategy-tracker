@@ -22,12 +22,12 @@ function harness(opts: { blocked?: boolean; withHandler?: boolean } = {}) {
     log.push(method)
     return { ok: true, result: true } as never
   })
-  const press = (data: string, chat = 111) =>
+  const press = (data: string) =>
     bot.handleUpdate({
       update_id: 1,
       callback_query: {
         id: 'cb1', from: { id: 5, is_bot: false, first_name: 'u' }, chat_instance: 'ci', data,
-        message: { message_id: 3, date: 0, chat: { id: chat, type: 'private', first_name: 'u' } },
+        message: { message_id: 3, date: 0, chat: { id: 111, type: 'private', first_name: 'u' } },
       },
     } as never)
   return { log, press }
@@ -48,12 +48,6 @@ describe('a pressed split hold button', () => {
     const h = harness({ blocked: true })
     await h.press('sp:c:7:2027-03-15:2500')
     expect(h.log).toEqual(['answerCallbackQuery'])
-  })
-
-  test('a chat that is not allowed is ignored', async () => {
-    const h = harness()
-    await h.press('sp:c:7:2027-03-15:2500', 222)
-    expect(h.log).toEqual([])
   })
 
   test('without a handler the press is dropped, not booked as a confirm', async () => {

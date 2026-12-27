@@ -81,6 +81,9 @@ describe('a failing run list and the stored run tickers', () => {
     const list = await tickerList(t.deps, async () => { throw new Error('owner down') }, async () => { throw new Error('sim down') }, 'split decisions')
     expect(list).toEqual({ tickers: [{ ticker: 'MMM', source: 'run' }], runsFailed: false })
     expect(lines(err)).toEqual(['split decisions: owner list failed: Error: owner down', 'split decisions: sim list failed: Error: sim down'])
+    // a failing sim list keeps the tickers of the other lists
+    const rest = await tickerList(t.deps, async () => ['BBB'], async () => { throw new Error('sim down') }, 'split decisions')
+    expect(rest.tickers).toEqual([{ ticker: 'MMM', source: 'run' }, { ticker: 'BBB', source: 'owner' }])
   })
 
   test('runsFailed is true when any one of the three run lists threw', async () => {

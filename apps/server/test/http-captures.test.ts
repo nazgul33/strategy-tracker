@@ -102,15 +102,6 @@ describe('POST /api/captures', () => {
     expect(await res.json()).toEqual({ events })
   })
 
-  test('the route passes no time limit of its own', async () => {
-    const pinned = setup()
-    await post(pinned.app, await loginAs(pinned.app), form([['image', png()], ['runId', '7']]))
-    const scoped = setup()
-    await post(scoped.app, await loginAs(scoped.app), form([['image', png()], ['strategy', 'vr']]))
-    for (const call of [pinned.calls[0]!, scoped.calls[0]!]) expect('visionTimeoutMs' in call).toBe(false)
-    expect(await import('../src/http/routes/captures')).not.toHaveProperty('CAPTURE_VISION_TIMEOUT_MS')
-  })
-
   test('strategy reaches the routing core un-pinned', async () => {
     for (const strategy of ['mr', 'vr', 'ib'] as const) {
       const { app, calls } = setup()

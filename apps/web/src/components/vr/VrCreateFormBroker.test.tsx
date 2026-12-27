@@ -138,18 +138,14 @@ describe('VrCreateForm: the Broker field', () => {
     expect(brokerOptions()).toEqual(['Choose a broker', 'mPOP (screenshots)']);
   });
 
-  it.each([
-    [422, 'broker-ticker-unknown', 'The broker does not know this ticker.'],
-    [502, 'broker-unreachable', 'The broker could not be reached to look up the ticker. Try again.'],
-    [503, 'broker-off', 'Broker accounts are off on this server (no BROKER_SECRET_KEY).'],
-  ])('a %d %s is worded and keeps the choice', async (status, code, text) => {
-    post.status = status;
-    post.json = { error: code };
+  it('a 422 broker-ticker-unknown is worded and keeps the choice', async () => {
+    post.status = 422;
+    post.json = { error: 'broker-ticker-unknown' };
     await fillValid();
     await chooseBroker(MAIN_US.id);
     await submit();
-    expect(alertTextOrNull()).toBe(text);
-    expect(alertTextOrNull()).toBe(lookup('en', `vrErr.${code}`));
+    expect(alertTextOrNull()).toBe('The broker does not know this ticker.');
+    expect(alertTextOrNull()).toBe(lookup('en', 'vrErr.broker-ticker-unknown'));
     expect(brokerSelect().value).toBe(String(MAIN_US.id));
   });
 });

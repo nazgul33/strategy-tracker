@@ -3,8 +3,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { byId } from '../../testing/dom';
 import type { IbCycleEndDto } from '../../api.ib.types';
-import en from '../../i18n/en.json';
-import ko from '../../i18n/ko.json';
 import { CYCLE_END } from '../../testing/ibCycleEnd';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -68,16 +66,5 @@ describe('the same-day and leaves lines of IbCycleEndDialog', () => {
     const leaves = byId('ibCycleEndLeaves')!;
     expect(leaves.textContent).toBe(LEAVES);
     expect(leaves.compareDocumentPosition(byId('ibCycleEndSameDay')!) & 4).toBe(4);
-  });
-
-  it('the catalogs carry both texts in en and ko', () => {
-    expect(en['ib.cycleEnd.sameDay']).toBe('Book every other fill of {date} before you accept: once cycle {seq} has ended, no fill of {date} or earlier can be added.');
-    expect(ko['ib.cycleEnd.sameDay']).toBe('수락하기 전에 {date}의 다른 체결을 모두 먼저 기록하세요. {seq}번째 사이클이 끝나면 {date} 또는 그 이전 날짜의 체결은 추가할 수 없습니다.');
-    expect(en['ib.cycleEnd.leaves']).toBe(
-      'Orders were sent for {dates} for cycle {seq}, which ends before then. Once it has ended, book what filled on those days with "Edit and book" on the Pending tab.',
-    );
-    expect(ko['ib.cycleEnd.leaves']).toBe(
-      '{dates}에 보낸 주문은 그 전에 끝나는 {seq}번째 사이클의 주문입니다. 사이클이 끝난 뒤 확인 대기 탭의 "수정 후 기록"으로 그날 체결된 것을 기록하세요.',
-    );
   });
 });

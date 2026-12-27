@@ -164,10 +164,6 @@ describe('a failed mask call keeps nothing', () => {
     expect(v.calls()).toBe(1)
   })
 
-  test('the Korean line', async () => {
-    expect(t('capture-not-checked', 'ko')).toMatch(/개인정보/)
-  })
-
   test('vision cleared while the photo waited for its mask job is answered vision-not-configured', async () => {
     let n = 0
     const set = staticVision()

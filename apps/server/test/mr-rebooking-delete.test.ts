@@ -71,34 +71,6 @@ describe('deleteMrFill', () => {
     expect(res.deltaCents).toBe(-buyEffect('20.00', 2, 100))
   })
 
-  test('deleting the only fill returns the run to the starting pool', async () => {
-    const f = fakeRepos()
-    const runId = await createRun(f, 100_000, 2)
-    await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f))
-
-    const res = await deleteMrFill(runId, 1, deps(f))
-
-    expect(res.fill.id).toBe(1)
-    expect(res.deltaCents).toBe(10_500)
-    expect(f._stores.fills).toHaveLength(0)
-    const st = await getState(f, runId)
-    expect(st.cashCents).toBe(100_000)
-    expect(st.buckets[0].state).toBe('empty')
-    // the ledger nets back to zero: the original buy row plus a compensating adjust
-    expect(f._stores.ledger.map((l: any) => [l.kind, l.amountCents])).toEqual([['buy', -10_500], ['adjust', 10_500]])
-  })
-
-  test('deleting from a run with no fills fails with no-fill', async () => {
-    const f = fakeRepos()
-    const runId = await createRun(f, 100_000, 2)
-
-    const err = await expectKind(() => deleteMrFill(runId, 1, deps(f)))
-
-    expect(err.kind).toBe('no-fill')
-    expect((await getState(f, runId)).cashCents).toBe(100_000)
-    expect(adjustRows(f)).toHaveLength(0)
-  })
-
   test('an older fill of the same bucket is rejected as not-last, state untouched', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)

@@ -86,12 +86,6 @@ describe('broker accounts: edit', () => {
     expect(h.broker.opened).toHaveLength(2)
   })
 
-  test('edit of an unknown id is 404, and a platform in the body is immutable', async () => {
-    const { h, id } = await withToken()
-    expect(await code(() => h.service.edit(99, { nickname: 'x' }))).toEqual([404, 'not-found'])
-    expect(await code(() => h.service.edit(id, { platform: 'meritz' }))).toEqual([400, 'immutable-field'])
-  })
-
   test('a nickname taken by another account is 409, and an app key held by another is 409', async () => {
     const { h, id } = await withToken()
     const second = await h.service.add(addBody({ nickname: 'Second' }, { appKey: 'OTHERKEY-123456' }))

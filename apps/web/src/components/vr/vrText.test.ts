@@ -2,7 +2,6 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   VR_DEFAULT_SETTINGS_TEXT,
-  formulaLabelKey,
   halfCents,
   parseVrSettingsText,
   ppmInputText,
@@ -39,11 +38,6 @@ describe('vrText', () => {
     expect(halfCents(1001)).toBe(500);
   });
 
-  it('labels the formulas', () => {
-    expect(formulaLabelKey('basic')).toBe('vr.formulaBasic');
-    expect(formulaLabelKey('skill')).toBe('vr.formulaSkill');
-  });
-
   describe('parseVrSettingsText', () => {
     const base = VR_DEFAULT_SETTINGS_TEXT;
     it('converts the defaults', () => {
@@ -57,6 +51,11 @@ describe('vrText', () => {
       expect(parseVrSettingsText({ ...base, band: '100', spendLimit: 'x' })).toEqual({ errorKey: 'vr.invalidBand' });
       expect(parseVrSettingsText({ ...base, spendLimit: '', deposit: 'x' })).toEqual({ errorKey: 'vr.invalidSpendLimit' });
       expect(parseVrSettingsText({ ...base, deposit: '' })).toEqual({ errorKey: 'vr.invalidDeposit' });
+    });
+
+    it('rejects a band of 0 or text, and a spend limit above 100', () => {
+      for (const band of ['0', 'abc']) expect(parseVrSettingsText({ ...base, band })).toEqual({ errorKey: 'vr.invalidBand' });
+      expect(parseVrSettingsText({ ...base, spendLimit: '101' })).toEqual({ errorKey: 'vr.invalidSpendLimit' });
     });
 
     it('accepts the edges: G 1 and 1000, spend limit 0 and 100, a tiny band', () => {

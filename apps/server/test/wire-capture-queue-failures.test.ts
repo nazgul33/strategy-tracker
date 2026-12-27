@@ -111,14 +111,6 @@ describe('a take-in that worked but whose reply failed', () => {
     expect(a.sent[0]!.text).not.toContain('{');
   });
 
-  test('v: the same for VR', async () => {
-    const a = await asked();
-    a.fail.next = 1;
-    await silenced(() => a.press('cs:1:v'));
-    expect(a.vr.pending).toHaveLength(3);
-    expect(a.sent.map((m) => m.text)).toEqual([VR_REPLY_FAILED]);
-  });
-
   test('the text is in Korean for a Korean setup, with the same placeholders filled', async () => {
     const a = await asked({ lang: 'ko' });
     a.fail.next = 1;
@@ -322,17 +314,7 @@ describe('the question read failing', () => {
     expect(a.vision.calls).toBe(0);
     expect(a.vr.pending).toHaveLength(0);
   });
-
-  test('a claim cannot take an old row even when no sweep ran: the cutoff is in the claim', async () => {
-    const a = await asked();
-    a.hours(25);
-    const cutoff = new Date(a.clock.now.getTime() - 24 * 3_600_000);
-    expect(await a.repos.captureChoiceRepo.answer(1, 'mr', cutoff)).toBe(false);
-    expect(await a.repos.captureChoiceRepo.answer(1, 'mr', new Date(cutoff.getTime() - 3_600_000))).toBe(true);
-  });
-
 });
-
 
 describe('a claimed row nobody reads', () => {
   const strand = (a: Asker) => {

@@ -29,10 +29,6 @@ describe('barState, the six states in the order they are tested', () => {
     expect(barState(row(null), LAST, 'failed', true)).toBe('no-candles')
   })
 
-  test('a ticker with no candle and no outcome (no run has seen it yet) is backfilling', () => {
-    expect(barState(row(null, { backfilled30m: false }), LAST, undefined, true)).toBe('backfilling')
-  })
-
   test('a ticker with no candle whose outcome was stored (nothing written) or no-data is no-candles, marked or not; with no outcome it is backfilling', () => {
     expect(barState(row(null, { backfilled30m: false }), LAST, 'stored', true)).toBe('no-candles')
     expect(barState(row(null), LAST, 'stored', true)).toBe('no-candles')

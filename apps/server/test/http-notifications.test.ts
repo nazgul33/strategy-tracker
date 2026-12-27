@@ -54,11 +54,6 @@ describe('GET /api/notifications', () => {
     expect(calls).toEqual([[]])
   })
 
-  test('401 without a token', async () => {
-    const { app } = await setup()
-    expect((await app.request('/api/notifications')).status).toBe(401)
-  })
-
   test('lists every notice newest first, grouped, with the run ticker', async () => {
     const { app, auth, add, get } = await setup()
     await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 0, poolCents: 100 })

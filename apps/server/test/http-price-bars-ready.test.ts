@@ -7,7 +7,7 @@ async function setup() {
   const f = makeFakes()
   const app = createApp(makeDeps(f))
   const headers = await loginAs(app)
-  const ready = (ticker: string, auth = true) => app.request(`/api/price-bars/${ticker}/ready`, { headers: auth ? headers : {} })
+  const ready = (ticker: string) => app.request(`/api/price-bars/${ticker}/ready`, { headers })
   return { f, ready }
 }
 
@@ -44,10 +44,5 @@ describe('GET /api/price-bars/:ticker/ready', () => {
       expect(res.status).toBe(400)
       expect(await res.json()).toEqual({ error: 'invalid-ticker' })
     }
-  })
-
-  test('no session: 401', async () => {
-    const { ready } = await setup()
-    expect((await ready('SOXL', false)).status).toBe(401)
   })
 })

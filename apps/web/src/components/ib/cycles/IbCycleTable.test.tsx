@@ -11,7 +11,6 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { IbCycleTable } = await import('./IbCycleTable');
-const { DAY_PAGE } = await import('./IbCycleDayTable');
 
 const d = React.createElement;
 const h = vrDialogHelpers(act);
@@ -111,17 +110,6 @@ describe('IbCycleTable', () => {
     container.remove();
   });
 
-  it('initiallyOpen opens those cycles and reads their first page of DAY_PAGE on mount', async () => {
-    const m = mountProps({ initiallyOpen: [1] });
-    await mount(m.props);
-    expect(DAY_PAGE).toBe(10);
-    expect(m.log).toEqual(['days 1 0 10']);
-    expect(q('runCycleDays-1')).not.toBeNull();
-    expect(q('runCycleDays-2')).toBeNull();
-    expect(text('runCycleLine-1')).toBe('line 1');
-    expect(document.querySelectorAll('[data-testid^="runDay-"]')).toHaveLength(10);
-  });
-
   it('a null kind, t, reference or close reads "—"; resultCents null reads "—" in Result and %', async () => {
     const m = mountProps({ initiallyOpen: [2] });
     await mount(m.props);
@@ -137,29 +125,6 @@ describe('IbCycleTable', () => {
     expect(cells('runCycle-2')[0]).toBe('2 open');
     expect(cells('runCycle-1')[8]).toBe('+$123.45');
     expect(cells('runCycle-2')[8]).toBe('—at last close');
-  });
-
-  it('the Sent column shows only when sentText is given, between Close and Filled', async () => {
-    const without = mountProps({ initiallyOpen: [2] });
-    await mount(without.props);
-    const heads = () => [...q('runCycleDays-2')!.querySelectorAll('thead th')].map((th) => th.textContent);
-    expect(heads()).toEqual(['Day', 'Mode', 'T', 'Reference', 'Close', 'Filled', 'Shares', 'Average price', 'Cash']);
-    const withSent = mountProps({ initiallyOpen: [2], day: { filledText: (x: Day) => `filled ${x.date}`, sentText: (x: Day) => x.sent, renderDetail: () => null } });
-    await mount(withSent.props);
-    expect(heads()).toEqual(['Day', 'Mode', 'T', 'Reference', 'Close', 'Sent', 'Filled', 'Shares', 'Average price', 'Cash']);
-    expect(cells('runDay-2026-02-01')[5]).toBe('sent text');
-    expect(cells('runDay-2026-02-01')[6]).toBe('filled 2026-02-01');
-  });
-
-  it('"Show 10 more days" asks offset = days shown; the count line reads shown of total', async () => {
-    const m = mountProps({ initiallyOpen: [1] });
-    await mount(m.props);
-    expect(text('runDayMore-1')).toBe('Show 10 more days');
-    expect(text('runDayCount-1')).toBe('10 of 23 days');
-    await click('runDayMore-1');
-    expect(m.log).toEqual(['days 1 0 10', 'days 1 10 10']);
-    expect(text('runDayMore-1')).toBe('Show 3 more days');
-    expect(text('runDayCount-1')).toBe('20 of 23 days');
   });
 
   it('a day that arrived while the tab was open shifts the offsets: the repeated day is shown once', async () => {

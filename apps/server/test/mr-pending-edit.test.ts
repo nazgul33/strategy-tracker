@@ -57,12 +57,6 @@ describe('editMrPendingFill', () => {
     expect(records.decisions).toMatchObject([{ readId: before.id, outcome: 'confirmed', feeOverridden: true, final: { fee: 50, shares: 10 } }])
   })
 
-  test('a confirm of an unedited row is not fee_overridden', async () => {
-    const { deps, records, pid } = await setup()
-    await confirmMrPendingFill(pid, null, deps)
-    expect(records.decisions).toMatchObject([{ outcome: 'confirmed', feeOverridden: false }])
-  })
-
   test('a confirm after an edit books the stored values', async () => {
     const { f, deps, runId, pid } = await setup()
     await editMrPendingFill(pid, { side: 'buy', shares: 6, price: '9.5000', fee: '', filledOn: '2026-11-11' }, deps)

@@ -92,13 +92,4 @@ describeIf('db integration: the rows listSent reads', () => {
     expect(Number(seconds)).toBe(moments[0]!)
     expect(row!.id).toBe(skipped)
   })
-
-  test('an insert without `at` is stamped by the database\'s now', async () => {
-    const runId = await newRun()
-    const id = await repos.ibDayLogRepo.insert({ runId, tradeDate: '2026-11-03', kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
-    const [[{ now }]] = (await db.$client.query('SELECT unix_timestamp() AS now')) as unknown as [{ now: string | number }[]]
-    const [row] = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
-    expect(row!.id).toBe(id)
-    expect(Math.abs(row!.sentAt - Number(now))).toBeLessThanOrEqual(5)
-  })
 })

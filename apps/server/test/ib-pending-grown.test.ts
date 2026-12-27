@@ -49,20 +49,6 @@ describe('a re-read of a partly booked order', () => {
     expect(row.grownFrom).toBe(4)
   })
 
-  test('two booked partials of one order add up in the listed row', async () => {
-    const t = await booked(3, 314_000n)
-    await t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 4, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: 'main', orderPrice: 314_000n })
-    const id = await t.pending({ shares: 10, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })
-    expect((await viewRows(t)).find((r) => r.id === id)!.grownFrom).toBe(7)
-  })
-
-  test('equal shares do not', async () => {
-    const t = await booked(10, 314_000n)
-    const id = await t.pending({ shares: 10, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })
-    const row = (await viewRows(t)).find((r) => r.id === id)
-    expect(row?.grownFrom ?? null).toBeNull()
-  })
-
   test('another order price, or fewer shares, do not', async () => {
     const t = await booked(12, 314_000n)
     const fewer = await t.pending({ shares: 10, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })

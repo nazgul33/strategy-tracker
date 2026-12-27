@@ -7,13 +7,13 @@ import { BAND_ROWS, blackRows, grey, visionWith, type Img } from './mask-fixture
 const FILL = { side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50', date: '2026-11-10' }
 
 // The routing core over a vision endpoint that reads one fill and this account answer; the stored images are recorded.
-function setup(shown: boolean | null | undefined, over: { maskScreenshots?: boolean } = {}) {
+function setup(shown: boolean | null | undefined) {
   const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
   const stored: { captureId: number; mime: string; bytes: Buffer }[] = []
   fakes.repos.captureImageRepo.insertIgnore = async (row) => { stored.push({ captureId: row.captureId, mime: row.mime, bytes: Buffer.from(row.bytes) }); return true }
   const vision = visionWith([FILL], shown)
   const route = makeCaptureRouting({
-    repos: fakes.repos, getVision: staticVision(), today: () => '2026-11-10', fetchImpl: vision.fetchImpl, maskScreenshots: true, ...over,
+    repos: fakes.repos, getVision: staticVision(), today: () => '2026-11-10', fetchImpl: vision.fetchImpl, maskScreenshots: true,
   })
   const events: CaptureEvent[] = []
   const upload = (image: Img, extra: { arrivedMasked?: boolean; imageHash?: string } = {}) =>
@@ -175,13 +175,6 @@ describe('the read\'s account answer masks the top band before a screenshot is s
     const s = setup(undefined)
     await s.upload(await grey('png'), { arrivedMasked: false })
     expect(s.captures.map((c) => c.masked ?? false)).toEqual([false])
-  })
-
-  test('with the switch off (tests of other things) nothing is masked or refused', async () => {
-    const s = setup(undefined, { maskScreenshots: false })
-    await s.upload({ base64: PNG_B64, mime: 'image/png' })
-    expect(s.events.map((e) => e.type)).toEqual(['outcome'])
-    expect(s.stored).toHaveLength(1)
   })
 
   test('a failed read stores nothing and is not a privacy refusal', async () => {

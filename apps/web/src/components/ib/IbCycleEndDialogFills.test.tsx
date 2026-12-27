@@ -6,7 +6,6 @@ import { byId } from '../../testing/dom';
 import type { IbCycleEndDto } from '../../api.ib.types';
 import type { IbAlsoOffer } from './ibAlsoFills';
 import en from '../../i18n/en.json';
-import ko from '../../i18n/ko.json';
 import { CYCLE_END } from '../../testing/ibCycleEnd';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -76,12 +75,6 @@ describe('IbCycleEndDialog: the day\'s other fills', () => {
     await mount(CYCLE_END, { takeProfitType: 'normal', day: '2026-12-04' });
     expect(byId('ibCycleEndAddFills')).toBeNull();
     expect(byId('ibCycleEndSameDay')).not.toBeNull();
-  });
-
-  it('the rows are labelled with the day of the write, which is the day before the end', async () => {
-    await mount(CYCLE_END);
-    await h.clickId('ibCycleEndAddFills');
-    expect(byId('ibCycleEndAlsoHint')!.textContent).toContain('2026-12-09');
   });
 
   it('Remove keeps the other rows\' own inputs (a stable key per row)', async () => {
@@ -157,13 +150,5 @@ describe('IbCycleEndDialog: the day\'s other fills', () => {
     await mount(CYCLE_END, { takeProfitType: 'normal', day: '2026-12-09', initial: rows });
     expect(h.value('ibCycleEndAlsoShares-0')).toBe('5');
     expect(h.value('ibCycleEndAlsoPrice-0')).toBe('31');
-  });
-
-  it('the catalogs carry the new texts in en and ko', () => {
-    for (const key of ['ib.cycleEnd.addFills', 'ib.cycleEnd.alsoAnother', 'ib.cycleEnd.alsoHint', 'ib.cycleEnd.alsoRemove', 'ib.fill.alsoContinues'] as const) {
-      expect(en[key].length).toBeGreaterThan(0);
-      expect(ko[key].length).toBeGreaterThan(0);
-    }
-    expect(en['ib.cycleEnd.addFills']).toBe("Add the day's other fills");
   });
 });

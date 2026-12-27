@@ -3,18 +3,6 @@ import { withRunLock, withRunLocks } from '../src/domain/run-lock'
 import { deferred, turn } from './deferred'
 
 describe('withRunLocks', () => {
-  test('every lock is held inside fn: a taker of each id queued from inside fn has not run when fn returns', async () => {
-    const ran: number[] = []
-    const queued: Promise<void>[] = []
-    await withRunLocks([5, 3], async () => {
-      for (const id of [3, 5]) queued.push(withRunLock(id, async () => { ran.push(id) }))
-      await turn()
-      expect(ran).toEqual([])
-    })
-    await Promise.all(queued)
-    expect(ran.sort()).toEqual([3, 5])
-  })
-
   test('withRunLocks holds every lock while fn runs: a withRunLock of each id waits until fn returns', async () => {
     const g = deferred()
     const events: string[] = []

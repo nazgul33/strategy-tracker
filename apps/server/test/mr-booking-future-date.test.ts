@@ -37,12 +37,6 @@ describe('booking refuses a fill dated after today (#96)', () => {
     expect(await snapshot(f, runId)).toEqual(before)
   })
 
-  test('a fill dated today books', async () => {
-    const { f, deps, runId } = await sellSetup([], [])
-    await manualMrFill(runId, { side: 'buy', shares: 10, price: '100.00', filledOn: D }, deps)
-    expect(lastFill(f)).toMatchObject({ side: 'buy', filledOn: D })
-  })
-
   test('a pending row with a future date cannot be confirmed', async () => {
     const { f, deps, runId } = await sellSetup([], [])
     const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 10, price: parseUsd('100.00'), fee: null, filledOn: T, status: 'pending' })

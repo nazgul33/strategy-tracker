@@ -10,7 +10,7 @@ Range for N splits: 5 × N ≤ value ≤ 10 × N − 1 (for N = 20: 10.0 to 19.9
 
 The price trigger (`reverseOnPrice`) is a boolean, off by default: when on, a morning also enters reverse mode on a last close below `average × (1 − accepted volatility range)`. It is stored and changed the same way, beside the threshold, by `reverse_on_price` (BOOLEAN NOT NULL DEFAULT false, migration `0037`; every earlier run, cycle and row reads false).
 - Code: `packages/strategies/src/ib/reverse.ts` (`reverseFits`, `tenthsText`), `packages/strategies/src/ib/math.ts` (`cmpTenths`), `packages/strategies/src/ib/types.ts` (`IbSettings`)
-- Tests: `packages/strategies/test/ib-reverse.test.ts`, `packages/strategies/test/ib-replay-reverse.test.ts`, `packages/strategies/test/ib-replay-price.test.ts`, `apps/server/test/migration-sql-ib-reverse.test.ts`, `apps/server/test/migration-sql-ib-reverse-price.test.ts`
+- Tests: `packages/strategies/test/ib-reverse.test.ts`, `packages/strategies/test/ib-replay-reverse.test.ts`, `packages/strategies/test/ib-replay-price.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-03-ib-reverse-threshold-design.md` (The owner's decisions), `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (4. The price-trigger checkbox (#217))
 
 ## Three stores

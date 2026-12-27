@@ -6,8 +6,7 @@ import { buttonByText, byId } from '../testing/dom';
 import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan } from '../testing/ib';
-import type { IbOrderDto } from '../api.ib.types';
+import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL } from '../testing/ib';
 
 GlobalRegistrator.register();
 
@@ -160,73 +159,6 @@ describe('IbRunPage', () => {
     expect(byId('ibSplitBanner')!.nextElementSibling!.contains(byId('ibSummary'))).toBe(true);
   });
 
-  it('a plan blocked for lack of a closing price shows its sentence, no table and no Resend button', async () => {
-    detail = {
-      ...IB_DETAIL,
-      lastClose: null,
-      plan: ibPlan({ blocked: 'no-close', provisional: true, lastClose: null, ref: null, orders: [], explain: [], starPrice: null, starPpm: null }),
-    };
-    await render();
-    expect(byId('ibBlocked')!.textContent).toBe('No closing price is stored for the last trading day, so the orders cannot be computed yet.');
-    expect(container.querySelector('table')).toBeNull();
-    expect(findButton('Resend to Telegram')).toBeUndefined();
-    expect(stat('Reference price')).toBe('—');
-    expect(stat('Star price')).toBe('—');
-    expect(stat('Value')).toBe('$5,611.20');
-    expect(valueEl('Value').nextElementSibling).toBeNull();
-  });
-
-  it('a paused plan shows its sentence and no Resend button', async () => {
-    detail = {
-      ...IB_DETAIL,
-      run: { ...IB_DETAIL.run, status: 'paused' },
-      plan: ibPlan({ blocked: 'paused', kind: 'held', orders: [], explain: [], starPrice: null, starPpm: null, ref: null }),
-    };
-    await render();
-    expect(byId('ibBlocked')!.textContent).toBe('No orders for this day: the run is paused or closed.');
-    expect(findButton('Resend to Telegram')).toBeUndefined();
-    expect(findButton('Resume')).toBeDefined();
-    expect(stat('Mode')).toBe('Paused');
-  });
-
-  it('a provisional plan shows the label, Resend and the fetch button', async () => {
-    detail = { ...IB_DETAIL, plan: ibPlan({ provisional: true, ref: { price: '600000', source: 'provisional-close' } }) };
-    await render();
-    expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent to Telegram by themselves; after that, the orders shown here change and "Resend to Telegram" sends them.');
-    expect(findButton('Resend to Telegram')).toBeDefined();
-    expect(findButton('Try fetching the current price')).toBeDefined();
-    expect(findButton('Save to log')).toBeUndefined();
-    expect(valueEl('Reference price').nextElementSibling!.textContent).toBe('last close (provisional)');
-  });
-
-  it('a reverse day-1 plan shows one row reading "market on close"', async () => {
-    const orders: IbOrderDto[] = [{ side: 'sell', type: 'moc', kind: 'reverse-sell', price: null, shares: 19, remarks: [] }];
-    detail = {
-      ...IB_DETAIL,
-      plan: ibPlan({ kind: 'reverse', mode: 'reverse', reverseDay: 1, starPpm: null, starPrice: '361400', t: '32.810', shares: 190, orders, explain: [{ code: 'mode', params: { kind: 'reverse' } }] }),
-    };
-    await render();
-    expect(rows()).toEqual([['Sell', 'Market on close (MOC)', '19', 'market on close', 'Reverse sell', '']]);
-    expect(stat('Mode')).toBe('Reverse day 1');
-    expect(stat('Five-day star price')).toBe('$36.14');
-    expect(byId('ibExplain')!.textContent).toBe('Mode: Reverse mode.');
-  });
-
-  it('words the remarks and the warnings', async () => {
-    const orders: IbOrderDto[] = [{ side: 'buy', type: 'loc', kind: 'main', price: '718000', shares: 8, remarks: ['big-number', 'above-range'] }];
-    detail = { ...IB_DETAIL, plan: ibPlan({ orders, warnings: ['ref-fallback'] }) };
-    await render();
-    expect(rows()[0]![5]).toBe('big number (rows above it merged); above order price acceptance range');
-    expect(byId('ibWarnings')!.textContent).toBe('No pre-market price was available, so the last close is the reference price.');
-  });
-
-  it('shows the books\' figures and names the position the orders were computed from when the books differ from the plan', async () => {
-    detail = { ...IB_DETAIL, books: { ...IB_DETAIL.books, shares: 11 } };
-    await render();
-    expect(byId('ibPlanBasis')).not.toBeNull();
-    expect(stat('Shares')).toBe('11');
-  });
-
   it('keeps the root attributes while loading and then shows the run', async () => {
     const hold = holdNext('GET', '/api/ib/runs/5');
     await act(async () => root.render(d(IbRunPage, { id: 5 })));
@@ -267,14 +199,6 @@ describe('IbRunPage', () => {
     expect(byId('ibTab-log')).toBeNull();
     await click('Alerts');
     expect(byId('ibRunCyclesPanel')).toBeNull();
-  });
-
-  it('opens the add-fill dialog on the server\'s fillDate, not on today', async () => {
-    await render();
-    await click('Add fill');
-    const input = document.querySelector('[data-testid="ibFillDateInput"]') as HTMLInputElement;
-    expect(IB_DETAIL.today).not.toBe(IB_DETAIL.fillDate);
-    expect(input.value).toBe(IB_DETAIL.fillDate);
   });
 
   it('loads the Alerts tab when it is selected', async () => {

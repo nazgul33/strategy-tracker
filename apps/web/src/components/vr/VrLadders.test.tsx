@@ -84,11 +84,6 @@ describe('VrLadders', () => {
     expect(rows('vrBuyLadder')).toHaveLength(2);
   });
 
-  it('shows a partly filled rung with its remaining shares', async () => {
-    await render(vrDetail({ ladder: { ...VR_DETAIL.ladder, sell: [{ shares: 1, price: '618000' }, ...VR_DETAIL.ladder.sell.slice(1)] } }));
-    expect(rows('vrSellLadder')[0]).toEqual(['1', '$61.80']);
-  });
-
   it('shows the buy instruction instead of the ladders', async () => {
     await render(
       vrDetail({

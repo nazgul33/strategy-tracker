@@ -126,19 +126,6 @@ describe('the IB 04:30 job: several runs', () => {
     }
   })
 
-  test('a failing run list sends the list warning and counts one failure', async () => {
-    const restore = silence()
-    try {
-      const { f, deps, sent } = await ibDaySetup()
-      f.repos.ibRunRepo.list = async () => { throw new Error('list down') }
-      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 1 })
-      expect(sent).toEqual([t('ib-warn-list-error', 'en')])
-      expect(f.ib.logs).toEqual([])
-    } finally {
-      restore()
-    }
-  })
-
   // A lock taker queued behind a holder runs after the holder's `fn` returns, so it cannot answer before a macrotask goes by; one with the lock free answers in microtasks.
   const lockState = (runId: number): Promise<string> =>
     Promise.race([withRunLock(runId, async () => 'free'), new Promise<string>((r) => setTimeout(() => r('locked'), 0))])

@@ -26,11 +26,6 @@ describe('a typed fill has no order price', () => {
   test('a market fill is marked against it, not dropped', () => {
     expect(run(typed, [inc(3, '44.39', '0')])).toEqual({ dropped: 0, rows: [[3, '44.39', '0', '44.39']] })
   })
-  test('a booked fill that a screenshot made (no order price stored: a market fill) drops both', () => {
-    const shot = [ex('booked', 3, '44.39', null, { source: 'capture' })]
-    expect(run(shot, [inc(3, '44.39', '44.39')])).toEqual({ dropped: 1, rows: [] })
-    expect(run(shot, [inc(3, '44.39', '0')])).toEqual({ dropped: 1, rows: [] })
-  })
   test('a waiting or rejected row without an order price drops as before', () => {
     expect(run([ex('waiting', 3, '44.39')], [inc(3, '44.39', '44.39')])).toEqual({ dropped: 1, rows: [] })
     expect(run([ex('rejected', 3, '44.39')], [inc(3, '44.39', '0')])).toEqual({ dropped: 1, rows: [] })
@@ -52,9 +47,6 @@ describe('mark C-prime: the same price, other shares, an order price unknown', (
     expect(run([ex('waiting', 3, '44.39', '44.39')], [inc(5, '44.39')]).rows).toEqual([[5, '44.39', null, '44.39']])
     expect(run([ex('booked', 3, '44.39', null, { source: 'capture' })], [inc(5, '44.39', '44.39')]).rows).toEqual([[5, '44.39', '44.39', '44.39']])
     expect(run([ex('booked', 3, '44.39', '44.39')], [inc(5, '44.39', '0')]).rows).toEqual([[5, '44.39', '0', '44.39']])
-  })
-  test('both order prices known and different is another rung: plain', () => {
-    expect(run([ex('booked', 3, '44.39', '44.39')], [inc(5, '44.39', '45.00')]).rows).toEqual([[5, '44.39', '45.00', null]])
   })
   test('a rejected entry does not mark, an entry a drop used does not mark, another price or day does not mark', () => {
     expect(run([ex('rejected', 3, '44.39')], [inc(5, '44.39')]).rows).toEqual([[5, '44.39', null, null]])

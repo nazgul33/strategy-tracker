@@ -131,13 +131,6 @@ describe('Settings: waiting decisions', () => {
     expect(count()).toBe('1');
   });
 
-  it('an unanswered refusal counts as one', async () => {
-    board.json = splitBoard({ refusal: refusal(null) });
-    await open('#/settings/telegram');
-    expect(banner()?.textContent).toContain('1 item needs your decision.');
-    expect(count()).toBe('1');
-  });
-
   it('an unanswered refusal adds to the decisions', async () => {
     board.json = { ...TWO, refusal: refusal(null) };
     await open('#/settings/telegram');

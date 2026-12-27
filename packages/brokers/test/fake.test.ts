@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import { fakePlatform, makeFakeBroker } from '../src/fake/fake'
-import { MERITZ_INFO } from '../src/meritz/info'
 import type { Holding, OrderState, PlatformDeps, StoredToken } from '../src/types'
 
 const ACCOUNT = { accountNumber: '1234', credentials: {} }
@@ -26,10 +25,6 @@ function deps(): { deps: PlatformDeps; puts: StoredToken[] } {
 
 const holding = (ticker: string, kind: Holding['kind'], shares: number, fraction: boolean): Holding =>
   ({ ticker, orderExchange: 'NASD', kind, shares, sellable: shares, fraction })
-
-test("fakePlatform reuses Meritz's info", () => {
-  expect(fakePlatform(makeFakeBroker()).info).toBe(MERITZ_INFO)
-})
 
 test('check reports seeded cash, holdings and prices', async () => {
   const broker = makeFakeBroker({

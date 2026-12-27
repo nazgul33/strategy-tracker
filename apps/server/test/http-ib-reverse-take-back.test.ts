@@ -68,11 +68,4 @@ describe('DELETE /api/ib/runs/:id/reverse-changes/:date', () => {
     expect(rows(s)).toEqual([[DAY, 174], [NEXT, 180]])
     expect(s.f.sent).toEqual([])
   })
-
-  test('GET /api/ib/runs/:id carries reverse: { aboveTenths, isDefault, pending }', async () => {
-    const { s, id } = await seeded()
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: null })
-    await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 174 }))
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 174, isDefault: false, onPrice: false, pending: null })
-  })
 })

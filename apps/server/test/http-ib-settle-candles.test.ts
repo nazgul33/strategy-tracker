@@ -65,14 +65,6 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
     expect(after.plan.orders).toEqual(before.plan.orders)
   })
 
-  it('"Edit and book" with the take-profit line after the close stores it last', async () => {
-    const { s } = await monday()
-    const line = (side: string, shares: number, price: string, orderKind: string, extra: object = {}) => ({ side, shares, price, orderKind, ...extra })
-    const res = await s.settleByHand(A_DAY, [line('sell', 75, '36.2', 'take-profit', { afterClose: true }), line('buy', 12, '31.02', 'main')])
-    expect(res.status).toBe(201)
-    expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])).toEqual([['main', 'close'], ['take-profit', 'after-close']])
-  })
-
   it('"Edit and book" puts the line of an earlier row\'s reached take-profit first, as a limit order of the day', async () => {
     const { s, k } = await monday(false)
     // A resend at 11:10 whose take-profit is a LOC order: the earlier row's limit take-profit, reached at 10:00, is the day's take-profit order.

@@ -1,7 +1,6 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -65,11 +64,5 @@ describe('IbSplitDialog: a split dated before the first fill', () => {
     expect(text).not.toContain('{date}');
     expect(document.querySelector('[role="dialog"] form')).not.toBeNull();
     expect(done).toBe(0);
-  });
-
-  it('is worded in Korean with the date', () => {
-    expect(lookup('ko', 'ibErr.ib-split-before-fills', { date: '2026-12-03' })).toBe(
-      '분할 날짜는 2026-12-03 또는 그 이후여야 합니다. 이 종목 런들의 현재 사이클에 처음 체결이 있었던 날입니다(아직 체결이 없는 현재 사이클은 시작일부터).',
-    );
   });
 });

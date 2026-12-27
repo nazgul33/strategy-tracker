@@ -59,18 +59,6 @@ describe('planView with a split block', () => {
     expect(planView({ ...input, splitBlock: BLOCKS[0]!, splitMismatches: [MISMATCH] })).toMatchObject({ blocked: 'split-merge', splitMismatches: [MISMATCH] })
   })
 
-  test('a caller that leaves the block or the mismatches out does not compile', async () => {
-    const { input } = await inputs()
-    const { splitBlock: _b, splitMismatches: _m, ...rest } = input
-    // each field is proved required on its own
-    // @ts-expect-error splitBlock is required
-    const noBlock = () => planView({ ...rest, splitMismatches: [] })
-    // @ts-expect-error splitMismatches is required
-    const noMismatches = () => planView({ ...rest, splitBlock: null })
-    expect(noBlock).toBeInstanceOf(Function)
-    expect(noMismatches).toBeInstanceOf(Function)
-  })
-
   test('a plan blocked split-jump goes through planDto with its prices as decimal strings', async () => {
     const { input } = await inputs()
     const jump = BLOCKS[2]!

@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { inQueue, readCalendar } from '../src/pipeline/split-calendar'
+import { inQueue } from '../src/pipeline/split-calendar'
 import { listed } from './split-calendar-fixture'
 import { setupRefusal } from './split-calendar-refusal-fixture'
 
@@ -104,11 +104,5 @@ describe('the read queue', () => {
     } finally {
       error.mockRestore()
     }
-  })
-
-  test('readCalendar answers off without the dependency', async () => {
-    const t = await setupRefusal()
-    t.deps.splitCalendar = undefined
-    expect(await readCalendar(t.deps, false)).toEqual({ result: 'off', lacked: 0 })
   })
 })

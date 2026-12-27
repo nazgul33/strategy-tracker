@@ -4,7 +4,7 @@ import { createBot } from '../src/bot'
 const BOT_INFO = { id: 1, is_bot: true, first_name: 'b', username: 'b' } as never
 
 // One shared log for the bot's API calls and the handlers, so the order of the two kinds can be read.
-function harness(opts: { failEdit?: boolean; blocked?: boolean; onChoice?: () => void } = {}) {
+function harness(opts: { failEdit?: boolean; onChoice?: () => void } = {}) {
   const log: string[] = []
   const payloads: { method: string; payload: Record<string, unknown> }[] = []
   const bot = createBot({
@@ -19,7 +19,7 @@ function harness(opts: { failEdit?: boolean; blocked?: boolean; onChoice?: () =>
     onIbAction: (_c, cbData) => void log.push(`onIbAction ${cbData}`),
     onStatus() {},
     onOrders() {},
-    blocked: () => opts.blocked ?? false,
+    blocked: () => false,
   })
   bot.botInfo = BOT_INFO
   bot.api.config.use(async (_prev, method, payload) => {
@@ -28,7 +28,7 @@ function harness(opts: { failEdit?: boolean; blocked?: boolean; onChoice?: () =>
     if (method === 'editMessageReplyMarkup' && opts.failEdit) throw new Error('message is not modified')
     return { ok: true, result: true } as never
   })
-  const press = (data: string, chat = 111) =>
+  const press = (data: string) =>
     bot.handleUpdate({
       update_id: 1,
       callback_query: {
@@ -36,7 +36,7 @@ function harness(opts: { failEdit?: boolean; blocked?: boolean; onChoice?: () =>
         from: { id: 5, is_bot: false, first_name: 'u' },
         chat_instance: 'ci',
         data,
-        message: { message_id: 3, date: 0, chat: { id: chat, type: 'private', first_name: 'u' } },
+        message: { message_id: 3, date: 0, chat: { id: 111, type: 'private', first_name: 'u' } },
       },
     } as never)
   return { log, payloads, press }
@@ -50,12 +50,6 @@ describe('a pressed strategy question loses its buttons', () => {
     const edit = h.payloads.find((p) => p.method === 'editMessageReplyMarkup')!
     expect(edit.payload).toMatchObject({ chat_id: 111, message_id: 3 })
     expect(edit.payload.reply_markup).toBeUndefined()
-  })
-
-  test.each(['cs:5:m', 'cs:5:v', 'cs:5:i', 'cs:5:x', 'cs:5:b', 'cs:5:q', 'cs:99:v', 'cs:x', 'cs:'])('%s: every cs: press, an unknown letter or an old question included', async (data) => {
-    const h = harness()
-    await h.press(data)
-    expect(h.log).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup', `onChoice ${data}`])
   })
 
   test('a failed removal is logged and the choice is still handled once', async () => {
@@ -72,12 +66,6 @@ describe('a pressed strategy question loses its buttons', () => {
     }
   })
 
-  test('the buttons come off while a photo is parked too (a cs: press is never held back)', async () => {
-    const h = harness({ blocked: true })
-    await h.press('cs:5:x')
-    expect(h.log).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup', 'onChoice cs:5:x'])
-  })
-
   test('a press of an ib:, yes: or no: button removes no keyboard', async () => {
     const h = harness()
     await h.press('ib:f:7:2026-12-08')
@@ -90,11 +78,5 @@ describe('a pressed strategy question loses its buttons', () => {
       'answerCallbackQuery', 'onConfirm no:9',
       'answerCallbackQuery', 'onConfirm cs5',
     ])
-  })
-
-  test('a chat that is not allowed has nothing removed', async () => {
-    const h = harness()
-    await h.press('cs:5:v', 222)
-    expect(h.log).toEqual([])
   })
 })

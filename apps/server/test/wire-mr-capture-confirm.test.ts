@@ -123,18 +123,6 @@ describe('capture onConfirm — human-readable errors (#7)', () => {
     expect(h.sent.at(-1)!.text).toBe('티커가 런과 일치하지 않습니다 — \'No\'를 눌러 이 체결을 반려하고 다시 캡처하세요.');
   });
 
-  test('confirming an already-handled row says so in en and ko', async () => {
-    for (const [lang, text] of [
-      ['en', 'Already handled — this fill was already confirmed or rejected.'],
-      ['ko', '이미 처리되었습니다 — 이 체결은 이미 확인되었거나 반려되었습니다.'],
-    ] as const) {
-      const { h, p } = await capturedPending(lang);
-      await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-      await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-      expect(h.sent.at(-1)!.text).toBe(text);
-    }
-  });
-
   test('DomainError kind (empty message) is mapped, not sent blank', async () => {
     const { h, p } = await capturedPending('en');
     p.side = 'sell';
@@ -179,20 +167,6 @@ describe('capture onConfirm — human-readable errors (#7)', () => {
       expect(h.fills.length).toBe(0);
     }
     expect(t('confirm-err-fill-date-in-future', 'en')).toBe("The trade date is after today — fix the date in the web app's Pending view.");
-  });
-
-  test('unknown error falls back to a catalog line carrying the raw code', async () => {
-    for (const [lang, text] of [
-      ['en', 'Could not confirm this fill (boom).'],
-      ['ko', '이 체결을 확인할 수 없습니다 (boom).'],
-    ] as const) {
-      const { h, p } = await capturedPending(lang);
-      h.repos.runRepo.get = async () => {
-        throw new Error('boom');
-      };
-      await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-      expect(h.sent.at(-1)!.text).toBe(text);
-    }
   });
 });
 

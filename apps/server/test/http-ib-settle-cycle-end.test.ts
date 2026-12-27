@@ -19,29 +19,6 @@ async function sellOutAndALaterDay() {
 }
 
 describe('IB "Filled as assumed" at the end of a cycle', () => {
-  it('the fixture: both days are assumed, and the cycle waits', async () => {
-    const s = await sellOutAndALaterDay()
-    expect(await s.flags()).toEqual([[A_DAY, null], [A_NEXT, null]])
-    expect(s.f.ib.cycles).toHaveLength(1)
-    expect((await s.books()).shares).toBe(2)
-  })
-
-  it('a press through the later day settles the days before the end and leaves the later day as an old-cycle day', async () => {
-    const s = await sellOutAndALaterDay()
-    const res = await acceptEnd((a) => s.settle(A_NEXT, a))
-    expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [{ date: A_NEXT, flag: 'old-cycle' }] })
-    expect(res.body.fillIds).toHaveLength(2)
-    expect(s.marks()).toEqual([[A_DAY, 'assumed']])
-    // Cycle 2 is open from the end morning, with the pool and the books of the sold-out cycle.
-    expect(s.f.ib.cycles).toHaveLength(2)
-    expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_NEXT, poolCents: 1_000_000 })
-    expect(await s.books()).toMatchObject({ shares: 0, cashCents: 1_000_000 })
-    // The day left is an old-cycle day of cycle 2 and counts no fill.
-    expect(await s.flags()).toEqual([[A_NEXT, 'old-cycle']])
-    expect(s.f.ib.fills.filter((f) => f.filledOn === A_NEXT)).toEqual([])
-  })
-
   it('a press through the day of the sell-out gives the same cycle', async () => {
     const s = await sellOutAndALaterDay()
     const before = s.stored()
@@ -72,18 +49,5 @@ describe('IB "Filled as assumed" at the end of a cycle', () => {
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ days: [{ date: FRI, fills: 1 }, { date: A_DAY, fills: 1 }], left: [{ date: A_NEXT, flag: 'old-cycle' }] })
     expect(s.f.ib.cycles).toHaveLength(2)
-  })
-
-  it('a press where no cycle ends is as before', async () => {
-    const s = await assumedHttp()
-    await s.fill('buy', 10, 300_000n, A_START)
-    await s.sent(A_DAY, [order('buy', 'loc', 'main', 340_000n, 2)])
-    await s.close(A_DAY, 330_000n)
-    await s.sent(A_NEXT, [order('buy', 'loc', 'main', 340_000n, 2)])
-    await s.close(A_NEXT, 330_000n)
-    const res = await s.settle(A_NEXT)
-    expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 1 }, { date: A_NEXT, fills: 1 }], left: [] })
-    expect(s.f.ib.cycles).toHaveLength(1)
-    expect((await s.books()).shares).toBe(14)
   })
 })

@@ -11,7 +11,7 @@ Every callback whose data starts with `bk:` is handled in `createBot` after `sc:
 ## The routing ask
 An owner order that several runs could own is asked as: `Main US · Meritz · ****7801: sold 10 sh TQQQ @ $60.00, order 1741400. Several runs trade TQQQ: which run are these fills for? Personal books them to no run.` The keyboard has one row per run (`Run #7 TQQQ A`, data `bk:f:<orderId>:<runId>`), then `Personal` (`bk:f:<orderId>:0`); every data string is at most 64 bytes. The answer reads: `Order 1741400 goes to Run #7 TQQQ A. Fills waiting in Pending: 2.`, `Order 1741400 is Personal: it is booked to no run.`, `Order 1741400 was already given to Run #7 TQQQ A.`, `Order 1741400 was already kept as Personal.`, `That answer no longer fits order 1741400: the run is closed or no longer trades TQQQ. Answer on a run's Broker panel.` or `Order 1741400 could not be routed. Try again from a run's Broker panel.`
 - Code: `packages/telegram/src/broker.ts` (`renderRouteQuestion`, `buildBrokerRouteKeyboard`, `renderRouteAnswer`, `RouteQuestion`, `RouteAnswer`), `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`)
-- Tests: `packages/telegram/test/broker.test.ts`, `packages/telegram/test/i18n-broker.test.ts`
+- Tests: `packages/telegram/test/broker.test.ts`
 
 ## The fills-waiting line
 After a sync stored new rows for a run: `Run #7 SOXL: 1 Meritz fill waits in Pending`, or `Run #7 SOXL: 3 Meritz fills wait in Pending`. The platform shows as `Meritz` (`메리츠증권` in ko); an unknown platform id is shown as it is.
@@ -21,12 +21,12 @@ After a sync stored new rows for a run: `Run #7 SOXL: 1 Meritz fill waits in Pen
 ## The late-fill warning
 A final order that Meritz later shows with more filled shares is announced as: `Order 1741400 TQQQ: Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked; book them by hand.` (catalog key `broker-late-fill`; the date is the order's trade date).
 - Code: `packages/telegram/src/broker.ts` (`renderLateFill`), `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`)
-- Tests: `packages/telegram/test/broker.test.ts`, `packages/telegram/test/i18n-broker.test.ts`
+- Tests: `packages/telegram/test/broker.test.ts`
 
 ## The photo refusal
 A photo for an account run is answered `Run #7 gets its fills from Meritz.` (catalog key `broker-photo-refused`; the server picks the moment).
 - Code: `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`), `apps/server/src/wire/capture-route-candidates.ts` (`accountRunEvent`), `apps/server/src/wire/capture.ts` (`platformName`)
-- Tests: `packages/telegram/test/i18n-broker.test.ts`, `apps/server/test/capture-reply-account-run.test.ts`, `apps/server/test/capture-account-run.test.ts`
+- Tests: `apps/server/test/capture-reply-account-run.test.ts`, `apps/server/test/capture-account-run.test.ts`
 
 ## The read messages
 [When each is sent](sweeps.md#when-the-owner-is-told-of-a-failed-read). `{account}` is `accountLabel`, `{runs}` is `run #7 SOXL` or `runs #7 SOXL, #9 TQQQ` (the account's runs that are not closed, by id). In en (ko in `BROKER_CATALOG`):
@@ -40,7 +40,7 @@ A photo for an account run is answered `Run #7 gets its fills from Meritz.` (cat
 
 `BrokerNotices.readNotice` sends one to every allowed chat, records it with run id null and answers whether it counts as told. No message carries an error's message, a credential or more of the account number than its last four digits.
 - Code: `packages/telegram/src/broker.ts` (`renderReadNotice`, `ReadNotice`, `RunRef`), `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`), `apps/server/src/wire/broker/notices.ts` (`makeBrokerNotices`, `AccountReadNotice`)
-- Tests: `packages/telegram/test/broker.test.ts`, `packages/telegram/test/i18n-broker.test.ts`, `apps/server/test/broker-read-alerts.test.ts`
+- Tests: `packages/telegram/test/broker.test.ts`, `apps/server/test/broker-read-alerts.test.ts`
 
 ## Where the ask and the line are sent
 `BrokerNotices` (`makeBrokerNotices`) sends them through `broadcastNotice` to every allowed chat (with none allowed, one row with chat id `web`). `fillsWaiting` sends the fills-waiting line and records it with the run's id; a sweep, and a notice's read (`BrokerSweeps.refresh`), sends one per run with new rows, and a web answer that wrote rows sends it too, as does a Telegram answer. `lateFill({ orderId, extra, platform })` reads the order (nothing is sent for one that is gone) and sends the late-fill warning, recorded with the order's run id (null with none); a sweep or a notice's read sends one per `SyncResult.late` entry. `askRoute(orderId)` reads the order (nothing is sent unless its route is `asked`), the candidate runs (`candidatesFor`) and its stored executions: the question names the account as `<nickname> · <platform> · ****<last4>` (`accountLabel`), the filled shares and the average price (`$60.02`), with the keyboard of one button per candidate run and Personal on the message, and is recorded with run id null.

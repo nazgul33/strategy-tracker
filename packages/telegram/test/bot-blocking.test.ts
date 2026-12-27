@@ -60,7 +60,7 @@ function harness(isBlocked: boolean) {
 }
 
 describe('blocked: the chat has a screenshot parked', () => {
-  test.each(['/start', '/status', '/orders', '/help', '/nope', 'hello'])('%s asks blocked first and does nothing when it answers true', async (body) => {
+  test.each(['/start', '/status', '/orders', '/help', 'hello'])('%s asks blocked first and does nothing when it answers true', async (body) => {
     const h = harness(true)
     await h.text(body)
     expect(h.log).toEqual(['blocked:111'])

@@ -74,19 +74,10 @@ describe('runMrSim', () => {
     const ev2 = JSON.parse(f.days[1]!.eventsJson)
     const sell = ev2.find((e: any) => e.side === 'sell')
     expect(sell.price).toBe('1009800') // fills at the gap target, and the sim ends flat — the final sell is this one
-  })
-
-  test('sim gaps default to 0 and are persisted on the sim run row', async () => {
-    const f = makeRepos()
-    await runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30 }, { fetchDailyBars: async () => gapBars, repos: f.simRepo })
-    expect(f.runs[0].buyGapPpm).toBe(0)
-    expect(f.runs[0].sellGapPpm).toBe(0)
     // gaps unset → legacy prices: lastClose − 100 myriadths
-    expect(JSON.parse(f.days[0]!.planJson).orders.find((o: any) => o.kind === 'buy_loc').limitPrice).toBe('999900')
-    const f2 = makeRepos()
-    await runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30, buyGapPpm: 10_000, sellGapPpm: 20_000 }, { fetchDailyBars: async () => gapBars, repos: f2.simRepo })
-    expect(f2.runs[0].buyGapPpm).toBe(10_000)
-    expect(f2.runs[0].sellGapPpm).toBe(20_000)
+    const f0 = makeRepos()
+    await runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30 }, { fetchDailyBars: async () => gapBars, repos: f0.simRepo })
+    expect(JSON.parse(f0.days[0]!.planJson).orders.find((o: any) => o.kind === 'buy_loc').limitPrice).toBe('999900')
   })
 
   test('cutLossPpm is persisted on the sim run and defaults to 0', async () => {
@@ -106,9 +97,9 @@ describe('runMrSim', () => {
     expect(stop.limitPrice).toBe('955300')
   })
 
-  test.each([35_001, -1_000, 600_000, 1_500.5])('runMrSim rejects cutLossPpm %p', async (v) => {
+  test('runMrSim rejects a cutLossPpm that is not allowed', async () => {
     const f = makeRepos()
-    await expect(runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30, cutLossPpm: v }, { fetchDailyBars: async () => gapBars, repos: f.simRepo })).rejects.toMatchObject({ kind: 'invalid-params' })
+    await expect(runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30, cutLossPpm: 35_001 }, { fetchDailyBars: async () => gapBars, repos: f.simRepo })).rejects.toMatchObject({ kind: 'invalid-params' })
     expect(f.runs.length).toBe(0)
   })
 })

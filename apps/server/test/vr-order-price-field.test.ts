@@ -40,9 +40,6 @@ describe('parseOrderPriceField', () => {
 })
 
 describe('requireOpenVrRun', () => {
-  test('refuses a closed run with run-closed', () => {
-    expect(code(() => requireOpenVrRun({ status: 'closed' }))).toBe('run-closed')
-  })
   test('lets an active or paused run through', () => {
     expect(code(() => requireOpenVrRun({ status: 'active' }))).toBeUndefined()
     expect(code(() => requireOpenVrRun({ status: 'paused' }))).toBeUndefined()

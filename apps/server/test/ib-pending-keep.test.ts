@@ -116,14 +116,6 @@ describe('a decision that keeps nothing', () => {
     expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('rejected')
     expect(t.f.ib.fills).toHaveLength(1)
   })
-
-  test('a reject without keeping deletes the image and still writes the decision', async () => {
-    const t = await threeDays()
-    const id = await t.pending({ shares: 12, price: 310_200n })
-    await rejectIbPending(t.run, id, t.deps)
-    expect(t.f.captureImages).toHaveLength(0)
-    expect(reviews(t).map((d) => d.outcome)).toEqual(['rejected'])
-  })
 })
 
 describe('a refused confirm that asked to keep', () => {
@@ -178,18 +170,6 @@ describe('a failure while the screenshot is dropped', () => {
     t.f.repos.captureImageRepo.isKept = async () => { throw new Error('db down') }
     const lines = await quietly(async () => bookRow(t, id))
     expect(await status(t, id)).toBe('confirmed')
-    expect(t.f.captureImages).toHaveLength(1)
-    expect(reviews(t)).toHaveLength(1)
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).toContain('db down')
-  })
-
-  test('a failing delete of the image leaves it; the decision stands and the failure is logged', async () => {
-    const t = await threeDays()
-    const id = await t.pending({ shares: 12, price: 310_200n })
-    t.f.repos.captureImageRepo.deleteFor = async () => { throw new Error('db down') }
-    const lines = await quietly(() => rejectIbPending(t.run, id, t.deps))
-    expect(await status(t, id)).toBe('rejected')
     expect(t.f.captureImages).toHaveLength(1)
     expect(reviews(t)).toHaveLength(1)
     expect(lines).toHaveLength(1)

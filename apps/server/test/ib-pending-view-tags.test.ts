@@ -4,7 +4,6 @@ import { ibViewGroups } from '../src/domain/ib/pending-view'
 import type { ViewGroup, ViewSide } from '../src/domain/pending-view'
 import { A_DAY, A_NEXT } from './ib-assumed-fixture'
 import { threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
-import { viewRows } from './ib-view-rows'
 
 const groups = async (t: ConfirmSetup): Promise<ViewGroup[]> => ibViewGroups(t.run, t.deps, await t.partsAt(WED))
 const leftOf = (gs: ViewGroup[], id: number): { group: ViewGroup; side: ViewSide } => {
@@ -52,15 +51,5 @@ describe('the matched order and the saved kind of a waiting row are tags of its 
     expect(side.tags).toContainEqual({ t: 'undated', day: A_DAY, shot: 1, placed: true })
     expect(side.tags).toContainEqual({ t: 'saved-kind', kind: 'ladder' })
     expect(side.tags).toContainEqual({ t: 'ib-order', side: 'buy', type: 'loc', kind: 'average', price: 305_500n, shares: 12, outcome: 'not-filled', fillPrice: null })
-  })
-
-  test('viewRows reads a row back from the view: its figures, its tags and its greying', async () => {
-    const t = await threeDays()
-    const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-    expect(await viewRows(t)).toEqual([{
-      id, day: A_DAY, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, orderPrice: 314_000n, captureId: 7, hasImage: true, imageKept: false,
-      edited: false, dateRead: true, label: 'as-expected', planShares: null, bookKind: 'main', orderKind: null, order: MAIN, dupPrice: null, grownFrom: null,
-      disabled: null, handOnly: null,
-    }])
   })
 })

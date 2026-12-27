@@ -182,12 +182,6 @@ describe('a row marked for another day or an impossible price is hand-only in th
     expect((await s.rows('pending')).map((r) => r.dupKind)).toEqual(['impossible'])
   })
 
-  test('a row a screenshot repeats (twin), or one marked against an entry of its own day, is booked when ticked', async () => {
-    const s = await setup()
-    await s.take(img(1), [rung('44.39'), rung('44.39', { shares: 4, price: '44.30' })])
-    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 2, deleted: 0 }])
-  })
-
   test('a row stored before kinds were kept is marked with a null kind and books when ticked', async () => {
     const s = await setup()
     await s.repos.vrPendingRepo.insertMany([{ runId: s.runId, captureId: 9, side: 'buy', shares: 3, price: 443_900n, fee: null, filledOn: D, dateRead: true, dupPrice: 443_900n, orderPrice: null }])

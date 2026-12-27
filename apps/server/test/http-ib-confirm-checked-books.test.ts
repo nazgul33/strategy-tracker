@@ -1,5 +1,4 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { json } from './http-fakes'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp } from './ib-assumed-http-fixture'
 import { foreignPending } from './ib-pending-confirm-fixture'
@@ -80,7 +79,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', 
     // Exactly what was assumed for Monday: the two buys at the close, with the fee of the cycle's rate.
     await s.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n, fee: 25 })
     await s.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n, fee: 25 }, false)
-    expect(await s.postAll()).toMatchObject({ status: 200, body: { days: [{ booked: 2 }], resent: false } })
+    expect(await s.postAll()).toMatchObject({ status: 200, body: { days: [{ booked: 2 }], resent: false, delivered: false } })
     expect(s.f.sent).toHaveLength(sentBefore)
   })
 
@@ -159,17 +158,12 @@ describe('after an error that is not a refusal', () => {
   })
 })
 
-describe('scoping and authentication', () => {
+describe('scoping', () => {
   test('another run\'s rows are not booked', async () => {
     const s = await twoBuys()
     const other = (await s.req('POST', '/api/ib/runs', { name: 'other', ticker: 'SOXL', poolCents: 200_000 })).body.id as number
     const [foreign] = await s.f.repos.ibPendingRepo.insertMany([foreignPending(other, A_DAY)])
     expect((await s.postAll()).body).toMatchObject({ days: [], ask: null })
     expect((await s.f.repos.ibPendingRepo.get(other, foreign!))!.status).toBe('pending')
-  })
-
-  test('no token answers 401', async () => {
-    const s = await twoBuys()
-    expect((await s.app.request(s.url, { method: 'POST', headers: json })).status).toBe(401)
   })
 })

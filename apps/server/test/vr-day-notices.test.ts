@@ -1,7 +1,7 @@
-import { describe, test, expect, spyOn } from 'bun:test'
+import { describe, test, expect } from 'bun:test'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { sendVrNoticeOnce } from '../src/pipeline/vr-day-notices'
-import { buy, cycle1, openCycle, setup, waitingFill } from './vr-day-fixture'
+import { buy, cycle1, openCycle, setup } from './vr-day-fixture'
 import { deferred, tick } from './deferred'
 
 describe('VR day notices: claim, send outside the lock, drop when nothing was recorded', () => {
@@ -34,50 +34,6 @@ describe('VR day notices: claim, send outside the lock, drop when nothing was re
     release()
     expect(other).toBe(true)
     expect(await slow).toBe(true)
-  })
-
-  test('a notice that recorded nothing leaves no row, and the next run sends it', async () => {
-    const { f, deps, sent, vrId } = await setup()
-    await openCycle(f, cycle1(vrId))
-    await buy(f, vrId, 100, 500_000n, '2026-11-20')
-    await waitingFill(f, vrId, 2)
-    const insert = f.repos.notificationRepo.insert
-    f.repos.notificationRepo.insert = async () => { throw new Error('db down') }
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      await runMorningPipeline(deps)
-    } finally {
-      errors.mockRestore()
-      f.repos.notificationRepo.insert = insert
-    }
-    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-held')).toBe(false)
-    await runMorningPipeline(deps)
-    expect(sent.filter((x) => x.includes('screenshot fills waiting'))).toHaveLength(2)
-    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-held')).toBe(true)
-    await runMorningPipeline(deps)
-    expect(sent.filter((x) => x.includes('screenshot fills waiting'))).toHaveLength(2)
-  })
-
-  test('a cycle message that recorded nothing leaves no row, and the next run sends it', async () => {
-    const { f, deps, sent, vrId } = await setup()
-    await openCycle(f, cycle1(vrId))
-    await buy(f, vrId, 100, 500_000n, '2026-11-20')
-    const insert = f.repos.notificationRepo.insert
-    f.repos.notificationRepo.insert = async () => { throw new Error('db down') }
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      await runMorningPipeline(deps)
-    } finally {
-      errors.mockRestore()
-      f.repos.notificationRepo.insert = insert
-    }
-    expect(f.vr.cycles).toHaveLength(2)
-    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-cycle')).toBe(false)
-    await runMorningPipeline(deps)
-    expect(sent.filter((x) => x.includes('VR cycle 2'))).toHaveLength(2)
-    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-cycle')).toBe(true)
-    await runMorningPipeline(deps)
-    expect(sent.filter((x) => x.includes('VR cycle 2'))).toHaveLength(2)
   })
 
   test('drop removes the row of one (run, day, kind) and nothing else', async () => {

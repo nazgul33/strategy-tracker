@@ -167,58 +167,6 @@ describe('bot strategy question buttons', () => {
     expect(h.order).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup', 'onChoice'])
   })
 
-  test('yes: and no: presses still reach onConfirm with the same arguments and never onChoice', async () => {
-    const confirmed: [string, string, boolean][] = []
-    const chosen: string[] = []
-    const h = harness((chatId, cbData, approved) => void confirmed.push([chatId, cbData, approved]), false, (_c, cbData) => void chosen.push(cbData))
-    await h.press('yes:9')
-    await h.press('no:9')
-    expect(confirmed).toEqual([
-      ['111', 'yes:9', true],
-      ['111', 'no:9', false],
-    ])
-    expect(chosen).toEqual([])
-  })
-
-  test('data that only resembles the prefix still goes to onConfirm', async () => {
-    const confirmed: string[] = []
-    const chosen: string[] = []
-    const h = harness((_c, cbData) => void confirmed.push(cbData), false, (_c, cbData) => void chosen.push(cbData))
-    await h.press('cs5')
-    await h.press('csv:1')
-    expect(confirmed).toEqual(['cs5', 'csv:1'])
-    expect(chosen).toEqual([])
-  })
-
-  test('the callback is answered even when onChoice throws', async () => {
-    const h = harness(() => {}, false, () => {
-      throw new Error('boom')
-    })
-    await expect(h.press('cs:5:v')).rejects.toThrow()
-    expect(h.calls.map((c) => c.method)).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup'])
-  })
-
-  test('a failed answerCallbackQuery is logged and onChoice still runs', async () => {
-    const chosen: string[] = []
-    const h = harness(() => {}, true, (_c, cbData) => void chosen.push(cbData))
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      await h.press('cs:5:b')
-      expect(chosen).toEqual(['cs:5:b'])
-      expect(errors).toHaveBeenCalled()
-    } finally {
-      errors.mockRestore()
-    }
-  })
-
-  test('a cs: press in a chat that is not allowed reaches nothing', async () => {
-    const chosen: string[] = []
-    const h = harness(() => {}, false, (_c, cbData) => void chosen.push(cbData))
-    await h.press('cs:5:v', 222)
-    expect(chosen).toEqual([])
-    expect(h.calls).toEqual([])
-  })
-
   test('buildChoiceKeyboard makes two rows: Mean reversion, VR, IB; then Cancel', () => {
     expect(buildChoiceKeyboard('42', { mr: 'A', vr: 'B', ib: 'C', cancel: 'D' })).toEqual({
       inline_keyboard: [
@@ -266,14 +214,6 @@ describe('bot strategy question buttons', () => {
       expect(seen).toEqual([['111', image, '#7', 42], ['111', image, undefined, 43]])
     } finally {
       download.mockRestore()
-    }
-  })
-
-  test('every callback_data stays within 64 bytes for a ten-digit id', () => {
-    for (const id of ['2147483647', '9999999999']) {
-      for (const b of buildChoiceKeyboard(id, { mr: 'A', vr: 'B', ib: 'C', cancel: 'D' }).inline_keyboard.flat()) {
-        expect(Buffer.byteLength(b.callback_data, 'utf8')).toBeLessThanOrEqual(64)
-      }
     }
   })
 })

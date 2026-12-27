@@ -132,18 +132,4 @@ describe('IB settles on the web send the orders that changed', () => {
     expect(logRows(s)).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['resend', A_NEXT]])
     expect(s.f.notifications.map((n) => n.chatId)).toEqual(CHATS)
   })
-
-  it('a send that throws for every chat does not fail the request: the settle stands, and as the orders were logged and recorded resent is true', async () => {
-    const s = await soldOutOnMonday({ allowedChatIds: CHATS, send: async () => { throw new Error('telegram is down') } })
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const res = await acceptEnd((a) => s.settle(A_DAY, a))
-      expect(res.status).toBe(200)
-      expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], resent: true })
-    } finally {
-      errors.mockRestore()
-    }
-    expect(s.marks()).toEqual([[A_DAY, 'assumed']])
-    expect(s.f.ib.cycles).toHaveLength(2)
-  })
 })

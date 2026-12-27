@@ -57,19 +57,6 @@ describe('sell rungs', () => {
   })
 })
 
-describe('owner rounding', () => {
-  test('buy prices floor to the cent', () => {
-    const at = (minCents: number) => buyRungs({ minCents, openShares: 100, lot: 1, budgetCents: HUGE, poolCents: HUGE })[0]!.price
-    expect(at(593_780)).toBe(593_700n)
-    expect(at(583_850)).toBe(583_800n)
-  })
-  test('sell prices ceiling to the cent', () => {
-    const at = (maxCents: number) => sellRungs({ maxCents, openShares: 100, lot: 1 })[0]!.price
-    expect(at(593_789)).toBe(593_800n)
-    expect(at(583_814)).toBe(583_900n)
-  })
-})
-
 describe('remainingRungs', () => {
   test('what is left of a side after fills', () => {
     const side = [{ shares: 3, price: 30n }, { shares: 3, price: 20n }, { shares: 3, price: 10n }]

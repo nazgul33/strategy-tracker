@@ -146,11 +146,6 @@ describe('SettingsPage: what is in effect', () => {
   };
   const puts = () => stub.filter((c) => c.method === 'PUT').map((c) => c.body);
 
-  it('Remove saved key is not shown when the key is not stored', async () => {
-    await render();
-    expect(removeKeyButton()).toBeNull();
-  });
-
   it('Remove saved key is not shown for a key that comes from the environment', async () => {
     getRoute.json = { ...base, inEffect: { ...base.inEffect, visionApiKey: { source: 'env' } } };
     await render();

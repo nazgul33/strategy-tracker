@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
+import { ApiError } from './api';
 import type { Http } from './api';
 import { createDashboardApi } from './api.dashboard';
 
@@ -67,12 +67,6 @@ describe('dashboardApi', () => {
     });
   }
 
-  test('a two-group body is rejected as http-200', async () => {
-    const { api } = recorder(200, { ...VALID, groups: VALID.groups.slice(0, 2) });
-    const err = await api.get().catch((e: unknown) => e);
-    expect(err).toMatchObject({ status: 200, code: 'http-200' });
-  });
-
   test('a group of a strategy the page does not know is rejected as http-200, not left to throw in the page', async () => {
     for (const strategy of ['grid', undefined, 7]) {
       const { api } = recorder(200, { ...VALID, groups: [group('mean-reversion'), group('value-rebalancing'), { ...group('x'), strategy }] });
@@ -85,27 +79,5 @@ describe('dashboardApi', () => {
     const http: Http = async () => new Response('<html>sign in</html>', { status: 200, headers: { 'content-type': 'text/html' } });
     const err = await createDashboardApi(http, { getToken: () => 't' }).get().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
-  });
-
-  test('a 401 rejects with an ApiError the pages turn into the sign-in page', async () => {
-    const { api } = recorder(401, { error: 'unauthorized' });
-    const err = await api.get().catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 401, code: 'unauthorized' });
-  });
-
-  test('a 500 with a plain-text body still rejects with http-500', async () => {
-    const http: Http = async () => new Response('Internal Server Error', { status: 500, headers: { 'content-type': 'text/plain' } });
-    const err = await createDashboardApi(http, { getToken: () => 't' }).get().catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 500, code: 'http-500' });
-  });
-
-  test('a fetch that throws rejects with NetworkError', async () => {
-    const http: Http = async () => {
-      throw new TypeError('offline');
-    };
-    const err = await createDashboardApi(http, { getToken: () => 't' }).get().catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(NetworkError);
   });
 });

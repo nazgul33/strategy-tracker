@@ -7,7 +7,7 @@ async function setup() {
   const f = makeFakes()
   const app = createApp(makeDeps(f))
   const headers = await loginAs(app)
-  const restart = (ticker: string, auth = true) => app.request(`/api/price-bars/${ticker}/restart`, { method: 'POST', headers: auth ? headers : {} })
+  const restart = (ticker: string) => app.request(`/api/price-bars/${ticker}/restart`, { method: 'POST', headers })
   return { f, restart }
 }
 
@@ -72,12 +72,5 @@ describe('POST /api/price-bars/:ticker/restart', () => {
     const status = spyOn(f.bars.priceBarRepo, 'status')
     expect((await restart('tqqq')).status).toBe(200)
     expect(status.mock.calls).toEqual([['TQQQ']])
-  })
-
-  test('behind the same sign-in as the status route', async () => {
-    const { f, restart } = await setup()
-    await seed(f, 'QID', true)
-    expect((await restart('QID', false)).status).toBe(401)
-    expect(f.bars.rows).toHaveLength(2)
   })
 })

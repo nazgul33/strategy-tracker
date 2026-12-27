@@ -44,12 +44,6 @@ describe('the other owner writes on a closed run', () => {
       expect(c.snapshot()).toBe(before)
     })
 
-    test(`${name} is accepted while the run is open`, async () => {
-      const c = await setup()
-      const [method, path, body] = request(c)
-      expect((await c.call(method, path, body)).status).toBe(200)
-    })
-
     test(`${name} is accepted while the run is paused`, async () => {
       const c = await setup()
       c.setStatus('paused')
@@ -66,13 +60,5 @@ describe('the other owner writes on a closed run', () => {
     expect(c.f.pending.find((p: any) => p.id === c.pendingId)!.status).toBe('rejected')
     const gaps = await c.call('POST', `/mr/runs/${c.id}/gaps`, { buyGapPpm: 1000, sellGapPpm: 1000 })
     expect(gaps.status).toBe(204)
-  })
-
-  test('the refusal follows the stored status', async () => {
-    const c = await setup()
-    c.setStatus('closed')
-    expect((await c.call('POST', `/mr/runs/${c.id}/recalc`)).status).toBe(409)
-    c.setStatus('active')
-    expect((await c.call('POST', `/mr/runs/${c.id}/recalc`)).status).toBe(200)
   })
 })

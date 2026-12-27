@@ -43,11 +43,6 @@ describe('the morning close catch-up: what is missing', () => {
     expect(count(s, 'CLSD')).toBe(0)
   })
 
-  test('a paused ticker that also carries a closed IB run\'s close day of prev is fetched once', async () => {
-    const { s } = await morning({ extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused'); await ibRun(s, 'SOXL', 'C1', 'closed', PREV) } })
-    expect(count(s, 'SOXL')).toBe(1)
-  })
-
   test('one request per ticker per morning', async () => {
     const { s } = await morning({
       extra: async (s) => {

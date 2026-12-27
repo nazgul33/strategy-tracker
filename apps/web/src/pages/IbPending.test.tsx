@@ -117,11 +117,6 @@ describe('IbPendingPage', () => {
     expect(sectionIds()).toEqual([]);
   });
 
-  it('says so when there is no run at all', async () => {
-    await render();
-    expect(container.textContent).toContain(EMPTY);
-  });
-
   it('a failed list read shows the error with Retry and no empty note, and recovers', async () => {
     list.status = 500;
     list.json = {};

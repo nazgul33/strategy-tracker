@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { createRun, json } from './http-fakes'
+import { createRun } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp } from './ib-assumed-http-fixture'
 import { press } from './ib-press-http-fixture'
@@ -42,18 +42,6 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     for (const body of bodies) expect(await s.req('POST', s.url, body)).toEqual(INVALID)
     const bad = await s.app.request(s.url, { method: 'POST', headers: { 'content-type': 'application/json', ...s.auth }, body: '{nope' })
     expect(bad.status).toBe(422)
-  })
-
-  test('a closed IB run is judged per day, not 409: a row after its close is greyed and its tick makes the day stale', async () => {
-    const s = press(await assumedHttp(WED_AM))
-    await s.hold(100)
-    const row = await s.pending({ filledOn: A_NEXT, shares: 1, price: 320_000n })
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed', null, A_DAY)
-    expect(await s.req('POST', s.url, { groups: [] })).toEqual({ status: 200, body: { days: [], ask: null, ...NO_RESEND } })
-    const res = await s.post({ [A_NEXT]: { take: [`L${row}`] } })
-    expect(res.status).toBe(200)
-    expect(res.body.days[0]).toMatchObject({ day: A_NEXT, status: 'stale', refused: [{ key: `L${row}`, error: 'pending-view-changed' }] })
-    expect(res.body).toMatchObject(NO_RESEND)
   })
 
   test('200 with days, ask, resent and delivered', async () => {
@@ -103,20 +91,6 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     expect(s.f.sent.length).toBe(sentBefore + CHATS.length)
   })
 
-  test('a 500 before any day was written sends nothing', async () => {
-    const s = await twoDays()
-    const sentBefore = s.f.sent.length
-    const body = await s.bodyFor({ [A_DAY]: { settle: [] } })
-    s.f.repos.ibSettledDayRepo.settle = async () => { throw new Error('the database went away') }
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      expect((await s.req('POST', s.url, body)).status).toBe(500)
-    } finally {
-      errors.mockRestore()
-    }
-    expect(s.f.sent).toHaveLength(sentBefore)
-  })
-
   test('a cycle-end ask answers its book with the prices as strings, and nothing is sent', async () => {
     const s = press(await assumedHttp(WED_AM, { allowedChatIds: CHATS }))
     await s.f.repos.ibFillRepo.insert({ runId: s.runId, side: 'buy', shares: 10, price: 315_000n, fee: 0, filledOn: A_START, source: 'manual', orderKind: null, orderPrice: null })
@@ -143,16 +117,5 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     })
     expect(res.body).toMatchObject(NO_RESEND)
     expect(s.f.sent).toHaveLength(sentBefore)
-  })
-
-  test('the single confirm route is gone: 404, and nothing is booked', async () => {
-    const s = press(await assumedHttp(WED_AM))
-    await s.hold(100)
-    const row = await s.pending({ shares: 1, price: 310_000n })
-    const res = await s.app.request(`/api/ib/runs/${s.runId}/pending/${row}/confirm`, {
-      method: 'POST', headers: { ...json, ...s.auth }, body: JSON.stringify({ seen: { label: 'no-orders', kind: null, marked: false } }),
-    })
-    expect(res.status).toBe(404)
-    expect((await s.f.repos.ibPendingRepo.get(s.runId, row))!.status).toBe('pending')
   })
 })

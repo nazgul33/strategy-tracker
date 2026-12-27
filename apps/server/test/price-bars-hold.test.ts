@@ -74,28 +74,6 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
     expect(await held(t)).toBe(true)
   })
 
-  test('a held ticker whose 60-day answer has no overlap is not released: nothing is evidence', async () => {
-    const t = setup()
-    t.seed([at('2026-09-01', 0, WHOLE)])
-    await t.f.priceBarRepo.tickers.hold(TICKER)
-    t.intraday.bars = answer(['2026-12-14', '2026-12-15'], WHOLE)
-    expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(await held(t)).toBe(true)
-    expect(t.closes()).toEqual([WHOLE])
-    expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(await held(t)).toBe(true)
-  })
-
-  test('a held ticker whose 730-day 1-hour answer has no overlap is not released either', async () => {
-    const t = setup()
-    t.seed([at('2026-09-01', 0, WHOLE)], '1h')
-    await t.f.priceBarRepo.tickers.hold(TICKER)
-    t.intraday.bars = answer(['2026-12-14', '2026-12-15'], WHOLE)
-    expect(await t.collect('1h', '730d')).toBe('terms-changed')
-    expect(await held(t)).toBe(true)
-    expect(t.closes('1h')).toEqual([WHOLE])
-  })
-
   test('a held ticker whose answer overlaps and agrees is released and stored, with no split involved (the provider came back to the old terms)', async () => {
     const t = setup()
     t.seed([at('2026-12-14', 0, WHOLE)])

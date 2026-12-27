@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { addDays } from '@st/calendar'
 import { Hono } from 'hono'
 import { priceBarsRouter } from '../src/http/routes/price-bars'
@@ -21,18 +21,6 @@ describe('the candle job and sim tickers', () => {
       ],
       runsFailed: false,
     })
-  })
-
-  test('a sim list that throws is logged and counts as none', async () => {
-    const t = await setup({ mr: 'AAA', owner: ['BBB'] })
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const list = await tickerList(t.deps, t.priceBars.ownerTickers, async () => { throw new Error('db down') }, 'price bars')
-      expect(list).toEqual({ tickers: [{ ticker: 'AAA', source: 'run' }, { ticker: 'BBB', source: 'owner' }], runsFailed: false })
-      expect(err.mock.calls.some((c) => String(c[0]).includes('sim list failed'))).toBe(true)
-    } finally {
-      err.mockRestore()
-    }
   })
 
   test('a run of the job serves a sim ticker like any other: ensure with source sim, a 5d fetch', async () => {

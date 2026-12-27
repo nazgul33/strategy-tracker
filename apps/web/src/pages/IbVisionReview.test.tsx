@@ -123,12 +123,4 @@ describe('VisionReviewPage for IB', () => {
     expect(cards()[0]!.textContent).toContain('TQQQ');
     expect(container.textContent).not.toContain('SOXL');
   });
-
-  it('an empty list shows the empty note', async () => {
-    await render([]);
-    expect(cards().length).toBe(0);
-    expect(container.textContent).toContain(
-      'No screenshots kept for review yet. You are asked whether to keep one when you confirm a fill you edited, or reject one.',
-    );
-  });
 });

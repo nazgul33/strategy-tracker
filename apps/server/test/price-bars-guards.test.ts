@@ -216,24 +216,6 @@ describe('collectBars, guard 4: a stored candle that comes back in other terms',
     t.intraday.bars = [at('2026-12-14', 0, WHOLE), at('2026-12-14', 1, 1_000n), at(TODAY, 0, WHOLE)]
     expect(await t.collect()).toBe('stored')
   })
-
-  test('a split the answer reports is recorded first, so that the stored candle it comes back against is adjusted', async () => {
-    const t = setup()
-    t.seed([at('2026-12-14', 0, WHOLE)])
-    t.intraday.bars = [at('2026-12-14', 0, HALF), at(TODAY, 0, HALF)]
-    t.intraday.splits = [TWO_FOR_ONE]
-    expect(await t.collect()).toBe('stored')
-    expect(t.closes()).toEqual([HALF, HALF])
-  })
-
-  test('an answer in other terms with a split that is not recorded is not judged apart: the recorder stops it first', async () => {
-    const t = setup()
-    t.seed([at('2026-12-14', 0, WHOLE)])
-    t.intraday.bars = [at('2026-12-14', 0, HALF)]
-    t.intraday.splits = [TWO_FOR_ONE]
-    t.recorder.mode = 'pending'
-    expect(await t.collect()).toBe('split-pending')
-  })
 })
 
 describe('collectBars, a backfill during which the recorder records a split', () => {

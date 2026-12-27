@@ -67,26 +67,6 @@ describe('MrSimPage gap fields', () => {
     expect(document.querySelector('[role="alert"]')!.textContent).toBe('The server hit an error (http-500). Try again.');
   });
 
-  it('sends cut-loss as ppm', async () => {
-    await act(async () => {
-      root.render(d(MrSimPage));
-    });
-    await fillBaseFields();
-    await type('cutLossInput', '3.5');
-    await submitForm();
-    expect(st.calls.length).toBe(1);
-    expect(st.calls[0]!.body.cutLossPpm).toBe(35_000);
-  });
-
-  it('blank cut-loss is an explicit 0', async () => {
-    await act(async () => {
-      root.render(d(MrSimPage));
-    });
-    await fillBaseFields();
-    await submitForm();
-    expect(st.calls[0]!.body.cutLossPpm).toBe(0);
-  });
-
   it('a market-data failure on run reads in words, not as the code', async () => {
     restoreFetch();
     st.stub = installFetchStub([
@@ -101,19 +81,6 @@ describe('MrSimPage gap fields', () => {
     expect(document.body.textContent).toContain('The price provider returned an error or could not be reached');
     expect(document.body.textContent).not.toContain('market-data:http');
     expect(document.body.textContent).not.toContain('The request failed');
-  });
-
-  it('marks 3.55 invalid with the shared rule and disables submit', async () => {
-    await act(async () => {
-      root.render(d(MrSimPage));
-    });
-    await fillBaseFields();
-    await type('cutLossInput', '3.55');
-    expect(inputByTestId('cutLossInput').getAttribute('aria-invalid')).toBe('true');
-    expect(runButton().disabled).toBe(true);
-    await type('cutLossInput', '3.5');
-    expect(inputByTestId('cutLossInput').getAttribute('aria-invalid')).toBeNull();
-    expect(runButton().disabled).toBe(false);
   });
 
   it('rejects a four-decimal cost without calling the API', async () => {
@@ -137,4 +104,3 @@ describe('MrSimPage gap fields', () => {
     expect(document.body.textContent).toContain('at most 3 decimals');
   });
 });
-

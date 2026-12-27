@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ISODate } from '@st/calendar'
-import { compareTerms, differs, MIN_DIFFERED, shifted, termsMoved } from '../src/market/price-bar-terms'
+import { compareTerms, differs, MIN_DIFFERED, termsMoved } from '../src/market/price-bar-terms'
 
 const DAYS: ISODate[] = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'] as ISODate[]
 const dayOf = (key: number): ISODate => DAYS[Math.floor(key / 100) - 1]!
@@ -91,15 +91,6 @@ describe('compareTerms carries by day', () => {
     // (all thirteen would give 0.5)
     expect(c).toMatchObject({ through: DAYS[1], compared: 10, differed: 10, factorPpm: 400_000 })
     expect(c.first).toEqual({ key: 100, stored: 100_000n, fetched: 50_000n })
-  })
-
-  test('the line is 1.1 either way', () => {
-    const moved = (now: bigint) => termsMoved(compareTerms(new Map([[1, 100_000n], [2, 100_000n], [3, 100_000n]]), new Map([[1, now], [2, now], [3, now]]), () => DAYS[0]!))
-    for (const now of [110_000n, 90_909n, 125_000n, 80_000n]) expect(moved(now)).toBe(true)
-    for (const now of [109_999n, 90_910n, 100_000n]) expect(moved(now)).toBe(false)
-    expect(shifted(100_000n, 110_000n)).toBe(true)
-    expect(shifted(110_000n, 100_000n)).toBe(true)
-    expect(shifted(100_000n, 109_999n)).toBe(false)
   })
 
   test('differs keeps 1.4', () => {

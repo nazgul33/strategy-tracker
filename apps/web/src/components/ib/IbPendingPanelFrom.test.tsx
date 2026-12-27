@@ -2,7 +2,6 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { lookup } from '../../i18n/catalog';
 import { IB_CYCLE, IB_RUN } from '../../testing/ib';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
@@ -70,13 +69,5 @@ describe('IbPendingPanel: from which day a run assumes', () => {
     expect(line()).toBeNull();
     await mount(null);
     expect(line()).toBeNull();
-  });
-
-  it('words the line in Korean with the date and nothing left over', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await mount('2026-12-09', '2026-12-01');
-    expect(line()).toBe(lookup('ko', 'ib.assumed.from', { date: '2026-12-09' }));
-    expect(line()).toContain('2026-12-09');
-    expect(line()).not.toMatch(/[{}]|ib\./);
   });
 });

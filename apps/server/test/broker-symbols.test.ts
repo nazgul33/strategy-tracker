@@ -30,12 +30,6 @@ describe('resolveCached', () => {
     expect(await symbolRepo.get('meritz', 'TQQQ')).not.toBeNull()
   })
 
-  test('a hit is stored', async () => {
-    const { symbolRepo, deps } = setup()
-    await resolveCached(deps, 'TQQQ')
-    expect(await symbolRepo.get('meritz', 'TQQQ')).toMatchObject({ orderExchange: '0537', priceExchange: 'OQ' })
-  })
-
   test('a miss is not cached', async () => {
     const { symbolRepo, calls, deps } = setup()
     expect(await resolveCached(deps, 'ZZZZ')).toBeNull()

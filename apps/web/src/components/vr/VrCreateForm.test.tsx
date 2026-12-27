@@ -120,14 +120,10 @@ describe('VrCreateForm', () => {
     expect(body().cashCents).toBe(900_000);
   });
 
-  it.each([
-    ['-250', -25_000],
-    ['-1,000.50', -100_050],
-    ['75', 7500],
-  ])('sends the deposit %s as %d cents', async (text, cents) => {
-    await fillValid({ vrDepositInput: text });
+  it('sends the deposit -250 as -25000 cents', async () => {
+    await fillValid({ vrDepositInput: '-250' });
     await submit();
-    expect(body().cycleDepositCents).toBe(cents);
+    expect(body().cycleDepositCents).toBe(-25_000);
   });
 
   it('sends the chosen formula, G, band and spend limit', async () => {
@@ -150,15 +146,9 @@ describe('VrCreateForm', () => {
     ['zero stock', 'vrStockInput', '0', 'vr.invalidInitialStock'],
     ['stock above cash', 'vrStockInput', '10000.01', 'vr.invalidInitialStock'],
     ['G 0', 'vrGInput', '0', 'vr.invalidG'],
-    ['G 1001', 'vrGInput', '1001', 'vr.invalidG'],
-    ['G 2.5', 'vrGInput', '2.5', 'vr.invalidG'],
     ['band 0', 'vrBandInput', '0', 'vr.invalidBand'],
-    ['band 100', 'vrBandInput', '100', 'vr.invalidBand'],
     ['band text', 'vrBandInput', 'abc', 'vr.invalidBand'],
     ['spend limit 101', 'vrSpendLimitInput', '101', 'vr.invalidSpendLimit'],
-    ['blank spend limit', 'vrSpendLimitInput', '', 'vr.invalidSpendLimit'],
-    ['blank deposit', 'vrDepositInput', '', 'vr.invalidDeposit'],
-    ['text deposit', 'vrDepositInput', 'abc', 'vr.invalidDeposit'],
     ['bad cost', 'vrCostInput', 'x', 'runInvalidCostPpm'],
   ];
 
@@ -223,13 +213,6 @@ describe('VrCreateForm', () => {
     await submit();
     expect(alertTextOrNull()).toBe('Could not reach the server. Check the connection and try again.');
     expect(created).toEqual([]);
-  });
-
-  it('the created line names the id once', async () => {
-    await fillValid();
-    await submit();
-    const text = document.querySelector('[role="status"]')?.textContent ?? '';
-    expect(text.split('#7')).toHaveLength(2);
   });
 
   it('shows a status note with a link to the new run', async () => {

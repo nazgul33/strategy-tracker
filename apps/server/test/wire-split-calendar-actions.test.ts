@@ -34,12 +34,6 @@ describe('the split calendar buttons', () => {
     expect(s.sent).toEqual([['42', reply]])
   })
 
-  test('the reply follows the language', async () => {
-    const s = setup({ result: 'kept' }, 'ko')
-    await s.actions.onSplitCalendarAnswer('42', `sc:k:${TOKEN}`)
-    expect(s.sent).toEqual([['42', t('calendar-refusal-kept', 'ko')]])
-  })
-
   test('bad data does nothing', async () => {
     const s = setup({ result: 'kept' })
     for (const data of ['', 'sc:', 'sc:a:', 'sc:x:' + TOKEN, 'sc:a:ABCDEF012345', 'sc:a:abcdef01234', 'sc:a:abcdef0123456', 'sc:a:' + TOKEN + ':1', 'cs:5:i']) {

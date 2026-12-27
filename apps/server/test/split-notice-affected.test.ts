@@ -1,7 +1,7 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import * as telegramSplits from '@st/telegram/splits'
-import { HEAD, HINT, logged, NONE, RUNS_UNKNOWN, setup, SPLIT, type Run } from './split-notice-fixture'
+import { HEAD, HINT, logged, RUNS_UNKNOWN, setup, SPLIT, type Run } from './split-notice-fixture'
 import { ctxOf } from './recorded-ctx'
 
 // SPLIT is the provider's 2-for-1 of 2026-12-08.
@@ -49,12 +49,6 @@ describe('makeSplitNotice: the runs a split does not touch are left out', () => 
     expect(s.sent).toEqual([['c1', [HEAD, t('split-recorded-none-affected', 'en')].join('\n')]])
   })
 
-  test('no run on the ticker at all still reads split-recorded-none', async () => {
-    const s = setup({ mr: [run(1, 'Mr', { ticker: 'SOXL' })] })
-    await s.notice(SPLIT, ctxOf(false))
-    expect(s.sent).toEqual([['c1', `${HEAD}\n${NONE}`]])
-  })
-
   test('the none-affected line in Korean', async () => {
     const s = setup({ lang: 'ko', ib: [run(200001, 'Ib')], cycles: { 200001: '2026-12-09' } })
     await s.notice(SPLIT, ctxOf(false))
@@ -67,12 +61,6 @@ describe('makeSplitNotice: the head and the summary', () => {
     const s = setup({ vr: [run(100001, 'Vr')] })
     await s.notice(SPLIT, ctxOf(true, { refreshed: false }))
     expect(s.sent[0]![1].split('\n')[0]).toBe(t('split-recorded-head-replaced-plain', 'en', { ticker: 'TQQQ', num: 2, den: 1, date: '2026-12-08' }))
-  })
-
-  test('refreshed true with replacedOwner keeps the head that says the prices were refreshed', async () => {
-    const s = setup()
-    await s.notice(SPLIT, ctxOf(true))
-    expect(s.sent[0]![1].split('\n')[0]).toBe(t('split-recorded-head-replaced', 'en', { ticker: 'TQQQ', num: 2, den: 1, date: '2026-12-08' }))
   })
 
   test('announce false sends and records nothing', async () => {

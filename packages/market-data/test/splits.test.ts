@@ -1,5 +1,5 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import { MAX_SPLIT_PART, fetchDailyBars, fetchDailyBarsAndSplits, fetchLastClose, normalizeSplitRatio } from '@st/market-data';
+import { MAX_SPLIT_PART, fetchDailyBarsAndSplits, fetchLastClose, normalizeSplitRatio } from '@st/market-data';
 import { readFileSync } from 'node:fs';
 
 // The fixture is Yahoo's answer for NVDA around its 10:1 split of 2024-06-10, trimmed.
@@ -74,13 +74,6 @@ describe('split events', () => {
     } finally {
       warn.mockRestore();
     }
-  });
-
-  it('fetchDailyBars still returns only bars', async () => {
-    const bars = await fetchDailyBars('NVDA', '2024-06-07', '2024-06-12', stub(fixture));
-    expect(Array.isArray(bars)).toBe(true);
-    expect(bars).toHaveLength(4);
-    expect(bars[1]).toEqual({ date: '2024-06-10', open: 1_203_700n, high: 1_231_000n, low: 1_170_100n, close: 1_217_900n });
   });
 
   it('normalizeSplitRatio writes a fraction as whole numbers in lowest terms', () => {

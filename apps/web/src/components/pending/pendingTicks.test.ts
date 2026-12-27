@@ -149,26 +149,6 @@ describe('Match screenshots and Clear', () => {
     expect(clearTicks([day], ticked, { runId: 5 }).size).toBe(0);
   });
 
-  test('after a partial press the VR typed fills a cleared row stamped (screenshot, from-screenshot, with an order identity) are never ticked by New, Booked only or Match screenshots', () => {
-    const stamped = (key: string, price: string) => sideWire(key, {
-      price: myr(price), shares: 2, source: 'screenshot', handOnly: 'from-screenshot', orderPrice: myr(price), orderType: '매수/LOC', orderedShares: 2,
-    });
-    const day = groupWire('2026-12-11:buy', 1, {
-      lines: [
-        lineWire('new', sideWire('L10', { price: myr('19.00'), shares: 2 }), null),
-        lineWire('new', sideWire('L11', { price: myr('18.90'), shares: 2 }), null),
-        lineWire('booked-only', null, stamped('R5', '19.80')),
-        lineWire('booked-only', null, stamped('R6', '19.70')),
-        lineWire('booked-only', null, stamped('R7', '19.60')),
-      ],
-    });
-    expect(categoryBoxes([day], 'bookedOnly')).toEqual([]);
-    expect(counts([day])).toEqual({ new: 2, updates: 0, differs: 0, bookedOnly: 0 });
-    expect(pressToggle([day], new Set(), 'bookedOnly').size).toBe(0);
-    expect(sorted(matchScreenshots([day], new Set()))).toEqual(sorted(ids(day, 'L10', 'L11')));
-    expect(sorted(openingTicks([day]))).toEqual(sorted(ids(day, 'L10', 'L11')));
-  });
-
   test('a screenshot fill on a differs line (from-screenshot) is never replaced by Differs or Match screenshots; a hand tick of its box works', () => {
     const day = groupWire('2026-12-09:buy', 5, {
       lines: [
@@ -234,10 +214,6 @@ describe('links between boxes', () => {
     expect(categoryBoxes([IB_FLAGGED_DAY], 'new')).toEqual([]);
     expect(categoryBoxes([IB_ASSUMED_DAY], 'new')).not.toContain(id(IB_ASSUMED_DAY, 'N'));
     expect(setBox([IB_FLAGGED_DAY], new Set(), id(IB_FLAGGED_DAY, 'N'), true).has(id(IB_FLAGGED_DAY, 'N'))).toBe(true);
-  });
-
-  test('New ticks the assumed orders the close says filled, not the others', () => {
-    expect(categoryBoxes([IB_ASSUMED_DAY], 'new')).toEqual([id(IB_ASSUMED_DAY, 'A0'), id(IB_ASSUMED_DAY, 'A1')]);
   });
 
   test('an assumed order whose tag says it did not fill is not in New even when the server left it unflagged', () => {

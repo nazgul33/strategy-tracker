@@ -26,15 +26,15 @@ const sameLine = (n: number, disabled: ViewSideWire['disabled'] = 'same') =>
   lineWire('same', fill(`L${n}`, { disabled }), fill(`R${n}`, { disabled }));
 const newLine = (n: number, over: Partial<ViewSideWire> = {}) => lineWire('new', fill(`L${n}`, over), null);
 
-/** MR and VR group by day and side, IB by day. */
-const dayKey = (strategy: 'mr' | 'vr' | 'ib') => (strategy === 'ib' ? '2026-12-08' : '2026-12-08:buy');
+/** MR groups by day and side, IB by day. */
+const dayKey = (strategy: 'mr' | 'ib') => (strategy === 'ib' ? '2026-12-08' : '2026-12-08:buy');
 const go = () => byId('xReviewConfirm') as HTMLButtonElement;
 const state = () => [go().textContent, go().disabled];
 
 describe('PendingReview: a view whose rows are already booked', () => {
   afterEach(() => page.unmount());
 
-  for (const strategy of ['mr', 'vr', 'ib'] as const) {
+  for (const strategy of ['mr', 'ib'] as const) {
     it(`${strategy}: one same row is cleared by the press, with nothing ticked`, async () => {
       const g = groupWire(dayKey(strategy), 3, { lines: [sameLine(1)] });
       await open([g], { adapter: stubAdapter({ strategy, press: page.press }) });

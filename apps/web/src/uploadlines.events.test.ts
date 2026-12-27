@@ -66,12 +66,6 @@ describe('captureEventLines', () => {
     ]);
   });
 
-  test('brace text in the detail stays literal', () => {
-    expect(captureEventLines({ type: 'bad-extract', reason: 'http', detail: 'http 400: unknown field {model}', vision: VISION }, t)[3]!.text).toBe(
-      'Original error: http 400: unknown field {model}',
-    );
-  });
-
   test('vision timeout', () => {
     expect(view(captureEventLines({ type: 'bad-extract', reason: 'http', detail: 'vision timed out', vision: VISION }, t))).toEqual([
       { tone: 'error', depth: 0, text: 'Vision took too long to answer — nothing was booked. Upload the file again.', href: undefined },

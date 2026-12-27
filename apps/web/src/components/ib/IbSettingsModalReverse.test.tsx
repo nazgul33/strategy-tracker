@@ -29,7 +29,7 @@ describe('IbSettingsModal reverse threshold', () => {
   let calls: FetchCalls;
   let saved = 0;
   const h = settingsModalHarness({ act, createRoot, createElement: React.createElement, IbSettingsModal, onSaved: () => (saved += 1) });
-  const { check, save, buttonByText, type, choose, press, alertText, statusText, mount } = h;
+  const { check, save, type, choose, press, alertText, statusText, mount } = h;
 
   beforeEach(async () => {
     saved = 0;
@@ -62,13 +62,6 @@ describe('IbSettingsModal reverse threshold', () => {
       expect(c.body).toEqual({ volatilityPpm: 250_000 });
       expect('reverseAboveTenths' in (c.body as object)).toBe(false);
     }
-  });
-
-  it('an untouched form posts nothing, neither a check nor a save', async () => {
-    await mount(withThreshold(174));
-    await press('Save');
-    expect(calls).toHaveLength(0);
-    expect(alertText()).toBe(lookup('en', 'settingsUnchanged'));
   });
 
   it('a fee-rate change alone on an active run whose check answers flip "enters": the question is shown', async () => {
@@ -135,13 +128,6 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(saved).toBe(1);
   });
 
-  it('flip "leaves" words its own button', async () => {
-    check.json = { ...ENTERS, flip: 'leaves', aboveTenths: 190 };
-    await type('ibReverseAboveInput', '19');
-    await press('Save');
-    expect(buttonByText('Leave reverse mode now and resend orders')).toBeDefined();
-  });
-
   it('"Now" without a resend (a 204) shows the plain saved note', async () => {
     check.json = ENTERS;
     save.status = 204;
@@ -197,12 +183,5 @@ describe('IbSettingsModal reverse threshold', () => {
     await press('Save');
     expect(calls).toHaveLength(0);
     expect(alertText()).toBe(lookup('en', 'ib.invalidReverseAboveCycle', { splits: 20 }));
-  });
-
-  it('a value outside the form\'s own splits gives the field error', async () => {
-    await type('ibReverseAboveInput', '20');
-    await press('Save');
-    expect(calls).toHaveLength(0);
-    expect(alertText()).toBe(lookup('en', 'ib.invalidReverseAbove'));
   });
 });

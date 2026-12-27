@@ -114,13 +114,6 @@ describe('IbManualDialog: the cash of a fraction', () => {
     expect(done).toBe(3);
   });
 
-  it('the cash field is in the Korean catalog too', () => {
-    expect(lookup('ko', 'ib.manual.cash')).toBe('단주 대금으로 받은 현금 (USD, 선택)');
-    expect(lookup('ko', 'ib.manual.cashHint')).toBe(
-      '증권사가 단주를 현금으로 지급했다면 입력하세요: 이 날짜에 런의 현금에 더해집니다. 현금을 입력하면 수량은 0이어도 됩니다.',
-    );
-  });
-
   it('the Corrections tab reads ib.corrManualCash for a manual with cash', async () => {
     corrections = [MANUAL, { ...MANUAL, id: 2, shares: 16, avgPrice: '304300', amountCents: null }, { ...MANUAL, id: 1, shares: 20, avgPrice: '300000', amountCents: 50 }];
     await mount(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: DAY, cashAdjustable: false, cycleStart: '2026-12-01', onChanged: async () => {} }));

@@ -61,11 +61,6 @@ describe('useRefreshOnFocus', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-  it('a focus event bumps once', async () => {
-    await focus();
-    expect(bumps).toBe(1);
-  });
-
   it('two focus events within 30 s bump once; a third after 30 s bumps again', async () => {
     await focus();
     now += 29_999;

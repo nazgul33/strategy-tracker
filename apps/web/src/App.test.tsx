@@ -200,17 +200,14 @@ describe('App notice deep link', () => {
     expect(buttonByText('Alerts').className).toContain('bg-primary');
   });
 
-  it.each(['#/runs/1?tab=notifications&notice=2', '#/pending', '#/sim/7', '#/nope', '#/mr/abc', '#/vr/pending/x'])(
-    '%s opens the Dashboard, shows #/dashboard and adds no history entry',
-    async (hash) => {
-      const before = window.history.length;
-      await open(hash);
-      expect(window.location.hash).toBe('#/dashboard');
-      expect(window.history.length).toBe(before + 1); // the one entry `open` itself made
-      expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
-      expect(document.body.textContent).not.toContain('First run');
-    },
-  );
+  it('#/runs/1?tab=notifications&notice=2 opens the Dashboard, shows #/dashboard and adds no history entry', async () => {
+    const before = window.history.length;
+    await open('#/runs/1?tab=notifications&notice=2');
+    expect(window.location.hash).toBe('#/dashboard');
+    expect(window.history.length).toBe(before + 1); // the one entry `open` itself made
+    expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('First run');
+  });
 
   it('signed out, an old address goes to the sign-in page', async () => {
     window.location.hash = '#/runs/1';

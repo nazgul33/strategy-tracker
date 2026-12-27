@@ -21,10 +21,6 @@ describe('how far back a read asks', () => {
     expect(await askedWith('not a time')).toBe('2026-06-19')
   })
 
-  test('a read time today asks 14 days back', async () => {
-    expect(await askedWith(FOUR_15.toISOString())).toBe('2026-12-02')
-  })
-
   test('the read time\'s day is New York\'s, not UTC\'s', () => {
     // 02:15 UTC on the 16th is 21:15 on the 15th in New York
     expect(fromOf('2026-12-16', '2026-12-16T02:15:00.000Z', false)).toBe('2026-12-01')

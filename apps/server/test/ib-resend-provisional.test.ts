@@ -62,13 +62,6 @@ describe('resendIfChanged with sendProvisional', () => {
     expect(res.chunks.join('\n')).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
   })
 
-  test('without sendProvisional a provisional plan answers null and writes nothing', async () => {
-    const s = await setup()
-    expect(await resendIfChanged(await s.run(), 'en', s.deps)).toBeNull()
-    expect(await resendIfChanged(await s.run(), 'en', s.deps, { sendProvisional: false })).toBeNull()
-    expect(s.f.ib.logs).toEqual([])
-  })
-
   test('sendProvisional with orders equal to the last sent ones answers null', async () => {
     const s = await setup()
     expect(await resendIfChanged(await s.run(), 'en', s.deps, { sendProvisional: true })).not.toBeNull()

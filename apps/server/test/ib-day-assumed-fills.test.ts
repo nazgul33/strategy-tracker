@@ -120,18 +120,6 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     expect(s.sentExtras).toEqual([undefined])
   })
 
-  test('the log row keeps the assumed days, and the notice the whole message', async () => {
-    const s = await mondaySent()
-    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
-    expect(s.f.ib.logs.at(-1)).toMatchObject({ tradeDate: IB_TODAY, kind: 'morning' })
-    expect(stateOf(s).assumedDays).toEqual([{
-      date: IB_PREV, close: '105000', high: null, flag: null, open: true,
-      rows: [{ side: 'buy', type: 'loc', kind: 'main', price: '110000', shares: 9, remarks: [], outcome: 'filled', fillPrice: '105000', feeCents: 0, place: 'close', seen: null, highReached: false }],
-    }])
-    expect(s.f.notifications).toHaveLength(1)
-    expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-  })
-
   test('an older open day is listed before yesterday', async () => {
     const s = await sinceWednesday()
     await s.kit.sent(FRI, [BUY])

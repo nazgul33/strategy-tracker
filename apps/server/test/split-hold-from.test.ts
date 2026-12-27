@@ -1,6 +1,5 @@
 import { describe, test, expect } from 'bun:test'
 import { ensureSplitHoldFrom } from '../src/wire/split-hold-from'
-import { SPLIT_HOLD_FROM } from '../src/domain/repo-types'
 
 const settings = (initial: Record<string, string>) => {
   const store = { ...initial }
@@ -12,10 +11,6 @@ const settings = (initial: Record<string, string>) => {
 }
 
 describe('ensureSplitHoldFrom', () => {
-  test('the key is named splitHoldFrom', () => {
-    expect(SPLIT_HOLD_FROM).toBe('splitHoldFrom')
-  })
-
   test('an absent key is set to today', async () => {
     const s = settings({ digestLang: 'en' })
     await ensureSplitHoldFrom(s, '2026-12-10')

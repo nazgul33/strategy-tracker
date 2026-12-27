@@ -88,19 +88,6 @@ describe('booking', () => {
     expect(f._stores.orders.find((o) => o.kind === 'buy_loc')!.status).toBe('filled')
   })
 
-  test('(c2) no-order case no throw', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r3b', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: emptyState(10).buckets, cashCents: 1000000, closed: [], ages: {} } })
-    const img = { base64: 'CCCC2', mime: 'image/png' }
-    const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 55, price: '340.22' }] }
-    const out = await ingestMrCapture(runId, img, ext, deps) as any
-    await confirmMrPendingFill(out.pending[0].id, null, deps)
-    const fills = f._stores.fills
-    expect(fills.length).toBe(1)
-    expect(fills[0].source).toBe('capture')
-  })
-
   test('(d) sell', async () => {
     const f = fakeRepos()
     const deps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier, call: FAKE_CALL }

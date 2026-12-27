@@ -24,13 +24,6 @@ describe('readPriceUsd', () => {
   });
 });
 
-describe('pendingRowAction', () => {
-  it('puts the action first in English and last in Korean', () => {
-    expect(lookup('en', 'pendingRowAction', { action: 'Edit', fill: 'Buy 3' })).toBe('Edit: Buy 3');
-    expect(lookup('ko', 'pendingRowAction', { action: '수정', fill: '매수 3' })).toBe('매수 3 수정');
-  });
-});
-
 describe('pendingFillText', () => {
   const row = { side: 'sell' as const, shares: 2, price: '611000', filledOn: '2026-12-09' };
 

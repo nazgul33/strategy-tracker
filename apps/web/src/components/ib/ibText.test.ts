@@ -150,6 +150,7 @@ describe('labels', () => {
     expect(orderTypeText(en, 'moc')).toBe('Market on close (MOC)');
     expect(orderTypeText(en, 'limit')).toBe('Limit order');
     expect(refSourceText(en, 'premarket')).toBe('pre-market price');
+    expect(refSourceText(en, 'provisional-close')).toBe('last close (provisional)');
     expect(refSourceText(ko, 'premarket')).toBe('프리마켓 가격');
   });
 });

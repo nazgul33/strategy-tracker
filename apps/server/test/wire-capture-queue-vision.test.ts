@@ -37,13 +37,6 @@ describe('a photo while vision is not configured', () => {
     }
   });
 
-  test('the line is worded in the language in effect', async () => {
-    const a = await asker({ getVision: NOT_SET(), lang: 'ko' });
-    await a.photo(10);
-    expect(a.sent.map((m) => m.text)).toEqual([t('vision-not-configured', 'ko')]);
-    expect(a.sent[0]!.text).toContain('보관하지 않았');
-  });
-
   test('a photo parked earlier stays; the new photo is answered with the line and is not parked', async () => {
     let configured = true;
     const live = staticVision();

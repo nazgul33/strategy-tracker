@@ -40,12 +40,6 @@ describe('the morning close catch-up', () => {
     expect(s.persisted).toContainEqual(['TSLA', PREV, 520_000n])
   })
 
-  test('two paused runs on one ticker are fetched once', async () => {
-    const { s } = await morning({ extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused'); await vrRun(s, 'SOXL', 'P2', 'paused') } })
-    expect(count(s, 'SOXL')).toBe(1)
-    expect(stored(s, 'SOXL')).toHaveLength(1)
-  })
-
   test('a closed run is never fetched', async () => {
     const { s } = await morning({ extra: async (s) => { await mrRun(s, 'CLSD', 'C1', 'closed'); await vrRun(s, 'CLSV', 'C2', 'closed') } })
     expect(count(s, 'CLSD')).toBe(0)

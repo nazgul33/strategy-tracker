@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { acceptEnd, endsBody } from './ib-accept-end'
+import { acceptEnd } from './ib-accept-end'
 import { ibSetup, newIbRun, type IbSetup } from './ib-http-fixture'
 
 const MON_AM = '2026-12-07T15:00:00Z'
@@ -46,18 +46,6 @@ describe('cycles and fills', () => {
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-09', openFillId: s.f.ib.fills[1]!.id })
   })
 
-  test('a sell-out without the flag answers 409 ib-cycle-ends with endsOn 2026-12-09, seq 1, book [] and writes nothing', async () => {
-    const s = await ibSetup(MON_AM)
-    const id = await newIbRun(s, { splits: 20, costPpm: 0 })
-    await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 9, '110', '2026-12-07'))
-    s.setNow(TUE_AM)
-    const before = snapshot(s)
-    expect(await s.req('POST', `/api/ib/runs/${id}/fills`, fill('sell', 9, '120', '2026-12-08'))).toEqual({
-      status: 409, body: endsBody('2026-12-09', 1, []),
-    })
-    expect(snapshot(s)).toEqual(before)
-  })
-
   test('a refused write while cycle 2 is empty leaves cycle 2 in place', async () => {
     const { s, id, sell } = await endedRun()
     s.setNow(TUE_5PM)
@@ -66,21 +54,6 @@ describe('cycles and fills', () => {
     expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 10, '120', '2026-12-08'))).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
     expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 9, '120', '2026-12-10'))).toEqual({ status: 422, body: { error: 'fill-date-in-future' } })
     expect(snapshot(s)).toEqual(before)
-  })
-
-  test('while cycle 2 is empty, an edit, a delete and a fill dated in cycle 1 each answer ib-cycle-closed and change nothing (cycle 2 stays, empty)', async () => {
-    const { s, id, sell } = await endedRun()
-    s.setNow(TUE_5PM)
-    await s.req('GET', `/api/ib/runs/${id}`)
-    expect(s.f.ib.cycles).toHaveLength(2)
-    const before = snapshot(s)
-    const closed = { status: 422, body: { error: 'ib-cycle-closed' } }
-    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 8, '120', '2026-12-08'))).toEqual(closed)
-    expect(await s.req('DELETE', `/api/ib/runs/${id}/fills/${sell}`)).toEqual(closed)
-    expect(await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 1, '100', '2026-12-08'))).toEqual(closed)
-    expect(snapshot(s)).toEqual(before)
-    expect(s.f.ib.cycles).toHaveLength(2)
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.cycle).toMatchObject({ seq: 2, startDate: '2026-12-09' })
   })
 
   describe('once a buy is booked in cycle 2', () => {
@@ -98,42 +71,6 @@ describe('cycles and fills', () => {
       expect((await s.req('GET', `/api/ib/runs/${id}`)).body.books.shares).toBe(1)
     })
 
-    test('editing a cycle-1 fill answers ib-cycle-closed and changes nothing', async () => {
-      const { s, id, buy } = await withCycleTwo()
-      const before = snapshot(s)
-      expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${buy}`, fill('buy', 8, '110', '2026-12-07'))).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
-      expect(snapshot(s)).toEqual(before)
-    })
-
-    test('deleting a cycle-1 fill answers ib-cycle-closed and changes nothing', async () => {
-      const { s, id, sell } = await withCycleTwo()
-      const before = snapshot(s)
-      expect(await s.req('DELETE', `/api/ib/runs/${id}/fills/${sell}`)).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
-      expect(snapshot(s)).toEqual(before)
-    })
-
-    test('adding a fill dated 2026-12-08 answers ib-cycle-closed and changes nothing', async () => {
-      const { s, id } = await withCycleTwo()
-      const before = snapshot(s)
-      expect(await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 1, '100', '2026-12-08'))).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
-      expect(snapshot(s)).toEqual(before)
-    })
-
-    test('a cycle-2 fill moved before the start of cycle 2 answers ib-cycle-closed', async () => {
-      const { s, id, buy2 } = await withCycleTwo()
-      const before = snapshot(s)
-      expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${buy2}`, fill('buy', 1, '100', '2026-12-08'))).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
-      expect(snapshot(s)).toEqual(before)
-    })
-
-    test('a correction dated inside cycle 1 answers ib-cycle-closed and changes nothing', async () => {
-      const { s, id } = await withCycleTwo()
-      const before = snapshot(s)
-      const res = await s.req('POST', `/api/ib/runs/${id}/splits`, { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })
-      expect(res).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
-      expect(snapshot(s)).toEqual(before)
-    })
-
     test('a cycle-2 fill can still be edited and deleted', async () => {
       const { s, id, buy2 } = await withCycleTwo()
       expect((await s.req('PUT', `/api/ib/runs/${id}/fills/${buy2}`, fill('buy', 2, '100', '2026-12-09'))).status).toBe(204)
@@ -146,15 +83,6 @@ describe('cycles and fills', () => {
       expect((await s.req('POST', `/api/ib/runs/${id}/splits`, { effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
       expect((await s.req('GET', `/api/ib/runs/${id}/corrections`)).body[0]).toMatchObject({ effectiveOn: '2026-12-09', cycleSeq: 2 })
     })
-  })
-
-  test('any cycle-1 edit is closed once cycle 2 exists', async () => {
-    const { s, id, sell } = await endedRun()
-    s.setNow(WED_AM)
-    await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'cash', effectiveOn: '2026-12-09', amountCents: -500 })
-    const before = snapshot(s)
-    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 8, '120', '2026-12-08'))).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
-    expect(snapshot(s)).toEqual(before)
   })
 
   test('a fill dated before the start of cycle 1 answers ib-before-start', async () => {

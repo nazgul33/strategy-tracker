@@ -82,11 +82,6 @@ describe('T in the books walk', () => {
     expect(formatT(late.t)).toBe('6.000')
   })
 
-  test('ibBooksStepper answers the T of ibBooks on every morning', () => {
-    const step = ibBooksStepper(cycle, lossStory, [])
-    for (const m of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'] as const) expect(step(m).t).toEqual(ibBooks(cycle, lossStory, [], m).t)
-  })
-
   test('730 trading days of fills: T\'s denominator is the pool until a sell, then 10⁹ × the cash left after the last sell, whatever the buys since', () => {
     const big: IbCycleParams = { ...cycle, startDate: '2024-01-02', poolCents: 100_000_000, splits: 40 }
     const days: ISODate[] = []

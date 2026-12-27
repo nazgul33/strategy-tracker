@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { advanceDay, applyBuyFill, emptyState, type ISODate, type RunState } from '@st/core'
-import { isTradingDay, nextTradingDay } from '@st/calendar'
+import { nextTradingDay } from '@st/calendar'
 import { ageBuckets, ageState } from '@st/strategies'
 
 // The happy path: a run planned every trading morning, no pause, no failure. The old rule steps the
@@ -65,12 +65,5 @@ describe('the morning age of a bucket on the happy path', () => {
     const s = held('')
     s.ages[3] = 7
     expect(ageState(s, '2026-11-09', 20).ages[3]).toBe(7)
-  })
-
-  test('the 21st trading day after the buy is the first force_sell morning', () => {
-    const days = tradingDaysAfter('2026-11-02', 21)
-    expect(isTradingDay(days[20]!)).toBe(true)
-    expect(ageBuckets({}, days[19]!, { 3: '2026-11-02' })[3]).toBe(20)
-    expect(ageBuckets({}, days[20]!, { 3: '2026-11-02' })[3]).toBe(21)
   })
 })

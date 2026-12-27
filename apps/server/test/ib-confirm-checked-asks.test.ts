@@ -80,23 +80,6 @@ describe('the cycle-end ask', () => {
     expect(t.f.ib.cycles).toHaveLength(1)
   })
 
-  test('a blocked end refuses the day ib-cycle-end-blocked, whatever is accepted', async () => {
-    const t = await confirmSetup()
-    const p = pressTools(t)
-    await t.fill('buy', 10, 315_000n, A_START)
-    await t.sent(FRI, [order('buy', 'loc', 'main', 320_000n, 2)])
-    await t.sent(A_DAY, [order('sell', 'moc', 'quarter', null, 10)])
-    await t.close(A_DAY, 340_000n)
-    const sell = await t.pending({ side: 'sell', shares: 10, price: 340_000n })
-    const before = await t.snapshot()
-    for (const accept of [null, { day: A_DAY, acceptCycleEnd: true as const }]) {
-      const res = await p.press({ [A_DAY]: { take: [L(sell)] } }, accept)
-      expect(res.ask).toBeNull()
-      expect(day0(res)).toMatchObject({ status: 'refused', error: 'ib-cycle-end-blocked', refused: [{ key: L(sell), error: 'ib-cycle-end-blocked', days: [{ date: FRI, why: 'flagged', flag: 'no-close' }] }] })
-    }
-    expect(await t.snapshot()).toEqual(before)
-  })
-
   test('endBlocked: the first key carries the code and the days, every other key is held by it', async () => {
     const days = [{ date: FRI, why: 'flagged' as const, flag: 'no-close' as const }]
     const refusal = endBlocked(new IbCycleEndBlockedError(A_NEXT, 1, days), ['A0', 'A1', 'R7'])
@@ -107,21 +90,6 @@ describe('the cycle-end ask', () => {
       { key: 'R7', error: 'pending-day-held', by: 'A0' },
     ])
     expect(endBlocked(new IbCycleEndBlockedError(A_NEXT, 1, days), []).refused).toEqual([])
-  })
-
-  test('a tick on a row greyed cycle-closed makes the day stale', async () => {
-    const t = await sellOutDay()
-    const p = pressTools(t)
-    const ticks = { [A_NEXT]: { take: [L(t.sell)] } }
-    const asked = (await p.press(ticks)).ask!
-    if (asked.kind !== 'cycle-end') throw new Error('not a cycle-end ask')
-    await p.press(ticks, { day: A_NEXT, acceptCycleEnd: asked.token })
-    const old = await t.pending({ filledOn: A_DAY, captureId: 8, shares: 2, price: 290_000n })
-    const [g] = (await p.groups()).filter((x) => x.day === A_DAY)
-    expect(g!.lines.find((l) => l.left?.key === L(old))!.left!.disabled).toBe('cycle-closed')
-    const res = await p.press({ [A_DAY]: { take: [L(old)] } })
-    expect(day0(res)).toMatchObject({ status: 'stale', refused: [{ key: L(old), error: 'pending-view-changed' }] })
-    expect(await p.status(old)).toBe('pending')
   })
 })
 

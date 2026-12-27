@@ -32,10 +32,6 @@ describe('a take-profit fill booked for the plan\'s day gives the booked line wh
     expect(earlyOf(plan([entry('misfit')], true))).toEqual({ why: 'booked' })
   })
 
-  it('no booked fill and no entry: none', () => {
-    expect(earlyOf(plan([], false))).toBeUndefined()
-  })
-
   it('the orders message prints the line, in Korean without a placeholder', () => {
     const view = ordersViewOf(run, cycle, plan([], true))
     expect(renderIbOrders(view, 'en').join('\n').split('\n')).toContain(LINE)

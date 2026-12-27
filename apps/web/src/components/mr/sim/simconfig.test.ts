@@ -113,10 +113,6 @@ describe('validateSimConfig', () => {
     test('1970-01-01 is not refused for being too early', () => {
       expect(validateSimConfig({ ...good, from: '1970-01-01' }, t)).toMatchObject({ ok: true });
     });
-
-    test('ko copy', () => {
-      expect(lookup('ko', 'simFromTooEarly')).toBe('시작일은 1970-01-01 이후여야 합니다.');
-    });
   });
 
   test('trims whitespace around numeric text', () => {

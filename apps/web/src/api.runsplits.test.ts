@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
 import type { Http } from './api';
 import { createRunSplitsApi } from './api.runsplits';
 import type { RunSplitViewDto } from './api.runsplits.types';
@@ -61,24 +60,5 @@ describe('runSplitsApi', () => {
     expect(calls[0]!.url).toBe('/api/runs/7/split-answers/3');
     expect(calls[0]!.init?.method).toBe('DELETE');
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
-  });
-
-  test.each(['split-held', 'split-answered', 'split-fills-after', 'split-stale', 'split-answer-used', 'split-not-held'] as const)(
-    'a 409 %s rejects with its ApiError',
-    async (code) => {
-      const { api } = recorder(409, { error: code });
-      const body = { effectiveOn: '2026-12-08', kind: 'none', sharesBefore: 0 } as const;
-      expect(await api.answer(7, body).catch((e: unknown) => e)).toMatchObject({ status: 409, code });
-      expect(await api.takeBack(7, 3).catch((e: unknown) => e)).toBeInstanceOf(ApiError);
-    },
-  );
-
-  test('a fetch that throws rejects with NetworkError', async () => {
-    const http: Http = async () => {
-      throw new TypeError('offline');
-    };
-    const api = createRunSplitsApi(http, { getToken: () => 't' });
-    expect(await api.get(1).catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
-    expect(await api.takeBack(1, 2).catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
   });
 });

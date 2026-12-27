@@ -43,17 +43,6 @@ test('main runs the IB start-up pass after it starts the jobs, without awaiting 
   expect(src).not.toContain('\n  await runIbStartupPass(')
 })
 
-test('main runs the IB start-up check after the start-up pass, in its promise chain', async () => {
-  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const start = 'void (async () => {'
-  const pass = 'await runIbStartupPass(dayDeps, '
-  const check = 'await runIbStartupResend(dayDeps, '
-  expect(src).toContain(start)
-  expect(src.indexOf(pass)).toBeGreaterThan(src.indexOf(start))
-  expect(src.indexOf(check)).toBeGreaterThan(src.indexOf(pass))
-  expect(src).not.toContain('\n  await runIbStartupResend(')
-})
-
 test('main sends the start-up check from a finally after the pass, so a pass that throws does not skip it, and logs the chain\'s failure', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   const chain = src.slice(src.indexOf('void (async () => {'), src.indexOf('const app = createApp('))
@@ -82,13 +71,6 @@ test('main copies no setting at start: the language and the vision values are re
   for (const raw of ['settings.visionBaseUrl', 'settings.visionModel', 'settings.digestLang', 'visionSource(', 'resolveVisionApiKey(', 'env.visionApiKey)', 'const visionBaseUrl', 'const visionModel']) {
     expect(src.includes(raw), raw).toBe(false)
   }
-})
-
-test('main hands the app the live settings and the refresh that follows a save', async () => {
-  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const app = src.slice(src.indexOf('createApp({'))
-  expect(app).toMatch(/\n    live,\n/)
-  expect(app).toContain('settingsSaved: live.refresh')
 })
 
 test('main builds the live settings after the database opens, loads them before the bot starts and hands the app the cache and the refresh', async () => {

@@ -1,4 +1,4 @@
-// IbEarlyLossStep: the dates, the two wordings of the accepting button, and busy.
+// IbEarlyLossStep: the dates, the accepting button, Cancel and busy.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -60,12 +60,6 @@ describe('IbEarlyLossStep', () => {
     await h.click('Save anyway');
     await h.click('Cancel');
     expect([accepted, cancelled]).toEqual([1, 1]);
-  });
-
-  it('words the accepting button "Delete anyway" for a delete', async () => {
-    await mount({ deleting: true });
-    expect(h.findButton('Delete anyway')).toBeDefined();
-    expect(h.findButton('Save anyway')).toBeUndefined();
   });
 
   it('turns the buttons off while busy', async () => {

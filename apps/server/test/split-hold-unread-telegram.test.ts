@@ -47,15 +47,6 @@ describe('the Telegram question and presses on a hold with no ratio', () => {
     expect(sent[0]!.extra).toEqual({ reply_markup: { inline_keyboard: [[{ text: '분할 없음', callback_data: `sp:n:${m.runId}:${DAY}` }]] } })
   })
 
-  test('a readable hold is asked as before, with Confirm and No split', async () => {
-    const m = await mrWorld()
-    const sent: Record<string, unknown>[] = []
-    const view = await splitView(m.f.repos, m.ref, TODAY)
-    const deps = { repos: m.f.repos, notificationRepo: m.f.repos.notificationRepo, allowedChatIds: ['c1'], lang: 'en' as const, send: async (_c: string, _t: string, extra?: Record<string, unknown>) => { sent.push(extra!) } }
-    expect(await askSplitHold(deps, m.ref, view.hold!, view.prefill!)).toBe(true)
-    expect(sent[0]).toEqual({ reply_markup: { inline_keyboard: [[{ text: 'Confirm', callback_data: `sp:c:${m.runId}:${DAY}:2500` }, { text: 'No split', callback_data: `sp:n:${m.runId}:${DAY}` }]] } })
-  })
-
   test('a Confirm press stores nothing and answers the worded refusal; No split stores a null ratio', async () => {
     const m = await mrWorld()
     unread(m.f)

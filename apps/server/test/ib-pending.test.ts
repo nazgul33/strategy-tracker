@@ -2,12 +2,12 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
-import { dropIbImageIfDone, editIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { editIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { ibViewGroups } from '../src/domain/ib/pending-view'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
 import { confirmSetup, foreignPending } from './ib-pending-confirm-fixture'
-import { decide, decideReject, writeOne } from './ib-review-fixture'
+import { decide, writeOne } from './ib-review-fixture'
 import { nyNow } from './ny-now-fixture'
 import { viewRows } from './ib-view-rows'
 
@@ -174,14 +174,10 @@ describe('editIbPending', () => {
     expect((await t.stored(id))!.filledOn).toBe('2026-12-20')
   })
 
+  // One bad value for each code of the typed fill's parser; its other values are in fill-fields.test.ts.
   const bad: [string, Record<string, unknown>][] = [
-    ['invalid-side', { side: 'hold' }], ['invalid-side', { side: undefined }],
-    ['invalid-shares', { shares: 0 }], ['invalid-shares', { shares: 1.5 }], ['invalid-shares', { shares: '3' }], ['invalid-shares', { shares: 2_147_483_648 }],
-    ['invalid-price', { price: '0' }], ['invalid-price', { price: 'abc' }], ['invalid-price', { price: '1.23456' }], ['invalid-price', { price: 36.2 }],
-    ['invalid-price', { price: '900719925474.0992' }],
-    ['invalid-fee', { fee: '-1' }], ['invalid-fee', { fee: 'x' }], ['invalid-fee', { fee: 1 }], ['invalid-fee', { fee: '21474836.48' }],
-    ['invalid-date', { filledOn: '2026/12/01' }], ['invalid-date', { filledOn: '2026-13-45' }], ['invalid-date', { filledOn: undefined }],
-    ['invalid-date', { filledOn: '1969-12-31' }],
+    ['invalid-side', { side: 'hold' }], ['invalid-shares', { shares: 0 }], ['invalid-price', { price: '0' }],
+    ['invalid-fee', { fee: '-1' }], ['invalid-date', { filledOn: '2026/12/01' }],
   ]
   for (const [c, patch] of bad) {
     test(`${c} for ${JSON.stringify(patch)}`, async () => {
@@ -275,18 +271,5 @@ describe('rejectIbPending', () => {
     const lines = await quietly(() => rejectIbPending(t.run, id, t.deps))
     expect(await t.status(id)).toBe('rejected')
     expect(lines).toHaveLength(1)
-  })
-})
-
-describe('dropIbImageIfDone', () => {
-  test('deletes the screenshot only when none of its rows waits, and never rejects', async () => {
-    const t = await setup()
-    await t.pending()
-    await dropIbImageIfDone(7, t.deps)
-    expect(t.f.captureImages).toHaveLength(1)
-    const first = (await t.f.repos.ibPendingRepo.listForRun(t.runId))[0]!.id
-    await t.f.repos.ibPendingRepo.reject(t.runId, first, decideReject(t.runId, first))
-    await dropIbImageIfDone(7, t.deps)
-    expect(t.f.captureImages).toHaveLength(0)
   })
 })

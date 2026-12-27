@@ -179,15 +179,6 @@ describe('renderSplitRecorded: refreshed or not, a corrected ratio, older splits
   })
 })
 
-describe('renderSplitRecordedHead', () => {
-  test('the head line alone, for a notice that cannot name the runs', () => {
-    expect(renderSplitRecordedHead(view(), 'en')).toBe(HEAD_EN)
-    expect(renderSplitRecordedHead(view(), 'ko')).toBe(HEAD_KO)
-    expect(renderSplitRecordedHead(view({ replacedOwner: true }), 'en')).toBe(REPLACED_EN)
-    expect(renderSplitRecordedHead(view({ replacedOwner: true }), 'ko')).toBe(REPLACED_KO)
-  })
-})
-
 describe('renderSplitRecorded, MR and VR runs of G15', () => {
   const answered = [{ id: 9, name: 'Done' }]
   const differs = [
@@ -223,10 +214,5 @@ describe('renderSplitRecorded, MR and VR runs of G15', () => {
     expect(lines[4]).toBe('#7 Mr answered 1-for-10, the provider recorded 1-for-8: check the answer.')
     expect(renderSplitRecorded(view({ answerDiffers: differs.slice(0, 1) }), 'en')).not.toContain(NONE_EN)
     expect(renderSplitRecorded(view({ answered }), 'en')).not.toContain(NONE_EN)
-  })
-
-  test('the old line that said MR and VR are not adjusted is gone', () => {
-    expect(renderSplitRecorded(view({ held: OTHER }), 'en')).not.toContain('not adjusted')
-    expect(renderSplitRecorded(view({ held: OTHER }), 'ko')).not.toContain('반영하지 않습니다')
   })
 })

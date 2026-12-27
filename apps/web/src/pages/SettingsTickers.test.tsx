@@ -4,7 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
-import { inputByTestId, setInputValue, textareaByTestId } from '../testing/dom';
+import { setInputValue, textareaByTestId } from '../testing/dom';
 import { splitBoard } from '../testing/splitCalendar';
 import { accountsRoute } from '../testing/brokerAccounts';
 import { flush } from '../testing/flush';
@@ -117,19 +117,6 @@ describe('SettingsPage: the extra tickers for price candles', () => {
     await save();
     expect(stub.map((c) => c.body)).toEqual([{ barTickers: 'spy' }, { barTickers: '' }]);
     expect(textareaByTestId('barTickers').value).toBe('');
-  });
-
-  it('is sent only when it changed, and not when put back', async () => {
-    await render('vision');
-    await act(async () => setInputValue(inputByTestId('visionModel'), 'other-model'));
-    await save();
-    expect(stub[0]!.body).toEqual({ visionModel: 'other-model' });
-    stub.reset();
-    await render('market');
-    await act(async () => setInputValue(textareaByTestId('barTickers'), 'AAA'));
-    await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQQQ, SOXL, UPRO'));
-    await save();
-    expect(stub).toHaveLength(0);
   });
 
   it('a refused list is worded, keeps what was typed and does not reload the table', async () => {

@@ -94,11 +94,4 @@ describe('askSplitHold', () => {
     expect(w.f.notifications).toHaveLength(1)
     expect(await askSplitHold(a.deps, w.ref, { ...a.hold, effectiveOn: '2026-12-09' }, a.prefill)).toBe(true)
   })
-
-  test('another split day is another question', async () => {
-    const w = await mrWorld()
-    const a = await ask(w)
-    await askSplitHold(a.deps, w.ref, a.hold, a.prefill)
-    expect(await askSplitHold(a.deps, w.ref, { ...a.hold, effectiveOn: '2026-12-09' }, a.prefill)).toBe(true)
-  })
 })

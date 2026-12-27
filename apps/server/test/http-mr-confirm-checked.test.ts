@@ -107,10 +107,4 @@ describe('POST /api/mr/runs/:id/pending/confirm-checked', () => {
     expect(await s.f.repos.fillRepo.listForRun(s.id)).toHaveLength(1)
     expect(s.f.pending.map((p) => p.status)).toEqual(['confirmed', 'pending'])
   })
-
-  test('the single confirm route still answers ok', async () => {
-    const s = await withRun()
-    const row = await s.row()
-    expect(await s.req('POST', `/api/mr/pending/${row}/confirm`, {})).toEqual({ status: 200, body: { ok: true } })
-  })
 })

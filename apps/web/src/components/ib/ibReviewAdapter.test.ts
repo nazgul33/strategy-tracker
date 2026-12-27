@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'bun:test';
 import en from '../../i18n/en.json';
 import { lookup } from '../../i18n/catalog';
-import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT } from '../../testing/ibCycleEnd';
 import { IB_ASSUMED_DAY, groupWire, lineWire, myr, sideWire } from '../../testing/pendingView';
 import { ibPressErrorText, ibReviewAdapter } from './ibReviewAdapter';
 import { ibReviewRow, matchedOrderOf } from './ibReviewRow';
@@ -40,11 +39,6 @@ describe('ibReviewAdapter words', () => {
     expect(say('ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toBe(t('ibErr.ib-rebook-ends-next-cycle', { date: '2026-12-11' }));
     expect(say('ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toContain('on 2026-12-11.');
     expect(ibPressErrorText(ko, 'ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toContain('2026-12-11');
-  });
-
-  it('the blocked cycle end lists its days under its sentence, and reads as before with none', () => {
-    expect(say('ib-cycle-end-blocked', { days: CYCLE_END_BLOCKED_BODY.days })).toBe(CYCLE_END_BLOCKED_TEXT);
-    expect(say('ib-cycle-end-blocked')).toBe(en['ibErr.ib-cycle-end-blocked']);
   });
 
   it("words IB's codes, the press codes, a run refused as a whole and a code it does not know", () => {

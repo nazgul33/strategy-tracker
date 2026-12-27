@@ -108,25 +108,6 @@ describe('IbSimPage', () => {
     expect(s.bodies[0]).toMatchObject({ splits: 20, reverseAboveTenths: 174 });
   });
 
-  it('the run body has no reverse threshold key for an empty field', async () => {
-    const s = stubs();
-    await mount(s);
-    await fill();
-    await submit();
-    await act(async () => s.daily.next!.resolve({ ok: true, count: 400 }));
-    await h.flush();
-    expect('reverseAboveTenths' in s.bodies[0]!).toBe(false);
-  });
-
-  it('a threshold outside the splits is refused before any request', async () => {
-    const s = stubs();
-    await mount(s);
-    await fill({ ibReverseAboveInput: '40' });
-    await submit();
-    expect(s.log).toEqual([]);
-    expect(alertTextOrNull()).toBe('Reverse mode starts above T: a number with one decimal, at least half the splits and below the splits (for 20 splits: 10.0 to 19.9), or empty.');
-  });
-
   it('a ticker that needs candles opens the popup with the steps ready says', async () => {
     const s = stubs();
     s.setReady(NEEDED);

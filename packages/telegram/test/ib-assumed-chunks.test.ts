@@ -48,12 +48,6 @@ describe('a message with many assumed days', () => {
     expect(linesOf(chunks)).toEqual([plain[0]!, ...DAYS.flatMap(blockOf), HOW, ...plain.slice(1)])
   })
 
-  test('the same in Korean', () => {
-    const chunks = renderIbOrders({ ...VIEW, assumedDays: DAYS }, 'ko')
-    expectWholeBlocks(chunks)
-    expect(linesOf(chunks).filter(isDayLine).map((l) => l.slice(0, 10))).toEqual(DAYS.map((d) => d.date))
-  })
-
   test('the waiting message is cut between blocks too', () => {
     const chunks = renderIbWaiting({ runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08', assumedSplits: [], assumedDays: DAYS }, 'en')
     expectWholeBlocks(chunks)

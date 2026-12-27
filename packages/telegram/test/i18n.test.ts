@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { readdirSync } from 'node:fs'
 import { CATALOG, bucketNo, isMsgKey, t } from '../src/i18n'
 
 const placeholders = (value: string): string[] => [...new Set([...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
@@ -29,6 +30,15 @@ describe('telegram catalog', () => {
     expect(isMsgKey('toString')).toBe(false)
     expect(isMsgKey('constructor')).toBe(false)
     expect(isMsgKey('')).toBe(false)
+  })
+
+  test('every area catalog is in the shared one, and no key is in two of them', async () => {
+    const src = new URL('../src/', import.meta.url)
+    let keys = 0
+    for (const file of readdirSync(src).filter((f) => f.startsWith('i18n-'))) {
+      for (const area of Object.values(await import(new URL(file, src).href))) keys += Object.keys(area as object).length
+    }
+    expect(keys).toBe(Object.keys(CATALOG).length)
   })
 
   test('every entry has non-empty en and ko text', () => {

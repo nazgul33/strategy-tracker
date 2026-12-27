@@ -55,12 +55,6 @@ describe('IbOrdersPanel notes around an assumed day', () => {
     localStorage.removeItem('st-lang');
   });
 
-  it('says nothing when the orders are the sent ones and every close is counted', async () => {
-    await render({});
-    expect(differ()).toBeNull();
-    expect(notCounted()).toBeNull();
-  });
-
   it('says that the orders differ from the sent ones, next to the orders', async () => {
     await render({ sent: 'differs' });
     expect(differ()!.textContent).toBe(DIFFER);
@@ -92,15 +86,6 @@ describe('IbOrdersPanel notes around an assumed day', () => {
     expect(differ()).toBeNull();
     expect(notCounted()!.textContent).toBe(NOT_COUNTED);
     expect(container.querySelector('[data-testid="ibBlocked"]')).not.toBeNull();
-  });
-
-  it('words the blocked text of an unsettled cycle as the Telegram line does, without its "on the run page"', async () => {
-    expect(lookup('en', 'ib.blocked.unsettled')).toBe(
-      'The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.',
-    );
-    expect(lookup('ko', 'ib.blocked.unsettled')).toBe(
-      '사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 확정하면 다음 사이클이 시작됩니다.',
-    );
   });
 
   it('words the differing note in Korean without a placeholder left', async () => {

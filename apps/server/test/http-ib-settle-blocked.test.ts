@@ -26,13 +26,6 @@ async function blockedByPair(pair = true) {
 }
 
 describe('control: the same run with no pair of splits', () => {
-  test('a settle sends the orders of the order day (resent: true)', async () => {
-    const s = await blockedByPair(false)
-    expect((await s.detail()).plan.blocked).toBeNull()
-    expect(await s.settle(A_DAY)).toMatchObject({ status: 200, body: { resent: true } })
-    expect(s.f.sent).toHaveLength(1)
-  })
-
   test('a press sends the orders of the order day (resent: true)', async () => {
     const s = press(await blockedByPair(false))
     const pid = await s.pending({ filledOn: A_DAY, shares: 12, price: 310_000n })

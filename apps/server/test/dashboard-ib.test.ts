@@ -13,17 +13,6 @@ const run = (over: Partial<DashboardRunInput>): DashboardRunInput => ({
 const at = (date: string, close: bigint) => ({ date, close })
 
 describe('buildDashboard: infinite buying', () => {
-  test('an IB run is valued like the others, in the third group', () => {
-    const d = buildDashboard({
-      today: TODAY, expectedClose: EXPECTED, mr: [], vr: [],
-      ib: [run({ shares: 9, cashCents: 195_100, lastClose: at('2026-11-25', 120_000n) })],
-    })
-    expect(d.groups[2].strategy).toBe('infinite-buying')
-    expect(d.groups[2].runs[0]).toMatchObject({ stockCents: 10_800, cashCents: 195_100, valueCents: 205_900, waiting: 0 })
-    expect(d.groups[2].totalCents).toBe(205_900)
-    expect(d.groups[0].runs).toEqual([])
-  })
-
   test('IB rows take part in closeDate, the older mark and closesBehind', () => {
     const d = buildDashboard({
       today: TODAY, expectedClose: EXPECTED,

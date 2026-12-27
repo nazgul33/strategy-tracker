@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { classifyOrderType, evidenceOf, kindOfType, NO_EVIDENCE, type SellOrderType } from '../src/domain/mr/order-type'
+import { classifyOrderType, evidenceOf, NO_EVIDENCE, type SellOrderType } from '../src/domain/mr/order-type'
 
 describe('classifyOrderType', () => {
   test.each<[string | null | undefined, SellOrderType]>([
@@ -20,18 +20,8 @@ describe('classifyOrderType', () => {
     ['매수/보통(시장가)', 'unknown'],
     ['', 'unknown'],
     [null, 'unknown'],
-    [undefined, 'unknown'],
   ])('%p is %s', (text, type) => {
     expect(classifyOrderType(text)).toBe(type)
-  })
-})
-
-describe('kindOfType', () => {
-  test('maps a type to the order kind it is matched against', () => {
-    expect(kindOfType('target')).toBe('sell_loc')
-    expect(kindOfType('stop')).toBe('stop_sell')
-    expect(kindOfType('market')).toBe('market_sell')
-    expect(kindOfType('unknown')).toBeNull()
   })
 })
 

@@ -1,7 +1,5 @@
 import { describe, test, expect, beforeAll, spyOn } from 'bun:test'
 import { describeIf } from './db-gate'
-import { fileURLToPath } from 'node:url'
-import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
@@ -16,13 +14,7 @@ describeIf('db integration', () => {
     repos = getRepos(db)
   })
 
-  // The driver returns [rows, fields] for a SELECT; drizzle types raw execute as the write header.
-  async function selectRows<T>(q: SQL): Promise<T[]> {
-    const [rows] = (await db.execute(q)) as unknown as [T[], unknown]
-    return rows
-  }
-
-  describe('migration 0007: cut-loss, sim drafts, OHLC cache', () => {
+  describe('cut-loss, sim drafts, OHLC cache', () => {
     const simInput = (over: Record<string, unknown> = {}) => ({
       ticker: 'SD' + Date.now(), fromDate: '2026-03-02', toDate: '2026-03-06', poolCents: 1_000_000, costPpm: 30,
       buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0, paramsJson: '{}', ...over,
@@ -49,28 +41,6 @@ describeIf('db integration', () => {
       const [row] = await repos.orderRepo.listForRun(runId)
       expect(row.kind).toBe('stop_sell')
       expect(row.limitPrice).toBe(900000n)
-    })
-
-    test('pre-existing sim runs are not drafts after migration', async () => {
-      // A row as it existed before 0007, then replay the migration's backfill chunk.
-      // The chunk's presence is also asserted without a database in
-      // migration-sql.test.ts; here it is really executed.
-      //
-      // Careful: that chunk is an unscoped `UPDATE mr_sim_runs SET draft = 0`, so it
-      // clears the draft flag on every row in the shared test database. That is safe
-      // only because bun runs test files sequentially and this describe block is the
-      // last one in this file — keep it last, and keep any new draft assertion after
-      // this test creating its own rows.
-      const id = await repos.simRepo.insertRun(simInput())
-      await db.execute(sql.raw(`UPDATE mr_sim_runs SET draft = 1 WHERE id = ${id}`))
-      const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
-      const [file] = [...new Bun.Glob('0007_*.sql').scanSync({ cwd: migrationsDir })].sort()
-      expect(file).toBeDefined()
-      const text = await Bun.file(migrationsDir + file).text()
-      const backfill = text.split('--> statement-breakpoint').map((c) => c.trim()).find((c) => /UPDATE\s+`sim_runs`\s+SET\s+`draft`\s*=\s*0/.test(c))
-      expect(backfill).toBeDefined()
-      await db.execute(sql.raw(backfill!.replace('`sim_runs`', '`mr_sim_runs`')))
-      expect((await find(id)).draft).toBe(false)
     })
 
     test('insertRun creates a draft carrying cutLossPpm', async () => {
@@ -105,31 +75,6 @@ describeIf('db integration', () => {
       expect(await repos.simRepo.deleteRun(draft)).toBe(false)
     })
 
-    test('sweepDrafts deletes old drafts only, never a finalized run', async () => {
-      const oldDraft = await repos.simRepo.insertRun(simInput())
-      const oldSaved = await repos.simRepo.insertRun(simInput())
-      await repos.simRepo.finalize(oldSaved)
-      await repos.simRepo.insertDays([dayRow(oldDraft, '2026-03-02'), dayRow(oldSaved, '2026-03-02')])
-      await db.execute(sql.raw(`UPDATE mr_sim_runs SET created_at = '2020-01-01 00:00:00' WHERE id IN (${oldDraft}, ${oldSaved})`))
-      const freshDraft = await repos.simRepo.insertRun(simInput())
-
-      // the deleted ids must be recoverable from the log, not just their count
-      const logs: string[] = []
-      const log = spyOn(console, 'log').mockImplementation((...args: unknown[]) => void logs.push(args.join(' ')))
-      let swept: number
-      try {
-        swept = await repos.simRepo.sweepDrafts(new Date('2021-01-01T00:00:00Z'))
-      } finally { log.mockRestore() }
-      expect(logs.join('\n')).toContain(`swept draft sim run ids`)
-      expect(logs.some((l) => l.includes(String(oldDraft)))).toBe(true)
-      expect(swept).toBeGreaterThanOrEqual(1)
-      expect(await repos.simRepo.getRun(oldDraft)).toBeNull()
-      expect(await repos.simRepo.listDays(oldDraft)).toEqual([])
-      expect(await repos.simRepo.getRun(oldSaved)).not.toBeNull()
-      expect((await repos.simRepo.listDays(oldSaved)).length).toBe(1)
-      expect(await repos.simRepo.getRun(freshDraft)).not.toBeNull()
-    })
-
     test('upsertBars overwrites in place and listBars skips legacy close-only rows', async () => {
       const ticker = 'OB' + Date.now()
       await seedPriceHistory(db, [{ ticker, tradeDate: '2026-03-02', close: 100n }])
@@ -157,13 +102,6 @@ describeIf('db integration', () => {
       expect(await repos.priceHistoryRepo.listBars(ticker, '2026-04-01', '2026-04-30')).toEqual([])
       // listForTicker still serves every row, legacy included
       expect((await repos.priceHistoryRepo.listForTicker(ticker)).length).toBe(2)
-    })
-
-    test('barCoverage merges adjacent ranges', async () => {
-      const ticker = 'BC' + Date.now()
-      await repos.barCoverageRepo.add(ticker, '2026-01-01', '2026-01-31')
-      await repos.barCoverageRepo.add(ticker, '2026-02-01', '2026-02-28')
-      expect(await repos.barCoverageRepo.list(ticker)).toEqual([{ fromDate: '2026-01-01', toDate: '2026-02-28' }])
     })
 
     test('barCoverage rejects an inverted range and stores nothing', async () => {

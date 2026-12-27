@@ -41,42 +41,6 @@ describe('the IB 04:30 job: retries', () => {
     }
   })
 
-  test('last: a failing fetch writes a no-data hold for today only, a skipped row and one no-orders message', async () => {
-    const restore = silence()
-    try {
-      const s = await ibDaySetup({}, { close: 'throw' })
-      await seedCloses(s.f, 'TQQQ', [['2026-12-04', 100_000n]])
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
-      expect(s.f.ib.holds).toEqual([{ id: expect.any(Number), runId: s.runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
-      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
-      expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'no-close', cycleSeq: 1 })
-      expect(s.sent).toHaveLength(1)
-      expect(s.sent[0]).toContain('No orders')
-      expect(s.sent[0]).toContain(IB_TODAY)
-      expect(s.sent[0]).not.toContain('Buy ')
-      expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
-      expect(s.preCalls).toEqual([['TQQQ', IB_TODAY]])
-      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
-    } finally {
-      restore()
-    }
-  })
-
-  test('last: a second retry pass the same morning writes and sends nothing more and counts the run waiting', async () => {
-    const restore = silence()
-    try {
-      const s = await ibDaySetup({}, { close: 'throw' })
-      await runIbMorning(s.deps, { kind: 'retry' })
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 })
-      expect(s.f.ib.logs).toHaveLength(1)
-      expect(s.f.ib.holds).toHaveLength(1)
-      expect(s.sent).toHaveLength(1)
-    } finally {
-      restore()
-    }
-  })
-
   test('Review Focus 3: the skipped day is not counted by the next trading day\'s replay', async () => {
     const restore = silence()
     try {

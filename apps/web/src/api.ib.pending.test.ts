@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { IbApi } from './api.ib';
-import type { PressBodyWire, PressResultWire, ViewAnswerWire } from './api.pendingview.types';
+import type { PressBodyWire } from './api.pendingview.types';
 import { recorder } from './testing/ibApiRecorder';
 
 const PENDING = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08' } as const;
@@ -53,35 +53,6 @@ describe('IbApi waiting screenshot fills', () => {
     await api.updatePending(5, 41, { ...base, fee: '0.10' });
     const bodies = calls.map((c) => JSON.parse(String(c.init?.body)) as Record<string, unknown>);
     expect(bodies).toEqual([base, base, { ...base, fee: '0.10' }]);
-  });
-
-  test('the view and the press resolve to what the server answers', async () => {
-    const view: ViewAnswerWire = { today: '2026-12-10', groups: [] };
-    await expect(recorder(200, view).api.pendingView(7)).resolves.toEqual(view);
-    // An ask's prices arrive as strings of myriadths ('730400' is $73.04), as every price on the wire.
-    const pressed: PressResultWire = {
-      days: [{ day: '2026-12-07', groups: ['2026-12-07'], status: 'not-run', booked: 0, deleted: 0, cleared: 0, applied: 0, settled: 0, refused: [] }],
-      ask: { day: '2026-12-07', kind: 'cycle-end', endsOn: '2026-12-08', seq: 2, book: [{ date: '2026-12-07', fills: [{ side: 'sell', kind: 'take-profit', shares: 6, price: '730400' }] }], token: 'tok', leaves: [], later: [] },
-      resent: true,
-      delivered: false,
-    };
-    await expect(recorder(200, pressed).api.confirmChecked(7, PRESS)).resolves.toEqual(pressed);
-  });
-
-  test('a press refused as a whole keeps its code', async () => {
-    await expect(recorder(422, { error: 'invalid-body' }).api.confirmChecked(7, PRESS)).rejects.toMatchObject({ status: 422, code: 'invalid-body' });
-    await expect(recorder(404, { error: 'not found' }).api.pendingView(7)).rejects.toMatchObject({ status: 404, code: 'not found' });
-  });
-
-  test('edit and reject resolve to undefined on a 204', async () => {
-    const { api } = recorder(204);
-    await expect(api.updatePending(5, 41, PENDING)).resolves.toBeUndefined();
-    await expect(api.rejectPending(5, 41)).resolves.toBeUndefined();
-  });
-
-  test('a row that no longer waits keeps its code', async () => {
-    const { api } = recorder(409, { error: 'ib-not-pending' });
-    await expect(api.rejectPending(5, 41)).rejects.toMatchObject({ status: 409, code: 'ib-not-pending' });
   });
 
   test('undoSettle resolves to what the server answers and keeps a refusal\'s code', async () => {

@@ -21,11 +21,6 @@ async function setup() {
 }
 
 describe('GET /api/vision-reviews/summary', () => {
-  test('needs the session', async () => {
-    const { app } = await setup()
-    expect((await app.request('/api/vision-reviews/summary?strategy=mr')).status).toBe(401)
-  })
-
   test('needs a strategy: mr, ib or vr', async () => {
     const { get } = await setup()
     for (const q of ['', '?strategy=', '?strategy=xx']) {

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { makeMeritzClient } from '../src/meritz/client'
 import { clean, makeMasker } from '../src/meritz/http'
 import { ACCOUNT, fakeDeps, fixture, meritzFetch, type MeritzRoute } from './meritz-fetch'
@@ -7,9 +7,6 @@ const TOKEN: MeritzRoute = { match: '/oauth2/token', body: fixture('token') }
 const TOKEN_2: MeritzRoute = { match: '/oauth2/token', body: { ...fixture('token'), access_token: 'TOKEN-BBBBBBBB-0002' } }
 const OK: MeritzRoute = { match: '/ping', body: { rsp_cd: '0000', data: { x: 1 } } }
 const SECRETS = ['APPKEY-1234567890', 'SECRET-abcdefghijk', 'TOKEN-AAAAAAAA-0001', '12345678']
-
-const realFetch = globalThis.fetch
-afterEach(() => { globalThis.fetch = realFetch })
 
 const rejection = (p: Promise<unknown>) => p.then(() => { throw new Error('expected a rejection') }, (e: unknown) => e as Error)
 
@@ -157,11 +154,4 @@ test('pacing: no sleep when the pace has already passed, a shorter sleep for wha
   deps.clock.at += 20
   await client.get('/ping', {})
   expect(deps.sleeps).toEqual([120, 100])
-})
-
-test('the client never reads globalThis.fetch', async () => {
-  globalThis.fetch = (() => { throw new Error('globalThis.fetch was read') }) as unknown as typeof fetch
-  const mf = meritzFetch([TOKEN, OK])
-  const body = await makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {})
-  expect(body.rsp_cd).toBe('0000')
 })

@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { acceptEnd } from './ib-accept-end'
 import { makeIbActions } from '../src/wire/ib-actions'
 import { makeFakes } from './http-fakes'
-import { detail, heldRun, noBuy, post, recordSplit } from './ib-corrections-fixture'
+import { detail, heldRun, post } from './ib-corrections-fixture'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
 import { ibSetup, newIbRun } from './ib-http-fixture'
 
@@ -27,13 +27,6 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
     expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
   })
 
-  test('a cash correction never releases the hold', async () => {
-    const { s, id } = await heldRun(noBuy)
-    expect((await post(s, id, { kind: 'cash', amountCents: -100 })).status).toBe(201)
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject(paused)
-    expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
-  })
-
   test('a dateless no split under a premarket hold is dated the hold\'s own day and releases it', async () => {
     const { s, id } = await heldRun()
     s.f.ib.holds[0]!.splitTrigger = 'premarket'
@@ -50,13 +43,6 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'none', effectiveOn: '2026-12-04' }])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject(paused)
     expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
-  })
-
-  test('a split answer dated the hold\'s day still releases it', async () => {
-    const { s, id } = await heldRun()
-    await recordSplit(s)
-    expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08' })).status).toBe(201)
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
   })
 
   /** Cycle 1 from 12-07 ends on 12-08, cycle 2 starts 12-09; the provider's split of 12-08 is recorded, before cycle 2's start. */

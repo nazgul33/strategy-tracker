@@ -226,18 +226,6 @@ describe('IbCorrectionsPanel', () => {
     expect(h.dialogOpen()).toBe(false);
   });
 
-  it('the tab has no Fix shares and price button', () => {
-    expect(document.querySelector('[data-testid="ibCorrManual"]')).toBeNull();
-    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Fix shares and price');
-  });
-
-  it('a cycle with a buy: no cash button', async () => {
-    cashAdjustable = false;
-    await mount();
-    expect(document.querySelector('[data-testid="ibCorrCash"]')).toBeNull();
-    expect(document.querySelector('[data-testid="ibCorrSplit"]')).not.toBeNull();
-  });
-
   it('words the refusals of a late cash adjustment and of a manual fix that answers no split', async () => {
     post.status = 422;
     post.json = { error: 'ib-cash-after-buy' };

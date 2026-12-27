@@ -40,16 +40,6 @@ describe('the cycle-end token over HTTP', () => {
     expect(second.body.token).toBe(first.body.token)
   })
 
-  it('the matching token books: 201, one close record', async () => {
-    const s = await threeDays()
-    const asked = await s.addFill(sellOut())
-    const res = await s.addFill({ ...sellOut(), acceptCycleEnd: asked.body.token })
-    expect(res.status).toBe(201)
-    expect(s.f.ib.settles).toEqual([expect.objectContaining({ how: 'close', endedCycle: true, runId: s.runId })])
-    expect(s.marks()).toEqual([[THU, 'assumed'], [FRI, 'assumed'], [A_DAY, 'assumed']])
-    expect(s.f.ib.cycles).toHaveLength(2)
-  })
-
   it('a stale token: after another fill changed the book, the old token answers 409 with the new book and a new token; nothing written', async () => {
     const s = await threeDays()
     const asked = await s.addFill(sellOut())

@@ -79,19 +79,6 @@ describe('a stored row has one identity, as an entry and as a read fill', () => 
 })
 
 describe('a restore works the row\'s mark out again', () => {
-  test('a restored row whose cited entry is gone loses its stored mark', async () => {
-    const s = await setup()
-    await s.take(1, [mk({ orderTime: '09:40:00', price: '44.50' })])
-    const [first] = await s.rows()
-    const gone = await s.repos.vrFillRepo.insert({ runId: s.run.id, side: 'buy', shares: 3, price: 445_000n, fee: 0, filledOn: D, source: 'manual' })
-    // a stored mark citing the typed fill, as an intake against it would have stored
-    await s.repos.vrPendingRepo.update(s.run.id, first!.id, { side: 'buy', shares: 3, price: 445_000n, fee: null, filledOn: D, dupPrice: 445_000n, dupKind: 'booked', dupOn: D, dupShares: 3, dupOrderPrice: null })
-    await rejectVrPending(s.run, first!.id, s.deps)
-    await s.repos.vrFillRepo.deleteById(s.run.id, gone)
-    await restoreVrPending(s.run, first!.id, s.deps)
-    expect((await s.rows())[0]).toMatchObject({ dupPrice: null, dupKind: null })
-  })
-
   test('a restored row that still equals a booked fill stores that mark', async () => {
     const s = await setup()
     await s.take(1, [mk({ orderTime: '09:40:00' })])

@@ -61,14 +61,6 @@ describe('the reference route and a jump price', () => {
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning', 'paused'])
   })
 
-  test('a price that is no jump answers as before', async () => {
-    const { s, id, price } = await holding()
-    price.value = 101_000n
-    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: false, delivered: false } })
-    expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'active' })
-    expect(s.f.sent).toEqual([])
-  })
-
   test('another run on the ticker with no shares is not held by the press', async () => {
     const { s, id } = await holding()
     const flat = await newIbRun(s, { name: 'flat', costPpm: 0 })

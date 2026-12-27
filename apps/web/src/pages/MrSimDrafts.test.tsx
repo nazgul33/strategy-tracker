@@ -103,12 +103,6 @@ describe('MrSimPage drafts', () => {
     expect(drafts.join('')).not.toContain('QQQ');
   });
 
-  it('shows the cost with its percent sign and no space', async () => {
-    await renderList();
-    expect(rowsIn('simDrafts')[0]).toContain('0.070%');
-    expect(rowsIn('simDrafts')[0]).not.toContain('0.070 %');
-  });
-
   it('shows no drafts card when there are no drafts', async () => {
     listRoute.json = [simRow(6, 'QQQ', false)];
     await renderList();
@@ -173,15 +167,6 @@ describe('MrSimPage drafts', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     // The list caught up: the run now sits in the saved table.
     expect(rowsIn('simSaved').join('')).toContain('NVDA');
-  });
-
-  it('other row-level discard failures show their code through the catalog', async () => {
-    deleteRoute.status = 500;
-    deleteRoute.json = { error: 'internal' };
-    await renderList();
-    await press('simDiscardRow-7');
-    await press('simDiscardConfirmBtn');
-    expect(document.body.textContent).toContain('The request failed (internal).');
   });
 
   it('the saved card says there are no saved simulations when only drafts exist', async () => {

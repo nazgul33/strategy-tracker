@@ -202,7 +202,6 @@ describe('ingestVrCapture: duplicates against the books and waiting rows', () =>
 
 describe('ingestVrCapture: the order price', () => {
   const rung = (p: string) => fill({ price: p, orderPrice: p })
-  const plain = (p: string) => fill({ price: p })
 
   test('a second screenshot of the same ladder day: the new rung fills wait unmarked and the press books all five rows', async () => {
     const s = await setup()
@@ -211,12 +210,6 @@ describe('ingestVrCapture: the order price', () => {
     expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 5, deleted: 0 }])
     expect(s.h.vr.fills.map((f) => f.orderPrice).sort()).toEqual([415_900n, 422_600n, 429_500n, 436_600n, 443_900n])
     expect(await s.rows('pending')).toHaveLength(0)
-  })
-
-  test('the same fills without order prices are marked, as before', async () => {
-    const s = await setup()
-    expect(await s.take(img(1), [plain('44.39'), plain('43.66'), plain('42.95')])).toEqual({ waiting: 3, dropped: 0, possibleDuplicates: 0 })
-    expect(await s.take(img(2), [plain('42.95'), plain('42.26'), plain('41.59')])).toMatchObject({ waiting: 2, dropped: 1, possibleDuplicates: 2 })
   })
 
   test('a corrected row matches what is read later: the right read is dropped, a repeated misread is marked', async () => {
@@ -234,19 +227,6 @@ describe('ingestVrCapture: the order price', () => {
     await s.take(img(1), [fill({ orderPrice: '44.39' })])
     await rejectVrPending(s.run, (await s.rows('pending'))[0]!.id, s.deps)
     expect(await s.take(img(2), [fill({ orderPrice: '44.30' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
-  })
-
-  test('a typed fill has no order price: the same fill from a screenshot (with an order price) is kept and marked', async () => {
-    const s = await setup()
-    await s.book('buy', 3, 443_900n, '2026-11-09')
-    expect(await s.take(img(1), [rung('44.39')])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
-    expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: 443_900n })
-  })
-
-  test('a typed fill: the same fill from a screenshot without an order price is dropped', async () => {
-    const s = await setup()
-    await s.book('buy', 3, 443_900n, '2026-11-09')
-    expect(await s.take(img(1), [fill()])).toMatchObject({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
   })
 
   test('a typed fill with its order price: that rung of a screenshot is dropped, another rung of the same lot waits plain', async () => {

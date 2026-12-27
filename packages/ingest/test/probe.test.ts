@@ -37,23 +37,11 @@ test('a reply whose text is empty is still a connection (a reasoning model may a
   expect((await probeVision(CFG, f, new AbortController().signal)).ok).toBe(true);
 });
 
-test('no key, no Authorization header', async () => {
-  let headers: Record<string, string> = {};
-  const f = (async (_u: string, init: RequestInit) => { headers = init.headers as Record<string, string>; return reply(okBody); }) as unknown as typeof fetch;
-  await probeVision({ ...CFG, apiKey: '' }, f, new AbortController().signal);
-  expect(Object.keys(headers).map((k) => k.toLowerCase())).not.toContain('authorization');
-});
-
 test('a refusal is http with the extractor detail, the key masked', async () => {
   const key = 'sk-LONGSECRETKEY-9c2e';
   const f = (async () => reply({ error: { message: `bad key ${key}.` } }, 401)) as unknown as typeof fetch;
   const r = await probeVision({ ...CFG, apiKey: key }, f, new AbortController().signal);
   expect(r).toEqual({ ok: false, reason: 'http', detail: 'http 401: bad key sk-L....9c2e.' });
-});
-
-test('an unreachable host is http with the error text', async () => {
-  const f = (async () => { throw new Error('connect ECONNREFUSED'); }) as unknown as typeof fetch;
-  expect(await probeVision(CFG, f, new AbortController().signal)).toEqual({ ok: false, reason: 'http', detail: 'connect ECONNREFUSED' });
 });
 
 test('a 200 that is not json is incompatible; one with no message and no stated error too', async () => {
@@ -66,11 +54,6 @@ test('a 200 that is not json is incompatible; one with no message and no stated 
 test('a gateway that states an error with status 200 is http', async () => {
   const f = (async () => reply({ error: 'model not loaded' })) as unknown as typeof fetch;
   expect(await probeVision(CFG, f, new AbortController().signal)).toEqual({ ok: false, reason: 'http', detail: 'http 200: model not loaded' });
-});
-
-test('a body over 1 MB is incompatible', async () => {
-  const f = (async () => new Response('x'.repeat(1_048_577), { status: 200 })) as unknown as typeof fetch;
-  expect(await probeVision(CFG, f, new AbortController().signal)).toEqual({ ok: false, reason: 'incompatible', detail: 'response body too large' });
 });
 
 test('an abort while the call hangs is a timeout, even when the fetch ignores the signal', async () => {

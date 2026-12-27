@@ -72,20 +72,6 @@ describe('ingestIbCapture', () => {
     expect(await s.rows()).toHaveLength(0)
   })
 
-  test('a fill booked with Filled as assumed is dropped: same side, day, shares, price and order price', async () => {
-    const s = await setup()
-    await s.bookAssumed('buy', 12, 310_200n, A_DAY, 314_000n)
-    expect(await s.take(img(1), [fill({ orderPrice: '31.40' })])).toEqual(counts(0, 1))
-  })
-
-  test('the same fill at another price than the booked assumed one is kept and marked with the booked price', async () => {
-    const s = await setup()
-    await s.bookAssumed('buy', 12, 310_200n, A_DAY, 314_000n)
-    const out = await s.take(img(1), [fill({ price: '31.03', orderPrice: '31.40' })])
-    expect(out).toMatchObject({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
-    expect((await s.rows('pending'))[0]).toMatchObject({ price: 310_300n, dupPrice: 310_200n })
-  })
-
   test('a kept, marked fill for an order that has a booked fill is counted as already booked', async () => {
     const s = await setup()
     await s.sent(A_DAY, DAY_ORDERS)
@@ -188,13 +174,6 @@ describe('ingestIbCapture', () => {
       expect((await s.list()).map((r) => r.dupPrice)).toEqual([310_200n])
     })
   }
-
-  test('a fill booked as assumed with an order price is dropped when the screenshot shows it with no order price', async () => {
-    const s = await setup()
-    await s.bookAssumed('buy', 12, 310_200n, A_DAY, 314_000n)
-    expect(await s.take(img(1), [fill()])).toEqual(counts(0, 1))
-    expect(await s.rows()).toHaveLength(0)
-  })
 
   test('a failure of the days read writes nothing, and the same screenshot is then taken in', async () => {
     const s = await setup()

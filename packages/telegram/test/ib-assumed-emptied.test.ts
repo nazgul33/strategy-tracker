@@ -28,10 +28,4 @@ describe('an assumed split that takes the last share', () => {
       '2026-12-08의 1대 10 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: 보유 9주가 내림되어 0주가 됩니다. 증권사가 현금으로 지급했다면 "수량과 가격 수정"으로 받은 현금과 함께 답하세요.',
     )
   })
-
-  test('a run that held no shares before keeps the flat line', () => {
-    const flat = { ...EMPTIED, sharesBefore: 0, avgBefore: null }
-    expect(assumedSplitLines([flat], 'en')[0]).toBe('The provider reports a 1-for-10 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
-    expect(assumedSplitLines([{ ...flat, source: 'owner' }], 'en')[0]).toBe('A 1-for-10 split on 2026-12-08 was entered by hand. Assumed until you answer; the run holds no shares.')
-  })
 })

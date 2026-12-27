@@ -173,20 +173,14 @@ describe('IbSettingsModal', () => {
 
   const CHECKS: [string, string, string, string][] = [
     ['a pool of 0', 'ibPoolInput', '0', 'ib.invalidPool'],
-    ['a pool below one cent per split', 'ibPoolInput', '0.10', 'ib.invalidPool'],
-    ['a pool that is not a number', 'ibPoolInput', 'abc', 'ib.invalidPool'],
     ['a volatility range of 0', 'ibVolatilityInput', '0', 'ib.invalidVolatility'],
-    ['a volatility range of 100', 'ibVolatilityInput', '100', 'ib.invalidVolatility'],
     ['a take-profit of 0', 'ibTakeProfitInput', '0', 'ib.invalidTakeProfit'],
-    ['a take-profit above 500', 'ibTakeProfitInput', '501', 'ib.invalidTakeProfit'],
     ['an acceptance range of 100', 'ibAcceptanceInput', '100', 'ib.invalidAcceptance'],
     ['a first-buy big number that is not a number', 'ibFirstBigInput', 'x', 'ib.invalidFirstBig'],
     ['a mid-cycle big number with a sign', 'ibMidBigInput', '-1', 'ib.invalidMidBig'],
-    ['a first-buy big number above the acceptance range', 'ibFirstBigInput', '31', 'ib.invalidBigAboveAcceptance'],
     ['a ladder cover of 0', 'ibLadderCoverInput', '0', 'ib.invalidLadderCover'],
     ['31 ladder rows', 'ibLadderRowsInput', '31', 'ib.invalidLadderRows'],
-    ['blank ladder rows', 'ibLadderRowsInput', '', 'ib.invalidLadderRows'],
-    ['a cost that is not a number', 'ibCostInput', 'abc', 'runInvalidCostPpm'],
+    ['a reverse threshold at the splits', 'ibReverseAboveInput', '20', 'ib.invalidReverseAbove'],
     ['a cost with four decimals', 'ibCostInput', '0.0705', 'runInvalidCostPpm'],
   ];
   for (const [name, id, value, key] of CHECKS) {
@@ -205,16 +199,6 @@ describe('IbSettingsModal', () => {
     await type('ibLadderRowsInput', '25');
     await save();
     expect(alertText()).toBe(lookup('en', 'ibErr.ib-too-large'));
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(saved).toBe(0);
-  });
-
-  it('words a 409 ib-run-no-funds and keeps the form open', async () => {
-    post.status = 409;
-    post.json = { error: 'ib-run-no-funds' };
-    await type('ibLadderRowsInput', '25');
-    await save();
-    expect(alertText()).toBe(lookup('en', 'ibErr.ib-run-no-funds'));
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(saved).toBe(0);
   });

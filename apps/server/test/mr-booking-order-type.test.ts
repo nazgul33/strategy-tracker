@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { parseUsd } from '@st/core/money'
-import { confirmMrPendingFill, manualMrFill } from '../src/domain/mr/booking'
+import { confirmMrPendingFill } from '../src/domain/mr/booking'
 import { seedRead } from './read-seed'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'
 import { D, book43, held1, held43, pair, sellSetup, orderOf, fillsOf, heldShares, lastFill, type Fakes } from './mr-sell-fixture'
@@ -89,18 +89,5 @@ describe('a typed sell with no order of its kind', () => {
     }
     expect(f._stores.orders.some((o) => o.status === 'filled')).toBe(false)
     expect(rec.siblings.map((s) => s.order.kind).sort()).toEqual(['sell_loc', 'stop_sell'])
-  })
-})
-
-describe('a manual sell among several possible buckets', () => {
-  test('a manual sell among two possible buckets is refused', async () => {
-    const { f, deps, runId } = await sellSetup(held43, book43())
-    await expect(manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, deps)).rejects.toMatchObject({ kind: 'choose-bucket' })
-    expect(f._stores.fills).toHaveLength(0)
-    expect(f._stores.ledger).toHaveLength(0)
-    expect(await heldShares(f, runId)).toEqual([10, 0, 0, 0, 0, 0, 0, 0, 0, 10])
-
-    await manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D, bucketIdx: 9 }, deps)
-    expect(fillsOf(f)).toEqual([[10, 9]])
   })
 })

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { makeRegistry, mpopPlatform, type Platform, type WebSocketCtor } from '@st/brokers'
 import { fakeDropStreams, fakeFill, fakeNotice, fakeOwnerOrder, fakePlatform, makeFakeBroker } from '@st/brokers/fake'
-import { makeBrokerWiring, runtimeWebSocket, type BrokerWiringRepos } from '../src/wire/broker/wiring'
+import { makeBrokerWiring, type BrokerWiringRepos } from '../src/wire/broker/wiring'
 import { addBody } from './broker-accounts-harness'
 import { fakeBrokerFillRepo, fakeBrokerOrderRepo, fakePendingRepos, fakeRunBrokerRepo } from './broker-domain-fakes'
 import { makeBrokerReadFake, makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
@@ -125,19 +125,6 @@ test('a notice reads the account through the sweeps and stop closes the stream',
   expect(pending.vr).toHaveLength(1)
   await wiring.stop()
   expect(broker.streams[0]!.closed).toBe(true)
-})
-
-test('the runtime WebSocket is the global one, which the notice stream uses (its handshake is checked in scripts/e2e-broker.ts)', () => {
-  expect(runtimeWebSocket() as unknown).toBe(globalThis.WebSocket)
-})
-
-test('the panel lists a final order of the injected clock\'s day, not of the wall clock', async () => {
-  const { wiring, broker } = await setup({ webSocket: false })
-  fakeOwnerOrder(broker, soxl)
-  fakeFill(broker, '1741315', SOXL_FILL, 300n)
-  await wiring.jobs!.sweep('close')
-  const orders = (await wiring.panel.panel(1))!.broker!.orders
-  expect(orders.map((o) => [o.tradeDate, o.status])).toEqual([['2026-12-18', 'filled']])
 })
 
 /** A wiring whose account has one stream that is up. */

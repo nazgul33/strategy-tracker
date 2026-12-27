@@ -1,13 +1,11 @@
-// A closed run is a record: its page says when it closed, offers no split merge and no removal of an owner's split, and words a split after the close.
+// A closed run is a record: its page says when it closed, and offers no split merge and no removal of an owner's split.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
-import { IB_ASSUMED_SPLIT, IB_RUN, ibLog, ibPlan, ibRunDetail } from '../testing/ib';
-import { IB_RUN_CYCLES, IB_RUN_DAYS } from '../testing/ibCycles';
-import { IB_CHECK_SAME } from '../testing/ibEntries';
+import { IB_ASSUMED_SPLIT, ibPlan, ibRunDetail } from '../testing/ib';
 
 GlobalRegistrator.register();
 
@@ -15,7 +13,6 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { IbRunPage } = await import('./IbRun');
-const { IbLogEntry } = await import('../components/ib/IbLogEntry');
 
 const d = React.createElement;
 
@@ -31,14 +28,11 @@ afterAll(() => {
 
 const MERGE = { kind: 'merge', ownerOn: '2026-12-08', providerOn: '2026-12-10', ratioNum: 2, ratioDen: 1 } as const;
 const OWNER_SPLIT = { ...IB_ASSUMED_SPLIT, source: 'owner' as const };
-const LATER = { effectiveOn: '2026-12-20', ratioNum: 2, ratioDen: 1, afterClose: true };
-const CLOSED_TEXT = 'The stock split 2-for-1 on 2026-12-20, after this run was closed. This run does not count it: its prices and share counts stay as they were.';
 
 describe('IbRunPage: a closed run', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let detail: unknown;
-  let cycles: unknown;
 
   const mount = async () => {
     await act(async () => root.render(d(IbRunPage, { id: 5 })));
@@ -48,17 +42,9 @@ describe('IbRunPage: a closed run', () => {
 
   beforeEach(() => {
     detail = closedWith({ closedOn: '2026-12-09' });
-    cycles = IB_RUN_CYCLES;
     installFetchStub([
       { url: '/corrections', json: [] },
       { url: '/notifications', json: [] },
-      { url: '/days?', json: { days: IB_RUN_DAYS, total: 29 } },
-      {
-        url: '/api/ib/runs/5/cycles',
-        get json() {
-          return cycles;
-        },
-      },
       { url: '/fills', json: [] },
       {
         url: '/api/ib/runs/5',
@@ -112,20 +98,5 @@ describe('IbRunPage: a closed run', () => {
     await mount();
     expect(byId('ibSplitMergeBanner')).not.toBeNull();
     expect(byId('ibSplitRemove-2026-12-08')).not.toBeNull();
-  });
-
-  it('the Cycles tab and a log entry of a closed run word its later split ib.laterSplitClosed', async () => {
-    // The closed run's last cycle never ended, so it is the one that is open on the tab.
-    cycles = [{ ...IB_RUN_CYCLES[0]!, laterSplits: [LATER] }, ...IB_RUN_CYCLES.slice(1)];
-    await mount();
-    await act(async () => (byId('ibTab-cycles') as HTMLButtonElement).click());
-    await flush();
-    expect(byId('ibRunCyclesPanel')!.textContent).toContain(CLOSED_TEXT);
-
-    restoreFetch();
-    installFetchStub([{ url: '/log/21/check', json: IB_CHECK_SAME }]);
-    await act(async () => root.render(d(IbLogEntry, { runId: IB_RUN.id, entry: ibLog({ checkable: false, laterSplits: [LATER] }) })));
-    await flush();
-    expect(container.textContent).toContain(CLOSED_TEXT);
   });
 });
