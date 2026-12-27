@@ -1,7 +1,6 @@
 import { isTradingDay, nextTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
 import { normTicker } from '../domain/ticker'
-import { todayEt } from '../wire/deps'
-import { utcStampDate } from '../db/utc-stamp'
+import { createdOnNy } from '../domain/ny-time'
 
 export type Listed = { ticker: string; status: string; closedOn?: ISODate | null; createdAt?: string }
 
@@ -39,13 +38,6 @@ async function listed(list: () => Promise<Listed[]>, kind: string, label: string
   }
 }
 
-// createdAt is 'YYYY-MM-DD HH:MM:SS' in UTC
-function createdOn(createdAt: string | undefined): ISODate | null {
-  if (createdAt === undefined) return null
-  const at = utcStampDate(createdAt)
-  return Number.isNaN(at.getTime()) ? null : todayEt(at)
-}
-
 /**
  * The tickers the close jobs read, one entry each in first-seen order (mean reversion, then VR, then IB; a failing list is logged under
  * `label` and counts as empty; `onFailed` is called for each one that failed): those of an active or paused run, and those of a closed IB
@@ -68,7 +60,7 @@ export async function coveredTickers(deps: { repos: LiveRepos }, label: string, 
         const c = entry(r.ticker)
         c.live = true
         if (r.status === 'active') c.active = true
-        const on = createdOn(r.createdAt)
+        const on = createdOnNy(r.createdAt)
         if (on !== null && (c.since === null || on < c.since)) c.since = on
       } else if (isIb && r.status === 'closed' && r.closedOn) {
         const c = entry(r.ticker)
