@@ -6,11 +6,11 @@ each trading day for a mean-reversion or Infinite Buying run, and for a Value Re
 two-week cycle opens (before the run holds shares, a buy instruction each trading day). For a run at
 삼성증권 mPOP (Korean mobile app, US stocks) it reads fill screenshots back via Telegram or a web upload
 and extracts the fills with a configurable OpenAI-compatible vision endpoint. A run can instead be
-tied to a Meritz account (the create form's **Broker** field; accounts are added under Settings and
-need `BROKER_SECRET_KEY`): its fills are read from Meritz's Open API. Either way fills wait in
-**Pending** and are booked only after explicit confirmation. The app never places, changes or
-cancels an order. A web UI tracks progress per run (buckets, entry price, age, P&L), simulation mode
-replays historical trading days through the same engine, and all copy ships in English and Korean.
+tied to a Meritz account, whose fills are read from Meritz's Open API (see
+[Broker accounts](#broker-accounts)). Either way fills wait in **Pending** and are booked only after
+explicit confirmation. The app never places, changes or cancels an order. A web UI tracks progress
+per run (buckets, entry price, age, P&L), simulation mode replays historical trading days through the
+same engine, and all copy ships in English and Korean.
 Full design:
 [`docs/superpowers/specs/2026-11-10-strategy-tracker-design.md`](docs/superpowers/specs/2026-11-10-strategy-tracker-design.md).
 
@@ -78,7 +78,7 @@ unset.
 | `VISION_BASE_URL` | no | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_MODEL` | no | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_API_KEY` | no | empty | can also be set later in the web Settings page |
-| `BROKER_SECRET_KEY` | no | unset | 32 bytes in base64 (`openssl rand -base64 32`); encrypts broker credentials and tokens. Without it, Settings cannot store accounts. Losing or changing it makes stored credentials unreadable: edit each account and enter its account number and every secret field again. |
+| `BROKER_SECRET_KEY` | no | unset | 32 bytes in base64; encrypts broker credentials and tokens (see [Broker accounts](#broker-accounts)) |
 | `MARKET_FAKE_URL` | no | unset | staging rehearsals only: sends the Yahoo and Nasdaq requests to the fake market at this URL (see "Rehearsing a split in staging"); never set it in production |
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,
@@ -649,8 +649,7 @@ edited, so booking it offers no box, and no record is written for it.
 The same fill screenshots can be uploaded from the web UI, with or without the bot
 (`POST /api/captures`, `apps/server/src/http/routes/captures.ts`). It needs `VISION_BASE_URL` /
 `VISION_MODEL` (or their Settings values); without them the upload answers 503. A run tied to a
-broker account takes no screenshots, here or on Telegram: its page has no upload button, the upload
-is refused and a ticker is not matched against it.
+broker account takes no screenshots (see [Broker accounts](#broker-accounts)).
 
 - **Upload screenshot** on a run's page pins the fills to that run; fills for other tickers are
   ignored. The same button on a strategy's **Pending** page (`#/mr/pending`, `#/vr/pending`,
@@ -721,6 +720,142 @@ masked, so placeholder keys such as `test`, `local` or `ollama` change nothing. 
 word-like placeholder key, an ordinary word that is 8 characters of it is partly dotted: under the key
 `sk-no-key-required` the word `required` reads `....ired`. For a vision server that needs no key,
 leave the key unset.
+
+## Broker accounts
+
+A run can be tied to a Meritz account (메리츠증권, US stocks and ETFs) instead of mPOP screenshots.
+The app then reads the account's orders and fills from Meritz's Open API, and **never places, changes
+or cancels an order**: you do that, as before. Cash and holdings are not compared with any run.
+
+### Setting it up
+
+1. Make the key that encrypts the stored credentials: `openssl rand -base64 32`.
+2. Put `BROKER_SECRET_KEY=<the output>` in `.env`. With Docker, run `docker compose up -d` again (a
+   compose file of your own must pass the variable to the app, as `docker-compose.yml` does);
+   without Docker, restart the server from the project root. A value in any other form stops the
+   server at start with `invalid environment: BROKER_SECRET_KEY`.
+3. Back the key up, but not in the same place as the database backups: the database holds the
+   encrypted credentials and this key opens them.
+4. Open **Settings** > **Accounts** (`#/settings/accounts`), press **Add account** and fill in:
+   - **Nickname**: your name for it, at most 64 characters, unlike your other accounts'.
+   - **Platform**: Meritz.
+   - **Account number**: the 8 digits, or 10 with the 2-digit suffix (spaces and hyphens are
+     ignored). Other lengths of 6 to 20 digits save too, but never match in the test.
+   - **App key** and **App secret**: your Meritz Open API keys. One account per app key.
+   - **mac_address value**: what Meritz's API takes as `mac_address`; the app does not check it.
+5. Press **Save**, then **Test connection**.
+
+A passing test reads `Account number … · USD available $… · … holdings · Live prices …`, with the
+New York time of the test below. At first the number is **not checked until the first order notice**.
+Once a run uses the account, open its page, and after your next order test again: **matches**, or
+**does not match** (your keys belong to another account than the number typed; reads follow the keys).
+**Live prices** changes no figure; only the mean-reversion create form warns when they were delayed.
+
+**Edit** keeps what you leave empty (the account number and the two secrets start empty). A new
+number, key, secret or `mac_address` value clears the last test, and the live connection reopens by
+itself.
+
+**If `BROKER_SECRET_KEY` is lost or changed**, the stored credentials cannot be read. Put the old key
+back, or **Edit** each account and enter the account number, app key and app secret again, all at
+once. With no key you cannot add, edit or test an account, and no fills are read.
+
+**Remove** is refused while a run that is not closed uses the account (the dialog names them). An
+account with history is retired: its credentials and token are erased and closed runs still show it,
+but it cannot be restored, only added again. Removing revokes nothing at Meritz.
+
+### Tying a run to an account
+
+Each create form has a **Broker** field: **mPOP (screenshots)** or one of your accounts. Once an
+account is stored you must choose, and **the choice is for good**: to move, start a new run. On an
+account run:
+
+- There are no screenshots. The run page has no **Upload screenshot**, a photo captioned with the
+  run's number is answered "Run #7 gets its fills from Meritz.", and a screenshot without a run
+  number is never matched to it.
+- The run page has a **Broker** panel. **Add fill** stays, for what the reads miss.
+- The rest is as before: you place the orders, and nothing is booked until you confirm it.
+
+### How fills arrive
+
+While a run that is not closed (a paused one counts) uses the account, the app reads it:
+
+- a few seconds after its live connection to Meritz reports an order event, and after a reconnect;
+- at 16:20 and 20:10 New York on trading days;
+- when the server starts, going back 7 days.
+
+Every order on the account counts, whoever placed it. An order is taken in once it is over: filled,
+cancelled, refused, or still unfinished at 20:00 New York (so a partly filled one usually arrives with
+the 20:10 read). Its filled shares wait in **Pending** as rows marked **broker**, one per price and
+day, and Telegram says `Run #7 SOXL: 3 Meritz fills wait in Pending` (for one: `1 Meritz fill waits
+in Pending`). There are no Yes / No buttons: tick the rows on the web and press **Confirm checked**
+(see "The Pending tab"). Which run gets an order depends on the runs of that account and ticker that
+are not closed and were created on or before the order's day:
+
+- **One**: the order goes to it by itself, your personal trades in that ticker too. **Reject** those.
+- **Several**: Telegram asks once, for example "… sold 10 sh TQQQ @ $60.00, order 1741400. Several
+  runs trade TQQQ: which run are these fills for? Personal books them to no run." Answer there or on
+  the run's panel. Until you do, the order is not in Pending. The first answer wins and stays.
+- **None**: the order is booked nowhere.
+
+If Meritz later shows more shares on an order the app has closed, you are told: "Order 1741400 TQQQ:
+Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked;
+book them by hand." The date is the order's day. Use **Add fill**, unless the order was not a run's.
+
+A Value Rebalancing run does not start its next cycle while fills wait. An Infinite Buying run still
+assumes fills: **Filled as assumed** books the app's assumption, not what Meritz reported, so confirm
+waiting broker rows first. A day on which nothing filled brings no rows; settle it as usual.
+
+### The Broker panel
+
+It sits above the figures and shows what the app has stored, read again when you open the page or
+come back to the window:
+
+- **Account**, **Level** (**Manual**) and **Live connection**: **up**, **down** (not connected) or
+  **off** (none is kept, as for a closed run whose account no other run uses).
+- **Which run?**, only while a question waits, with **This run** and **Personal**. These are its only
+  buttons.
+- **Today's orders** (or "No broker orders today.") and **Reservations** (or "No reservations."), one
+  line each, such as `Buy 3 sh LOC $20.00 · filled 3 · filled · by you`. **not assigned to a run
+  yet** marks an order of the ticker that no run owns.
+
+### When something is wrong
+
+A failed read sends no Telegram message. To see that the reads work, look in the server log
+(`docker compose logs app`) for `[broker] start-up sweep: 1 accounts, 0 orders final, 0 fills
+waiting, 0 asks`, and after 16:20 and 20:10 for `[jobs] broker sweep close:` and `... evening:`. A
+failed account is counted too, so look for a `sweep failed` line before it. `off` means no key,
+`closed` a market holiday. **Test connection** does not try the order reads.
+
+| What you see | What to do |
+| --- | --- |
+| "Accounts cannot be stored: set BROKER_SECRET_KEY on the server and restart it." or "Broker accounts are off on this server (no BROKER_SECRET_KEY)." | Set the key. |
+| "The stored credentials cannot be read with this BROKER_SECRET_KEY: …"; log `sweep failed: SecretsUnreadable` | The key changed: see above. |
+| "Login refused"; log `sweep failed: login` | Check the app key, app secret and `mac_address` value. |
+| "The broker did not answer"; log `sweep failed: unreachable` | Check the server's network. Later reads try again. |
+| "The broker refused a read" or "The broker answered in an unexpected form"; log `sweep failed: refused` or `parse` | The second line of the test result has the code and Meritz's words. |
+| "The broker could not be reached to look up the ticker. Try again." | Run **Test connection** to see why. |
+| "The broker does not know this ticker." | Check the symbol, then try again: a passing refusal by Meritz reads the same. |
+| "This order can no longer go to this run.", or "That answer no longer fits order …" | Answer on the panel of another run of the ticker. |
+| "Order … could not be routed. …" | Answer on a run's **Broker** panel. |
+| log `live trouble WSC00110` | Too many live sessions on the app key (a second server?). The app retries every ten minutes; timed reads go on. |
+
+For a missing fill: see that the run is not closed, look for `broker order` lines in the log, restart
+the server to read the last 7 days again, and else type it with **Add fill**.
+
+### Known limits
+
+- Orders with a fraction of a share, and VWAP or TWAP orders, are not taken in. Type them.
+- A broker row you reject on a mean-reversion or Infinite Buying run never comes back; type the fill
+  if that was a mistake. Value Rebalancing has **Back to waiting** in its **Rejected** list.
+- An order counts for the New York day it was placed. One placed after 20:00, or for a later day's
+  session, may be closed by the app before it fills: you get the message above and book it yourself.
+- Meritz does not always give the fee; the row then takes the run's cost rate. Check it.
+- Close a run only after its last fills are in Pending: a closed run takes in none.
+- Restart the server after reads have failed for a day or two. Orders older than 7 days are not read
+  back: type those fills.
+- **up** can be a connection gone silent. The timed reads still bring the fills.
+- Not yet confirmed on a real account: that Meritz's times are Korean time (check the dates of your
+  first fills) and how a reservation's fills arrive.
 
 ## Price candles
 
@@ -1168,7 +1303,7 @@ Mon–Fri only; the split calendar read, the candle removal check and the split 
 | 09:45 every day | Removal check of unused price candles (see "Price candles"). |
 | 10:45 every day | Split check: asks the price provider for the last 92 days of splits of each collected ticker, so that a split reaches the books also when no price request reports it. |
 | 16:05 Mon–Fri | Fill-capture reminder (skipped on market holidays). |
-| 16:20 and 20:10 Mon–Fri | Broker account reads: fetches the orders and fills of runs tied to a broker account (skipped on market holidays; nothing without `BROKER_SECRET_KEY`; also once at server start). |
+| 16:20 and 20:10 Mon–Fri | Broker account reads (see [Broker accounts](#broker-accounts)): skipped on market holidays. |
 | 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker and for the ticker of an Infinite Buying run closed that day (skipped on market holidays). The 19:00 run sends one line naming the tickers whose close of the day is still missing (one missing for more than five trading days is left out). The only other messages are those that follow a stock split recorded with it — see the bar-cache caveat below. |
 | 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays). Its messages: the once-a-day notice described under "Price candles", new decisions described under "Split calendar", what follows a stock split it records and, for Infinite Buying runs, the take-profit line, the orders sent again for a past day that gained candles (both under "The take-profit during the day"), and what follows the day's 04:00 candle: orders that replace provisional ones, or a notice that its price looks like a split. |
 | 04:15, 12:15, 20:15 every day, weekends too | Split calendar read: Nasdaq.com's list of announced splits (see "Split calendar"). Its messages: the advance and "no longer on the list" messages, the decision messages, the question about a refused list and what follows it, and the Infinite Buying orders that a vanished entry had held back. |
