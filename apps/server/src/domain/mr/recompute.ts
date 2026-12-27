@@ -37,8 +37,9 @@ function replayFills(from: RunState, fills: readonly FillRow[]): RunState {
 // Cash Model A: the run state is fully derived from the starting pool plus the
 // fill history; the buckets are then aged to `today` as the morning does (ageState: the
 // trading-day age of every held bucket, and force_sell past the limit). Pure — returns a fresh RunState and never mutates the inputs.
-// An answered split (not `none`, not an `auto` with no shares) is applied at its day: the fills dated
+// An answered split (not `none`, not one of a run that held no shares) is applied at its day: the fills dated
 // before it replay by id, then the split (applyMrSplit), then the fills from its day on, up to the next answer.
+// An answer that left no whole share is applied too: it closes the buckets and adds the cash in lieu.
 export function rebuildState(
   fills: readonly FillRow[], poolCents: number, today: ISODate, bucketCount: number, answers: readonly RunSplitAnswerRow[] = [],
 ): RunState {
@@ -46,7 +47,7 @@ export function rebuildState(
   state.cashCents = poolCents
   let rest = fills
   for (const a of [...answers].sort((x, y) => (x.effectiveOn < y.effectiveOn ? -1 : x.effectiveOn > y.effectiveOn ? 1 : x.id - y.id))) {
-    if (a.kind === 'none' || !a.sharesAfter) continue
+    if (a.kind === 'none' || a.sharesAfter === null || a.sharesBefore === 0) continue
     state = replayFills(state, rest.filter((f) => f.filledOn < a.effectiveOn))
     rest = rest.filter((f) => f.filledOn >= a.effectiveOn)
     state = applyMrSplit(state, { effectiveOn: a.effectiveOn, sharesBefore: a.sharesBefore, sharesAfter: a.sharesAfter, cashInLieuCents: a.cashInLieuCents })
