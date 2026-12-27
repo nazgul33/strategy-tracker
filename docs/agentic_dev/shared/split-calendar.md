@@ -35,7 +35,7 @@ An answer is complete only when its status is a 2xx (`res.ok`) and its body has 
 ## The table `split_calendar`
 `split_calendar` (migration `0031`) holds the entries, one row per source, ticker and effective day (unique `split_calendar_source_ticker_day_idx` on `source`, `ticker` and `effective_on`; an index by ticker): `id`, `ticker` (at most 16 characters, upper-case), `effective_on` (DATE), `numerator` and `denominator` (INT, null when the text could not be read), `ratio_text` (at most 32), `source` (`nasdaq`), `first_seen_at`, `last_seen_at`, `missed` (how many complete answers in a row lacked the row), the owner's decisions `dismissed_at`, `ask_after` (DATE) and `acknowledged_at`, and what the owner was told `announced_at`, `gone_told_at` and `asked_at`. Every row of an answer is stored, tracked ticker or not, so that a ticker tracked later has its recent entries. The migration's note is in `docs/agentic_dev/shared/migrations.md`.
 - Code: `apps/server/src/db/schema-split-calendar.ts` (`splitCalendar`), `apps/server/src/domain/split-calendar-types.ts` (`SplitCalendarRow`)
-- Tests: `apps/server/test/migration-sql-split-calendar.test.ts`, `apps/server/test/db-split-calendar.test.ts`
+- Tests: `apps/server/test/db-split-calendar.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar)
 
 ## Applying an answer

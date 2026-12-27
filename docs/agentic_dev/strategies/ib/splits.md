@@ -58,7 +58,7 @@ The paths, each of which runs the guard before its split rules (so the refusal c
 
 Still allowed: a `cash` correction and a "no split" dated M (they belong to the next cycle), a correction dated M when the cycle before sold out the day before (it held nothing before M), and `removeIbSplitAnswer` and `removeIbOwnerSplit` (they write no correction; an answer the end rests on stays `ib-cycle-closed`). The fraction's cash goes into the answer itself when it is entered; later it can only be a `cash` correction, which lands in the next cycle. The web words the code as `ibErr.ib-end-morning-closed`.
 - Code: `apps/server/src/domain/ib/cycles.ts` (`refuseEndMorning`, `heldBefore`, `cycleEndedBySplit`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`), `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/split-merge-run.ts` (`decideIbSplitMerge`, `autoMergeSplit`, `movesOntoEndMorning`)
-- Tests: `apps/server/test/http-ib-corrections-end-morning.test.ts`, `apps/server/test/ib-cycles-end-morning.test.ts`, `apps/web/src/i18n/ibEndMorningClosed.test.ts`
+- Tests: `apps/server/test/http-ib-corrections-end-morning.test.ts`, `apps/server/test/ib-cycles-end-morning.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decision 7)
 
 ## Known limits

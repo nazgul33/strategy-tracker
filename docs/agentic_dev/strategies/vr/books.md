@@ -68,7 +68,7 @@ Every write of fills, cash movements, waiting rows and settings is serialized pe
 ## The size of a cycle's money
 A cycle's derived money is BIGINT: `v_cents`, `band_min_cents`, `band_max_cents`, `open_pool_cents`, `buy_budget_cents`, `eval_cents` and `pool_before_cents` hold values the engine computes (V grows by the Pool and the deposit, the band and the budget follow it), so they are not held to the INT range an owner input is. The columns an owner types stay INT and keep their checks (`invalid-shares`, `invalid-fee`, `invalid-amount`): a fill's shares and fee, a cash movement's amount, a run's `initial_v_cents` and `cycle_deposit_cents`, a cycle's `deposit_cents`. The driver reads a BIGINT column as a JS number (`mode: 'number'`), and the books' safe-integer check (`vr-too-large`) bounds the sums.
 - Code: `apps/server/src/db/schema-vr.ts` (`vrCycles`), `apps/server/src/domain/vr/repo-types.ts` (`VrCycleRow`)
-- Tests: `apps/server/test/db-vr.test.ts`, `apps/server/test/migration-sql-vr-fixes.test.ts`
+- Tests: `apps/server/test/db-vr.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (ruling 2)
 
 ## Late and edited entries

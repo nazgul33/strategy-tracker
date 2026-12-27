@@ -17,7 +17,7 @@ A row the matcher would drop, shown later by `vrShownMarks`, cites the booked fi
 ## Where a mark is stored and listed
 Migration 0051 adds `dup_kind`, `dup_on`, `dup_shares` and `dup_order_price` (all nullable) to `vr_pending_fills`, next to `dup_price`; `markColumns` writes the five, an intake row stores them and an update replaces all five or none. A row stored before has a `dup_price` and a null kind: it lists with a null kind, day, shares and order price, and the web shows the old text. A row's view carries `dupOf` (`price`, `kind`, `on`, `shares`, `orderPrice`, null for no mark): the stored mark, else the one `vrShownMarks` works out at the read ([the view](capture-rows.md#waiting-rows)), which has the same shape.
 - Code: `apps/server/src/db/schema-vr.ts` (`vrPendingFills`), `apps/server/src/domain/vr/pending-dups.ts` (`vrShownMarks`, `storedMark`, `markColumns`, `VrShownMark`), `apps/server/src/domain/vr/pending-support.ts` (`pendingViews`, `VrPendingView`), `apps/server/src/domain/vr/repo-types.ts` (`VrPendingRow`, `VrPendingPatch`)
-- Tests: `apps/server/test/vr-mark-kinds.test.ts`, `apps/server/test/vr-pending-dups.test.ts`, `apps/server/test/db-vr-pending.test.ts`, `apps/server/test/migration-sql-vr-mark-kinds.test.ts`
+- Tests: `apps/server/test/vr-mark-kinds.test.ts`, `apps/server/test/vr-pending-dups.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-13-vr-leftovers.md` (ruling 9)
 
 ## An edit works the mark out again

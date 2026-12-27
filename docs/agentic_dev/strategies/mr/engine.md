@@ -41,7 +41,7 @@ Setting a run's pool is a compare-and-set: `POST /api/mr/runs/:id/pool` takes `a
 ## Order kinds
 `computeOrders` plans four kinds: `buy_loc` (limit on close), `sell_loc` (the target, limit on close), `stop_sell` (the cut-loss; its `limitPrice` holds the trigger, the order is market on trigger) and `market_sell` (`limitPrice` 0). The plan lists the buy first, then for each held bucket by ascending index its `sell_loc` followed by its `stop_sell`, then the market sells by index. Every sell-side order of the plan carries `ageDays`, the bucket's age that morning; a buy carries none. `computeOrders` never reads existing orders, and its `skips` list is always empty. Orders are stored in `mr_orders` with status `open`, `filled`, `stale` or `cancelled` (the transitions are in [Stale orders](engine-morning.md#stale-orders), [Cancelling an order](engine-morning.md#cancelling-an-order) and [Booking](booking.md)).
 - Code: `packages/strategies/src/mean-reversion.ts` (`computeOrders`), `packages/core/src/domain.ts` (`OrderKind`, `PlannedOrder`)
-- Tests: `packages/strategies/test/mean-reversion.test.ts`, `packages/strategies/test/mean-reversion-prices.test.ts`, `packages/strategies/test/mr-orders-cover-buckets.test.ts`
+- Tests: `packages/strategies/test/mean-reversion.test.ts`, `packages/strategies/test/mean-reversion-prices.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-11-planned-orders-age-cancel-design.md`, `docs/superpowers/specs/2026-11-16-cut-loss-and-sim-drafts-design.md` (computeOrders)
 
 ## The daily buy

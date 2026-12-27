@@ -61,7 +61,7 @@ A trading day with sent orders and no daily bar is recorded with the flag `no-cl
 ## Storage: the ib_sim_ tables
 `ib_sim_runs`, `ib_sim_cycles` and `ib_sim_days` are the Infinite Buying simulator's and share no row with a real run. A sim is stored whole in one transaction after it is computed (`ibSimRepo.insert` in `apps/server/src/db/repos-ib-sim.ts`: the sim, its cycles and its days, 100 days a statement; nothing is left when any of it fails). `ib_sim_runs` holds the ticker, the range, `first_day` and `last_day`, the settings as JSON beside `pool_cents`, the fee rate, the engine version, the figures and the stop reason (`no-funds`) with its day. `ib_sim_cycles` has one row per cycle with its figures (unique by sim and `seq`); `ib_sim_days` one row per day (unique by sim and trade date): the light columns, `filled_json`, and the heavy columns a day's detail reads (state and explanation as MEDIUMTEXT). A sim is never recomputed: it is read from those rows whatever becomes of the candles. `remove` deletes a sim's days, cycles and row in one transaction.
 - Code: `apps/server/src/db/repos-ib-sim.ts` (`getIbSimRepos`, `DAY_CHUNK`), `apps/server/src/db/schema-ib-sim.ts` (`ibSimRuns`, `ibSimCycles`, `ibSimDays`), `apps/server/src/sim/ib-sim-types.ts` (`IbSimRepo`)
-- Tests: `apps/server/test/db-ib-sim.test.ts`, `apps/server/test/migration-sql-ib-sim.test.ts`
+- Tests: `apps/server/test/db-ib-sim.test.ts`
 
 ## Routes: the body and the daily prices
 The routes are in `apps/server/src/http/routes/ib-sim.ts`, mounted by `apps/server/src/http/routes/ib.ts`; every address needs the session. A sim route answers 404 `not-found`, where the older IB run routes say `not found`. Prices are decimal strings (`jsonBig`).

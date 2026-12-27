@@ -45,7 +45,7 @@ Every settle writes a record in `ib_settles` in its transaction (`ibSettledDayRe
 
 Any other write that ends a cycle writes a record with `how` `close` ([IbClosing](writes-ends.md#ibclosing-an-accepted-end-in-the-writes-transaction)). Marks are written only by the two settles and by an accepted cycle end (`assumed`, for the days it books), and only the Undo of a settle removes them.
 - Code: `apps/server/src/db/repos-ib-settle.ts` (`writeSettle`, `writeClosing`, `getIbSettleRepos`), `apps/server/src/db/repos-ib.ts` (`settleWrittenIds`)
-- Tests: `apps/server/test/db-ib-settle.test.ts`, `apps/server/test/db-ib-settled.test.ts`, `apps/server/test/ib-fakes-settle.test.ts`, `apps/server/test/migration-sql-ib-settles.test.ts`
+- Tests: `apps/server/test/db-ib-settle.test.ts`, `apps/server/test/db-ib-settled.test.ts`, `apps/server/test/ib-fakes-settle.test.ts`
 
 ## Orders sent after a settle
 After a settle (the Telegram button or either route) or a "Confirm checked" press that booked, deleted or settled something, when the order day's final orders differ from the ones last sent (or none were sent), they go to every allowed chat and are logged as a `resend` row (`sendChangedOrders`, `resendIfChanged`; nothing for a blocked or provisional plan; their options are in [morning-resend.md](morning-resend.md#sending-changed-orders-sendchangedorders-and-resendifchanged)). Orders that replace earlier ones say so, and the two settle routes and the press answer `resent` and `delivered` ("Filled as assumed" sends only when it settled a day). The button's reply goes to the pressing chat. A failed send leaves the settle done ([`sendChangedOrders` never throws](morning-resend.md#sending-changed-orders-sendchangedorders-and-resendifchanged)). When the next cycle cannot be opened after a committed settle or Undo, the failure is logged and the next read opens it (`openNextCycle`, which is `endWrite`: [the lock](writes.md#the-lock-beginwrite-and-landing)).
@@ -85,7 +85,7 @@ The Pending tab shows one line for `lastSettle` (`apps/web/src/components/ib/IbS
 
 `placeOfFill` works a booked fill's place out: the place the assumption gave the order the fill answers, when that order was assumed filled, or on a day not counted yet the place a candle showed ([what a booked row stores](pending.md#what-a-booked-row-stores)) (`judged`), wins. Otherwise a take-profit fill of a run whose take-profit type is `normal` is `before-close`, or `after-close` when the owner says so (`afterClose` in the body, a boolean; anything else is `invalid-body`), and every other fill, and every take-profit fill of a LOC take-profit, is `close`.
 - Code: `apps/server/src/domain/ib/fill-place.ts` (`placeOfFill`), `packages/strategies/src/ib/books.ts` (`events`, `PLACE_RANK`), `packages/strategies/src/ib/take-profit.ts` (`IbDayPlace`), `apps/server/src/domain/ib/booking.ts` (`parseIbFill`)
-- Tests: `apps/server/test/ib-fill-place.test.ts`, `packages/strategies/test/ib-books-place.test.ts`, `apps/server/test/db-ib-fill-place.test.ts`, `apps/server/test/migration-sql-ib-place.test.ts`
+- Tests: `apps/server/test/ib-fill-place.test.ts`, `packages/strategies/test/ib-books-place.test.ts`, `apps/server/test/db-ib-fill-place.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("A fill's place in its day")
 
 ## How each path sets a fill's place
