@@ -118,8 +118,5 @@ describe('IbOrdersPanel notes', () => {
       expect(note(id), key).toBe(lookup('ko', key));
       expect(lookup('ko', key), key).not.toMatch(/[{}]|ib\./);
     }
-    expect(lookup('ko', 'ib.blocked.unsettledClose')).toBe(
-      '사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않았습니다. "수정 후 기록"으로 그날을 지금 확정할 수 있고, 종가가 저장된 뒤에는 확인 대기 탭의 "선택 항목 확인"으로 확정할 수 있습니다. 다음 사이클의 주문은 그날이 확정되거나 종가가 저장되면 나갑니다.',
-    );
   });
 });

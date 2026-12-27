@@ -66,6 +66,10 @@ describe('IbPendingPanel early days', () => {
     const line = byId('ibEarlyPending-2026-12-10')!;
     const firstDay = byId('ibReviewGroup-5-2026-12-07')!;
     expect(line.compareDocumentPosition(firstDay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await mount({ notCountedYet: '2026-12-09', early: [ibEarly({ date: '2026-12-09' })] });
+    expect(byId('ibNotCountedYet')!.textContent).toBe(
+      "The close of 2026-12-09 is not stored yet, so that day's fills are not counted yet, except its take-profit, which is assumed filled.",
+    );
   });
 
   it("has a line only for the order day's assumed early sale: none for another day, one that is not assumed or a plan with no early day", async () => {

@@ -70,13 +70,18 @@ describe('VrFillDialog errors', () => {
     restoreFetch();
   });
 
-  it('blocks the request for an unreadable price', async () => {
+  it('blocks the request for an unreadable price or order price', async () => {
     await mount();
     await fillForm('3', 'abc');
     await h.type('vrFillDateInput', '2026-12-09');
     await h.submitForm();
     expect(calls).toHaveLength(0);
     expect(h.errorText()).toBe(lookup('en', 'manualInvalidPrice'));
+    await h.type('vrFillPriceInput', '45.15');
+    await h.type('vrFillOrderPriceInput', 'abc');
+    await h.submitForm();
+    expect(calls).toHaveLength(0);
+    expect(h.errorText()).toBe(lookup('en', 'vrErr.invalid-order-price'));
     expect(saved).toBe(0);
   });
 

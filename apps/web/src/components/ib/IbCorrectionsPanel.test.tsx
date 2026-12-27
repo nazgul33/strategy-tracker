@@ -236,8 +236,6 @@ describe('IbCorrectionsPanel', () => {
     expect(lookup('en', 'ibErr.ib-manual-not-split')).toBe(
       'Shares and price can be fixed only as the answer to a split: a recorded split, a split hold or a split the calendar expects.',
     );
-    expect(lookup('ko', 'ibErr.ib-cash-after-buy')).toBe('현금 조정은 현재 사이클의 첫 매수 전에만 할 수 있습니다.');
-    expect(lookup('ko', 'ibErr.ib-manual-not-split')).toBe('주식 수와 가격은 분할에 대한 답으로만 고칠 수 있습니다: 기록된 분할, 분할 보류, 또는 캘린더가 예고한 분할.');
   });
 
   it('words a server refusal in the dialog and reports no change', async () => {

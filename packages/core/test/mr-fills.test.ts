@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, applySellFill } from '../src/mr-fills'
 import { DomainError } from '../src/domain'
 import { roundDiv } from '../src/money'
+import { thrownKind } from './thrown-kind'
 
 test('buy fill', () => {
   const s = emptyState(10)
@@ -62,25 +63,15 @@ test('refusals and their error kinds', () => {
   expect(() => applyBuyFill(b, 0, 1, 1000000n, 0)).toThrow(DomainError)
   // invalid shares on buy
   for (const bad of [0, -1, 1.5, NaN]) {
-    expect(() => applyBuyFill(s, 0, bad, 1000000n, 0)).toThrow(DomainError)
-    try { applyBuyFill(s, 0, bad, 1000000n, 0) } catch (e) {
-      expect((e as DomainError).kind).toBe('invalid-shares')
-    }
+    expect(thrownKind(() => applyBuyFill(s, 0, bad, 1000000n, 0))).toBe('invalid-shares')
   }
   // invalid shares on sell (NaN would otherwise slip past shares > held check)
   for (const bad of [0, -1, 1.5, NaN]) {
-    expect(() => applySellFill(b, 0, bad, 1000000n, 0)).toThrow(DomainError)
-    try { applySellFill(b, 0, bad, 1000000n, 0) } catch (e) {
-      expect((e as DomainError).kind).toBe('invalid-shares')
-    }
+    expect(thrownKind(() => applySellFill(b, 0, bad, 1000000n, 0))).toBe('invalid-shares')
   }
   // out-of-range bucket index
-  try { applyBuyFill(s, 10, 1, 1000000n, 0) } catch (e) {
-    expect((e as DomainError).kind).toBe('bucket-not-found')
-  }
-  try { applySellFill(b, -1, 1, 1000000n, 0) } catch (e) {
-    expect((e as DomainError).kind).toBe('bucket-not-found')
-  }
+  expect(thrownKind(() => applyBuyFill(s, 10, 1, 1000000n, 0))).toBe('bucket-not-found')
+  expect(thrownKind(() => applySellFill(b, -1, 1, 1000000n, 0))).toBe('bucket-not-found')
   // the over-sell guard counts the shares left after a partial sell
   const many = applyBuyFill(s, 0, 300, 1000000n, 0)
   const p = applySellFill(many, 0, 250, 1020000n, 0)

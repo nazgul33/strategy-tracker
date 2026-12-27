@@ -186,6 +186,7 @@ describe('parseIbSettingsText', () => {
     ['volatility 100', { volatility: '100' }, 'ib.invalidVolatility'],
     ['volatility text', { volatility: 'x' }, 'ib.invalidVolatility'],
     ['take-profit 0', { takeProfit: '0' }, 'ib.invalidTakeProfit'],
+    ['take-profit text', { takeProfit: 'x' }, 'ib.invalidTakeProfit'],
     ['take-profit above 500', { takeProfit: '500.0001' }, 'ib.invalidTakeProfit'],
     ['acceptance 0', { acceptance: '0' }, 'ib.invalidAcceptance'],
     ['acceptance 100', { acceptance: '100' }, 'ib.invalidAcceptance'],

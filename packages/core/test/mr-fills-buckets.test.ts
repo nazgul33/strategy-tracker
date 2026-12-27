@@ -1,7 +1,7 @@
 import { test, expect, describe } from 'bun:test'
 import { emptyState, applyBuyFill, applySellFill, nextBuyBucketIndex, addBuyFill, isMergeableBucket, sameDayBuyBucketIndex, tradeValueCents } from '../src/mr-fills'
-import { DomainError } from '../src/domain'
 import { roundDiv } from '../src/money'
+import { thrownKind } from './thrown-kind'
 
 describe('nextBuyBucketIndex', () => {
   test('fresh state and progressively filled buckets', () => {
@@ -85,16 +85,16 @@ describe('addBuyFill', () => {
   })
 
   test('refuses an empty or unknown bucket, bad shares, and a force_sell or partly sold bucket', () => {
-    expect(() => addBuyFill(emptyState(3), 1, 5, 100n, 0)).toThrow(new DomainError('bucket-not-held'))
+    expect(thrownKind(() => addBuyFill(emptyState(3), 1, 5, 100n, 0))).toBe('bucket-not-held')
 
-    expect(() => addBuyFill(held(), 99, 5, 100n, 0)).toThrow(new DomainError('bucket-not-found'))
-    expect(() => addBuyFill(held(), 5, 0, 100n, 0)).toThrow(new DomainError('invalid-shares'))
+    expect(thrownKind(() => addBuyFill(held(), 99, 5, 100n, 0))).toBe('bucket-not-found')
+    expect(thrownKind(() => addBuyFill(held(), 5, 0, 100n, 0))).toBe('invalid-shares')
     const forced = held()
     forced.buckets[5]!.state = 'force_sell'
-    expect(() => addBuyFill(forced, 5, 2, 100n, 0)).toThrow(new DomainError('bucket-not-mergeable'))
+    expect(thrownKind(() => addBuyFill(forced, 5, 2, 100n, 0))).toBe('bucket-not-mergeable')
     const s = applyBuyFill(emptyState(2), 0, 10, 1000000n, 0, D)
     const p = applySellFill(s, 0, 4, 1100000n, 0, D)
-    expect(() => addBuyFill(p, 0, 6, 800000n, 0)).toThrow(new DomainError('bucket-not-mergeable'))
+    expect(thrownKind(() => addBuyFill(p, 0, 6, 800000n, 0))).toBe('bucket-not-mergeable')
   })
 
   test('keeps the age', () => {
@@ -108,9 +108,9 @@ describe('addBuyFill', () => {
     const p = applySellFill(s, 0, 4, 1100000n, 0, D)
     const out = addBuyFill(p, 0, 6, 800000n, 0, { checkMergeable: false })
     expect(out.buckets[0]).toMatchObject({ shares: 12, state: 'held' })
-    expect(() => addBuyFill(p, 1, 6, 800000n, 0, { checkMergeable: false })).toThrow(new DomainError('bucket-not-held'))
-    expect(() => addBuyFill(p, 9, 6, 800000n, 0, { checkMergeable: false })).toThrow(new DomainError('bucket-not-found'))
-    expect(() => addBuyFill(p, 0, 0, 800000n, 0, { checkMergeable: false })).toThrow(new DomainError('invalid-shares'))
+    expect(thrownKind(() => addBuyFill(p, 1, 6, 800000n, 0, { checkMergeable: false }))).toBe('bucket-not-held')
+    expect(thrownKind(() => addBuyFill(p, 9, 6, 800000n, 0, { checkMergeable: false }))).toBe('bucket-not-found')
+    expect(thrownKind(() => addBuyFill(p, 0, 0, 800000n, 0, { checkMergeable: false }))).toBe('invalid-shares')
   })
 
 })

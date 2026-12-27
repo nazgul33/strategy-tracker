@@ -137,9 +137,9 @@ describe('the IB Pending tab: the asks of a press', () => {
     expect(query('confirmCheckedAlert')).toBeNull();
   });
 
-  it('a rebook-later ask presses again with rebookLater; the cycle end that follows names the fills that move and carries both answers', async () => {
+  it('a rebook-later ask presses again with rebookLater; the cycle end that follows names the fills that move; each repeat carries every answer so far', async () => {
     await open();
-    tab.tab.press.answers = [asking(REBOOK), asking({ ...END, moves: [91, 92] }), DONE];
+    tab.tab.press.answers = [asking(REBOOK), asking({ ...END, moves: [91, 92] }), asking(LOSS), DONE];
     await confirmChecked();
     // The rebook ask opens no step of its own: the press was repeated with nothing clicked.
     expect(accepts()).toEqual([undefined, { day: D07, rebookLater: true }]);
@@ -148,7 +148,10 @@ describe('the IB Pending tab: the asks of a press', () => {
     expect(query('ibCycleEndChanged')).toBeNull();
     await h.clickId('ibCycleEndAccept');
     await settle();
-    expect(accepts()).toEqual([undefined, { day: D07, rebookLater: true }, { day: D07, rebookLater: true, acceptCycleEnd: 'tok-1' }]);
+    await h.clickId('ibEarlyLossAccept');
+    await settle();
+    const moved = { day: D07, rebookLater: true };
+    expect(accepts()).toEqual([undefined, moved, { ...moved, acceptCycleEnd: 'tok-1' }, { ...moved, acceptCycleEnd: 'tok-1', acceptEarlyLoss: true }]);
     expect(text(`confirmCheckedDay-5-${D07}`)).toBe('2026-12-07: Done · 1 booked');
   });
 

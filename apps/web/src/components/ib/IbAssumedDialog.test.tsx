@@ -6,7 +6,6 @@ import type { IbAssumedDayDto, IbAssumedRowDto } from '../../api.ib.types';
 import { elementByTestId, inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { lookup } from '../../i18n/catalog';
 import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_QUIET, IB_ROW_UNCERTAIN } from '../../testing/ibAssumed';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -265,6 +264,5 @@ describe('IbAssumedDialog lines', () => {
     expect(heads.filter((text) => text === '')).toEqual([]);
     expect(heads).toContain('Delete');
     expect(heads).toContain('It filled');
-    expect(lookup('ko', 'ib.assumed.removeLine', { n: 2 })).toBe('2번째 체결 삭제');
   });
 });

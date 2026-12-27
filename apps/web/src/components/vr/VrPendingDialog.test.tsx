@@ -96,12 +96,17 @@ describe('VrPendingDialog', () => {
     expect('fee' in (calls[0]!.body as object)).toBe(false);
   });
 
-  it('blocks the request for an unreadable price', async () => {
+  it('blocks the request for an unreadable price or order price', async () => {
     await mount();
     await h.type('vrPendingPriceInput', 'abc');
     await h.submitForm();
     expect(calls).toHaveLength(0);
     expect(h.errorText()).toBe(lookup('en', 'manualInvalidPrice'));
+    await h.type('vrPendingPriceInput', '44.4');
+    await h.type('vrPendingOrderPriceInput', 'abc');
+    await h.submit();
+    expect(calls).toHaveLength(0);
+    expect(h.errorText()).toBe(lookup('en', 'vrErr.invalid-order-price'));
     expect(saved).toEqual([]);
   });
 
@@ -183,6 +188,14 @@ describe('VrPendingDialog', () => {
     await h.type('vrPendingOrderPriceInput', '');
     await h.submit();
     expect(calls[0]!.body).toMatchObject({ orderPrice: '' });
+
+    calls.reset();
+    await act(async () => root.render(null));
+    await mount(VR_PENDING[1]);
+    expect(h.value('vrPendingOrderPriceInput')).toBe('');
+    await h.type('vrPendingOrderPriceInput', '44.5');
+    await h.submit();
+    expect(calls[0]!.body).toMatchObject({ orderPrice: '44.5' });
   });
 
   it('a row whose date was not read says that saving confirms the date; a dated row says nothing', async () => {

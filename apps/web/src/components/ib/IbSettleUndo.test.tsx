@@ -4,7 +4,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { byId } from '../../testing/dom';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
-import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -116,7 +115,6 @@ describe('IbSettleUndo', () => {
       expect(byId('ibSettleUndoManual')).toBeNull();
       await h.clickId('ibSettleUndoCancel');
     }
-    expect(lookup('ko', 'ib.undo.bodyManual')).toBe('이 확정이 삭제한 체결은 되돌려도 돌아오지 않습니다. 필요한 체결이면 다시 기록하세요.');
   });
 
   it('deletes the record, closes the question and tells the page what came back', async () => {

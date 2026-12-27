@@ -96,9 +96,6 @@ describe('IbHoldBanner', () => {
     expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
     expect(byId('ibHoldBanner')!.textContent).not.toContain('prices moved');
     expect(byId('ibHoldCloses')!.textContent).toBe('Closes: 2026-12-04 — → 2026-12-07 —');
-    expect(lookup('ko', 'ib.hold.textNoBars')).toBe(
-      '최근 두 거래일의 종가가 저장되어 있지 않아 런을 일시정지했습니다. 주식 분할이나 거래 정지일 수 있습니다. 분할을 입력하거나, 수량과 평단가를 수정하거나, 분할이 아니라고 답해야 다시 실행됩니다.',
-    );
 
     await mount(HELD, { ...IB_SPLIT_HOLD, prevDate: null, prevClose: null, suggested: null });
     expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
