@@ -35,6 +35,9 @@ Plan: `docs/superpowers/plans/2026-12-26-mr-naming.md`. PR 1 (#315) renamed the 
 - The broker panel calls a fractional or `other` order "not assigned to a run yet"; the app never assigns one.
 - The vision settings' "Connected: {model}" can name a model that was not tried when the field is empty (`apps/web/src/components/settings/VisionSection.tsx`).
 - The bot answers `/help` with "help" and `/start` with "ok" (`packages/telegram/src/i18n-digest.ts`).
+- `settings.bars.restartBody` says that candles come back from 08:00; a run before 08:00 already fetches the last 5 days.
+- `splitHold.text.unread` with 0 shares points at "Edit figures", which is hidden then (`apps/web/src/components/SplitHoldBanner.tsx`).
+- "Resend" on a run blocked by a split answers `ib-nothing-to-send`, whose text names none of the real reasons; only from a stale page (`apps/server/src/http/routes/ib-log.ts`).
 - `README.md` has only short mentions of broker accounts and no section on setting them up.
 
 ## Stale comments
