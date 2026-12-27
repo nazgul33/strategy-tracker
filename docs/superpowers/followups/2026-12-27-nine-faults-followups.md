@@ -4,9 +4,7 @@ Plan: `docs/superpowers/plans/2026-12-27-nine-faults.md`. It fixed the nine susp
 
 ## Can cost a fill or a wrong order
 - A broker read that keeps failing (expired keys, a changed `BROKER_SECRET_KEY`) is only logged: no Telegram message and no sign on the panel (`apps/server/src/wire/broker/sweeps.ts`; read).
-- After a day or two of failed broker reads, orders that were never stored are missed until a restart reads the last 7 days (`readFrom` in `apps/server/src/domain/broker/account-read.ts`; read).
 - Closing a run drops its orders that are not taken in yet, with a log line only (`apps/server/src/domain/broker/intake.ts`; read).
-- A sync queued while its account is edited asks for a session with the row read before the edit, and could keep one with the old credentials (`apps/server/src/wire/broker/sweeps.ts`; read).
 - A pending split that another job writes in the middle of an Infinite Buying pass is not seen by that pass (`planRun` in `apps/server/src/pipeline/ib-day-run.ts`; read).
 - The message of a pre-market jump hold takes no send turn: with two jobs at the same moment, "cancel the orders" can arrive before the orders it means (`apps/server/src/wire/ib-split-jump.ts`; read).
 
@@ -24,4 +22,3 @@ Plan: `docs/superpowers/plans/2026-12-27-nine-faults.md`. It fixed the nine susp
 - A price or a fee that does not parse can still answer the raw `invalid usd` (`apps/server/src/domain/mr/confirm-pending.ts`), and a Telegram "Yes" on a row with a refused price names only the code.
 - The 16:05 screenshot reminder goes out also when every run is on a broker account (`runReminder` in `apps/server/src/pipeline/day.ts`; read).
 - `docker-compose.yml` uses `MARIADB_PORT` with no default, and neither `README.md` nor `.env.example` names it (not tried).
-- `docs/agentic_dev/shared/migrations-2.md` is at its size cap: the next migration's notes need a new file.

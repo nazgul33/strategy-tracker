@@ -34,3 +34,14 @@ export const brokerSymbols = mysqlTable('broker_symbols', {
 }, (t) => ({
   pk: primaryKey({ columns: [t.platform, t.ticker] }),
 }))
+
+// How the reads of an account go (`domain/broker/read-outage.ts`): the last good one, the outage that is open and what the owner was told of it.
+export const brokerAccountReads = mysqlTable('broker_account_reads', {
+  accountId: int('account_id').primaryKey().references(() => brokerAccounts.id, { onDelete: 'cascade' }),
+  lastReadAt: timestamp('last_read_at', { mode: 'string' }),
+  failedAt: timestamp('failed_at', { mode: 'string' }),
+  failures: int('failures').notNull().default(0),
+  failure: varchar('failure', { length: 16 }),
+  toldAt: timestamp('told_at', { mode: 'string' }),
+  toldFailure: varchar('told_failure', { length: 16 }),
+})

@@ -59,6 +59,26 @@ export interface BrokerAccountRepo {
   labelOf(id: number): Promise<{ nickname: string; platform: string; accountLast4: string; retired: boolean } | null>
 }
 
+/** Why a read failed: a `BrokerError` kind, `secrets` for stored credentials that do not open, `error` for anything else. */
+export type ReadFailure = 'login' | 'secrets' | 'unreachable' | 'refused' | 'parse' | 'error'
+
+/** How the reads of an account go. `failedAt` is the first failure of the outage that is open; `told*` is what the owner was last told of it. */
+export interface AccountReadState {
+  lastReadAt: number | null
+  failedAt: number | null
+  failures: number
+  failure: ReadFailure | null
+  toldAt: number | null
+  toldFailure: ReadFailure | null
+}
+
+export interface BrokerReadRepo {
+  /** Null for an account that has no row yet. */
+  get(accountId: number): Promise<AccountReadState | null>
+  /** An upsert. */
+  put(accountId: number, state: AccountReadState): Promise<void>
+}
+
 export interface BrokerSymbolRepo {
   get(platform: string, ticker: string): Promise<{ orderExchange: string; priceExchange: string; resolvedAt: number } | null>
   /** An upsert; `resolved_at` is set to now. */

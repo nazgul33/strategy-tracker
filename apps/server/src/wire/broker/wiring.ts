@@ -2,7 +2,7 @@ import { defaultRegistry, type Registry, type WebSocketCtor } from '@st/brokers'
 import type { LangSource } from '@st/telegram/i18n'
 import type { IntakeDeps } from '../../domain/broker/intake'
 import { makeRunBrokerCreate, type RunBrokerCreate } from '../../domain/broker/run-broker'
-import type { BrokerAccountRepo, BrokerSymbolRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
+import type { BrokerAccountRepo, BrokerReadRepo, BrokerSymbolRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
 import type { BrokerSweepReason, DayDeps } from '../../pipeline/day'
 import { panelDayOf } from '../../domain/broker/account-read'
 import type { EnvConfig } from '../deps'
@@ -18,6 +18,7 @@ import { makeBrokerSweeps, type BrokerSweeps } from './sweeps'
 export type BrokerWiringRepos = IntakeDeps['repos'] & Pick<PanelRepos, 'runRepo' | 'vrRunRepo' | 'ibRunRepo'> & {
   brokerAccountRepo: BrokerAccountRepo
   brokerSymbolRepo: BrokerSymbolRepo
+  brokerReadRepo: BrokerReadRepo
   notificationRepo: { insert(n: { runId: number | null; chatId: string; text: string }): Promise<unknown> }
 }
 

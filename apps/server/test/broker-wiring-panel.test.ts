@@ -4,7 +4,7 @@ import { fakePlatform, makeFakeBroker } from '@st/brokers/fake'
 import { makeBrokerWiring, type BrokerWiringRepos } from '../src/wire/broker/wiring'
 import { addBody } from './broker-accounts-harness'
 import { fakeBrokerFillRepo, fakeBrokerOrderRepo, fakePendingRepos, fakeRunBrokerRepo, newOrder, T } from './broker-domain-fakes'
-import { makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
+import { makeBrokerReadFake, makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
 
 async function setup(nowMs: number) {
   const brokerOrderRepo = fakeBrokerOrderRepo()
@@ -12,7 +12,7 @@ async function setup(nowMs: number) {
     runId: 1, name: 'TQQQ A', ticker: 'TQQQ', strategyKey: 'mean-reversion', status: 'active', level: 'manual', createdAt: T('2026-12-01T15:00:00Z'), accountId: 1,
   }])
   const repos: BrokerWiringRepos = {
-    brokerAccountRepo: makeBrokerRepoFake(), brokerSymbolRepo: makeSymbolRepoFake(), runBrokerRepo,
+    brokerAccountRepo: makeBrokerRepoFake(), brokerSymbolRepo: makeSymbolRepoFake(), brokerReadRepo: makeBrokerReadFake(), runBrokerRepo,
     brokerOrderRepo, brokerFillRepo: fakeBrokerFillRepo(), ...fakePendingRepos(),
     notificationRepo: { insert: async () => {} }, runRepo: { get: async () => null }, vrRunRepo: { get: async () => null }, ibRunRepo: { get: async () => null },
   }

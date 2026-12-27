@@ -1,6 +1,6 @@
 import {
-  NICKNAME_UNIQUE, type BrokerAccountPatch, type BrokerAccountRepo, type BrokerAccountRow, type BrokerSymbolRepo,
-  type NewBrokerAccount,
+  NICKNAME_UNIQUE, type AccountReadState, type BrokerAccountPatch, type BrokerAccountRepo, type BrokerAccountRow, type BrokerReadRepo,
+  type BrokerSymbolRepo, type NewBrokerAccount,
 } from '../src/domain/broker/repo-types'
 
 export interface BrokerRepoFake extends BrokerAccountRepo {
@@ -78,4 +78,27 @@ export function makeSymbolRepoFake(now: () => number = Date.now): BrokerSymbolRe
       rows.set(`${platform}:${ref.ticker}`, { orderExchange: ref.orderExchange, priceExchange: ref.priceExchange, resolvedAt: now() })
     },
   }
+}
+
+export interface BrokerReadFake extends BrokerReadRepo {
+  rows: Map<number, AccountReadState>
+  /** While true `get` and `put` throw, with a message that no log line may carry. */
+  broken: boolean
+}
+
+/** An in-memory `BrokerReadRepo`; instants are kept to the second, as the table keeps them. */
+export function makeBrokerReadFake(): BrokerReadFake {
+  const rows = new Map<number, AccountReadState>()
+  const second = (at: number | null) => (at === null ? null : Math.floor(at / 1000) * 1000)
+  const check = () => { if (fake.broken) throw new Error('secret-detail 1234567801') }
+  const fake: BrokerReadFake = {
+    rows,
+    broken: false,
+    async get(id) { check(); const row = rows.get(id); return row ? { ...row } : null },
+    async put(id, state) {
+      check()
+      rows.set(id, { ...state, lastReadAt: second(state.lastReadAt), failedAt: second(state.failedAt), toldAt: second(state.toldAt) })
+    },
+  }
+  return fake
 }

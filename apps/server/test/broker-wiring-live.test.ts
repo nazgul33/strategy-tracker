@@ -4,7 +4,7 @@ import { fakeDropStreams, fakeFill, fakeNotice, fakeOwnerOrder, fakePlatform, ma
 import { makeBrokerWiring, runtimeWebSocket, type BrokerWiringRepos } from '../src/wire/broker/wiring'
 import { addBody } from './broker-accounts-harness'
 import { fakeBrokerFillRepo, fakeBrokerOrderRepo, fakePendingRepos, fakeRunBrokerRepo } from './broker-domain-fakes'
-import { makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
+import { makeBrokerReadFake, makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
 import { run, soxl, SOXL_FILL, SWEEP, SYMBOLS } from './broker-sweep-fixture'
 import { deferred, tick } from './deferred'
 
@@ -50,7 +50,7 @@ async function setup(opts: { webSocket?: boolean; silent?: boolean; manual?: Man
   const runBrokerRepo = fakeRunBrokerRepo([run(1, 'SOXL', 'value-rebalancing')])
   const pending = fakePendingRepos()
   const repos: BrokerWiringRepos = {
-    brokerAccountRepo: makeBrokerRepoFake(), brokerSymbolRepo: makeSymbolRepoFake(), runBrokerRepo,
+    brokerAccountRepo: makeBrokerRepoFake(), brokerSymbolRepo: makeSymbolRepoFake(), brokerReadRepo: makeBrokerReadFake(), runBrokerRepo,
     brokerOrderRepo: fakeBrokerOrderRepo(), brokerFillRepo: fakeBrokerFillRepo(), ...pending,
     notificationRepo: { insert: async () => {} },
     runRepo: { get: async () => null }, vrRunRepo: { get: async (id: number) => (id === 1 ? { id } : null) }, ibRunRepo: { get: async () => null },

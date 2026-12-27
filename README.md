@@ -785,6 +785,9 @@ While a run that is not closed (a paused one counts) uses the account, the app r
 - at 16:20 and 20:10 New York on trading days;
 - when the server starts, going back 7 days.
 
+A read goes back to the day of the last good one, 7 days at most, so what was missed while reads
+failed or the server was off comes in with the first read that works.
+
 Every order on the account counts, whoever placed it. An order is taken in once it is over: filled,
 cancelled, refused, or still unfinished at 20:00 New York (so a partly filled one usually arrives with
 the 20:10 read). Its filled shares wait in **Pending** as rows marked **broker**, one per price and
@@ -853,8 +856,7 @@ the server to read the last 7 days again, and else type it with **Add fill**.
   session, may be closed by the app before it fills: you get the message above and book it yourself.
 - Meritz does not always give the fee; the row then takes the run's cost rate. Check it.
 - Close a run only after its last fills are in Pending: a closed run takes in none.
-- Restart the server after reads have failed for a day or two. Orders older than 7 days are not read
-  back: type those fills.
+- Orders older than 7 days are not read back: type those fills.
 - **up** can be a connection gone silent. The timed reads still bring the fills.
 - Not yet confirmed on a real account: that Meritz's times are Korean time (check the dates of your
   first fills) and how a reservation's fills arrive.
