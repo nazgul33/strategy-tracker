@@ -20,8 +20,6 @@ export interface EnvConfig {
   visionBaseUrl: string;
   visionModel: string;
   visionApiKey: string;
-  /** staging rehearsals only: the fake market's base URL, no trailing slash; null when unset */
-  marketFakeUrl: string | null;
   /** the 32-byte key that seals broker credentials and tokens; null when BROKER_SECRET_KEY is unset */
   brokerSecretKey: Uint8Array | null;
 }
@@ -94,18 +92,6 @@ export function parseEnv(raw: Record<string, string | undefined> = process.env):
     else defaultCostPpm = ppm;
   }
 
-  let marketFakeUrl: string | null = null;
-  const fakeRaw = get('MARKET_FAKE_URL');
-  if (fakeRaw !== undefined) {
-    try {
-      const protocol = new URL(fakeRaw).protocol;
-      if (protocol !== 'http:' && protocol !== 'https:') missing.push('MARKET_FAKE_URL');
-      else marketFakeUrl = fakeRaw.replace(/\/+$/, '');
-    } catch {
-      missing.push('MARKET_FAKE_URL');
-    }
-  }
-
   let brokerSecretKey: Uint8Array | null = null;
   const brokerKeyRaw = get('BROKER_SECRET_KEY');
   if (brokerKeyRaw !== undefined) {
@@ -128,7 +114,6 @@ export function parseEnv(raw: Record<string, string | undefined> = process.env):
     visionBaseUrl: get('VISION_BASE_URL') ?? '',
     visionModel: get('VISION_MODEL') ?? '',
     visionApiKey: get('VISION_API_KEY') ?? '',
-    marketFakeUrl,
     brokerSecretKey,
   };
 }
