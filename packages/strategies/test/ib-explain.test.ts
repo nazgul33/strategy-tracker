@@ -47,6 +47,10 @@ describe('ib explanation steps', () => {
     expect(step(p, 'buy-amount').params.source).toBe('quarter-cash')
     expect(step(p, 'row-main').params).toEqual({ basis: 'reverse', price: '48.61', shares: 11 })
     expect(step(p, 'reverse-sell').params).toEqual({ held: 190, divisor: 20, shares: 9, type: 'loc', price: '48.62' })
+
+    // one share is the last close with the cycle's cost on top: 48.62 * 1.01
+    const costly = ibPlan(m, { cycle: { ...cyc(40, 2_274_000, 200_000), costPpm: 10_000 }, ref: { price: 400_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
+    expect(step(costly, 'reverse-stay-test').params.oneShare).toBe('49.1062')
   })
   test('a first buy has no t or star step', () => {
     const first = ibPlan(morning('first-buy', books(0, 0n, 2_471_560), { num: 0n, den: 1n }),

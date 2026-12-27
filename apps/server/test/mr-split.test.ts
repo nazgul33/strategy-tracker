@@ -100,6 +100,11 @@ describe('rebuildState through answers', () => {
     expect(viaAnswer.cashCents).toBe(770_500)
   })
 
+  test('a fill dated on the split day replays after the split', () => {
+    const state = rebuildState([...pre, buyFill(3, 2, 2, 5_000_000n, '2026-12-10')], 1_000_000, TODAY, 10, [split])
+    expect(state.buckets.slice(0, 3).map((b) => b.shares)).toEqual([2, 3, 2])
+  })
+
   test('the answer applies at its day whatever the ids: a post-split fill booked before a pre-split one still replays after it', () => {
     const late = [buyFill(1, 2, 2, 5_000_000n, '2026-12-11'), buyFill(2, 0, 10, 1_000_000n, '2026-11-02'), buyFill(3, 1, 15, 1_000_000n, '2026-11-03')]
     const state = rebuildState(late, 1_000_000, TODAY, 10, [split])

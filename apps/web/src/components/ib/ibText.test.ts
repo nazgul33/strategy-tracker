@@ -206,6 +206,11 @@ describe('parseIbSettingsText', () => {
     expect(parseIbSettingsText({ ...base, ...over })).toEqual({ errorKey });
   });
 
+  it('accepts the exact minimum of a percent field', () => {
+    const r = parseIbSettingsText({ ...base, volatility: '0.0001', takeProfit: '0.0001', ladderCover: '0.0001' });
+    expect(r).toMatchObject({ settings: { volatilityPpm: 1, takeProfitPpm: 1, ladderCoverPpm: 1 } });
+  });
+
   it('accepts the edges: big numbers equal to the acceptance range, 0 rows, 0 big numbers', () => {
     const r = parseIbSettingsText({ ...base, firstBig: '30', midBig: '30', ladderRows: '0' });
     expect(r).toMatchObject({ settings: { firstBigPpm: 300_000, midBigPpm: 300_000, ladderMaxRows: 0 } });

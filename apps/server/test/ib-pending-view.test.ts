@@ -120,6 +120,11 @@ describe('a day with screenshot rows', () => {
     const moved = await late.pending({ captureId: 7, filledOn: A_NEXT, dateRead: false })
     const lg = (await groups(late, ['2026-12-10']))[0]!
     expect(leftOf(lg, moved).disabled).toBe('after-today')
+    // Stored on 12-08, shown on today (12-09): not after today.
+    const now = await threeDays()
+    await now.pending({ captureId: 7, filledOn: WED })
+    const onToday = await now.pending({ captureId: 7, filledOn: A_NEXT, dateRead: false })
+    expect(leftOf((await groups(now, [WED]))[0]!, onToday).disabled).toBeNull()
     // A row that stays on its stored day is greyed by it.
     const stays = await threeDays()
     await stays.pending({ captureId: 7, filledOn: '2026-12-04' })

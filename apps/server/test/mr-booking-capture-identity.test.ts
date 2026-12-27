@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import { confirmMrPendingFill, type CaptureConflict, type PendingFillRow } from '../src/domain/mr/booking'
+import { matchCapturedFills } from '../src/domain/mr/capture-dedup'
 import { applyMrCorrection, listOpenMrCorrections } from '../src/domain/mr/corrections'
 import { rebookMrFill } from '../src/domain/mr/recompute'
 import { serializeState } from './booking-fakes'
@@ -109,6 +110,13 @@ describe('MR matches a re-captured order by its identity', () => {
     // An unidentified booked fill dedupes by the exact key, as before.
     await f.repos.fillRepo.insert({ runId, bucketIdx: 0, side: 'buy', ticker: 'AAPL', shares: 7, price: parseUsd('51.00'), fee: 0, filledOn: D, source: 'manual' })
     expect(await read(buy(7, '22:00:25', { price: '51.00', orderedShares: 7 }))).toBe('duplicate')
+  })
+
+  test('an identified fill takes an unidentified entry before an unidentified fill earlier in the image can', async () => {
+    const { f, runId } = await setup()
+    await f.repos.fillRepo.insert({ runId, bucketIdx: 1, side: 'buy', ticker: 'AAPL', shares: 4, price: parseUsd('50.00'), fee: 0, filledOn: D, source: 'manual' })
+    const unidentified = buy(4, '', { orderTime: undefined })
+    expect((await matchCapturedFills(f.repos, runId, [unidentified, buy(4)], D)).fresh).toEqual([unidentified])
   })
 
   test('a booked fill without an order time stays unidentified', async () => {

@@ -90,6 +90,16 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
     expect(await pick(other)).toEqual([{ day: '2026-12-14', open: 9_000n, high: 9_000n, low: 9_000n, close: 9_000n, volume: 10_000_000_000_000_000n }])
   })
 
+  test('a ratio with a zero or a fraction is refused and no bar changes', async () => {
+    const ticker = freshTicker()
+    await seed(ticker)
+    const before = await pick(ticker)
+    for (const [numerator, denominator] of [[0, 1], [1, 0], [1.5, 1], [2, 0.5]]) {
+      await expect(adjustBarsBefore(db, split(ticker, numerator!, denominator!))).rejects.toThrow('two positive whole numbers')
+    }
+    expect(await pick(ticker)).toEqual(before)
+  })
+
   test('the same split recorded again (exists) changes nothing', async () => {
     const ticker = freshTicker()
     await seed(ticker)
