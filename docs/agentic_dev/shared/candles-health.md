@@ -34,7 +34,7 @@ A ticker of the run that is not held and whose `released_at` is set (the collect
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 6)
 
 ## The notice's day is kept only when a copy was recorded
-The day is kept in the setting `barNoticeDay` only when the broadcast recorded at least one copy (so a message that reached nobody is tried again by the next run), and when the settings cannot be read nothing is sent, so that the provider failing for a day never gives 34 messages. `notifyPriceBars` never throws.
+The day is kept in the setting `barNoticeDay` only when the broadcast recorded at least one copy (so a message of which no copy was recorded is tried again (a copy recorded but not sent is not) by the next run), and when the settings cannot be read nothing is sent, so that the provider failing for a day never gives 34 messages. `notifyPriceBars` never throws.
 - Code: `apps/server/src/wire/price-bars-notice.ts` (`notifyPriceBars`, `BAR_NOTICE_DAY`)
 - Tests: `apps/server/test/price-bars-notice.test.ts`
 

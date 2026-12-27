@@ -64,7 +64,7 @@ An early fill counts like any assumed fill: in the run page's books and fees (`c
 
 A booked entry never rests on an early sale (`checkWrite`): a write that holds only with it is refused with `ib-settle-first` (`ib-settle-with-later` from "Filled as assumed"; [Undo](settles.md#undo-the-latest-settle) answers the books check's own code), and typing the take-profit fill for that day is the way out. A write that makes an early sale stop counting is [the early-sale rule](writes.md#the-early-sale-that-stops-counting). A fill of another kind typed for the day settles it, so the early sale is gone with it (the fill dialog's warning says so); a typed or confirmed take-profit fill makes the day `booked` and the sale counts once.
 
-A `misfit` early day gets no day flag. It is shown only when it is the order day's, on the Orders tab (`ib.early.misfit`), the orders message (`ib-orders-early-misfit`) and [today's take-profit line](telegram-take-profit.md#the-take-profit-line).
+A `misfit` early day gets no day flag. It is shown only when it is the order day's, on the Orders panel (`ib.early.misfit`), the orders message (`ib-orders-early-misfit`) and [today's take-profit line](telegram-take-profit.md#the-take-profit-line).
 
 `plan.early` (`IbEarlyView`: `date`, `order`, `seen`, `place`, `why`) is on the run detail, kept on a blocked plan too. Every status counts: a paused or closed run keeps the day's orders, and so its take-profit, assumed.
 - Code: `apps/server/src/domain/ib/assumed-early.ts` (`earlyDaysOf`, `IbEarlyWhy`), `apps/server/src/domain/ib/assumed.ts` (`assumption`, `countedFillsOf`), `apps/server/src/domain/ib/assumed-views.ts` (`IbEarlyView`, `earlyViews`)
