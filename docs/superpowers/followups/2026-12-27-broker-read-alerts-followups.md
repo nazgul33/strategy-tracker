@@ -8,3 +8,4 @@ Plan: `docs/superpowers/plans/2026-12-27-broker-read-alerts.md`. Left alone on t
 - No days are named for a state with no good read and no open outage, so those of a run made while the server was off for more than 7 days are lost without a word (`gapBefore`, same file).
 - When the days to check reach no chat, the last good read is kept, so that they are named again. Named on a later day, the range can then take in a day that the first good read did bring.
 - A 20:10 sweep that comes while a start-up sweep runs shares it, so that day's reminder is left out.
+- Migration 0060 counts every account that is there as read at the deploy, whether or not its last reads were good. Orders missed before the deploy, beyond the one trading day every read goes back, are neither read nor named (`apps/server/db/migrations/0060_broker_account_reads.sql`).
