@@ -10,64 +10,46 @@ const body = (over: Record<string, unknown> = {}) => ({
 })
 
 describe('parseAccountInput', () => {
-  test('a good add is accepted and trimmed', () => {
-    const r = parseAccountInput(body({ nickname: '  Main US  ', credentials: { ...GOOD, appKey: ' KEY-1 ' } }), ADD)
-    expect(r).toEqual({ nickname: 'Main US', platform: 'meritz', accountNumber: '12345678', credentials: GOOD })
+  test('an accepted input is read trimmed; on edit a blank credential or number is absent', () => {
+    const added = { nickname: 'Main US', platform: 'meritz', accountNumber: '12345678', credentials: GOOD }
+    const cases: [unknown, typeof ADD | typeof EDIT, object][] = [
+      [body({ nickname: '  Main US  ', credentials: { ...GOOD, appKey: ' KEY-1 ' } }), ADD, added],
+      [body({ accountNumber: '12-3456 78' }), ADD, added],
+      [body({ credentials: { ...GOOD, appKey: 'k'.repeat(256) } }), ADD, { ...added, credentials: { ...GOOD, appKey: 'k'.repeat(256) } }],
+      [body({ nickname: 'n'.repeat(64) }), ADD, { ...added, nickname: 'n'.repeat(64) }],
+      [{ nickname: 'New', accountNumber: '', credentials: { appKey: '', appSecret: '', macAddress: 'AA' } }, EDIT, { nickname: 'New', credentials: { macAddress: 'AA' } }],
+      [{}, EDIT, { credentials: {} }],
+      ['x', EDIT, { credentials: {} }],
+    ]
+    for (const [input, mode, read] of cases) expect([input, parseAccountInput(input, mode)]).toEqual([input, read] as never)
   })
 
-  test('hyphens and spaces are stripped from the account number', () => {
-    expect(parseAccountInput(body({ accountNumber: '12-3456 78' }), ADD)).toMatchObject({ accountNumber: '12345678' })
-  })
-
-  test('an account number of 5 digits or with letters is invalid', () => {
-    expect(parseAccountInput(body({ accountNumber: '12345' }), ADD)).toEqual({ error: 'invalid-account-number' })
-    expect(parseAccountInput(body({ accountNumber: '1234567a' }), ADD)).toEqual({ error: 'invalid-account-number' })
-    expect(parseAccountInput(body({ accountNumber: undefined }), ADD)).toEqual({ error: 'invalid-account-number' })
-  })
-
-  test('mpop and an unknown platform are refused on add', () => {
-    expect(parseAccountInput(body({ platform: 'mpop' }), ADD)).toEqual({ error: 'invalid-platform' })
-    expect(parseAccountInput(body({ platform: 'nope' }), ADD)).toEqual({ error: 'invalid-platform' })
-    expect(parseAccountInput({ platform: 'mpop' }, ADD)).toEqual({ error: 'invalid-platform' })
-  })
-
-  test('a platform on edit is immutable', () => {
-    expect(parseAccountInput({ platform: 'meritz' }, EDIT)).toEqual({ error: 'immutable-field' })
-  })
-
-  test('a credential the platform does not list is refused by name', () => {
-    expect(parseAccountInput(body({ credentials: { ...GOOD, other: 'x' } }), ADD)).toEqual({ error: 'invalid-credential', field: 'other' })
-  })
-
-  test('a value over maxLength is refused', () => {
-    expect(parseAccountInput(body({ credentials: { ...GOOD, appKey: 'k'.repeat(257) } }), ADD)).toEqual({ error: 'invalid-credential', field: 'appKey' })
-    expect(parseAccountInput(body({ credentials: { ...GOOD, appKey: 'k'.repeat(256) } }), ADD)).toMatchObject({ platform: 'meritz' })
-  })
-
-  test('a blank or missing credential is refused on add', () => {
-    expect(parseAccountInput(body({ credentials: { ...GOOD, appSecret: '  ' } }), ADD)).toEqual({ error: 'invalid-credential', field: 'appSecret' })
-    expect(parseAccountInput(body({ credentials: { appKey: 'a', appSecret: 'b' } }), ADD)).toEqual({ error: 'invalid-credential', field: 'macAddress' })
-    expect(parseAccountInput(body({ credentials: undefined }), ADD)).toMatchObject({ error: 'invalid-credential' })
-    expect(parseAccountInput(body({ credentials: { ...GOOD, appKey: 5 } }), ADD)).toEqual({ error: 'invalid-credential', field: 'appKey' })
-  })
-
-  test('on edit a blank credential and a blank number are kept, which means absent', () => {
-    const r = parseAccountInput({ nickname: 'New', accountNumber: '', credentials: { appKey: '', appSecret: '', macAddress: 'AA' } }, EDIT)
-    expect(r).toEqual({ nickname: 'New', credentials: { macAddress: 'AA' } })
-    expect(parseAccountInput({}, EDIT)).toEqual({ credentials: {} })
-  })
-
-  test('a nickname over 64 characters, an empty one and one with a control character are invalid', () => {
-    expect(parseAccountInput(body({ nickname: 'n'.repeat(65) }), ADD)).toEqual({ error: 'invalid-nickname' })
-    expect(parseAccountInput(body({ nickname: 'n'.repeat(64) }), ADD)).toMatchObject({ platform: 'meritz' })
-    expect(parseAccountInput(body({ nickname: '   ' }), ADD)).toEqual({ error: 'invalid-nickname' })
-    expect(parseAccountInput(body({ nickname: 'a\nb' }), ADD)).toEqual({ error: 'invalid-nickname' })
-    expect(parseAccountInput({ nickname: '' }, EDIT)).toEqual({ error: 'invalid-nickname' })
-  })
-
-  test('a body that is not an object reads as an empty one', () => {
-    expect(parseAccountInput(null, ADD)).toEqual({ error: 'invalid-platform' })
-    expect(parseAccountInput(['x'], ADD)).toEqual({ error: 'invalid-platform' })
-    expect(parseAccountInput('x', EDIT)).toEqual({ credentials: {} })
+  test('a refused input names its error and, for a credential, the field', () => {
+    const number = { error: 'invalid-account-number' }
+    const nickname = { error: 'invalid-nickname' }
+    const platform = { error: 'invalid-platform' }
+    const field = (name: string) => ({ error: 'invalid-credential', field: name })
+    const cases: [unknown, typeof ADD | typeof EDIT, object][] = [
+      [body({ accountNumber: '12345' }), ADD, number],
+      [body({ accountNumber: '1234567a' }), ADD, number],
+      [body({ accountNumber: undefined }), ADD, number],
+      [body({ platform: 'mpop' }), ADD, platform],
+      [body({ platform: 'nope' }), ADD, platform],
+      [{ platform: 'mpop' }, ADD, platform],
+      [null, ADD, platform],
+      [['x'], ADD, platform],
+      [{ platform: 'meritz' }, EDIT, { error: 'immutable-field' }],
+      [body({ credentials: { ...GOOD, other: 'x' } }), ADD, field('other')],
+      [body({ credentials: { ...GOOD, appKey: 'k'.repeat(257) } }), ADD, field('appKey')],
+      [body({ credentials: { ...GOOD, appKey: 5 } }), ADD, field('appKey')],
+      [body({ credentials: { ...GOOD, appSecret: '  ' } }), ADD, field('appSecret')],
+      [body({ credentials: { appKey: 'a', appSecret: 'b' } }), ADD, field('macAddress')],
+      [body({ credentials: undefined }), ADD, field('appKey')],
+      [body({ nickname: 'n'.repeat(65) }), ADD, nickname],
+      [body({ nickname: '   ' }), ADD, nickname],
+      [body({ nickname: 'a\nb' }), ADD, nickname],
+      [{ nickname: '' }, EDIT, nickname],
+    ]
+    for (const [input, mode, refused] of cases) expect([input, parseAccountInput(input, mode)]).toEqual([input, refused] as never)
   })
 })

@@ -4,41 +4,21 @@ import { D, sellSetup, sellAt, sellTyped, orderOf, lastFill, bookInput, pair, he
 import { ev } from './mr-sell-attribute-fixture'
 
 describe('sell matching with target and stop legs', () => {
-  test('a bucket-emptying stop fill cancels the sibling sell_loc', async () => {
+  test.each([
+    ['a bucket-emptying stop fill cancels the sibling sell_loc', '96.50', 'stop_sell', 'sell_loc'],
+    ['a bucket-emptying target fill cancels the sibling stop_sell', '103.00', 'sell_loc', 'stop_sell'],
+  ])('%s', async (_name, price, filledKind, siblingKind) => {
     const { f, deps, runId } = await sellSetup(
       [{ idx: 0, shares: 10, buy: '100.00' }],
       [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
     )
-    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, '96.50'), deps)
-    const sibling = orderOf(f, 0, 'sell_loc')
+    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, price), deps)
+    const sibling = orderOf(f, 0, siblingKind)
     expect(sibling.status).toBe('cancelled')
     expect(sibling.cancelReason).toBe('broker-filled')
     expect(cancelledIds).toEqual([sibling.id])
-    expect(orderOf(f, 0, 'stop_sell').status).toBe('filled')
-    expect(orderOf(f, 0, 'stop_sell').cancelReason).toBeNull()
-  })
-
-  test('a bucket-emptying target fill cancels the sibling stop_sell', async () => {
-    const { f, deps, runId } = await sellSetup(
-      [{ idx: 0, shares: 10, buy: '100.00' }],
-      [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
-    )
-    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, '103.00'), deps)
-    const sibling = orderOf(f, 0, 'stop_sell')
-    expect(sibling.status).toBe('cancelled')
-    expect(sibling.cancelReason).toBe('broker-filled')
-    expect(cancelledIds).toEqual([sibling.id])
-    expect(orderOf(f, 0, 'sell_loc').status).toBe('filled')
-  })
-
-  test('a bucket-emptying market_sell fill cancels nothing when no other leg is open', async () => {
-    const { f, deps, runId } = await sellSetup(
-      [{ idx: 0, shares: 10, buy: '100.00' }],
-      [{ idx: 0, kind: 'market_sell', price: '0' }],
-    )
-    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, '99.00'), deps)
-    expect(cancelledIds).toEqual([])
-    expect(orderOf(f, 0, 'market_sell').status).toBe('filled')
+    expect(orderOf(f, 0, filledKind).status).toBe('filled')
+    expect(orderOf(f, 0, filledKind).cancelReason).toBeNull()
   })
 
   test('the sibling cancel only touches the filled bucket, its own trade date and open orders', async () => {
@@ -78,24 +58,7 @@ describe('sell matching with target and stop legs', () => {
     expect(st.buckets[0]!.state).toBe('held')
   })
 
-  test('a sell between every trigger and every limit needs the operator\'s choice when several buckets hold enough', async () => {
-    // Buckets 4 and 6 carry live pairs (97/103); 100.00 is neither <= a trigger nor >= a limit, so no order fits.
-    const { f, deps, runId } = await sellSetup(
-      [{ idx: 0, shares: 10, buy: '100.00' }, { idx: 4, shares: 10, buy: '100.00' }, { idx: 6, shares: 10, buy: '100.00' }],
-      [
-        { idx: 4, kind: 'sell_loc', price: '103.00' }, { idx: 4, kind: 'stop_sell', price: '97.00' },
-        { idx: 6, kind: 'sell_loc', price: '103.00' }, { idx: 6, kind: 'stop_sell', price: '97.00' },
-      ],
-    )
-    await expect(runMrBooking(bookInput(runId, 10, '100.00'), deps)).rejects.toMatchObject({ kind: 'choose-bucket' })
-    expect(f._stores.fills).toHaveLength(0)
-    const { cancelledIds } = await runMrBooking({ ...bookInput(runId, 10, '100.00'), bucketIdx: 0 }, deps)
-    expect(lastFill(f).bucketIdx).toBe(0)
-    expect(cancelledIds).toEqual([])
-    expect(f._stores.orders.every((o: any) => o.status === 'open')).toBe(true)
-  })
-
-  test('a fill in the price gap on the operator\'s bucket that empties it cancels every open sell leg of that bucket', async () => {
+  test('a fill in the price gap needs the operator\'s choice; on the chosen bucket, emptying it cancels every open sell leg of that bucket', async () => {
     // 100.00 sits in the gap (97 < 100 < 103): no order fits, the operator's bucket 0 takes it and empties.
     const { f, deps, runId, rec } = await sellSetup(
       [{ idx: 0, shares: 10, buy: '100.00' }, { idx: 4, shares: 10, buy: '100.00' }],
@@ -104,6 +67,8 @@ describe('sell matching with target and stop legs', () => {
         { idx: 4, kind: 'sell_loc', price: '103.00' }, { idx: 4, kind: 'stop_sell', price: '97.00' },
       ],
     )
+    await expect(runMrBooking(bookInput(runId, 10, '100.00'), deps)).rejects.toMatchObject({ kind: 'choose-bucket' })
+    expect(f._stores.fills).toHaveLength(0)
     const { cancelledIds } = await runMrBooking({ ...bookInput(runId, 10, '100.00'), bucketIdx: 0 }, deps)
     expect(lastFill(f).bucketIdx).toBe(0)
     const legs = [orderOf(f, 0, 'sell_loc'), orderOf(f, 0, 'stop_sell')]
@@ -114,23 +79,15 @@ describe('sell matching with target and stop legs', () => {
     expect(orderOf(f, 4, 'stop_sell').status).toBe('open')
   })
 
-  test('a partial fill of a lone bucket cancels nothing and leaves its orders open', async () => {
-    const { f, deps, runId } = await sellSetup(
-      [{ idx: 0, shares: 10, buy: '100.00' }],
-      [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
-    )
-    expect((await runMrBooking(bookInput(runId, 4, '100.00'), deps)).cancelledIds).toEqual([])
-    expect(f._stores.orders.map((o: any) => o.status)).toEqual(['open', 'open'])
-  })
-
   test('a failed fill insert cancels nothing and leaves the matched order open', async () => {
-    const { f, deps, runId } = await sellSetup(
+    const { f, deps, runId, rec } = await sellSetup(
       [{ idx: 0, shares: 10, buy: '100.00' }],
       [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
     )
     f.repos.fillRepo.insert = async () => { throw new Error('db-exploded') }
     await expect(sellAt(runId, 10, '96.50', deps)).rejects.toThrow('db-exploded')
     expect(f._stores.orders.map((o: any) => o.status)).toEqual(['open', 'open'])
+    expect(rec.siblings).toEqual([])
   })
 
   test('a sell reads only the orders from its fill date onwards', async () => {

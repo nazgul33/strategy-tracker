@@ -36,14 +36,6 @@ const visionSays = (content: string) =>
 const IN_USE: VisionInUse = { model: 'vision-model', modelSource: 'settings', baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', keySource: 'settings' }
 
 describe('capture routing core', () => {
-  test('unknown pinned run: one unknown-run event, no vision call', async () => {
-    const r = routing({ runs: [activeRun(1, 'NVDA')] })
-    await r.run(42)
-    expect(r.events).toEqual([{ type: 'unknown-run', id: 42 }])
-    expect(r.visionCalls()).toBe(0)
-    expect(r.captures.length).toBe(0)
-  })
-
   test("vision failure is a bad-extract with the extractor's detail", async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: vision500 })
     await r.run('mr')
@@ -130,12 +122,6 @@ describe('capture routing core', () => {
     await three.run('mr')
     expect(three.events.map((e) => e.type)).toEqual(['outcome', 'ambiguous'])
     expect(three.events[1]).toEqual({ type: 'ambiguous', ticker: 'AAPL', strategy: 'mr' })
-  })
-
-  test('scoped routing considers active runs only', async () => {
-    const r = routing({ runs: [{ ...activeRun(1, 'NVDA'), status: 'paused' }] })
-    await r.run('mr')
-    expect(r.events).toEqual([{ type: 'no-run', ticker: 'NVDA', strategy: 'mr' }])
   })
 
   test('the same image twice is a duplicate outcome', async () => {

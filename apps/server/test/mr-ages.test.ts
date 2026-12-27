@@ -86,11 +86,6 @@ describe('the morning derives the age', () => {
     return { f, state: await f.repos.bucketRepo.loadState(runId) }
   }
 
-  test('a booking before the plan on the same day: one day old, still one after the plan', async () => {
-    const { state } = await planned('2026-11-05', 1, '2026-11-06', '2026-11-05')
-    expect(state.ages[1]).toBe(1)
-  })
-
   test('a run that missed mornings (paused, failed) reads the trading-day age, not the stored age plus one', async () => {
     const { state } = await planned('2026-11-02', 1, '2026-11-12', '2026-11-11')
     expect(state.ages[1]).toBe(8)

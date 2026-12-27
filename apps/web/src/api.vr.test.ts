@@ -136,7 +136,7 @@ describe('VrApi createRun', () => {
 });
 
 describe('VrApi optional body keys', () => {
-  test('addFill sends no fee key when the fee is undefined or blank', async () => {
+  test('addFill, updateFill and updatePending send no fee key when the fee is undefined or blank', async () => {
     const { calls, api } = recorder();
     await api.addFill(5, { ...FILL, fee: undefined });
     await api.addFill(5, { ...FILL, fee: '' });
@@ -145,19 +145,11 @@ describe('VrApi optional body keys', () => {
     expect('fee' in bodies[0]!).toBe(false);
     expect('fee' in bodies[1]!).toBe(false);
     expect(bodies[2]!.fee).toBe('0.09');
-  });
-
-  test('updateFill follows the same fee rule', async () => {
-    const { calls, api } = recorder(204);
-    await api.updateFill(5, 12, { ...FILL, fee: '' });
-    expect('fee' in JSON.parse(String(calls[0]!.init?.body))).toBe(false);
-  });
-
-  test('updatePending follows the same fee rule', async () => {
-    const { calls, api } = recorder(204);
-    await api.updatePending(5, 31, { ...FILL, fee: '' });
-    await api.updatePending(5, 31, { ...FILL, fee: undefined });
-    for (const c of calls) expect('fee' in JSON.parse(String(c.init?.body))).toBe(false);
+    const edits = recorder(204);
+    await edits.api.updateFill(5, 12, { ...FILL, fee: '' });
+    await edits.api.updatePending(5, 31, { ...FILL, fee: '' });
+    await edits.api.updatePending(5, 31, { ...FILL, fee: undefined });
+    expect(edits.calls.map((c) => 'fee' in JSON.parse(String(c.init?.body)))).toEqual([false, false, false]);
   });
 
   test('updatePending sends the order price only when given', async () => {

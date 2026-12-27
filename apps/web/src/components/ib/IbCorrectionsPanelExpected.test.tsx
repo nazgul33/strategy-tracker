@@ -69,15 +69,14 @@ describe('IbCorrectionsPanel while the split calendar lists a split', () => {
     expect(calls[0]!.body).toEqual({ effectiveOn: '2026-12-07', ratioNum: 5, ratioDen: 2 });
   });
 
-  it('a ratio that could not be read fills the day only', async () => {
+  it('a ratio that could not be read fills the day only; with a null expected split it opens empty and dated today', async () => {
+    const values = () => [inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value];
     await mount({ ...EXPECTED, numerator: null, denominator: null });
     await openSplit();
-    expect([inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['2026-12-07', '', '']);
-  });
-
-  it('with a null expected split it opens empty and dated today, as before', async () => {
+    expect(values()).toEqual(['2026-12-07', '', '']);
+    await act(async () => root.render(null));
     await mount(null);
     await openSplit();
-    expect([inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['2026-12-09', '', '']);
+    expect(values()).toEqual(['2026-12-09', '', '']);
   });
 });

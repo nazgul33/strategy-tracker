@@ -60,10 +60,10 @@ describe('the candle job stores the day\'s reference price from the 04:00 candle
     expect(await late.sentNow()).toBe('differs')
   })
 
-  test.each(['split-pending', 'terms-changed', 'failed'] as CollectOutcome[])('outcome %s: nothing stored, no provider request', async (outcome) => {
+  test('an outcome other than stored (split-pending, terms-changed, failed): nothing stored, no provider request', async () => {
     const s = await afterProvisional()
     const asked = s.preCalls.length
-    expect(await referenceAfterCandles(s.deps, { TQQQ: outcome }, yes)).toBe(0)
+    for (const outcome of ['split-pending', 'terms-changed', 'failed'] as const) expect([outcome, await referenceAfterCandles(s.deps, { TQQQ: outcome }, yes)]).toEqual([outcome, 0])
     expect(s.f.ib.refs).toEqual([])
     expect(s.preCalls).toHaveLength(asked)
     expect(s.sent).toHaveLength(1)

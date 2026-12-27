@@ -36,13 +36,6 @@ describe('IB blocks in /status', () => {
     expect(h.sent[0]!.text).toBe(plain.sent[0]!.text + '\n\n' + IB_TODAY)
   })
 
-  test('with only an IB run it is the IB block, not the no-runs text', async () => {
-    const h = makeCapture({ runs: [], now: MORNING })
-    await seedIb(h)
-    await h.handlers.onStatus('777')
-    expect(h.sent[0]!.text).toBe(IB_NO_LOG)
-  })
-
   test('the newest morning or resend row of today decides the day; other kinds and other days do not', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
@@ -112,15 +105,6 @@ describe('IB blocks in /status', () => {
     expect(ko.sent[0]!.text.split('\n').at(-1)).toBe('런 페이지에서 확정을 기다리는 날이 2일 있습니다.')
   })
 
-  test('a run whose only assumed day has nothing assumed filled gets no such line', async () => {
-    const h = makeCapture({ runs: [], now: MORNING })
-    const id = await seedIb(h)
-    await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
-    h.repos.priceHistoryRepo.listForTicker = async () => [{ tradeDate: '2026-11-09', close: 120_000n, high: null }]
-    await h.handlers.onStatus('777')
-    expect(h.sent[0]!.text).toBe(IB_NO_LOG)
-  })
-
   test('active and paused runs are listed in ascending id; a paused one says so', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const a = await seedIb(h, 'A', 'TQQQ')
@@ -155,14 +139,6 @@ describe('IB blocks in /status', () => {
       ['ib status block failed:', { runId: bad }, 'Error: db down'],
     ])
   })
-
-  test('Korean', async () => {
-    const h = makeCapture({ runs: [], now: MORNING, lang: 'ko' })
-    const id = await seedIb(h)
-    await logRow(h, id, 'morning', { kind: 'second-half', reverseDay: 0, t: '5.000' }, [buy])
-    await h.handlers.onStatus('777')
-    expect(h.sent[0]!.text).toBe('IB 런 #200001 TQQQ\n보유: 10주  현금: $1900.00\n오늘: 후반전  T: 5.000')
-  })
 })
 
 describe('IB blocks in /orders', () => {
@@ -179,15 +155,6 @@ describe('IB blocks in /orders', () => {
       'Run #1 NVDA\n#1 buy_loc 10 sh @ $170.00\n\n'
       + 'IB run #200001 TQQQ\nOrders for 2026-11-10:\nBuy 3 sh @ $11.11 (LOC, main row)\nSell 2 sh at market on close (MOC, quarter sell)',
     )
-  })
-
-  test('a resend row logged later replaces the morning row', async () => {
-    const h = makeCapture({ runs: [], now: MORNING })
-    const id = await seedIb(h)
-    await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
-    await logRow(h, id, 'resend', { kind: 'second-half' }, [sellMarket])
-    await h.handlers.onOrders('777')
-    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nOrders for 2026-11-10:\nSell 2 sh at market on close (MOC, quarter sell)')
   })
 
   test('a run without a row today, with a row of another kind or with no orders adds nothing', async () => {

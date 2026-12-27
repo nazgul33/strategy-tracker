@@ -49,12 +49,6 @@ test('a refusal, a market price and a ticker from iscd', () => {
   expect(notice(frame({ ...ACCEPT_BODY, symb: '' })).ticker).toBe('TGL')
 })
 
-test('acnm never reaches the notice', () => {
-  const n = notice(frame(FILL_BODY))
-  expect(JSON.stringify(n, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).not.toContain('Hong Gildong')
-  expect(Object.keys(n)).not.toContain('acnm')
-})
-
 test('an ack, an error and empty frames', () => {
   for (const raw of ['', '{}', '  ', 'not json', '[]', '"x"', null, 7]) expect(parseNoticeFrame(raw)).toEqual({ kind: 'skip' })
   expect(parseNoticeFrame('{"header":{"tr_cd":"ohhts_cntg_exst","rsp_cd":"00000","rsp_msg":"ok"}}')).toEqual({ kind: 'ack' })

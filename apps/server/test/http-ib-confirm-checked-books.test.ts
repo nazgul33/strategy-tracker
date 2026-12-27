@@ -42,31 +42,22 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', 
     expect(s.f.ib.logs).toHaveLength(logsBefore)
   })
 
-  test('books the ticked rows and answers the day with resent', async () => {
-    const s = await twoBuys()
-    const main = await s.pending({ shares: 12, price: 299_000n, orderPrice: 314_000n })
-    const average = await s.pending({ shares: 12, price: 299_000n, orderPrice: 305_500n }, false)
-    const res = await s.postAll()
-    expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ days: [{ day: A_DAY, status: 'done', booked: 2, refused: [] }], ask: null })
-    expect(typeof res.body.resent).toBe('boolean')
-    expect(Object.keys(res.body).sort()).toEqual(['ask', 'days', 'delivered', 'resent'])
-    for (const id of [main, average]) expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('confirmed')
-    expect(s.f.ib.fills.filter((f) => f.source === 'capture').map((f) => [f.orderKind, f.orderPrice])).toEqual([['main', 314_000n], ['average', 305_500n]])
-    expect(s.f.captureImages).toHaveLength(0)
-    expect(s.marks()).toEqual([])
-  })
-
-  test('the orders are resent once after the last day', async () => {
+  test('books the ticked rows, answers the day, and resends the orders once', async () => {
     const s = await twoBuys()
     expect(await sentOrders(s)).toBe(true)
     const sentBefore = s.f.sent.length
     const logsBefore = s.resends()
     // Both buys are booked at $29.90 instead of the assumed close of $30.00: Wednesday's plan is not the one sent.
-    await s.pending({ shares: 12, price: 299_000n, orderPrice: 314_000n })
-    await s.pending({ shares: 12, price: 299_000n, orderPrice: 305_500n }, false)
+    const main = await s.pending({ shares: 12, price: 299_000n, orderPrice: 314_000n })
+    const average = await s.pending({ shares: 12, price: 299_000n, orderPrice: 305_500n }, false)
     const res = await s.postAll()
-    expect(res).toMatchObject({ status: 200, body: { resent: true, delivered: true } })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ days: [{ day: A_DAY, status: 'done', booked: 2, refused: [] }], ask: null, resent: true, delivered: true })
+    expect(Object.keys(res.body).sort()).toEqual(['ask', 'days', 'delivered', 'resent'])
+    for (const id of [main, average]) expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('confirmed')
+    expect(s.f.ib.fills.filter((f) => f.source === 'capture').map((f) => [f.orderKind, f.orderPrice])).toEqual([['main', 314_000n], ['average', 305_500n]])
+    expect(s.f.captureImages).toHaveLength(0)
+    expect(s.marks()).toEqual([])
     expect(s.f.sent.length).toBe(sentBefore + CHATS.length)
     expect(s.resends()).toBe(logsBefore + 1)
     for (const m of s.f.sent.slice(sentBefore)) expect(m.text.split('\n')[1]).toBe('These replace the orders sent earlier today.')

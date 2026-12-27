@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { lookup, type Lang } from '../../i18n/catalog';
 import { IB_FILLS } from '../../testing/ibEntries';
+import { ibEarly } from '../../testing/ibEarly';
 import { fillSettleWarning, type IbWarnDay } from './ibFillWarning';
 
 const tr = (lang: Lang) => (key: string, params?: Record<string, string | number>) => lookup(lang, key, params);
@@ -30,11 +31,8 @@ describe('fillSettleWarning', () => {
     expect(add('2026-12-10')).toBe(SETTLES_OPEN);
   });
 
-  it('says nothing for a day that counts no assumed fill: nothing is lost by settling it', () => {
+  it('says nothing for a day that counts no assumed fill, for a date that is not one of the days, and with no days at all', () => {
     expect(add('2026-12-09')).toBeNull();
-  });
-
-  it('says nothing for a date that is not one of the days, and with no days at all', () => {
     expect(add('2026-12-04')).toBeNull();
     expect(add('')).toBeNull();
     expect(fillSettleWarning(en, [], { filledOn: '2026-12-07', orderKind: '' })).toBeNull();
@@ -51,11 +49,8 @@ describe('fillSettleWarning', () => {
     expect(fillSettleWarning(en, DAYS, { filledOn: '2026-12-07', orderKind: 'main' }, stored)).toBeNull();
     expect(fillSettleWarning(en, DAYS, { filledOn: '2026-12-07', orderKind: 'quarter' }, stored)).toBeNull();
     expect(fillSettleWarning(en, DAYS, { filledOn: '2026-12-07', orderKind: '' }, { ...stored, orderKind: null })).toBeNull();
-  });
-
-  it('reads the stored date of the edited fill as a date, whatever follows it', () => {
-    const stored = { ...IB_FILLS[0]!, filledOn: '2026-12-07T00:00:00.000Z' };
-    expect(fillSettleWarning(en, DAYS, { filledOn: '2026-12-07', orderKind: 'main' }, stored)).toBeNull();
+    // The stored date is read as a date, whatever follows it.
+    expect(fillSettleWarning(en, DAYS, { filledOn: '2026-12-07', orderKind: 'main' }, { ...IB_FILLS[0]!, filledOn: '2026-12-07T00:00:00.000Z' })).toBeNull();
   });
 
   it('warns when an edit moves the fill to another unsettled day', () => {
@@ -71,7 +66,7 @@ describe('fillSettleWarning', () => {
     expect(fillSettleWarning(en, DAYS, { filledOn: '2026-12-07', orderKind: '' }, stored)).toBe(SETTLES_TWO);
   });
 
-  it('has the three texts in Korean, with the date and the count filled in', () => {
+  it('has the three texts and the early sentence in Korean, with the date and the count filled in', () => {
     const texts = ['2026-12-07', '2026-12-08', '2026-12-10'].map((filledOn) => fillSettleWarning(ko, DAYS, { filledOn, orderKind: '' })!);
     texts.forEach((text, i) => {
       expect(text).toContain(['2026-12-07', '2026-12-08', '2026-12-10'][i]!);
@@ -82,5 +77,33 @@ describe('fillSettleWarning', () => {
     expect(texts[0]).toContain('2건');
     expect(texts[1]).toContain('1건');
     expect(new Set(texts).size).toBe(3);
+
+    const early = fillSettleWarning(ko, DAYS, { filledOn: '2026-12-10', orderKind: 'main' }, undefined, [ibEarly({ date: '2026-12-10' })])!;
+    expect(early).not.toMatch(/[{}]|ib\./);
+    expect(early).toContain(lookup('ko', 'ib.fill.settlesEarly'));
+  });
+});
+
+describe('fillSettleWarning with an early day', () => {
+  const EARLY = 'The take-profit assumed for that day will no longer count.';
+  const early = [ibEarly({ date: '2026-12-10' })];
+  const args = { filledOn: '2026-12-10', orderKind: 'quarter' };
+
+  it('follows the warning of the day with the sentence, for a fill of another kind, and is said alone when the day has no other warning', () => {
+    expect(fillSettleWarning(en, DAYS, args, undefined, early)).toBe(`${SETTLES_OPEN} ${EARLY}`);
+    expect(fillSettleWarning(en, DAYS, { ...args, orderKind: '' }, undefined, early)).toBe(`${SETTLES_OPEN} ${EARLY}`);
+    expect(fillSettleWarning(en, [], { ...args, orderKind: 'main' }, undefined, early)).toBe(EARLY);
+  });
+
+  it('is not added for a take-profit fill, a misfit or booked early day, another date, no early day or an edit of a fill that already settles its day', () => {
+    expect(fillSettleWarning(en, DAYS, { ...args, orderKind: 'take-profit' }, undefined, early)).toBeNull();
+    for (const why of ['misfit', 'booked'] as const) {
+      expect(fillSettleWarning(en, DAYS, args, undefined, [ibEarly({ date: '2026-12-10', why })]), why).toBe(SETTLES_OPEN);
+    }
+    expect(fillSettleWarning(en, DAYS, args, undefined, [ibEarly({ date: '2026-12-07' })])).toBe(SETTLES_OPEN);
+    expect(fillSettleWarning(en, DAYS, args, undefined, [])).toBe(SETTLES_OPEN);
+    expect(fillSettleWarning(en, DAYS, args)).toBe(SETTLES_OPEN);
+    const stored = { ...IB_FILLS[0]!, filledOn: '2026-12-10', orderKind: 'main' };
+    expect(fillSettleWarning(en, DAYS, { ...args, orderKind: 'main' }, stored, early)).toBeNull();
   });
 });

@@ -80,7 +80,7 @@ describe('GET /api/mr/pending bucket choices', () => {
     expect(started).toMatchObject({ state: 'held', shares: 3 })
   })
 
-  test('a failing order read is logged once; the buckets are listed without order data', async () => {
+  test('a failing order read is logged once; the buckets are listed without order data and needsBucket is false', async () => {
     const { f, addPending, app, auth } = await setup()
     await addPending()
     f.repos.orderRepo.listForRunFrom = async () => { throw new Error('db down') }
@@ -90,6 +90,7 @@ describe('GET /api/mr/pending bucket choices', () => {
       expect(res.status).toBe(200)
       const rows = await res.json()
       expect(rows[0].heldBuckets.map((b: any) => [b.index, b.buyPrice, b.target, b.stop])).toEqual([[0, '1000000', null, null], [1, '880000', null, null]])
+      expect(rows[0].needsBucket).toBe(false)
       expect(logged).toHaveBeenCalledTimes(1)
     } finally {
       logged.mockRestore()

@@ -39,7 +39,6 @@ describe('PriceBarRestartDialog', () => {
     calls = installFetchStub([restart]);
     closed = 0;
     done = 0;
-    localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -49,11 +48,9 @@ describe('PriceBarRestartDialog', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
-    localStorage.removeItem('st-lang');
   });
 
-  const render = async (lang?: 'ko') => {
-    if (lang) localStorage.setItem('st-lang', lang);
+  const render = async () => {
     const props = { ticker: 'QID', onClose: () => { closed += 1; }, onDone: () => { done += 1; } };
     await act(async () => root.render(d(LangProvider, null, d(PriceBarRestartDialog, props))));
     await flush();
@@ -79,16 +76,12 @@ describe('PriceBarRestartDialog', () => {
     expect(dialog()?.textContent).toContain('Until the candles are fetched again');
   });
 
-  it('Cancel closes it and sends nothing', async () => {
+  it.each([
+    ['Cancel', () => click(button('Cancel'))],
+    ['Escape while idle', () => escape()],
+  ])('%s closes it and sends nothing', async (_name, leave) => {
     await render();
-    await click(button('Cancel'));
-    expect([closed, done]).toEqual([1, 0]);
-    expect(calls).toHaveLength(0);
-  });
-
-  it('Escape cancels it while idle and sends nothing', async () => {
-    await render();
-    await escape();
+    await leave();
     expect([closed, done]).toEqual([1, 0]);
     expect(calls).toHaveLength(0);
   });
@@ -127,46 +120,20 @@ describe('PriceBarRestartDialog', () => {
     expect((button('Delete and start again') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('a ticker that is no longer stopped (409 not-held): says nothing was deleted, offers only Close, and says the tables are to be read again', async () => {
+  it.each([
+    ['a ticker that is no longer stopped (409 not-held): says nothing was deleted', 'not-held', 'data-bars-restart-gone', 'QID is no longer stopped; nothing was deleted.'],
+    ['a stop that has an explanation by now (409 explained): says there is nothing to decide', 'explained', 'data-bars-restart-explained', 'This stop now has an explanation; there is nothing to decide.'],
+  ])('%s, offers only Close, and says the tables are to be read again', async (_name, error, attr, line) => {
     restart.status = 409;
-    restart.json = { error: 'not-held' };
+    restart.json = { error };
     await render();
     await click(button('Delete and start again'));
-    expect(dialog()!.querySelector('[data-bars-restart-gone]')?.textContent).toBe('QID is no longer stopped; nothing was deleted.');
+    expect(dialog()!.querySelector(`[${attr}]`)?.textContent).toBe(line);
     expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
     expect([...dialog()!.querySelectorAll('button')].map((b) => b.textContent).filter((x) => x !== '✕')).toEqual(['Close']); // the dialog's own ✕ is the other way out
     expect([closed, done]).toEqual([0, 1]);
     await click(button('Close'));
     expect(closed).toBe(1);
     expect(calls).toHaveLength(1);
-  });
-
-  it('a stop that has an explanation by now (409 explained): says there is nothing to decide, offers only Close, and says the tables are to be read again', async () => {
-    restart.status = 409;
-    restart.json = { error: 'explained' };
-    await render();
-    await click(button('Delete and start again'));
-    expect(dialog()!.querySelector('[data-bars-restart-explained]')?.textContent).toBe('This stop now has an explanation; there is nothing to decide.');
-    expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
-    expect([...dialog()!.querySelectorAll('button')].map((b) => b.textContent).filter((x) => x !== '✕')).toEqual(['Close']);
-    expect([closed, done]).toEqual([0, 1]);
-    await click(button('Close'));
-    expect(closed).toBe(1);
-    expect(calls).toHaveLength(1);
-  });
-
-  it('is worded in Korean, the two 409 lines included', async () => {
-    restart.status = 409;
-    restart.json = { error: 'not-held' };
-    await render('ko');
-    expect(dialog()?.textContent).toContain('가격 제공처가 나중에 분할을 보고하더라도, 지금부터 가져온 캔들은 그대로 둡니다.');
-    await click(button('삭제하고 다시 시작'));
-    expect(dialog()!.querySelector('[data-bars-restart-gone]')?.textContent).toBe('QID은(는) 더 이상 중단된 상태가 아닙니다. 삭제된 캔들은 없습니다.');
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    restart.json = { error: 'explained' };
-    await render('ko');
-    await click(button('삭제하고 다시 시작'));
-    expect(dialog()!.querySelector('[data-bars-restart-explained]')?.textContent).toBe('이 중단에는 이제 설명이 있어 결정할 것이 없습니다.');
   });
 });

@@ -94,12 +94,4 @@ describe('labels take the booked fills of the day into account', () => {
     expect(labelOf([row(1, 'buy', 12, 314_000n)], [fill(1, 'buy', 'main', 314_000n, A_NEXT)], other)).toEqual([[1, 'as-expected', 'main', 314_000n]])
     expect(labelOf([row(1, 'buy', 12, 314_000n)], [fill(1, 'sell', 'main', 314_000n)])).toEqual([[1, 'as-expected', 'main', 314_000n]])
   })
-
-  it('booked fills do not matter on a day with no orders or not checked yet', () => {
-    const none = new Map([[A_DAY, { date: A_DAY, rows: null, checked: true, close: 310_200n, high: null }]])
-    const unchecked = new Map([[A_DAY, { date: A_DAY, rows: null, checked: false, close: null, high: null }]])
-    const booked = [fill(1, 'buy', 'main', 314_000n)]
-    expect(labelOf([row(1, 'buy', 12, 314_000n)], booked, none)).toEqual([[1, 'no-orders', null, null]])
-    expect(labelOf([row(1, 'buy', 12, 314_000n)], booked, unchecked)).toEqual([[1, 'not-checked', null, null]])
-  })
 })

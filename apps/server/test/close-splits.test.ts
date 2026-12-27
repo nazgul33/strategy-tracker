@@ -61,17 +61,6 @@ describe('fetchClose and reported splits', () => {
     expect(s.f.priceHistory).toEqual([])
   })
 
-  it('a pending split of the ticker holds the close of an answer that reports none', async () => {
-    const s = setup([], { recordSplits: async () => ({ recorded: 0, pending: 1 }) })
-
-    const res = await quietly(() => fetchCloseOutcome(s.deps, 'AAA', TODAY))
-
-    expect(res.out).toEqual({ checked: null, splitsPending: true })
-    expect(res.logged).toBe(1)
-    expect(s.order).toEqual([])
-    expect(s.f.priceHistory).toEqual([])
-  })
-
   it('an answer with no split still goes to the recorder, then the close is stored; without a recorder as before', async () => {
     const none = setup(undefined)
     expect(await fetchClose(none.deps, 'AAA', TODAY)).toEqual({ close: 1_000_000n, closeDate: PREV })
@@ -87,10 +76,10 @@ describe('fetchClose and reported splits', () => {
     expect(noRecorder.f.priceHistory).toMatchObject([{ ticker: 'AAA', tradeDate: PREV, close: 1_000_000n }])
   })
 
-  it('a close dated other than expected still hands its splits to the recorder and stores nothing', async () => {
+  it('a close dated other than expected still hands its splits to the recorder and stores nothing, which is not a pending split', async () => {
     const s = setup([SPLIT])
 
-    expect(await fetchClose(s.deps, 'AAA', TODAY, TODAY)).toBeNull()
+    expect(await fetchCloseOutcome(s.deps, 'AAA', TODAY, TODAY)).toEqual({ checked: null, splitsPending: false })
 
     expect(s.order).toEqual(['recordSplits'])
     expect(s.f.priceHistory).toEqual([])
@@ -132,16 +121,19 @@ describe('fetchClose and reported splits', () => {
 })
 
 describe('fetchCloseOutcome', () => {
-  it('a reported split that could not be recorded is pending, whether the recorder says so or throws', async () => {
-    const recorders: DayDeps['recordSplits'][] = [async () => ({ recorded: 0, pending: 1 }), async () => { throw new Error('recorder broke') }]
-    for (const recordSplits of recorders) {
-      const s = setup([SPLIT], { recordSplits })
+  it.each([
+    ['the recorder says so', [SPLIT], async () => ({ recorded: 0, pending: 1 })],
+    ['the recorder throws', [SPLIT], async () => { throw new Error('recorder broke') }],
+    ['a split pending from before holds the close of an answer that reports none', [], async () => ({ recorded: 0, pending: 1 })],
+  ] as [string, SplitEvent[], DayDeps['recordSplits']][])('a split that is not recorded is pending and no price is stored: %s', async (_, splits, recordSplits) => {
+    const s = setup(splits, { recordSplits })
 
-      const res = await quietly(() => fetchCloseOutcome(s.deps, 'AAA', TODAY))
+    const res = await quietly(() => fetchCloseOutcome(s.deps, 'AAA', TODAY))
 
-      expect(res.out).toEqual({ checked: null, splitsPending: true })
-      expect(s.f.priceHistory).toEqual([])
-    }
+    expect(res.out).toEqual({ checked: null, splitsPending: true })
+    expect(res.logged).toBe(1)
+    expect(s.order).toEqual([])
+    expect(s.f.priceHistory).toEqual([])
   })
 
   it('a failed fetch is not a pending split', async () => {
@@ -151,14 +143,6 @@ describe('fetchCloseOutcome', () => {
 
     expect(res.out).toEqual({ checked: null, splitsPending: false })
     expect(s.order).toEqual([])
-  })
-
-  it('a close dated other than expected is not a pending split', async () => {
-    const s = setup([SPLIT])
-
-    expect(await fetchCloseOutcome(s.deps, 'AAA', TODAY, TODAY)).toEqual({ checked: null, splitsPending: false })
-
-    expect(s.order).toEqual(['recordSplits'])
   })
 })
 
@@ -171,11 +155,8 @@ describe('fetchCloseOutcome and the high of the day', () => {
     return calls
   }
 
-  it("the answer's high is handed to persistClose", async () => {
+  it("the answer's high is handed to persistClose, and an answer without one hands none", async () => {
     expect(await handed({ date: PREV, close: 1_000_000n, high: 1_050_000n, splits: [SPLIT] })).toEqual([['AAA', PREV, 1_000_000n, 1_050_000n]])
-  })
-
-  it('an answer without a high hands none', async () => {
     expect(await handed({ date: PREV, close: 1_000_000n })).toEqual([['AAA', PREV, 1_000_000n, undefined]])
     expect(await handed({ date: PREV, close: 1_000_000n, high: null })).toEqual([['AAA', PREV, 1_000_000n, null]])
   })

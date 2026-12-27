@@ -293,25 +293,18 @@ describe('mrPendingView and mrRunGroups', () => {
 describe('open corrections', () => {
   const lineOf = (g: ViewGroup, key: string) => g.lines.find((l) => l.left?.key === key)!
 
-  test('a run with only an open correction appears', async () => {
-    const t = await setup()
-    const booked = await t.fill(2)
-    const c = await t.correction(booked)
-    const answer = await mrPendingView(t.deps)
-    expect(answer.runs.map((r) => [r.runId, r.groups.map((g) => g.key)])).toEqual([[t.runId, [`${D}:buy`]]])
-    expect(pair(answer.runs[0]!.groups[0]!.lines[0]!)).toEqual(['update', `C${c}`, `R${booked}`])
-  })
-
   test('an open correction is an update line linking its fill', async () => {
     const t = await setup()
     const booked = await t.fill(2)
     const other = await t.fill(3, { price: 900000n })
     const c = await t.correction(booked, { proposedShares: 12, captureId: 5 })
+    // with no waiting row, the open correction alone lists the run
+    expect((await mrPendingView(t.deps)).runs.map((r) => [r.runId, r.groups.map((g) => g.key)])).toEqual([[t.runId, [`${D}:buy`]]])
     const g = one(await t.groups())
     const line = lineOf(g, `C${c}`)
     expect(pair(line)).toEqual(['update', `C${c}`, `R${booked}`])
     expect(line.left).toMatchObject({ side: 'buy', filledOn: D, shares: 12, price: 970000n, fee: 5, orderPrice: null, orderType: null, shot: 1, handOnly: null, disabled: null, edited: false })
-    expect(line.right).toMatchObject({ key: `R${booked}`, bucket: 2, price: 965000n })
+    expect(line.right).toMatchObject({ key: `R${booked}`, bucket: 2, price: 965000n, disabled: null, notAlone: null })
     expect(line.note).toMatchObject({ shares: [10, 12] })
     expect(g.lines.some((l) => l.right?.key === `R${other}` && l.kind === 'booked-only')).toBe(true)
     expect(g.shots).toEqual([{ ordinal: 1, captureId: 5, rows: 1 }])
@@ -396,14 +389,6 @@ describe('open corrections', () => {
     expect(line.kind).toBe('update')
     expect(line.left!.disabled).toBeNull()
     expect(line.right).toMatchObject({ key: `R${old}`, disabled: null, notAlone: 'not-last' })
-  })
-
-  test('a correction on the newest fill of its bucket has no notAlone', async () => {
-    const t = await setup()
-    await t.fill(2, { filledOn: '2026-11-08', price: 900000n })
-    const newest = await t.fill(2)
-    const c = await t.correction(newest)
-    expect(lineOf(one(await t.groups(t.runId, [D])), `C${c}`).right).toMatchObject({ disabled: null, notAlone: null })
   })
 
   test('a correction on a closed run is greyed run-closed', async () => {

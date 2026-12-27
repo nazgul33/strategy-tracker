@@ -49,13 +49,10 @@ describe('IbPendingRowDialog dollar boxes', () => {
     restoreFetch();
   });
 
-  it('typing 42.0312 into the price box leaves 42.03', async () => {
+  it('typing into the price box or the fee box stops at two decimals', async () => {
     await h.type('ibPendingPriceInput', '');
     await h.typeKeys('ibPendingPriceInput', '42.0312');
     expect(h.value('ibPendingPriceInput')).toBe('42.03');
-  });
-
-  it('the fee box takes two decimals too', async () => {
     await h.typeKeys('ibPendingFeeInput', '0.159');
     expect(h.value('ibPendingFeeInput')).toBe('0.15');
   });

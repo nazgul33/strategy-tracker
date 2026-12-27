@@ -61,9 +61,12 @@ describe('usePendingList', () => {
     container.remove();
   });
 
-  it('reads once at first and is not reading after it', () => {
+  it('reads once at first and is not reading after it; an unchanged refreshKey reads nothing', async () => {
     expect(loads).toBe(1);
     expect(state()).toBe('1|false');
+    await act(async () => root.render(d(Probe, { refreshKey: 0 })));
+    await h.flush();
+    expect(loads).toBe(1);
   });
 
   it('a changed refreshKey reads again in place, with reading true until the list is back', async () => {
@@ -74,12 +77,6 @@ describe('usePendingList', () => {
     await act(async () => release());
     await h.flush();
     expect(state()).toBe('2|false');
-  });
-
-  it('an unchanged refreshKey reads nothing', async () => {
-    await act(async () => root.render(d(Probe, { refreshKey: 0 })));
-    await h.flush();
-    expect(loads).toBe(1);
   });
 
   it('read() is reading too', async () => {

@@ -140,26 +140,12 @@ describe('Settings sections', () => {
     await go('#/settings/vision');
     expect(inputByTestId('visionModel').value).toBe('typed-model');
     expect(inputByTestId('visionApiKey').value).toBe('sk-typed');
-  });
-
-  it('the extra tickers mark Market data in the menu', async () => {
-    await open('#/settings/market');
+    await go('#/settings/market');
     await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQQQ, SOXL'));
     expect(menu()[2]!.contains(byId('settings-unsaved-market'))).toBe(true);
   });
 
-  it('Discard puts back the saved values, hides "Unsaved changes" and sends nothing', async () => {
-    await open('#/settings/vision');
-    expect(container.textContent).not.toContain('Unsaved changes');
-    await type('visionModel', 'typed-model');
-    expect(container.textContent).toContain('Unsaved changes');
-    await press('Discard');
-    expect(inputByTestId('visionModel').value).toBe('env-model');
-    expect(container.textContent).not.toContain('Unsaved changes');
-    expect(calls).toHaveLength(0);
-  });
-
-  it('with nothing changed Save and Discard are off, and a form submit sends nothing and says nothing', async () => {
+  it('with nothing changed Save and Discard are off and a submit does nothing; Discard puts back the saved values and sends nothing', async () => {
     await open('#/settings/vision');
     expect([button('Save settings')!.disabled, button('Discard')!.disabled]).toEqual([true, true]);
     await act(async () => {
@@ -168,16 +154,13 @@ describe('Settings sections', () => {
     await flush();
     expect(calls).toHaveLength(0);
     expect(container.textContent).not.toContain('Settings saved.');
-  });
-
-  it('"Settings saved." is gone after leaving the section and coming back', async () => {
-    await open('#/settings/telegram');
-    await setLang('ko');
-    await press('Save settings');
-    expect(container.textContent).toContain('Settings saved.');
-    await go('#/settings/market');
-    await go('#/settings/telegram');
-    expect(container.textContent).not.toContain('Settings saved.');
+    expect(container.textContent).not.toContain('Unsaved changes');
+    await type('visionModel', 'typed-model');
+    expect(container.textContent).toContain('Unsaved changes');
+    await press('Discard');
+    expect(inputByTestId('visionModel').value).toBe('env-model');
+    expect(container.textContent).not.toContain('Unsaved changes');
+    expect(calls).toHaveLength(0);
   });
 
   it('the saved notice sits in a status region that is on the page before the save and takes no room while empty', async () => {
@@ -206,15 +189,5 @@ describe('Settings sections', () => {
     expect(calls.map((c) => c.body)).toEqual([{ digestLang: 'ko' }]);
     expect(container.textContent).toContain('Unsaved changes');
     expect(container.textContent).not.toContain('Settings saved.');
-  });
-
-  it('Market data lists the decisions, the split calendar, the extra tickers and the candle table in this order', async () => {
-    await open('#/settings/market');
-    const order = ['[data-testid="split-decisions"]', '[data-testid="split-calendar"]', '[data-testid="barTickers"]', '[data-testid="bars-QID"]'];
-    const nodes = order.map((s) => container.querySelector(s));
-    expect(nodes.map((n) => n !== null)).toEqual([true, true, true, true]);
-    for (let i = 1; i < nodes.length; i += 1) {
-      expect(nodes[i - 1]!.compareDocumentPosition(nodes[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
   });
 });

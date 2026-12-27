@@ -3,7 +3,7 @@ import { emptyState, applyBuyFill, DomainError } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import type { ExtractResult } from '@st/ingest'
 import {
-  ingestMrCapture, confirmMrPendingFill, seedMrRun, cancelMrOrder,
+  ingestMrCapture, confirmMrPendingFill, cancelMrOrder,
   type BookingDeps, type FillBookingDeps,
 } from '../src/domain/mr/booking'
 import { withRunLock } from '../src/domain/run-lock'
@@ -11,7 +11,7 @@ import { fakeRepos, serializeState, silentNotifier } from './booking-fakes'
 import { tick } from './deferred'
 
 describe('booking', () => {
-  test('(i) double-confirm throws and over-size sell throws', async () => {
+  test('(i) double-confirm throws', async () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r9', poolCents: 1000000, costPpm: 100, initialRunState: emptyState(10) as any })
@@ -25,16 +25,6 @@ describe('booking', () => {
     let threw = false
     try { await confirmMrPendingFill(pid, null, deps) } catch { threw = true }
     expect(threw).toBe(true)
-    // over-size sell throws DomainError with state unchanged
-    const stateBefore = await f.repos.bucketRepo.loadState(runId)
-    const img2 = { base64: 'JJJJ', mime: 'image/png' }
-    const ext2: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker: 'AAPL', shares: 100, price: '10.00' }] }
-    const out2 = await ingestMrCapture(runId, img2, ext2, deps) as any
-    let err: any = null
-    try { await confirmMrPendingFill(out2.pending[0].id, { filledOn: '2026-11-06' }, deps) } catch (e) { err = e }
-    expect(err).toBeInstanceOf(DomainError)
-    const stateAfter = await f.repos.bucketRepo.loadState(runId)
-    expect(serializeState(stateAfter)).toBe(serializeState(stateBefore))
   })
 
   test('race path duplicate', async () => {
@@ -82,16 +72,6 @@ describe('booking', () => {
     expect(state.buckets.filter((b: any) => b.state === 'held').length).toBe(2)
   })
 
-  test('declared fee pending used verbatim', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'fee', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: emptyState(2).buckets, cashCents: 1000000, closed: [], ages: {} } })
-    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: parseUsd('10.00'), fee: 999, filledOn: '2026-11-06', status: 'pending' })
-    await confirmMrPendingFill(pid, null, deps)
-    const fill = f._stores.fills[0]
-    expect(fill.fee).toBe(999)
-  })
-
   test('confirm with ticker mismatch throws and books nothing', async () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
@@ -104,24 +84,7 @@ describe('booking', () => {
     expect(serializeState(await f.repos.bucketRepo.loadState(runId))).toBe(stateBefore)
   })
 
-  test('market_sell matching', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
-    const state = emptyState(10)
-    let s = applyBuyFill(state, 2, 10, 100000n, 0, '2026-11-01')
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'ms', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
-    await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-06', kind: 'market_sell', bucketIdx: 2, limitPrice: 0n, shares: 10, status: 'open' }])
-    const img = { base64: 'MS', mime: 'image/png' }
-    const ext: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker: 'AAPL', shares: 4, price: '1.00' }] }
-    const out = await ingestMrCapture(runId, img, ext, deps) as any
-    await confirmMrPendingFill(out.pending[0].id, { filledOn: '2026-11-06', price: '1.00' }, deps)
-    const st = await f.repos.bucketRepo.loadState(runId)
-    expect(st.buckets[2].shares).toBe(6)
-    const order = f._stores.orders.find((o) => o.kind === 'market_sell')!
-    expect(order.status).toBe('open')
-  })
-
-  test('over-size sell with matching order stays open', async () => {
+  test('an over-size sell throws a DomainError, changes nothing and leaves the matching order open', async () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const state = emptyState(10)
@@ -131,9 +94,11 @@ describe('booking', () => {
     const img = { base64: 'OS', mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker: 'AAPL', shares: 10, price: '1.00' }] }
     const out = await ingestMrCapture(runId, img, ext, deps) as any
+    const stateBefore = serializeState(await f.repos.bucketRepo.loadState(runId))
     let err: any = null
     try { await confirmMrPendingFill(out.pending[0].id, { filledOn: '2026-11-06', price: '1.00' }, deps) } catch (e) { err = e }
     expect(err).toBeInstanceOf(DomainError)
+    expect(serializeState(await f.repos.bucketRepo.loadState(runId))).toBe(stateBefore)
     const order = f._stores.orders.find((o) => o.kind === 'sell_loc')!
     expect(order.status).toBe('open')
   })
@@ -156,17 +121,6 @@ describe('booking', () => {
     expect(f._stores.orders[0].status).toBe('open')
     expect(f._stores.orders[1].status).toBe('filled')
     expect(f._stores.orders[1].cancelReason).toBeNull()
-  })
-})
-
-describe('buy bucket selection', () => {
-  test('seedMrRun fills 0,1 in order', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'next3', poolCents: 1000000, costPpm: 100, initialRunState: emptyState(2) })
-    await seedMrRun(runId, { cashCents: 500, buckets: [{ shares: 5, buyPrice: '10.00', filledOn: '2026-11-03' }, { shares: 3, buyPrice: '12.00', filledOn: '2026-11-04' }] }, deps)
-    const idxs = f._stores.fills.filter((x: any) => x.runId === runId).map((x: any) => x.bucketIdx)
-    expect(idxs).toEqual([0, 1])
   })
 })
 

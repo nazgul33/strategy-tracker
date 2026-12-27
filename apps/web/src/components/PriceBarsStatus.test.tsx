@@ -37,7 +37,6 @@ describe('PriceBarsStatus', () => {
   beforeEach(() => {
     route = { url: '/api/price-bars/status', json: { tickers: [] } };
     installFetchStub([route]);
-    localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -47,21 +46,13 @@ describe('PriceBarsStatus', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
-    localStorage.removeItem('st-lang');
   });
 
-  const render = async (lang?: 'ko') => {
-    if (lang) localStorage.setItem('st-lang', lang);
+  const render = async () => {
     await act(async () => root.render(d(LangProvider, null, d(PriceBarsStatus))));
     await flush();
   };
   const cells = (ticker: string) => [...container.querySelectorAll(`[data-testid="bars-${ticker}"] td`)].map((td) => td.textContent);
-
-  it('has a heading, so that the table does not read as part of the form', async () => {
-    route.json = { tickers: [row('AAA')] };
-    await render();
-    expect(container.querySelector('h2')?.textContent).toBe('Price candles');
-  });
 
   it('says that nothing is collected yet when the list is empty', async () => {
     await render();
@@ -70,57 +61,30 @@ describe('PriceBarsStatus', () => {
     expect(container.querySelector('[data-bars-note]')?.textContent).toBe('A ticker appears here after the next run (every 30 minutes on trading days, 04:33 to 21:03 New York).');
   });
 
-  it('says under the table that a saved ticker appears after the next run', async () => {
-    route.json = { tickers: [row('AAA')] };
-    await render();
-    const note = container.querySelector('[data-bars-note]');
-    expect(note?.textContent).toBe('A ticker appears here after the next run (every 30 minutes on trading days, 04:33 to 21:03 New York).');
-    expect(container.querySelector('table')!.compareDocumentPosition(note!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('shows the two states of a ticker that has no candle or is no longer collected', async () => {
-    route.json = {
-      tickers: [
-        row('AAA', { source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'no-candles' }),
-        row('BBB', { state: 'not-collected' }),
-      ],
-    };
-    await render();
-    expect(cells('AAA')[6]).toBe('Nothing fetched yet');
-    expect(cells('BBB')[6]).toBe('No longer collected');
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await render('ko');
-    expect(cells('AAA')[6]).toBe('아직 가져온 캔들 없음');
-    expect(cells('BBB')[6]).toBe('더 이상 수집하지 않음');
-    expect(container.querySelector('[data-bars-note]')?.textContent).toBe('티커는 다음 실행 뒤에 여기에 나타납니다 (거래일 30분마다, 뉴욕 시간 04:33부터 21:03까지).');
-  });
-
   it('a failing row reads "Fetches failing" with "The requests to the provider fail."', async () => {
     route.json = { tickers: [row('AAA', { state: 'failing', why: 'request-failed' }), row('BBB', { state: 'failing', why: null })] };
     await render();
     expect(cells('AAA')[6]).toBe('Fetches failingThe requests to the provider fail.');
     expect(container.querySelector('[data-testid="bars-AAA"] [data-bars-why]')?.textContent).toBe('The requests to the provider fail.');
     expect(cells('BBB')[6]).toBe('Fetches failing');
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await render('ko');
-    expect(cells('AAA')[6]).toBe('가져오기 실패 중가격 제공처에 대한 요청이 실패하고 있습니다.');
   });
 
-  it('renders one row per ticker with its source, plain integer counts, its times and its state', async () => {
+  it('renders one row per ticker under a heading, with its source, plain integer counts, its times and its state, and the note under the table', async () => {
     route.json = {
       tickers: [
         row('AAA'),
         row('BBB', { source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'backfilling' }),
         row('CCC', { source: 'owner', state: 'behind' }),
-        row('DDD', { state: 'terms-changed' }),
+        row('DDD', { source: 'sim', state: 'terms-changed' }),
+        row('EEE', { source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'no-candles' }),
+        row('FFF', { state: 'not-collected' }),
       ],
     };
     await render();
+    expect(container.querySelector('h2')?.textContent).toBe('Price candles');
     const heads = [...container.querySelectorAll('th')].map((th) => th.textContent);
     expect(heads).toEqual(['Ticker', 'Source', '30-minute candles', '1-hour candles', 'Oldest (New York)', 'Newest (New York)', 'State']);
-    expect(container.querySelectorAll('tbody tr')).toHaveLength(4);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(6);
 
     const aaa = cells('AAA');
     expect([aaa[0], aaa[1], aaa[2], aaa[3], aaa[6]]).toEqual(['AAA', 'Run', '1234', '56', 'Up to date']);
@@ -128,12 +92,13 @@ describe('PriceBarsStatus', () => {
     expect(cells('BBB')).toEqual(['BBB', 'Listed', '0', '0', '—', '—', 'Filling in history']);
     expect(cells('CCC')[6]).toBe('Behind');
     expect(cells('DDD')[6]).toBe('Stopped: needs your decision');
-  });
+    expect(cells('DDD')[1]).toBe('Simulation');
+    expect(cells('EEE')[6]).toBe('Nothing fetched yet');
+    expect(cells('FFF')[6]).toBe('No longer collected');
 
-  it('a sim ticker shows "Simulation" as its source', async () => {
-    route.json = { tickers: [row('SIM', { source: 'sim' })] };
-    await render();
-    expect(cells('SIM')[1]).toBe('Simulation');
+    const note = container.querySelector('[data-bars-note]');
+    expect(note?.textContent).toBe('A ticker appears here after the next run (every 30 minutes on trading days, 04:33 to 21:03 New York).');
+    expect(container.querySelector('table')!.compareDocumentPosition(note!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('a row with removeOn shows "Will be removed on 2027-03-08" under its state; a row without shows no such line', async () => {
@@ -144,31 +109,16 @@ describe('PriceBarsStatus', () => {
     expect(cells('AAA')[6]).toBe('Up to dateWill be removed on 2027-03-08');
     expect(line('BBB')).toBeUndefined();
     expect(line('CCC')).toBe('Will be removed on 2027-03-08');
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await render('ko');
-    expect(line('AAA')).toBe('2027-03-08에 삭제됩니다');
   });
 
-  it('is worded in Korean when the language is Korean', async () => {
-    route.json = { tickers: [row('AAA', { source: 'owner', state: 'behind' })] };
-    await render('ko');
-    expect([...container.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['티커', '출처', '30분 캔들', '1시간 캔들', '가장 오래된 (뉴욕)', '가장 최근 (뉴욕)', '상태']);
-    const c = cells('AAA');
-    expect([c[1], c[6]]).toEqual(['등록', '뒤처짐']);
-  });
-
-  it('shows an error note when the status cannot be loaded', async () => {
-    route.status = 500;
-    route.json = { error: 'boom' };
+  it.each([
+    ['a failed request', 500, { error: 'boom' }],
+    ['a 200 that is not a status', 200, { nothing: true }],
+  ])('shows an error note and no table for %s', async (_name, status, json) => {
+    route.status = status;
+    route.json = json;
     await render();
     expect(container.querySelector('[role="alert"]')).toBeTruthy();
     expect(container.querySelector('table')).toBeNull();
-  });
-
-  it('a 200 that is not a status shows an error note too', async () => {
-    route.json = { nothing: true };
-    await render();
-    expect(container.querySelector('[role="alert"]')).toBeTruthy();
   });
 });

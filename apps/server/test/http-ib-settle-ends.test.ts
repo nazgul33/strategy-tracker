@@ -24,10 +24,13 @@ describe('"Filled as assumed" that ends the cycle', () => {
   it('answers 409 whose book is the press\'s own days before the end morning; with the flag the record has endedCycle and the days from the end on are left old-cycle', async () => {
     const s = await sellOutAndALaterDay()
     const before = s.stored()
-    expect(await s.settle(A_NEXT)).toEqual({
+    const asked = {
       status: 409,
       body: endsBody(A_NEXT, 1, [{ date: A_DAY, fills: [{ side: 'sell', kind: 'take-profit', shares: 7, price: '340000' }, { side: 'sell', kind: 'quarter', shares: 3, price: '345000' }] }], [A_NEXT]),
-    })
+    }
+    // A press through the day of the sell-out asks the same as one through the day after it.
+    expect(await s.settle(A_DAY)).toEqual(asked)
+    expect(await s.settle(A_NEXT)).toEqual(asked)
     expect(s.stored()).toEqual(before)
 
     const res = await acceptEnd((a) => s.settle(A_NEXT, a))
@@ -36,6 +39,21 @@ describe('"Filled as assumed" that ends the cycle', () => {
     expect(s.f.ib.settles).toMatchObject([{ how: 'assumed', endedCycle: true, fillIds: res.body.fillIds }])
     expect(s.marks()).toEqual([[A_DAY, 'assumed']])
     expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
+  })
+
+  it('a day before the sell-out that stays assumed is settled with it; only the days from the end morning are left', async () => {
+    const s = await assumedHttp()
+    await s.fill('buy', 10, 300_000n, A_START)
+    await s.sent(FRI, [order('buy', 'loc', 'main', 320_000n, 1)])
+    await s.close(FRI, 310_000n)
+    await s.sent(A_DAY, [order('sell', 'moc', 'quarter', null, 11)])
+    await s.close(A_DAY, 345_000n)
+    await s.sent(A_NEXT, [order('buy', 'loc', 'main', 340_000n, 2)])
+    await s.close(A_NEXT, 330_000n)
+    const res = await acceptEnd((a) => s.settle(A_NEXT, a))
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ days: [{ date: FRI, fills: 1 }, { date: A_DAY, fills: 1 }], left: [{ date: A_NEXT, flag: 'old-cycle' }] })
+    expect(s.f.ib.cycles).toHaveLength(2)
   })
 
   it('a flagged day before the end refuses the whole press: 422 ib-cycle-end-blocked, nothing booked (where the others were booked before)', async () => {

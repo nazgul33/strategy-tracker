@@ -46,7 +46,7 @@ describeIf('upsertClose on the real repos', () => {
     ])
   })
 
-  test('a later close without a high keeps the stored high', async () => {
+  test('a later close without a high keeps the stored high, and one with a high replaces it', async () => {
     const { ticker, priceHistoryRepo, rows, row } = setup()
     await priceHistoryRepo.upsertClose({ ticker, tradeDate: DAY, close: 1_000_000n, high: 1_050_000n })
 
@@ -55,16 +55,10 @@ describeIf('upsertClose on the real repos', () => {
 
     await priceHistoryRepo.upsertClose({ ticker, tradeDate: DAY, close: 1_002_000n, high: null })
     expect(await row(DAY)).toEqual({ open: null, high: 1_050_000n, low: null, close: 1_002_000n })
-    expect(await rows()).toHaveLength(1)
-  })
 
-  test('a later close with a high replaces it', async () => {
-    const { ticker, priceHistoryRepo, rows, row } = setup()
-    await priceHistoryRepo.upsertClose({ ticker, tradeDate: DAY, close: 1_000_000n, high: 1_050_000n })
+    await priceHistoryRepo.upsertClose({ ticker, tradeDate: DAY, close: 1_003_000n, high: 1_060_000n })
 
-    await priceHistoryRepo.upsertClose({ ticker, tradeDate: DAY, close: 1_001_000n, high: 1_060_000n })
-
-    expect(await row(DAY)).toEqual({ open: null, high: 1_060_000n, low: null, close: 1_001_000n })
+    expect(await row(DAY)).toEqual({ open: null, high: 1_060_000n, low: null, close: 1_003_000n })
     expect(await rows()).toHaveLength(1)
   })
 

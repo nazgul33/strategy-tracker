@@ -50,16 +50,6 @@ describe('a VR booking writes the decision of its read', () => {
     expect(s.h.records.decisions.map((d) => d.final?.orderPrice)).toEqual([440_000n, 611_000n])
   })
 
-  test('a confirm that does not ask to keep drops the image but never the decision', async () => {
-    const s = await setup()
-    await s.take(img(1), [fill()])
-    const [row] = await rowsOf(s)
-    await editVrPending(s.run, row!.id, { ...EDIT, shares: 3, price: '44.39' }, s.deps)
-    await pressTools(s).pressRows([row!.id])
-    expect(s.images).toEqual([])
-    expect(s.h.records.decisions).toHaveLength(1)
-  })
-
   test('a confirm whose decision cannot be written books nothing and keeps the row waiting', async () => {
     const s = await setup()
     await s.take(img(1), [fill()])

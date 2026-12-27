@@ -95,11 +95,12 @@ describe('what a mark cites: stored, listed and edited', () => {
     expect(view!.dupOf).toEqual({ price: 443_900n, kind: 'near-day', on: '2026-11-06', shares: 3, orderPrice: 443_900n })
   })
 
-  test('a row stored before kinds were kept lists its price with a null kind', async () => {
+  test('a row stored before kinds were kept lists its price with a null kind and books when ticked', async () => {
     const s = await setup()
     await s.repos.vrPendingRepo.insertMany([{ runId: s.runId, captureId: 9, side: 'buy', shares: 3, price: 443_900n, fee: null, filledOn: D, dateRead: true, dupPrice: 443_900n, orderPrice: null }])
     const [view] = await s.shownRows()
     expect(view).toMatchObject({ dupPrice: 443_900n, dupOf: { price: 443_900n, kind: null, on: null, shares: null, orderPrice: null } })
+    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0 }])
   })
 
   test('a mark worked out at list time (a fill booked since) carries its kind, and a row the matcher would drop cites the booked fill', async () => {
@@ -137,16 +138,6 @@ describe('what a mark cites: stored, listed and edited', () => {
     await editVrPending(s.run, row!.id, { side: 'buy', shares: 3, price: '44.30', fee: '', filledOn: D }, s.deps)
     expect(await s.repos.vrPendingRepo.get(s.runId, row!.id)).toMatchObject({ dupPrice: null, dupKind: null })
   })
-
-  test('a twin keeps its mark through an edit that leaves it a twin', async () => {
-    const s = await setup()
-    await s.take(img(1), [rung('44.39'), rung('44.39', { shares: 4, price: '44.30' })])
-    const rows = await s.rows('pending')
-    const twin = rows.find((r) => r.dupKind === 'twin')!
-    expect(twin).toBeDefined()
-    await editVrPending(s.run, twin.id, { side: 'buy', shares: twin.shares, price: '44.30', fee: '0.50', filledOn: D }, s.deps)
-    expect(await s.repos.vrPendingRepo.get(s.runId, twin.id)).toMatchObject({ dupKind: 'twin' })
-  })
 })
 
 describe('a row marked for another day or an impossible price is hand-only in the view', () => {
@@ -181,12 +172,6 @@ describe('a row marked for another day or an impossible price is hand-only in th
     expect((await s.press({ [`${D}:buy`]: { take: [plain.key] } })).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0 }])
     expect((await s.rows('pending')).map((r) => r.dupKind)).toEqual(['impossible'])
   })
-
-  test('a row stored before kinds were kept is marked with a null kind and books when ticked', async () => {
-    const s = await setup()
-    await s.repos.vrPendingRepo.insertMany([{ runId: s.runId, captureId: 9, side: 'buy', shares: 3, price: 443_900n, fee: null, filledOn: D, dateRead: true, dupPrice: 443_900n, orderPrice: null }])
-    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0 }])
-  })
 })
 
 describe('the outcome names the fills the heuristic passes dropped', () => {
@@ -200,10 +185,5 @@ describe('the outcome names the fills the heuristic passes dropped', () => {
       waiting: 1, dropped: 3, possibleDuplicates: 0,
       droppedFills: [{ side: 'buy', shares: 3, price: '44.39', date: D, orderPrice: '44.39', kind: 'booked' }],
     })
-  })
-
-  test('no heuristic drop: no droppedFills key', async () => {
-    const s = await setup()
-    expect(await s.take(img(1), [rung('44.39')])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 0 })
   })
 })

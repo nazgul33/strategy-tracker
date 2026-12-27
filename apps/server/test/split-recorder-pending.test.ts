@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test'
 import type { SplitEvent } from '@st/market-data'
 import type { PendingSplitRow } from '../src/domain/repo-types'
-import { AS_RECORDED, quietly, setup, SPLIT } from './split-recorder-fixture'
+import { AS_RECORDED, OLD, quietly, setup, SPLIT } from './split-recorder-fixture'
 
 const NOW = Date.UTC(2026, 11, 16, 15, 0, 0)
 const HOUR = 3_600_000
@@ -26,7 +26,7 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     }
   })
 
-  it('a failed group write writes every member pending and records none', async () => {
+  it('a failed group write writes every member pending and records none, and leaves the stored prices', async () => {
     const s = await start()
     s.provider.splits = [OLDER]
     s.f.repos.priceSplitRepo.recordGroup = async () => { throw new Error('db down') }
@@ -34,12 +34,46 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     const failed = await quietly(() => s.record('AAA', [SPLIT], { quiet: false }))
 
     expect(failed.out).toEqual({ recorded: 0, pending: 2 })
+    expect(failed.logged).toBe(1)
     expect(s.f.priceSplits).toEqual([])
+    expect(Object.values(await s.closes()).every((c) => c === OLD)).toBe(true)
+    expect(s.told).toEqual([])
     // the reported split keeps the call's quiet; the one the answer added is judged as joined
     expect(s.f.pendingSplits).toMatchObject([
       { effectiveOn: OLDER.date, numerator: 1, denominator: 4, quiet: true },
       { effectiveOn: SPLIT.date, numerator: 2, denominator: 1, quiet: false },
     ])
+  })
+
+  it('a day that fails in two refreshes of one call counts once', async () => {
+    const s = await setup()
+    s.provider.splits = [{ date: '2026-12-05', numerator: 3, denominator: 1 }] // listed by both refreshes
+    s.f.repos.priceSplitRepo.recordGroup = async () => { throw new Error('db down') }
+
+    const failed = await quietly(() => s.record('AAA', [OLDER, { ...SPLIT, date: '2026-12-10' }]))
+
+    expect(s.calls).toHaveLength(2)
+    expect(failed.out).toEqual({ recorded: 0, pending: 3 }) // 12-03, 12-05 and 12-10, not 4
+    expect(failed.logged).toBe(2)
+  })
+
+  it('a failed read of what is stored stores every reported split that has come as pending, as reported, and counts it', async () => {
+    for (const [quiet, read] of [[false, 'splits'], [true, 'oldest day']] as const) {
+      const s = await start()
+      const broken = async () => { throw new Error('db down') }
+      if (read === 'splits') s.f.repos.priceSplitRepo.listForTicker = broken
+      else s.f.repos.priceHistoryRepo.oldestDate = broken
+
+      const failed = await quietly(() => s.record('AAA', [SPLIT, { ...SPLIT, date: '2026-12-10' }, { ...SPLIT, date: '2026-12-17' }], { quiet }))
+
+      expect(failed.out).toEqual({ recorded: 0, pending: 2 })
+      expect(failed.logged).toBe(1)
+      expect(s.f.pendingSplits).toMatchObject([
+        { ticker: 'AAA', effectiveOn: '2026-12-10', numerator: 2, denominator: 1, quiet },
+        { ticker: 'AAA', effectiveOn: SPLIT.date, numerator: 2, denominator: 1, quiet },
+      ])
+      expect(s.calls).toEqual([])
+    }
   })
 
   it('a call with no report retries a pending row tried an hour or more ago, records it and removes the row', async () => {
@@ -55,32 +89,25 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     expect(s.contexts).toHaveLength(1)
   })
 
-  it('a pending row tried less than an hour ago does not join: no provider request, and its day still counts as pending', async () => {
-    const s = await start()
-    s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 59 * 60_000 }))
+  it('a pending row tried less than an hour ago waits, reported again with its ratio or not: no provider request, its day counts as pending; an hour on, or with retryAll, it is tried', async () => {
+    for (const reported of [[], [SPLIT]]) {
+      const s = await start()
+      s.provider.splits = [SPLIT]
+      s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 59 * 60_000 }))
+      expect(await s.record('AAA', reported)).toEqual({ recorded: 0, pending: 1 })
+      expect(s.calls).toEqual([])
+      expect(s.f.priceSplits).toEqual([])
+      expect(s.f.pendingSplits).toEqual([row({ lastTriedAtMs: NOW - 59 * 60_000 })])
 
-    expect(await s.record('AAA', [])).toEqual({ recorded: 0, pending: 1 })
-
-    expect(s.calls).toEqual([])
-    expect(s.f.priceSplits).toEqual([])
-    expect(s.f.pendingSplits).toEqual([row({ lastTriedAtMs: NOW - 59 * 60_000 })])
-  })
-
-  it('the request\'s own report of a pending day with the row\'s ratio waits for the hour like any pending row', async () => {
-    const s = await start()
-    s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 59 * 60_000 }))
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 1 })
-    expect(s.calls).toEqual([])
-    expect(s.f.pendingSplits).toEqual([row({ lastTriedAtMs: NOW - 59 * 60_000 })])
+      expect(await s.record('AAA', reported, { retryAll: true })).toEqual({ recorded: 1, pending: 0 })
+      expect(s.calls).toHaveLength(1)
+      expect(s.f.pendingSplits).toEqual([])
+    }
 
     const due = await start()
     due.f.pendingSplits.push(row({ lastTriedAtMs: NOW - HOUR }))
     expect(await due.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
     expect(due.calls).toHaveLength(1)
-
-    const swept = await start()
-    swept.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 60_000 }))
-    expect(await swept.record('AAA', [SPLIT], { retryAll: true })).toEqual({ recorded: 1, pending: 0 })
   })
 
   it('a waiting row the covering refresh lists is recorded with the reported split and its row goes', async () => {
@@ -128,19 +155,6 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     expect(freshTried).toEqual([])
   })
 
-  it('retryAll tries a row tried a minute ago', async () => {
-    const s = await start()
-    s.provider.splits = [SPLIT]
-    s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 60_000 }))
-
-    expect(await s.record('AAA', [])).toEqual({ recorded: 0, pending: 1 })
-    expect(s.calls).toEqual([])
-
-    expect(await s.record('AAA', [], { retryAll: true })).toEqual({ recorded: 1, pending: 0 })
-    expect(s.calls).toHaveLength(1)
-    expect(s.f.pendingSplits).toEqual([])
-  })
-
   it('the request\'s own report of a pending day is tried at once and its ratio wins; the row\'s quiet is kept', async () => {
     const s = await start()
     s.f.pendingSplits.push(row({ numerator: 3, denominator: 1, quiet: true, lastTriedAtMs: NOW - 1000 }))
@@ -160,16 +174,18 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     expect(failing.f.pendingSplits).toMatchObject([{ numerator: 2, denominator: 1, quiet: true }])
   })
 
-  it('a pending row the covering refresh no longer lists, and no request reported, is dropped with one warning', async () => {
-    const s = await start()
-    s.f.pendingSplits.push(row({ effectiveOn: '2026-12-10', numerator: 3, lastTriedAtMs: NOW - 2 * HOUR }))
+  it('a pending row, due or waiting, that the covering refresh no longer lists and no request reported is dropped with one warning and not counted', async () => {
+    for (const lastTriedAtMs of [NOW - 2 * HOUR, NOW - 1000]) {
+      const s = await start()
+      s.f.pendingSplits.push(row({ effectiveOn: '2026-12-10', numerator: 3, lastTriedAtMs }))
 
-    const out = await quietly(() => s.record('AAA', [SPLIT]))
+      const out = await quietly(() => s.record('AAA', [SPLIT]))
 
-    expect(out.out).toEqual({ recorded: 1, pending: 0 })
-    expect(out.warned.filter((w) => w.includes('2026-12-10'))).toEqual(['[splits] AAA: the provider no longer reports the split of 2026-12-10; it is no longer retried'])
-    expect(s.f.pendingSplits).toEqual([])
-    expect(s.f.priceSplits.map((r) => r.effectiveOn)).toEqual([SPLIT.date])
+      expect(out.out).toEqual({ recorded: 1, pending: 0 })
+      expect(out.warned).toEqual(['[splits] AAA: the provider no longer reports the split of 2026-12-10; it is no longer retried'])
+      expect(s.f.pendingSplits).toEqual([])
+      expect(s.f.priceSplits.map((r) => r.effectiveOn)).toEqual([SPLIT.date])
+    }
 
     const alone = await start()
     alone.f.pendingSplits.push(row({ effectiveOn: '2026-12-10', numerator: 3, lastTriedAtMs: NOW - 2 * HOUR }))
@@ -178,25 +194,6 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     expect(alone.calls).toHaveLength(1)
     expect(alone.f.pendingSplits).toEqual([])
     expect(alone.f.priceSplits).toEqual([])
-  })
-
-  it('a waiting row the covering refresh no longer lists is dropped too, and not counted', async () => {
-    const s = await start()
-    s.f.pendingSplits.push(row({ effectiveOn: '2026-12-10', lastTriedAtMs: NOW - 1000 }))
-
-    const out = await quietly(() => s.record('AAA', [SPLIT]))
-
-    expect(out.out).toEqual({ recorded: 1, pending: 0 })
-    expect(s.f.pendingSplits).toEqual([])
-    expect(out.warned).toHaveLength(1)
-  })
-
-  it('a row of a day the request reported is not dropped by a refresh that does not list it', async () => {
-    const s = await start()
-    s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 2 * HOUR }))
-
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
-    expect(s.f.priceSplits.map((r) => r.effectiveOn)).toEqual([SPLIT.date])
   })
 
   it('a pending split dated today is never dropped by a refresh that ends on the last finished day', async () => {
@@ -216,16 +213,19 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     expect(due.f.priceSplits.map((r) => r.effectiveOn)).toEqual([TODAY])
   })
 
-  it('a pending row whose day the provider\'s row has with the same ratio is removed', async () => {
-    const s = await start()
-    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
-    s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 2 * HOUR }))
+  it('a pending row, due or waiting, whose day the provider\'s row has with the same ratio is removed, not counted, and asks the provider nothing', async () => {
+    // a waiting one: written back by a failed call that lost the race to the record
+    for (const lastTriedAtMs of [NOW - 2 * HOUR, NOW - 60_000]) {
+      const s = await start()
+      await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
+      s.f.pendingSplits.push(row({ lastTriedAtMs }))
 
-    expect(await s.record('AAA', [])).toEqual({ recorded: 0, pending: 0 })
+      expect(await s.record('AAA', [])).toEqual({ recorded: 0, pending: 0 })
 
-    expect(s.calls).toEqual([])
-    expect(s.f.pendingSplits).toEqual([])
-    expect(s.told).toEqual([])
+      expect(s.calls).toEqual([])
+      expect(s.f.pendingSplits).toEqual([])
+      expect(s.told).toEqual([])
+    }
   })
 
   it('a failed read of the pending rows is logged and counts as none', async () => {

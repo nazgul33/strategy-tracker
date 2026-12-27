@@ -24,40 +24,20 @@ describe('confirmMrPendingFill side and fee overrides', () => {
     expect(f._stores.fills[0]).toMatchObject({ side: 'sell', bucketIdx: 0, shares: 10 })
     expect((await f.repos.bucketRepo.loadState(runId)).buckets[0]!.state).toBe('empty')
     expect(f._stores.ledger[0]!.kind).toBe('sell')
-  })
-
-  test('side joins the edited patch written to the pending row on confirm', async () => {
-    const { f, deps, pid } = await setup([{ idx: 0, shares: 10, buy: '10.00' }])
-    await confirmMrPendingFill(pid, { side: 'sell' }, deps)
     expect(f._stores.pending[0]).toMatchObject({ status: 'confirmed', side: 'sell' })
   })
 
-  test('no side override keeps the pending side', async () => {
-    const { f, deps, pid } = await setup([], { side: 'buy' })
-    await confirmMrPendingFill(pid, { shares: 4 }, deps)
-    expect(f._stores.fills[0]).toMatchObject({ side: 'buy', shares: 4 })
-    expect(f._stores.pending[0]!.side).toBe('buy')
-  })
-
-  test('feeCents: null recomputes the fee from the run cost ppm', async () => {
+  // the pending row carries a declared fee of 999; the run's own fee on 5 shares differs from it
+  test.each<[string, Parameters<typeof confirmMrPendingFill>[1], number]>([
+    ['feeCents: null recomputes the fee from the run cost ppm', { price: '20.00', feeCents: null }, feeCents(parseUsd('20.00'), 5, 2500)],
+    ['feeCents: 0 books a zero fee', { feeCents: 0 }, 0],
+    ['feeCents: a positive integer overrides the pending fee', { feeCents: 17 }, 17],
+    ['declared fee pending used verbatim', null, 999],
+  ])('%s', async (_name, overrides, expected) => {
     const { f, deps, pid } = await setup([], { fee: 999, shares: 5 }, 2500)
-    await confirmMrPendingFill(pid, { price: '20.00', feeCents: null }, deps)
-    const expected = feeCents(parseUsd('20.00'), 5, 2500)
-    expect(expected).not.toBe(999)
+    await confirmMrPendingFill(pid, overrides, deps)
     expect(f._stores.fills[0]!.fee).toBe(expected)
     expect(f._stores.pending[0]!.fee).toBe(expected)
-  })
-
-  test('feeCents: 0 books a zero fee', async () => {
-    const { f, deps, pid } = await setup([], { fee: 999 }, 2500)
-    await confirmMrPendingFill(pid, { feeCents: 0 }, deps)
-    expect(f._stores.fills[0]!.fee).toBe(0)
-  })
-
-  test('feeCents: a positive integer overrides the pending fee', async () => {
-    const { f, deps, pid } = await setup([], { fee: 999 })
-    await confirmMrPendingFill(pid, { feeCents: 17 }, deps)
-    expect(f._stores.fills[0]!.fee).toBe(17)
   })
 
   test('an invalid side override throws invalid-side and books nothing', async () => {

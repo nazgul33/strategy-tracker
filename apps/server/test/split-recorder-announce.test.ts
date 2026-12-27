@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, spyOn, type Mock } from 'bun:test'
 import type { SplitEvent } from '@st/market-data'
 import type { PendingSplitRow } from '../src/domain/repo-types'
-import { makeSplitRecorder } from '../src/market/splits'
-import { cycleStartsOf } from '../src/wire/split-cycles'
-import { ibRunInput } from './ib-day-fixture'
 import { quietly, setup, SPLIT } from './split-recorder-fixture'
 
 // today 2026-12-16: the tenth trading day before it is 2026-12-02
@@ -20,25 +17,18 @@ describe('makeSplitRecorder: which records are announced', () => {
   beforeEach(() => { log = spyOn(console, 'log').mockImplementation(() => {}) })
   afterEach(() => { log.mockRestore() })
 
-  it('a joined split on the oldest stored day runs the steps alone, with no notice, and is left out of older (152.2)', async () => {
-    const s = await setup()
-    s.provider.splits = [ev('2026-12-01'), SPLIT]
-
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 2, pending: 0 })
-
-    expect(s.f.priceSplits.map((r) => r.effectiveOn)).toEqual(['2026-12-01', SPLIT.date])
-    expect(s.told.map(([split]) => split.effectiveOn)).toEqual(['2026-12-01', SPLIT.date])
-    expect(s.contexts).toMatchObject([{ alone: true, announce: false }, { alone: false, announce: true, older: [] }])
-  })
-
-  it('joined splits older than ten trading days are quiet, a recent one is announced', async () => {
+  it('joined splits older than ten trading days are quiet, a recent one is announced; the summary of the quiet ones is on the newest reported member only, oldest first', async () => {
     const s = await setup(from)
-    s.provider.splits = [ev('2026-11-02'), ev('2026-12-03'), SPLIT]
+    s.provider.splits = [ev('2026-10-05'), ev('2026-11-02', 1, 4), ev('2026-12-03'), SPLIT]
 
     await s.record('AAA', [SPLIT])
 
-    expect(announces(s)).toEqual({ '2026-11-02': false, '2026-12-03': true, [SPLIT.date]: true })
-    expect(s.told.map(([split]) => split.effectiveOn)).toEqual(['2026-11-02', '2026-12-03', SPLIT.date])
+    expect(announces(s)).toEqual({ '2026-10-05': false, '2026-11-02': false, '2026-12-03': true, [SPLIT.date]: true })
+    expect(s.told.map(([split]) => split.effectiveOn)).toEqual(['2026-10-05', '2026-11-02', '2026-12-03', SPLIT.date])
+    expect(s.contexts.map((c) => c.older)).toEqual([[], [], [], [
+      { effectiveOn: '2026-10-05', numerator: 2, denominator: 1 },
+      { effectiveOn: '2026-11-02', numerator: 1, denominator: 4 },
+    ]])
     expect(s.cycles.reads).toBe(1)
   })
 
@@ -65,43 +55,14 @@ describe('makeSplitRecorder: which records are announced', () => {
     expect(announces(s)).toEqual({ '2026-10-05': true, '2026-11-02': true, [SPLIT.date]: true })
   })
 
-  it('the cycle starts are not read when no member needs them', async () => {
-    const s = await setup(from)
-
-    await s.record('AAA', [SPLIT])
-
-    expect(s.cycles.reads).toBe(0)
-  })
-
-  it('the summary is on the newest reported member only, oldest first', async () => {
-    const s = await setup(from)
-    s.provider.splits = [ev('2026-10-05'), ev('2026-11-02', 1, 4), SPLIT]
-
-    await s.record('AAA', [SPLIT])
-
-    expect(s.contexts.map((c) => c.older)).toEqual([[], [], [
-      { effectiveOn: '2026-10-05', numerator: 2, denominator: 1 },
-      { effectiveOn: '2026-11-02', numerator: 1, denominator: 4 },
-    ]])
-    expect(s.contexts.map((c) => c.announce)).toEqual([false, false, true])
-  })
-
-  it('quiet: true reports are judged as joined ones', async () => {
+  it('quiet: true reports are judged as joined ones, and a quiet record still runs the merge and after-split steps', async () => {
     const s = await setup(from)
 
     await s.record('AAA', [ev('2026-11-02')], { quiet: true })
     await s.record('AAA', [ev('2026-12-10')], { quiet: true })
 
     expect(announces(s)).toEqual({ '2026-11-02': false, '2026-12-10': true })
-  })
-
-  it('a quiet record still runs the merge and after-split steps', async () => {
-    const s = await setup(from)
-
-    await s.record('AAA', [ev('2026-11-02')], { quiet: true })
-
-    expect(s.told).toHaveLength(1)
-    expect(s.contexts).toMatchObject([{ announce: false, refreshed: true, replacedOwner: false, older: [] }])
+    expect(s.contexts[0]).toMatchObject({ announce: false, refreshed: true, replacedOwner: false, older: [] })
   })
 
   it('a replaced owner row is announced, quiet report or not', async () => {
@@ -111,6 +72,7 @@ describe('makeSplitRecorder: which records are announced', () => {
     await s.record('AAA', [ev('2026-11-02')], { quiet: true })
 
     expect(s.contexts).toMatchObject([{ replacedOwner: true, announce: true }])
+    expect(s.cycles.reads).toBe(0) // no member needs the cycle starts
   })
 
   it('a pending row first reported non-quiet and recorded by a quiet call is announced; one first reported quietly and recorded by a non-quiet call is judged as joined', async () => {
@@ -135,23 +97,63 @@ describe('makeSplitRecorder: which records are announced', () => {
 
     expect(announces(s)).toEqual({ '2026-11-23': false, '2026-11-24': true, [SPLIT.date]: true })
   })
+})
 
-  it('a paused run counts like an active one', async () => {
-    for (const status of ['active', 'paused'] as const) {
-      const s = await setup(from)
-      const runId = await s.f.repos.ibRunRepo.create(ibRunInput('AAA', 'Aa', '2026-11-24'))
-      s.f.ib.cycles[0]!.startDate = '2026-11-24'
-      await s.f.repos.ibRunRepo.updateStatus(runId, status, null)
-      s.provider.splits = [ev('2026-11-23'), ev('2026-11-24'), SPLIT]
-      const told: [string, boolean][] = []
-      const record = makeSplitRecorder({
-        fetchBars: s.fetchBars, repos: s.f.repos, today: () => s.today, cycleStarts: cycleStartsOf(s.f.repos),
-        onRecorded: async (split, ctx) => { told.push([split.effectiveOn, ctx.announce]) },
-      })
+describe('makeSplitRecorder: a split recorded alone', () => {
+  let log: Mock<typeof console.log>
+  beforeEach(() => { log = spyOn(console, 'log').mockImplementation(() => {}) })
+  afterEach(() => { log.mockRestore() })
+  const lines = () => log.mock.calls.map((c) => c.join(' '))
+  const aloneFrom = { from: '2026-12-15', to: '2026-12-16', today: '2026-12-17' } // no stored price before the split day
 
-      await record('AAA', [SPLIT])
+  it('it is left out of older and logs its own line, also when nothing of the group is announced', async () => {
+    const s = await setup(from)
+    s.provider.splits = [ev('2026-09-01'), ev('2026-10-05'), SPLIT] // the first is dated before the oldest stored day
 
-      expect(Object.fromEntries(told)).toEqual({ '2026-11-23': false, '2026-11-24': true, [SPLIT.date]: true })
-    }
+    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 3, pending: 0 })
+
+    expect(s.contexts.map((c) => [c.alone, c.announce])).toEqual([[true, false], [false, false], [false, true]])
+    expect(s.contexts.map((c) => c.older)).toEqual([[], [], [{ effectiveOn: '2026-10-05', numerator: 2, denominator: 1 }]])
+    expect(lines()).toEqual([
+      '[splits] AAA: recorded the split of 2026-09-01 with no stored price before it; no notice',
+      '[splits] AAA: recorded the split of 2026-10-05 quietly (older than ten trading days and before every IB run\'s current cycle)',
+    ])
+
+    const quiet = await setup(from)
+    quiet.provider.splits = [ev('2026-09-01'), ev('2026-10-05')]
+    await quiet.record('AAA', [ev('2026-10-05')], { quiet: true })
+    expect(quiet.contexts.map((c) => [c.alone, c.announce, c.older])).toEqual([[true, false, []], [false, false, []]])
+  })
+
+  it('an alone split that an IB run\'s cycle assumes is announced (refreshed false); one before every cycle stays silent with its log line', async () => {
+    const assumed = await setup(aloneFrom)
+    assumed.cycles.starts = ['2026-12-10', '2026-12-16']
+
+    await assumed.record('AAA', [SPLIT])
+
+    expect(assumed.cycles.reads).toBe(1)
+    expect(assumed.contexts).toEqual([{ replacedOwner: false, refreshed: false, announce: true, alone: true, older: [], amendedFrom: null }])
+    expect(log.mock.calls).toEqual([])
+
+    const before = await setup(aloneFrom)
+    before.cycles.starts = ['2026-12-16']
+
+    await before.record('AAA', [SPLIT])
+
+    expect(before.cycles.reads).toBe(1)
+    expect(before.contexts).toMatchObject([{ announce: false, alone: true }])
+    expect(lines()).toEqual(['[splits] AAA: recorded the split of 2026-12-15 with no stored price before it; no notice'])
+  })
+
+  it('an alone split with starts that cannot be read is announced', async () => {
+    const s = await setup(aloneFrom)
+    s.cycles.fail = true
+
+    const { logged } = await quietly(() => s.record('AAA', [SPLIT]))
+
+    expect(logged).toBe(1)
+    expect(s.cycles.reads).toBe(1)
+    expect(s.contexts).toMatchObject([{ announce: true, alone: true }])
+    expect(log.mock.calls).toEqual([])
   })
 })

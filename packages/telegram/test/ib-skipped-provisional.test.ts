@@ -13,42 +13,25 @@ const day = {
 const waiting = { ...v, assumedSplits: [], assumedDays: [day] }
 
 const langs = [['en', PROV_EN], ['ko', PROV_KO]] as const
-const lastLine = (text: string) => text.split('\n').at(-1)
+type Lang = 'en' | 'ko'
 
 describe('the provisional line', () => {
-  test('renderIbSkipped: with provisional it is the last line, with false or absent the message is unchanged', () => {
-    for (const [lang, text] of langs) {
-      for (const view of [{ ...v, reason: 'no-data' as const, until: '15:00' }, { ...v, reason: 'no-funds' as const }, { ...v }]) {
-        const plain = renderIbSkipped(view, lang)
-        expect(renderIbSkipped({ ...view, provisional: false }, lang)).toBe(plain)
-        expect(renderIbSkipped({ ...view, provisional: undefined }, lang)).toBe(plain)
-        expect(renderIbSkipped({ ...view, provisional: true }, lang)).toBe(`${plain}\n${text}`)
-        expect(plain).not.toContain(text)
-      }
-    }
-  })
-
-  test('renderIbWaiting: the line closes the message, after the assumed days, and not in the head', () => {
-    for (const [lang, text] of langs) {
-      const plain = renderIbWaiting({ ...waiting, until: '15:00' }, lang)
-      expect(renderIbWaiting({ ...waiting, until: '15:00', provisional: false }, lang)).toEqual(plain)
-      expect(renderIbWaiting({ ...waiting, until: '15:00', provisional: undefined }, lang)).toEqual(plain)
-      const lines = renderIbWaiting({ ...waiting, until: '15:00', provisional: true }, lang).join('\n').split('\n')
-      expect(lines.at(-1)).toBe(text)
-      expect(lines.slice(0, -1)).toEqual(plain.join('\n').split('\n'))
-      expect(lines.filter((l) => l === text)).toHaveLength(1)
-    }
-  })
-
-  test('renderIbSplitHold: the line is last in the closes and the pre-market hold, with and without the cancel line', () => {
+  test('with provisional it is the last line of the skip, waiting and split-hold messages; with false or absent they are unchanged', () => {
     const premarket = { ...hold, trigger: 'premarket' as const }
+    const messages: ((provisional: boolean | undefined, lang: Lang) => string)[] = [
+      ...[{ ...v, reason: 'no-data' as const, until: '15:00' }, { ...v, reason: 'no-funds' as const }, { ...v }]
+        .map((view) => (provisional: boolean | undefined, lang: Lang) => renderIbSkipped({ ...view, provisional }, lang)),
+      // the waiting message: after the assumed days, and not in the head
+      (provisional, lang) => renderIbWaiting({ ...waiting, until: '15:00', provisional }, lang).join('\n'),
+      ...[hold, { ...hold, prevClose: null, lastClose: null }, premarket, { ...premarket, sentAt: '04:30' }]
+        .map((view) => (provisional: boolean | undefined, lang: Lang) => renderIbSplitHold({ ...view, provisional }, lang)),
+    ]
     for (const [lang, text] of langs) {
-      for (const view of [hold, { ...hold, prevClose: null, lastClose: null }, premarket, { ...premarket, sentAt: '04:30' }]) {
-        const plain = renderIbSplitHold(view, lang)
-        expect(renderIbSplitHold({ ...view, provisional: false }, lang)).toBe(plain)
-        expect(renderIbSplitHold({ ...view, provisional: undefined }, lang)).toBe(plain)
-        expect(renderIbSplitHold({ ...view, provisional: true }, lang)).toBe(`${plain}\n${text}`)
-        expect(lastLine(renderIbSplitHold({ ...view, provisional: true }, lang))).toBe(text)
+      for (const [i, message] of messages.entries()) {
+        const plain = message(undefined, lang)
+        expect(plain).not.toContain(text)
+        expect([i, message(false, lang)]).toEqual([i, plain])
+        expect([i, message(true, lang)]).toEqual([i, `${plain}\n${text}`])
       }
     }
   })

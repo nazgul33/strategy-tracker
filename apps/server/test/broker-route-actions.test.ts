@@ -37,15 +37,9 @@ test('bk:f:<oid>:0 keeps it Personal', async () => {
   expect(s.sent.map((m) => m.text)).toEqual(['Order 1741400 was already kept as Personal.'])
 })
 
-test('a press from a chat that is not allowed does nothing', async () => {
+test('a press from a chat that is not allowed does nothing, and a malformed bk: press is logged and ignored', async () => {
   const s = await asked()
   await s.actions.onBrokerAction('999', 'bk:f:1:2')
-  expect(s.sent).toEqual([])
-  expect(s.brokerOrderRepo.rows[0]!.route).toBe('asked')
-})
-
-test('a malformed bk: press is logged and ignored', async () => {
-  const s = await asked()
   for (const data of ['bk:x', 'bk:f:abc:1', 'bk:f:1', 'bk:f:1:2:3', 'bk:f:0:1', 'bk:f:1:-2']) await s.actions.onBrokerAction(CHAT, data)
   expect(s.sent).toEqual([])
   expect(s.logs.filter((l) => l.startsWith('bk press ignored'))).toHaveLength(6)

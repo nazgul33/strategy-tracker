@@ -222,3 +222,17 @@ describe('Ratios differ', () => {
     expect(await stateOf(t, e.id)).toBe('owner')
   })
 })
+
+// an entry dated 12-07, so its bound is the fifth trading day before it: Monday 11-30
+describe('a not-seen item of a ticker that was started again', () => {
+  test.each([
+    ['2026-11-30', '2026-11-30'], ['2026-12-04', '2026-12-04'], ['2026-12-09', '2026-12-09'],
+    ['2026-11-29', null], ['2026-11-27', null], [null, null],
+  ] as const)('restarted on %s: the item carries %s, the day of a restart on or after the fifth trading day before the entry\'s day', async (restartedOn, carried) => {
+    const t = setup()
+    await t.collected('TQQQ', '2026-12-01')
+    t.entry({ effectiveOn: '2026-12-07' as ISODate })
+    t.bars.tickerRows.get('TQQQ')!.restartedOn = restartedOn
+    expect((await t.load()).decisions).toMatchObject([{ kind: 'not-seen', restartedOn: carried }])
+  })
+})

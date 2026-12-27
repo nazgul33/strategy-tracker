@@ -47,12 +47,13 @@ describe('an edit keeps a twin pair marked', () => {
     expect(await s.kinds()).toEqual([null, 'twin'])
   })
 
-  test('editing the twin into an exact copy of the leader leaves exactly one twin mark, on the later row', async () => {
+  // a market order (read as 0) has no twin group at intake, but the edit still finds the copy
+  test.each([['44.39', 'twin'], ['0', null]] as const)('editing the twin into an exact copy of the leader leaves exactly one twin mark, on the later row (order price %s)', async (orderPrice, atIntake) => {
     const s = await setup()
-    await s.take([fill(ID), fill({ shares: 4, price: '44.30', ...ID })])
-    expect(await s.kinds()).toEqual([null, 'twin'])
+    await s.take([fill({ orderPrice, ...ID }), fill({ orderPrice, shares: 4, price: '44.30', ...ID })])
+    expect(await s.kinds()).toEqual([null, atIntake])
     const [, second] = await s.rows()
-    await s.edit(second!.id, 3, '44.39', { orderPrice: '44.39' })
+    await s.edit(second!.id, 3, '44.39', { orderPrice })
     expect(await s.kinds()).toEqual([null, 'twin'])
     expect((await s.rows())[1]).toMatchObject({ dupPrice: 443_900n, dupKind: 'twin', dupShares: 3 })
   })
@@ -83,14 +84,6 @@ describe('an edit keeps a twin pair marked', () => {
     await s.edit(second!.id, 3, '44.39', { orderPrice: '44.39' })
     expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 2, deleted: 0 }])
     expect(s.h.vr.fills.map((f) => f.shares)).toEqual([3, 3])
-  })
-
-  test('a market order copy (order price none) is a copy too', async () => {
-    const s = await setup()
-    await s.take([fill({ orderPrice: '0', ...ID }), fill({ orderPrice: '0', shares: 4, price: '44.30', ...ID })])
-    const [, second] = await s.rows()
-    await s.edit(second!.id, 3, '44.39', { orderPrice: '0' })
-    expect(await s.kinds()).toEqual([null, 'twin'])
   })
 
   test('a leader edited to another day leaves its old group: the twin keeps no stale mark', async () => {

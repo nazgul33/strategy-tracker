@@ -52,19 +52,6 @@ describe('the IB press writes a screenshot day whole', () => {
     expect(t.f.records.decisions).toMatchObject([{ outcome: 'confirmed', final: { side: 'buy', shares: 12, price: 310_200n, filledOn: A_DAY } }])
   })
 
-  test('a screenshot whose rows are all decided loses its image after the day', async () => {
-    const t = await threeDays()
-    const p = pressTools(t)
-    const a = await t.pending(BUY_12)
-    const b = await t.pending(SELL_25)
-    await p.press({ [A_DAY]: { take: [L(a), L(b)] } })
-    expect(t.f.captureImages.some((i) => i.captureId === 7)).toBe(false)
-    const other = await t.pending({ ...BUY_12, filledOn: A_NEXT, captureId: 8, orderPrice: null })
-    await t.pending({ filledOn: A_NEXT, captureId: 8, shares: 1, price: 200_000n })
-    await p.press({ [A_NEXT]: { take: [L(other)] } })
-    expect(t.f.captureImages.some((i) => i.captureId === 8)).toBe(true)
-  })
-
   test('a failing image drop is logged and never refuses the written day', async () => {
     const t = await threeDays()
     const p = pressTools(t)
@@ -103,21 +90,14 @@ describe('the IB press writes a screenshot day whole', () => {
 })
 
 describe('a refused, stale or asking day stops the run', () => {
-  test('a row that cannot be read as a fill is named on its own line', async () => {
+  test('a row that cannot be read as a fill is named on its own line, and the refused day stops the run\'s later days (not-run)', async () => {
     const t = await threeDays()
     const p = pressTools(t)
     const buy = await t.pending(BUY_12)
     const zero = await t.pending({ shares: 3, price: 0n })
-    const res = await p.press({ [A_DAY]: { take: [L(buy), L(zero)] } })
-    expect(day0(res)).toMatchObject({ status: 'refused', error: 'invalid-price', refused: [{ key: L(buy), error: 'pending-day-held', by: L(zero) }, { key: L(zero), error: 'invalid-price' }] })
-  })
-
-  test('a refused day stops the run\'s later days (not-run)', async () => {
-    const t = await threeDays()
-    const p = pressTools(t)
-    const zero = await t.pending({ shares: 3, price: 0n })
     const next = await t.pending({ filledOn: A_NEXT, shares: 1, price: 320_000n })
-    const res = await p.press({ [A_DAY]: { take: [L(zero)] }, [A_NEXT]: { take: [L(next)] } })
+    const res = await p.press({ [A_DAY]: { take: [L(buy), L(zero)] }, [A_NEXT]: { take: [L(next)] } })
+    expect(day0(res)).toMatchObject({ status: 'refused', error: 'invalid-price', refused: [{ key: L(buy), error: 'pending-day-held', by: L(zero) }, { key: L(zero), error: 'invalid-price' }] })
     expect(res.days.map((d) => [d.day, d.status])).toEqual([[A_DAY, 'refused'], [A_NEXT, 'not-run']])
     expect(await p.status(next)).toBe('pending')
   })

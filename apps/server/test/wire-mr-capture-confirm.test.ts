@@ -108,33 +108,29 @@ describe('capture onConfirm — human-readable errors (#7)', () => {
     return { h, p: h.pending[0]! };
   }
 
-  test('ticker-mismatch (Error code) is rendered from the en catalog', async () => {
-    const { h, p } = await capturedPending('en');
-    p.ticker = 'AAPL';
-    await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-    expect(h.sent.at(-1)!.text).toBe('Ticker does not match the run — tap No to reject this fill, then re-capture.');
-    expect(h.fills.length).toBe(0);
+  test('ticker-mismatch (Error code) is rendered from the en and ko catalogs', async () => {
+    for (const [lang, text] of [
+      ['en', 'Ticker does not match the run — tap No to reject this fill, then re-capture.'],
+      ['ko', '티커가 런과 일치하지 않습니다 — \'No\'를 눌러 이 체결을 반려하고 다시 캡처하세요.'],
+    ] as const) {
+      const { h, p } = await capturedPending(lang);
+      p.ticker = 'AAPL';
+      await h.handlers.onConfirm('777', `yes:${p.id}`, true);
+      expect(h.sent.at(-1)!.text).toBe(text);
+      expect(h.fills.length).toBe(0);
+    }
   });
 
-  test('ticker-mismatch is rendered from the ko catalog', async () => {
-    const { h, p } = await capturedPending('ko');
-    p.ticker = 'AAPL';
-    await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-    expect(h.sent.at(-1)!.text).toBe('티커가 런과 일치하지 않습니다 — \'No\'를 눌러 이 체결을 반려하고 다시 캡처하세요.');
-  });
-
-  test('DomainError kind (empty message) is mapped, not sent blank', async () => {
-    const { h, p } = await capturedPending('en');
-    p.side = 'sell';
-    await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-    expect(h.sent.at(-1)!.text).toBe('No held bucket can cover this sell — check the share count.');
-  });
-
-  test('DomainError kind is rendered in ko', async () => {
-    const { h, p } = await capturedPending('ko');
-    p.side = 'sell';
-    await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-    expect(h.sent.at(-1)!.text).toBe('이 매도를 처리할 수 있는 보유 버킷이 없습니다 — 수량을 확인하세요.');
+  test('DomainError kind (empty message) is mapped, not sent blank, en and ko', async () => {
+    for (const [lang, text] of [
+      ['en', 'No held bucket can cover this sell — check the share count.'],
+      ['ko', '이 매도를 처리할 수 있는 보유 버킷이 없습니다 — 수량을 확인하세요.'],
+    ] as const) {
+      const { h, p } = await capturedPending(lang);
+      p.side = 'sell';
+      await h.handlers.onConfirm('777', `yes:${p.id}`, true);
+      expect(h.sent.at(-1)!.text).toBe(text);
+    }
   });
 
   test('a code only an override can raise reads the unknown line with its code, en and ko', async () => {

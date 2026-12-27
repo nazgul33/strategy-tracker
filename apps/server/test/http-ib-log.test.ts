@@ -72,28 +72,11 @@ describe('the daily log rows', () => {
       checkable: true, laterSplits: [], at: expect.any(String),
     })
   })
-  test('parses the three JSON columns', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await s.f.repos.ibDayLogRepo.insert({
-      runId: id, tradeDate: '2026-12-08', kind: 'morning', stateJson: '{"kind":"first-half","cycleSeq":1}',
-      ordersJson: '[{"side":"buy","type":"loc","kind":"main","price":"111100","shares":3,"remarks":[]}]',
-      explainJson: '[{"code":"unit","params":{"unit":"5000"}}]', engineVersion: IB_ENGINE_VERSION,
-    })
-    const [entry] = await listLog(s, id)
-    expect(entry.state).toEqual({ kind: 'first-half', cycleSeq: 1 })
-    expect(entry.orders).toEqual([{ side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: 3, remarks: [] }])
-    expect(entry.explain).toEqual([{ code: 'unit', params: { unit: '5000' } }])
-  })
-  test('a row of an earlier cycle is not checkable and carries the later split', async () => {
-    const { s, id, first } = await secondCycle()
-    const entries = await listLog(s, id)
-    expect(entries[1]).toMatchObject({ id: first, tradeDate: '2026-12-03', checkable: false, laterSplits: [LATER] })
-  })
-  test('a row of the latest cycle of an active run is checkable', async () => {
-    const { s, id, second } = await secondCycle()
+  test('a row of the latest cycle of an active run is checkable; one of an earlier cycle is not and carries the later split', async () => {
+    const { s, id, first, second } = await secondCycle()
     const entries = await listLog(s, id)
     expect(entries[0]).toMatchObject({ id: second, tradeDate: '2026-12-08', checkable: true, laterSplits: [] })
+    expect(entries[1]).toMatchObject({ id: first, tradeDate: '2026-12-03', checkable: false, laterSplits: [LATER] })
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
     expect((await listLog(s, id)).map((e: { checkable: boolean }) => e.checkable)).toEqual([true, false])
   })
@@ -213,14 +196,6 @@ describe('POST /api/ib/runs/:id/resend', () => {
       restore.mockRestore()
     }
     expect(s.f.ib.logs).toHaveLength(1)
-  })
-  test('an empty body sends', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
-    const res = await s.app.request(`/api/ib/runs/${id}/resend`, { method: 'POST', headers: s.auth })
-    expect(res.status).toBe(200)
-    expect((await res.json()).sent).toBe(true)
   })
   test('a paused run answers 409 and writes nothing', async () => {
     const s = await ibSetup(TUE_AM)

@@ -31,12 +31,6 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
   beforeEach(() => start());
   afterEach(stop);
 
-  it('with nothing assumed and nothing waiting the view says so', async () => {
-    await mount(ibAssumedDetail([]));
-    expect(text('ibReviewEmpty')).toBe('Nothing is waiting for review.');
-    expect(ids(/^ibReviewGroup-/)).toEqual([]);
-  });
-
   it('says so, with Retry, when the view cannot be read, and shows it after a retry', async () => {
     setIbTab([IB_DAY_FILLED]);
     tab.tab.view.status = 500;

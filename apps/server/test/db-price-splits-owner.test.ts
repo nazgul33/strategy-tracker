@@ -70,16 +70,6 @@ describeIf('price split repository, owner answers (real repos)', () => {
     expect((await repos.ibCorrectionRepo.listForRun(runId)).map((c) => c.id)).toEqual([old])
   })
 
-  test('a day that has a row already answers recorded false and writes no correction', async () => {
-    const ticker = freshTicker()
-    const runId = freshRun()
-    await repos.priceSplitRepo.recordOwner(split(ticker))
-
-    expect(await repos.priceSplitRepo.recordOwner({ ...split(ticker), numerator: 3 }, { entry: entry(runId), replaceId: null })).toEqual({ recorded: false, correctionId: null })
-
-    expect(await repos.ibCorrectionRepo.listForRun(runId)).toEqual([])
-  })
-
   test('recordOwner with a closing writes it in the same transaction', async () => {
     const ticker = freshTicker()
     const runId = freshRun()

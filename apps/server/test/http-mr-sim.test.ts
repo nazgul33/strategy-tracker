@@ -69,23 +69,20 @@ describe('http sim costPpm default', () => {
     return { f, post }
   }
 
-  test('POST /api/mr/sim without costPpm uses the env default', async () => {
+  test('POST /api/mr/sim without costPpm uses the env default; an explicit 0 is kept', async () => {
     const { f, post } = await setup()
     expect((await post(base)).status).toBe(200)
     expect(f.simRuns[0].costPpm).toBe(1250)
-  })
-
-  test('an explicit costPpm of 0 is kept, not replaced by the default', async () => {
-    const { f, post } = await setup()
     expect((await post({ ...base, costPpm: 0 })).status).toBe(200)
-    expect(f.simRuns[0].costPpm).toBe(0)
+    expect(f.simRuns[1].costPpm).toBe(0)
   })
 
-  test.each([5, 15, 701, -10, 1.5, '30', null])('rejects costPpm %p', async (v) => {
+  test('a bad costPpm is a 400 and nothing is stored', async () => {
     const { f, post } = await setup()
-    const res = await post({ ...base, costPpm: v })
-    expect(res.status).toBe(400)
-    expect((await res.json()).error).toBe('invalid costPpm')
+    for (const v of [5, 15, 701, -10, 1.5, '30', null]) {
+      const res = await post({ ...base, costPpm: v })
+      expect([v, res.status, (await res.json()).error]).toEqual([v, 400, 'invalid costPpm'])
+    }
     expect(f.simRuns.length).toBe(0)
   })
 })

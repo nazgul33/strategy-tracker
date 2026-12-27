@@ -144,7 +144,7 @@ describe('MrRunPage recalc result popup', () => {
   // GETs of the run itself — one per useAsync reload().
   const runGets = () => runGetCount;
 
-  it('shows the result popup after a successful recalc', async () => {
+  it('shows the result popup after a successful recalc; OK dismisses it and refetches the run', async () => {
     await act(async () => {
       buttonByText('Update').click();
     });
@@ -153,6 +153,13 @@ describe('MrRunPage recalc result popup', () => {
     expect(popup()!.textContent).toContain('Recalculation complete');
     expect(popup()!.textContent).toContain('No cash adjustment was needed.');
     expect(popup()!.textContent).toContain('Rebuilt run state from 3 fills.');
+    const before = runGets();
+    await act(async () => {
+      buttonByText('OK').click();
+    });
+    await flush();
+    expect(popup()).toBeNull();
+    expect(runGets()).toBe(before + 1);
   });
 
   it('reports a booked cash adjustment in the popup', async () => {
@@ -166,18 +173,4 @@ describe('MrRunPage recalc result popup', () => {
     expect(popup()!.textContent).toContain('-$1.20');
   });
 
-  it('dismisses the popup on OK and refetches the run', async () => {
-    await act(async () => {
-      buttonByText('Update').click();
-    });
-    await flush();
-    expect(popup()).not.toBeNull();
-    const before = runGets();
-    await act(async () => {
-      buttonByText('OK').click();
-    });
-    await flush();
-    expect(popup()).toBeNull();
-    expect(runGets()).toBe(before + 1);
-  });
 });

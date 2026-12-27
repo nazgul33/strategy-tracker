@@ -5,11 +5,19 @@ import { runMorningPipeline } from '../src/pipeline/day'
 import { LIST_ERR, RUN_ERR, WARN_EN, buy, cycle1, openCycle, setup } from './vr-day-fixture'
 
 describe('VR morning job: failures and isolation', () => {
-  test('a stale close: the data-error notice, counted as failed', async () => {
-    const { f, deps, sent } = await setup({ fetchLastClose: async () => ({ date: '2026-12-03', close: 520_000n }) })
+  const stale = async () => ({ date: '2026-12-03', close: 520_000n })
+  test.each([
+    ['no shares and no cycle', false, false],
+    ['cycle 1 is due', true, false],
+    ['the due day', true, true],
+  ])('a stale close, %s: the VR data-error text, counted as failed, and no new cycle', async (_name, shares, opened) => {
+    const { f, deps, sent, vrId } = await setup({ fetchLastClose: stale })
+    if (opened) await openCycle(f, cycle1(vrId))
+    if (shares) await buy(f, vrId, 100, 500_000n, opened ? '2026-11-20' : '2026-12-04')
     expect(await runMorningPipeline(deps)).toBe('data-error')
-    expect(sent).toEqual([WARN_EN(100001, 'TQQQ')])
+    expect(sent).toEqual([WARN_EN(vrId, 'TQQQ')])
     expect(f.notifications[0]).toMatchObject({ runId: 100001, chatId: 'c1', text: WARN_EN(100001, 'TQQQ') })
+    expect(f.vr.cycles).toHaveLength(opened ? 1 : 0)
   })
 
   test('a stale close in mid-cycle with shares: nothing is due, so no notice and the run completes', async () => {
@@ -40,23 +48,6 @@ describe('VR morning job: failures and isolation', () => {
       log.mockRestore()
     }
     expect(sent).toEqual([])
-  })
-
-  test('a stale close on the due day: the VR data-error text, counted as failed', async () => {
-    const { f, deps, sent, vrId } = await setup({ fetchLastClose: async () => ({ date: '2026-12-03', close: 520_000n }) })
-    await openCycle(f, cycle1(vrId))
-    await buy(f, vrId, 100, 500_000n, '2026-11-20')
-    expect(await runMorningPipeline(deps)).toBe('data-error')
-    expect(sent).toEqual([WARN_EN(vrId, 'TQQQ')])
-    expect(f.vr.cycles).toHaveLength(1)
-  })
-
-  test('a stale close when cycle 1 is due: the VR data-error text and no cycle', async () => {
-    const { f, deps, sent, vrId } = await setup({ fetchLastClose: async () => ({ date: '2026-12-03', close: 520_000n }) })
-    await buy(f, vrId, 100, 500_000n, '2026-12-04')
-    expect(await runMorningPipeline(deps)).toBe('data-error')
-    expect(sent).toEqual([WARN_EN(vrId, 'TQQQ')])
-    expect(f.vr.cycles).toEqual([])
   })
 
   test('the VR data-error text in Korean', async () => {

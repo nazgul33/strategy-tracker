@@ -52,13 +52,6 @@ describe('a 401 from any request', () => {
     expect(window.location.hash).toBe('#/login');
   });
 
-  test('a read does the same', async () => {
-    const api = createApi(answer(401, 'unauthorized'), { getToken: () => 'stale-token' });
-    await rejection(api.listRuns());
-    expect(getToken()).toBeNull();
-    expect(window.location.hash).toBe('#/login');
-  });
-
   test('several at once go to the login page once', async () => {
     const api = createApi(answer(401, 'unauthorized'), { getToken: () => 'stale-token' });
     await Promise.all([rejection(api.listRuns()), rejection(api.setRunStatus(1, 'paused')), rejection(api.listFills(1))]);

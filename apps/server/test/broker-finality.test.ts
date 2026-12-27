@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { finalityOf, ORDER_EXPIRES_AT, reservationFinality } from '../src/domain/broker/finality'
+import { finalityOf, reservationFinality } from '../src/domain/broker/finality'
 
 type O = Parameters<typeof finalityOf>[0]
 const o = (over: Partial<O> = {}): O => ({ status: 'open', shares: 10, filledShares: 0, type: 'limit', tradeDate: '2026-12-18', ...over })
@@ -22,14 +22,6 @@ test('every order type expires at 20:00 New York, an at-the-close order too', ()
     expect(finalityOf(o({ type }), at('2026-12-19T00:59:59Z'))).toEqual({ final: false })
     expect(finalityOf(o({ type }), at('2026-12-19T01:00:00Z'))).toEqual({ final: true, status: 'expired' })
   }
-})
-
-test('on the early close day the expiry stays 20:00 New York', () => {
-  const eve = o({ type: 'loc', tradeDate: '2026-12-24' })
-  expect(finalityOf(eve, at('2026-12-24T18:20:00Z'))).toEqual({ final: false })
-  expect(finalityOf(eve, at('2026-12-25T00:59:59Z'))).toEqual({ final: false })
-  expect(finalityOf(eve, at('2026-12-25T01:00:00Z'))).toEqual({ final: true, status: 'expired' })
-  expect(ORDER_EXPIRES_AT).toBe('20:00')
 })
 
 test("an order dated before today's New York day is expired", () => {

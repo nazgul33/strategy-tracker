@@ -33,7 +33,7 @@ const releasedAt = (t: Job, ticker: string) => t.bars.tickerRows.get(ticker)!.re
 
 describe('the daily candle notice: failing tickers', () => {
   test('one bars-failing line names a ticker of the run with a streak of 4; a sim ticker is not named', async () => {
-    const t = await setup({ owner: ['AAA', 'BBB', 'CCC'] })
+    const t = await setup({ owner: ['CCC', 'BBB', 'AAA'] }) // the line is in ticker order, not the list's
     await seed(t, 'AAA', 3) // this run's failure is its fourth
     await seed(t, 'BBB', 5)
     await seed(t, 'CCC', 2) // its third: not yet
@@ -161,25 +161,30 @@ describe('the daily candle notice: recovered tickers', () => {
   })
 })
 
+// every line of the message but the refusal
+async function everyLine(lang: 'en' | 'ko') {
+  const t = await setupCalendar({ owner: ['AAA', 'FFF', 'BBB', 'CCC', 'DDD', 'EEE', 'GGG'], readAt: '2026-12-12T09:15:00.000Z', lang })
+  await t.seed('AAA', '2026-12-10')
+  t.script.silent.add('AAA')
+  await t.seed('FFF')
+  t.bars.tickerRows.get('FFF')!.failStreak = 3
+  t.script.answers.set('FFF', 'failed')
+  await t.hold('BBB', null, null)
+  await t.hold('CCC')
+  t.entry('CCC', '2026-12-15')
+  await t.seed('DDD', null)
+  t.script.answers.set('DDD', 'failed')
+  await t.seed('EEE')
+  t.entry('EEE', '2026-12-10')
+  await t.seed('GGG')
+  await t.bars.priceBarRepo.tickers.release('GGG')
+  await quietly(() => t.run())
+  return t.sent[0]!.split('\n')
+}
+
 describe('the daily candle notice: the order of the lines', () => {
-  test('the lines in order: behind, failing, terms-changed, explained, no-candles, decisions, released', async () => {
-    const t = await setupCalendar({ owner: ['AAA', 'FFF', 'BBB', 'CCC', 'DDD', 'EEE', 'GGG'], readAt: '2026-12-12T09:15:00.000Z' })
-    await t.seed('AAA', '2026-12-10')
-    t.script.silent.add('AAA')
-    await t.seed('FFF')
-    t.bars.tickerRows.get('FFF')!.failStreak = 3
-    t.script.answers.set('FFF', 'failed')
-    await t.hold('BBB', null, null)
-    await t.hold('CCC')
-    t.entry('CCC', '2026-12-15')
-    await t.seed('DDD', null)
-    t.script.answers.set('DDD', 'failed')
-    await t.seed('EEE')
-    t.entry('EEE', '2026-12-10')
-    await t.seed('GGG')
-    await t.bars.priceBarRepo.tickers.release('GGG')
-    await quietly(() => t.run())
-    const lines = t.sent[0]!.split('\n')
+  test('the lines in order: behind, failing, terms-changed, explained, no-candles, decisions, released, the calendar not read', async () => {
+    const lines = await everyLine('en')
     expect(lines.map((l) => l.slice(0, 30))).toEqual([
       'Price candles are behind for A',
       'Fetching price candles keeps f',
@@ -195,17 +200,10 @@ describe('the daily candle notice: the order of the lines', () => {
   })
 
   test('the Korean texts when the digest language is ko', async () => {
-    const t = await setup({ owner: ['AAA', 'BBB'] })
-    t.deps.digestLang = 'ko'
-    await seed(t, 'AAA', 3)
-    await seed(t, 'BBB')
-    t.script.answers.set('AAA', 'failed')
-    await t.bars.priceBarRepo.tickers.release('BBB')
-    await quietly(() => t.run())
-    const lines = t.sent[0]!.split('\n')
-    expect(lines).toEqual([
-      '가격 캔들 가져오기가 계속 실패하는 종목: AAA (네 번 이상 연속). 저장된 캔들은 그대로 두고 앱이 30분마다 다시 시도하며, 이유는 설정 페이지에서 볼 수 있습니다.',
-      '다시 가격 캔들을 저장하는 종목: BBB. 가격 제공처의 가격이 저장된 캔들과 다시 일치합니다.',
-    ])
+    const lines = await everyLine('ko')
+    expect(lines.map((l) => /[가-힣]/.test(l) && !l.includes('{'))).toEqual(Array(8).fill(true))
+    expect(['AAA', 'FFF', 'BBB', 'CCC', 'DDD', 'EEE (calendar)', 'GGG'].map((ticker, i) => lines[i]!.includes(ticker))).toEqual(Array(7).fill(true))
+    expect(lines[1]).toBe('가격 캔들 가져오기가 계속 실패하는 종목: FFF (네 번 이상 연속). 저장된 캔들은 그대로 두고 앱이 30분마다 다시 시도하며, 이유는 설정 페이지에서 볼 수 있습니다.')
+    expect(lines[6]).toBe('다시 가격 캔들을 저장하는 종목: GGG. 가격 제공처의 가격이 저장된 캔들과 다시 일치합니다.')
   })
 })

@@ -65,14 +65,17 @@ describeIf('db integration: value rebalancing identity and shown records', () =>
     expect((await repos.vrPendingRepo.listForRun(runId)).map((p) => p.id)).toEqual(ids)
   })
 
-  test('insertCapture is atomic: a failing shown insert leaves no waiting row, and a bad index too', async () => {
+  test('insertCapture is atomic: a shown record that cannot be written or placed leaves no waiting row and no record', async () => {
     const runId = await repos.vrRunRepo.create(newVr())
-    const shown = { captureId: 900_006, runId, filledOn: '2026-11-03', side: 'buy' as const, pendingIndex: 0 }
-    await expect(repos.vrPendingRepo.insertCapture([pendingRow(runId, 900_006)], [{ ...shown, side: null as unknown as 'buy' }])).rejects.toThrow()
+    const shown = { captureId: 900_006, runId, filledOn: '2026-11-03', side: 'buy' as const }
+    const rows = [pendingRow(runId, 900_006)]
+    await expect(repos.vrPendingRepo.insertCapture(rows, [{ ...shown, side: null as unknown as 'buy', pendingIndex: 0 }])).rejects.toThrow()
+    await expect(repos.vrPendingRepo.insertCapture(rows, [{ ...shown, pendingIndex: 1 }])).rejects.toThrow('pendingIndex')
+    await expect(repos.vrPendingRepo.insertCapture(rows, [{ ...shown, pendingIndex: 0.5 }])).rejects.toThrow('pendingIndex')
+    await expect(repos.vrPendingRepo.insertCapture(rows, [{ ...shown, pendingIndex: 0 }, shown])).rejects.toThrow('fillId')
+    await expect(repos.vrPendingRepo.insertCapture([], [{ ...shown, fillId: null, pendingId: null }])).rejects.toThrow('fillId')
     expect(await repos.vrPendingRepo.listForRun(runId)).toEqual([])
     expect(await repos.vrCaptureShownRepo.listForRun(runId)).toEqual([])
-    await expect(repos.vrPendingRepo.insertCapture([pendingRow(runId, 900_006)], [{ ...shown, pendingIndex: 1 }])).rejects.toThrow()
-    expect(await repos.vrPendingRepo.listForRun(runId)).toEqual([])
     expect(await repos.vrPendingRepo.insertCapture([], [])).toEqual([])
   })
 

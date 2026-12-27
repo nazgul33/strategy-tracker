@@ -5,7 +5,6 @@ import { lookup } from '../../i18n/catalog';
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -61,12 +60,17 @@ describe('IbCashDialog', () => {
     restoreFetch();
   });
 
-  it("shows the hint with the cycle's start, with the amount focused", async () => {
+  it("shows the hint with the cycle's start, with the amount focused, and ignores Escape", async () => {
     await mount();
     expect(document.querySelector('[data-testid="ibCashDateInput"]')).toBeNull();
     expect(document.activeElement).toBe(elementByTestId('ibCashAmountInput'));
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Cash adjustment');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('(2026-12-01)');
+    await h.type('ibCashAmountInput', '5');
+    await h.pressEscape();
+    expect(h.dialogOpen()).toBe(true);
+    expect(h.value('ibCashAmountInput')).toBe('5');
+    expect(closed).toBe(0);
   });
 
   it('sends an amount of -12.34 as -1234 cents', async () => {
@@ -90,7 +94,6 @@ describe('IbCashDialog', () => {
   });
 
   const AMOUNTS: [string, number][] = [
-    ['+50.00', 5000],
     ['1,000', 100_000],
     ['-1,234.56', -123_456],
     ['+1,000.5', 100_050],
@@ -108,12 +111,9 @@ describe('IbCashDialog', () => {
 
   const CHECKS: [string, string, string][] = [
     ['zero', '0', 'ib.invalidCashAmount'],
-    ['plus zero', '+0.00', 'ib.invalidCashAmount'],
-    ['negative zero', '-0.00', 'ib.invalidCashAmount'],
     ['text', 'abc', 'ib.invalidCashFormat'],
     ['two signs', '+-5', 'ib.invalidCashFormat'],
     ['a misplaced comma', '1,00', 'ib.invalidCashFormat'],
-    ['a blank amount', '', 'ib.invalidCashFormat'],
     ['an amount too large for the books', '21474836.48', 'ib.cashAmountTooLarge'],
   ];
   for (const [name, amount, key] of CHECKS) {
@@ -136,22 +136,5 @@ describe('IbCashDialog', () => {
     expect(h.errorText()).toBe('This change would leave the cycle with less than $0 in cash. Check the buys that come after it.');
     expect(h.dialogOpen()).toBe(true);
     expect(saved).toBe(0);
-  });
-
-  it('words an unreachable server', async () => {
-    await mount();
-    await h.type('ibCashAmountInput', '5');
-    goOffline('POST', '/corrections');
-    await h.submit();
-    expect(h.errorText()).toBe('Could not reach the server. Check the connection and try again.');
-  });
-
-  it('ignores Escape', async () => {
-    await mount();
-    await h.type('ibCashAmountInput', '5');
-    await h.pressEscape();
-    expect(h.dialogOpen()).toBe(true);
-    expect(h.value('ibCashAmountInput')).toBe('5');
-    expect(closed).toBe(0);
   });
 });

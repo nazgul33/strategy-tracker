@@ -5,6 +5,7 @@ import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { inputByTestId } from '../testing/dom';
 import { simFormKit } from '../testing/mrSimForm';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -95,7 +96,7 @@ describe('MrSimPage gap fields', () => {
     expect(runButton().disabled).toBe(false);
   });
 
-  it('prefills cost from the settings default and posts ppm', async () => {
+  it('prefills cost from the settings default and posts ppm, with an empty cost status', async () => {
     await act(async () => {
       root.render(d(MrSimPage));
     });
@@ -103,24 +104,15 @@ describe('MrSimPage gap fields', () => {
       await Promise.resolve();
     });
     expect(inputByTestId('costInput').value).toBe('0.070');
+    const note = document.querySelector('[data-testid="costDefaultFailed"]');
+    expect(note).not.toBeNull();
+    expect(note!.getAttribute('role')).toBe('status');
+    expect(note!.textContent).toBe('');
     await fillBaseFields();
     await submitForm();
 
     expect(st.calls.length).toBe(1);
     expect(st.calls[0]!.body.costPpm).toBe(700);
-  });
-
-  it('a settings load that succeeded leaves the cost status empty', async () => {
-    await act(async () => {
-      root.render(d(MrSimPage));
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    const note = document.querySelector('[data-testid="costDefaultFailed"]');
-    expect(note).not.toBeNull();
-    expect(note!.getAttribute('role')).toBe('status');
-    expect(note!.textContent).toBe('');
   });
 
   it('a failed settings load says so by the cost field', async () => {
@@ -135,5 +127,52 @@ describe('MrSimPage gap fields', () => {
     expect(note?.textContent).toBe("Couldn't load the default cost. Enter one.");
     expect(note!.closest('label')).toBeNull();
     expect(inputByTestId('costInput').value).toBe('');
+  });
+
+  it('a failed list load reads in the sim wording, with its code', async () => {
+    restoreFetch();
+    st.stub = installFetchStub([settingsRoute, { url: '/api/mr/sim', status: 500, json: {} }]);
+    await act(async () => {
+      root.render(d(MrSimPage));
+    });
+    await flush();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The server hit an error (http-500). Try again.');
+  });
+
+  it('a market-data failure on run reads in words, not as the code', async () => {
+    restoreFetch();
+    st.stub = installFetchStub([
+      settingsRoute,
+      { method: 'POST', url: '/api/mr/sim', status: 502, json: { error: 'market-data:http' } },
+    ]);
+    await act(async () => {
+      root.render(d(MrSimPage));
+    });
+    await fillBaseFields();
+    await submitForm();
+    expect(document.body.textContent).toContain('The price provider returned an error or could not be reached');
+    expect(document.body.textContent).not.toContain('market-data:http');
+    expect(document.body.textContent).not.toContain('The request failed');
+  });
+
+  it('rejects a four-decimal cost without calling the API', async () => {
+    await act(async () => {
+      root.render(d(MrSimPage));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await fillBaseFields();
+    await type('costInput', '0.0701');
+    expect(inputByTestId('costInput').getAttribute('aria-invalid')).toBe('true');
+    expect(runButton().disabled).toBe(true);
+
+    // Enter in a field still fires a native submit: it must explain, not call the API.
+    await act(async () => {
+      document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    st.calls = st.stub.map((c) => ({ url: c.url, body: c.body as Record<string, unknown> }));
+    expect(st.calls.length).toBe(0);
+    expect(document.body.textContent).toContain('at most 3 decimals');
   });
 });

@@ -131,7 +131,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
     return h;
   }
 
-  test('mixed outcome (conflicts + pending) sends the head, then conflict lines, then the booking prompt', async () => {
+  test('mixed outcome (conflicts + pending) sends the head, then conflict lines, then the booking prompt, in ko too', async () => {
     const h = await mixedOutcome('en');
     expect(h.sent.map((s) => s.text)).toEqual([
       'Conflicts — these were not booked:',
@@ -142,11 +142,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
     expect(h.sent.map((s) => s.extra !== undefined)).toEqual([false, false, false, true]);
     expect(h.pending.length).toBe(2); // the seeded row + the fresh one
     expect(h.corrections.length).toBe(1); // booked conflict only
-  });
-
-  test('mixed outcome renders the head and both conflict kinds in ko', async () => {
-    const h = await mixedOutcome('ko');
-    expect(h.sent.map((s) => s.text)).toEqual([
+    expect((await mixedOutcome('ko')).sent.map((s) => s.text)).toEqual([
       '충돌 — 아래 체결은 기록되지 않았습니다:',
       '⚠️ 충돌: 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 기록된 체결 #1 가격 $999.99. 수정 제안은 \'확인 대기\'에서 처리하세요.',
       '⚠️ 충돌: 2026-11-10 NVDA sell 4주 — 추출 가격 $200.00, 대기 중 행 #1 가격 $190.00. 먼저 해당 행을 처리하세요.',
@@ -170,37 +166,21 @@ describe('capture onPhoto — vision request', () => {
 });
 
 describe('capture prompt — trade date vision could not read', () => {
-  const fetchWith = (date?: string) =>
+  const fetchWith = () =>
     (async () => {
-      const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50', ...(date ? { date } : {}) }] });
+      const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50' }] });
       return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response;
     }) as unknown as typeof fetch;
 
-  test('a fill with no date carries the substitution notice and no buttons', async () => {
+  test('a fill with no date carries the substitution notice and no buttons, in ko too', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith() });
     await photoAs(h, 'mr');
     expect(h.sent[0]!.text).toBe(`Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?\n${DATE_NOTICE_EN}`);
     expect(h.sent[0]!.extra).toBeUndefined();
-  });
 
-  test('a date the extractor dropped as too far from today gets the same notice', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith('2026-01-02') });
-    await photoAs(h, 'mr');
-    expect(h.sent[0]!.text).toContain('capture date 2026-11-10 was used');
-    expect(h.sent[0]!.extra).toBeUndefined();
-  });
-
-  test('the notice is rendered in ko', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith(), lang: 'ko' });
-    await photoAs(h, 'mr');
-    expect(h.sent[0]!.text).toContain('캡처한 날짜 2026-11-10');
-    expect(h.sent[0]!.text).toContain('웹 앱의 \'확인 대기\'에서 날짜를 확인한 뒤');
-  });
-
-  test('a readable date carries no notice', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith('2026-11-10') });
-    await photoAs(h, 'mr');
-    expect(h.sent[0]!.text).not.toContain('\n');
-    expect(h.sent[0]!.extra).toEqual({ reply_markup: buildPendingKeyboard(String(h.pending[0]!.id)) });
+    const ko = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith(), lang: 'ko' });
+    await photoAs(ko, 'mr');
+    expect(ko.sent[0]!.text).toContain('캡처한 날짜 2026-11-10');
+    expect(ko.sent[0]!.text).toContain('웹 앱의 \'확인 대기\'에서 날짜를 확인한 뒤');
   });
 });

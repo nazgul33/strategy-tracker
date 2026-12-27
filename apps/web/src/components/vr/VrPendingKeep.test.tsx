@@ -72,17 +72,12 @@ describe('VrPendingPanel keep prompt', () => {
   });
 
   describe('Reject', () => {
-    it('on a row with a screenshot asks first, whether or not it was edited, and sends nothing', async () => {
+    it('on a row with a screenshot asks first and sends nothing; "Keep for review" rejects with keepImage', async () => {
       await mount([PLAIN, EDITED]);
       await h.clickId('vrPendingReject-31');
       expect(promptTitle()).toBe('Rejecting this fill');
       expect(calls).toHaveLength(0);
       expect(changed).toBe(0);
-    });
-
-    it('"Keep for review" rejects with keepImage', async () => {
-      await mount([PLAIN, EDITED]);
-      await h.clickId('vrPendingReject-31');
       await h.click('Keep for review');
       expect(prompt()).toBeNull();
       expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/31/reject', body: { keepImage: true } }]);

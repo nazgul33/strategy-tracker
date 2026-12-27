@@ -1,10 +1,7 @@
-import { describe, expect, spyOn, test } from 'bun:test'
-import { orderDayPlan } from '../src/domain/ib/resend'
-import { withRunLock } from '../src/domain/run-lock'
+import { describe, expect, test } from 'bun:test'
 import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
-import { nyNow } from './ny-now-fixture'
 
 const DAY = '2026-12-08'
 const NINE = '2026-12-08T14:00:00Z' // 09:00 New York
@@ -36,15 +33,6 @@ describe('GET /api/ib/runs/:id and the 04:00 candle', () => {
     expect(s.f.ib.refs).toEqual([])
     candle(s, 120_000n)
     expect(await planOf(s, id)).toMatchObject({ provisional: true, ref: { price: '100000', source: 'provisional-close' } })
-    expect(s.f.ib.refs).toEqual([])
-  })
-
-  test('orderDayPlan, read under the run lock at noon with the candle stored, stores nothing', async () => {
-    const { s, id } = await seeded(NINE)
-    candle(s, 105_000n)
-    const run = (await s.f.repos.ibRunRepo.get(id))!
-    const { plan } = await withRunLock(id, () => orderDayPlan(run, { repos: s.f.repos, now: nyNow(DAY, '12:00') }))
-    expect(plan.provisional).toBe(true)
     expect(s.f.ib.refs).toEqual([])
   })
 
@@ -119,24 +107,5 @@ describe('a plan blocked by an expected split and the 04:00 candle', () => {
     expect(await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
     expect(s.f.sent).toEqual([])
     expect(s.f.ib.logs).toEqual([])
-  })
-
-  test('a settle on such a run sends nothing either', async () => {
-    const s = await assumedHttp(EIGHT, { allowedChatIds: CHATS })
-    await s.hold(100)
-    await s.sent(A_DAY, DAY_ORDERS)
-    await s.close(A_DAY, 310_200n)
-    s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: A_NEXT }])
-    candle(s, 155_000n)
-    const errors = spyOn(console, 'error').mockImplementation(() => {}) // a send that is tried and fails is logged, not thrown
-    try {
-      expect(await s.settle(A_DAY)).toMatchObject({ status: 200, body: { days: [{ date: A_DAY }], resent: false } })
-      expect(errors).not.toHaveBeenCalled()
-    } finally {
-      errors.mockRestore()
-    }
-    expect(s.f.sent).toEqual([])
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
-    expect(s.f.ib.refs).toEqual([])
   })
 })

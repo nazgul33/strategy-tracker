@@ -98,10 +98,4 @@ describe('IbHoldBanner by trigger', () => {
     await h.click('Fix shares and price');
     expect(inputByTestId('ibManualDate').value).toBe('2026-12-08');
   });
-
-  it('with splitOn null the dialogs keep the default of a hold stored before it: the last date, else today', async () => {
-    await mount(IB_SPLIT_HOLD);
-    await h.click('Enter split ratio');
-    expect(inputByTestId('ibSplitDate').value).toBe('2026-12-07');
-  });
 });

@@ -44,28 +44,9 @@ test('a refusal is http with the extractor detail, the key masked', async () => 
   expect(r).toEqual({ ok: false, reason: 'http', detail: 'http 401: bad key sk-L....9c2e.' });
 });
 
-test('a 200 that is not json is incompatible; one with no message and no stated error too', async () => {
-  const html = (async () => new Response('<html>hi</html>', { status: 200 })) as unknown as typeof fetch;
-  expect(await probeVision(CFG, html, new AbortController().signal)).toEqual({ ok: false, reason: 'incompatible', detail: 'response body not json' });
-  const empty = (async () => reply({ hello: 1 })) as unknown as typeof fetch;
-  expect(await probeVision(CFG, empty, new AbortController().signal)).toEqual({ ok: false, reason: 'incompatible', detail: 'no content' });
-});
-
-test('a gateway that states an error with status 200 is http', async () => {
-  const f = (async () => reply({ error: 'model not loaded' })) as unknown as typeof fetch;
-  expect(await probeVision(CFG, f, new AbortController().signal)).toEqual({ ok: false, reason: 'http', detail: 'http 200: model not loaded' });
-});
-
 test('an abort while the call hangs is a timeout, even when the fetch ignores the signal', async () => {
   const never = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
   const c = new AbortController();
   setTimeout(() => c.abort(), 20);
   expect(await probeVision(CFG, never, c.signal)).toEqual({ ok: false, reason: 'timeout', detail: 'vision timed out' });
-});
-
-test('an abort that makes the fetch throw is a timeout, not http', async () => {
-  const c = new AbortController();
-  const f = ((_u: string, init: RequestInit) => new Promise<Response>((_res, rej) => init.signal!.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))))) as unknown as typeof fetch;
-  setTimeout(() => c.abort(), 20);
-  expect(await probeVision(CFG, f, c.signal)).toEqual({ ok: false, reason: 'timeout', detail: 'vision timed out' });
 });

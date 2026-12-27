@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { holdNext } from '../testing/holdFetch';
 import { splitRoute } from '../testing/runSplits';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
@@ -158,6 +159,19 @@ describe('VrRunPage upload button', () => {
     expect(document.querySelector('[data-upload-result]')).not.toBeNull();
     expect(tabButton('fills').className).toContain('bg-primary');
     expect(tabButton('pending').className).not.toContain('bg-primary');
+  });
+
+  it('left while its upload popup is mid-batch, reads neither the run nor a tab again', async () => {
+    await mount([VR_DUP]);
+    const held = holdNext('POST', '/api/captures');
+    await upload();
+    const runGets = countGets('/api/vr/runs/5');
+    const tabGets = countGets('/fills');
+    await act(async () => root.render(null));
+    held.release();
+    await flush();
+    expect(runGets()).toBe(0);
+    expect(tabGets()).toBe(0);
   });
 
   it("a 'duplicate' answer shows Close, and closing keeps the Fills tab", async () => {

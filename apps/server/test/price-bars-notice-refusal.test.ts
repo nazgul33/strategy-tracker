@@ -11,21 +11,15 @@ const REFUSED = 'The split calendar is refused since 2026-12-13: its list lacks 
 const KEPT = 'The split calendar is still refused since 2026-12-13, as you chose: its list lacks 7 upcoming splits it listed before. Nothing on the list is used; to accept the new list, use the Settings page.'
 
 describe('the daily candle message while the split calendar is refused', () => {
-  test('an unanswered state gives bars-calendar-refused and no stale line, and makes the notice worth sending', async () => {
-    const t = await setup({ owner: ['AAA'], readAt: null }) // never read: the stale line would say so
-    await t.seed('AAA')
-    t.f.settings[SPLIT_CALENDAR_REFUSAL] = state()
-    await t.run()
-    expect(t.sent).toEqual([REFUSED])
-    expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
-  })
-
-  test('a read two days old is not stale-lined either: the refusal is why it is old', async () => {
-    const t = await setup({ owner: ['AAA'], readAt: '2026-12-13T09:15:00.000Z' })
-    await t.seed('AAA')
-    t.f.settings[SPLIT_CALENDAR_REFUSAL] = state()
-    await t.run()
-    expect(t.sent).toEqual([REFUSED])
+  test('an unanswered state gives bars-calendar-refused and no stale line, also for a calendar never read or two days old, and makes the notice worth sending', async () => {
+    for (const readAt of [null, '2026-12-13T09:15:00.000Z']) { // the stale line would say so: the refusal is why the read is old
+      const t = await setup({ owner: ['AAA'], readAt })
+      await t.seed('AAA')
+      t.f.settings[SPLIT_CALENDAR_REFUSAL] = state()
+      await t.run()
+      expect(t.sent).toEqual([REFUSED])
+      expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
+    }
   })
 
   test('a kept state gives bars-calendar-kept; an accepted one not yet applied gives bars-calendar-refused', async () => {

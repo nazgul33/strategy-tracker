@@ -61,6 +61,8 @@ describe('the IB 04:30 job: a pair of splits that touches the run', () => {
       expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual([])
       expect(s.f.ib.holds).toEqual(DAY_HOLD(s))
       expect(s.sent).toEqual([told(t('ib-skipped-split-merge', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 2, den: 1, ownerOn: OWNER_ON, providerOn: FRI }))])
+      expect(s.f.notifications).toHaveLength(1)
+      expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
       expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
       expect(s.sent).toHaveLength(1)
@@ -81,6 +83,9 @@ describe('the IB 04:30 job: a pair of splits that touches the run', () => {
       })
       expect(s.f.ib.holds).toEqual(DAY_HOLD(s))
       expect(s.sent).toEqual([told(t('ib-skipped-split-books', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 1, den: 10, effectiveOn: OWNER_ON }))])
+      expect(s.f.notifications).toHaveLength(1)
+      expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
     } finally {
       restore()
     }

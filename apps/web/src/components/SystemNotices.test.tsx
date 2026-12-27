@@ -21,7 +21,7 @@ h.hooks();
 const { first, cells, previews, render, click } = h;
 
 describe('SystemNotices', () => {
-  it('lists run and system rows with a first-line preview', async () => {
+  it("lists run and system rows with a first-line preview, a run row linking to the run's Notifications tab with the notice id", async () => {
     await render();
     expect(h.container.textContent).toContain('System notices');
     expect(cells(2)).toEqual(['#3 NVDA', 'System', '#8']);
@@ -31,10 +31,6 @@ describe('SystemNotices', () => {
       'orphan',
     ]);
     expect(h.container.textContent).not.toContain('Buy 2 @');
-  });
-
-  it("a run row links to the run's Notifications tab with the notice id", async () => {
-    await render();
     expect(h.container.querySelector('a[href="#/mr/3?tab=notifications&notice=12"]')!.textContent).toBe('Growth  NVDA');
     expect(h.container.querySelector('a[href^="#/mr/8"]')).toBeNull();
   });

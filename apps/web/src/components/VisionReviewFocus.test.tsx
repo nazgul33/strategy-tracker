@@ -78,7 +78,7 @@ describe('VisionReviewPage focus', () => {
   };
   const plain = () => render([{ url: '/api/vision-reviews', json: { entries: two() } }]);
 
-  it('arming moves focus to Cancel', async () => {
+  it('arming moves focus to Cancel, and Cancel returns it to Delete', async () => {
     await plain();
     const del = button('Delete');
     act(() => del.focus());
@@ -86,11 +86,6 @@ describe('VisionReviewPage focus', () => {
 
     expect(active()!.textContent).toBe('Cancel');
     expect(cards()[0]!.contains(active())).toBe(true);
-  });
-
-  it('Cancel returns focus to Delete', async () => {
-    await plain();
-    await click('Delete');
     act(() => button('Cancel').focus());
     await click('Cancel');
 
@@ -112,18 +107,6 @@ describe('VisionReviewPage focus', () => {
     expect(active()!.getAttribute('tabindex')).toBe('-1');
   });
 
-  it('after the last card is deleted focus still lands on the page heading', async () => {
-    const list: Route = { url: '/api/vision-reviews', json: { entries: [entry(3, [EDITED])] } };
-    await render([DELETE_OK(3), list]);
-    await click('Delete');
-    act(() => button('Delete for real').focus());
-    list.json = { entries: [] };
-    await click('Delete for real');
-
-    expect(cards().length).toBe(0);
-    expect(active()!.tagName).toBe('H1');
-  });
-
   it('does not steal focus that already sits on another control', async () => {
     const list: Route = { url: '/api/vision-reviews', json: { entries: two() } };
     await render([DELETE_OK(3), list]);
@@ -137,7 +120,7 @@ describe('VisionReviewPage focus', () => {
     expect(active()).toBe(reload);
   });
 
-  it('a failed delete keeps focus in its card and does not move it to the heading', async () => {
+  it('a failed delete keeps focus in its card, and does not pull it to the heading even when focus fell to the body meanwhile', async () => {
     await render([
       { method: 'DELETE', url: '/api/vision-reviews/3', status: 500, json: { error: 'boom' } },
       { url: '/api/vision-reviews', json: { entries: two() } },
@@ -148,14 +131,7 @@ describe('VisionReviewPage focus', () => {
 
     expect(active()!.tagName).not.toBe('H1');
     expect(cards()[0]!.contains(active())).toBe(true);
-  });
 
-  it('a failed delete does not pull focus to the heading even when focus fell to the body meanwhile', async () => {
-    await render([
-      { method: 'DELETE', url: '/api/vision-reviews/3', status: 500, json: { error: 'boom' } },
-      { url: '/api/vision-reviews', json: { entries: two() } },
-    ]);
-    await click('Delete');
     act(() => button('Delete for real').focus());
     const held = holdNext('DELETE', '/api/vision-reviews/3');
     await click('Delete for real');
@@ -207,11 +183,13 @@ describe('VisionReviewPage focus', () => {
     expect(active()!.textContent).toBe('Vision review');
   });
 
-  it('Escape on Cancel cancels the arm and returns focus to Delete', async () => {
+  it('Escape on Cancel cancels the arm and returns focus to Delete; other keys do not', async () => {
     await plain();
     await click('Delete');
     const cancel = button('Cancel');
     act(() => cancel.focus());
+    await press(cancel, 'Enter');
+    expect(cards()[0]!.textContent).toContain('This cannot be undone');
     const ev = await press(cancel, 'Escape');
 
     expect(ev.defaultPrevented).toBe(true);
@@ -220,19 +198,7 @@ describe('VisionReviewPage focus', () => {
     expect(cards()[0]!.contains(active())).toBe(true);
   });
 
-  it('Escape on "Delete for real" cancels the arm and returns focus to Delete', async () => {
-    await plain();
-    await click('Delete');
-    const confirm = button('Delete for real');
-    act(() => confirm.focus());
-    await press(confirm, 'Escape');
-
-    expect(cards()[0]!.textContent).not.toContain('This cannot be undone');
-    expect(active()!.textContent).toBe('Delete');
-    expect(cards()[0]!.contains(active())).toBe(true);
-  });
-
-  it('Escape clears a failed delete error just as Cancel does', async () => {
+  it('Escape on "Delete for real" cancels the arm, returns focus to Delete and clears a failed delete\'s error', async () => {
     await render([
       { method: 'DELETE', url: '/api/vision-reviews/3', status: 500, json: { error: 'boom' } },
       { url: '/api/vision-reviews', json: { entries: two() } },
@@ -240,16 +206,13 @@ describe('VisionReviewPage focus', () => {
     await click('Delete');
     await click('Delete for real');
     expect(container.querySelector('[role=alert]')).toBeTruthy();
-    await press(button('Delete for real'), 'Escape');
+    const confirm = button('Delete for real');
+    act(() => confirm.focus());
+    await press(confirm, 'Escape');
 
     expect(container.querySelector('[role=alert]')).toBeNull();
-  });
-
-  it('other keys do not cancel the arm', async () => {
-    await plain();
-    await click('Delete');
-    await press(button('Cancel'), 'Enter');
-
-    expect(cards()[0]!.textContent).toContain('This cannot be undone');
+    expect(cards()[0]!.textContent).not.toContain('This cannot be undone');
+    expect(active()!.textContent).toBe('Delete');
+    expect(cards()[0]!.contains(active())).toBe(true);
   });
 });

@@ -28,6 +28,8 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
       expect(s.f.ib.holds).toEqual(HOLD(s.runId))
       expect(s.sent).toEqual([TOLD])
       expect(s.f.notifications).toHaveLength(1)
+      expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: TOLD })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
       expect(s.f.ib.cycles).toHaveLength(1)
     } finally {
       restore()
@@ -134,25 +136,12 @@ describe('the IB 04:30 job: the reference price of a run that waits', () => {
     }
   })
 
-  test.each([['none', null], ['a failing fetch', 'throw'], ['no fetch wired', 'absent'], ['a zero price', 0n]] as const)(
-    'with %s nothing is stored, and no last close stands in for it', async (_name, premarket) => {
-      const restore = silence()
-      try {
-        const s = await waiting({ premarket })
-        await runIbMorning(s.deps, { kind: 'early' })
-        await runIbMorning(s.deps, { kind: 'retry' })
-        expect(refs(s)).toEqual([])
-      } finally {
-        restore()
-      }
-    },
-  )
-
-  test('a missing price is tried again by the next pass, and a later one is stored', async () => {
+  test('with no price nothing is stored, and no last close stands in for it; the next pass tries again and a later price is stored', async () => {
     const restore = silence()
     try {
       const s = await waiting({ premarket: null })
       await runIbMorning(s.deps, { kind: 'early' })
+      await runIbMorning(s.deps, { kind: 'retry' })
       expect(refs(s)).toEqual([])
       s.deps.fetchPreMarketPrice = async () => 505_000n
       await runIbMorning(s.deps, { kind: 'early' })

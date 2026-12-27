@@ -1,6 +1,5 @@
-import { describe, test, expect, spyOn } from 'bun:test'
+import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
-import { applyBuyFill } from '@st/core'
 import { makeFakes, makeDeps, json, loginAs, createRun, seedTwoHeldBuckets } from './http-fakes'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'
 async function setup(costPpm = 5000) {
@@ -23,22 +22,6 @@ async function setup(costPpm = 5000) {
   const post = (path: string, body?: unknown) => app.request(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: { ...json, ...auth } })
   return { f, app, auth, runId, addPending, addImage, post }
 }
-
-describe('http pending answers', () => {
-  test('confirm and reject answer ok and nothing else: the decision is written in the same transaction, so there is no archive flag', async () => {
-    const { addPending, addImage, post } = await setup()
-    await addImage(7)
-    await addImage(8)
-    const confirmId = await addPending({ captureId: 7 })
-    const rejectId = await addPending({ captureId: 8 })
-    const confirmed = await post(`/api/mr/pending/${confirmId}/confirm`, { keepImage: true })
-    expect(confirmed.status).toBe(200)
-    expect(await confirmed.json()).toEqual({ ok: true })
-    const rejected = await post(`/api/mr/pending/${rejectId}/reject`, { keepImage: true })
-    expect(rejected.status).toBe(200)
-    expect(await rejected.json()).toEqual({ ok: true })
-  })
-})
 
 describe('http pending reject refusal', () => {
   test('a decision write that throws answers 422 with the message, like confirm, and decides nothing', async () => {
@@ -74,67 +57,25 @@ describe('http pending validation order', () => {
   })
 })
 
-describe('GET /api/mr/pending order columns', () => {
-  test('the detected object carries the order columns', async () => {
-    const { app, auth, addPending } = await setup()
-    await addPending({},
-      { side: 'sell', orderType: '매도/보통(지정가)', orderPrice: 640700n, orderPriceRead: true, orderedShares: 44, orderTime: '22:00:25' })
-    await addPending()
-    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
-    expect(rows[0].detected).toMatchObject({ orderType: '매도/보통(지정가)', orderPrice: '640700', orderedShares: 44 })
-    expect(Object.keys(rows[0]).filter((k) => k.startsWith('detected') && k !== 'detected')).toEqual([])
-    expect(rows[1].detected).toBeNull()
-  })
-})
-
 describe('GET /api/mr/pending needsBucket and today', () => {
   const SELL = { side: 'sell', shares: 10, price: 965000n, filledOn: '2026-11-10' }
   const STOP = { orderType: '매도/STOP(시장가)', orderPrice: 0n, orderPriceRead: true, orderedShares: 10 }
   const list = async (app: any, auth: Record<string, string>) => (await app.request('/api/mr/pending', { headers: auth })).json()
 
-  test('an untyped sell among two possible buckets needs one; the typed sell and a buy do not', async () => {
+  test('an untyped sell among two possible buckets needs one; a typed sell, a buy and a sell dated after today do not; every row carries the server date', async () => {
     const { f, app, auth, runId, addPending } = await setup()
     await seedTwoHeldBuckets(f, runId)
     await addPending(SELL)
     await addPending(SELL, { side: 'sell', ...STOP })
     await addPending({ side: 'buy', shares: 3 })
-    const rows = await list(app, auth)
-    expect(rows.map((r: any) => r.needsBucket)).toEqual([true, false, false])
-  })
-
-  test('a sell dated after today never needs a bucket', async () => {
-    const { f, app, auth, runId, addPending } = await setup()
-    await seedTwoHeldBuckets(f, runId)
     await addPending({ ...SELL, filledOn: '2026-11-11' })
     const rows = await list(app, auth)
-    expect(rows.map((r: any) => [r.filledOn, r.needsBucket])).toEqual([['2026-11-11', false]])
+    expect(rows.map((r: any) => r.needsBucket)).toEqual([true, false, false, false])
+    expect(rows.map((r: any) => r.today)).toEqual(Array(4).fill('2026-11-10'))
+    expect(rows[3].filledOn).toBe('2026-11-11')
   })
 
-  test('a failing dry run is logged, that run lists needsBucket false and the list answers 200', async () => {
-    const { f, app, auth, runId, addPending } = await setup()
-    await seedTwoHeldBuckets(f, runId)
-    await addPending(SELL)
-    f.repos.orderRepo.listForRunFrom = async () => { throw new Error('db down') }
-    const logged = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const res = await app.request('/api/mr/pending', { headers: auth })
-      expect(res.status).toBe(200)
-      expect((await res.json()).map((r: any) => r.needsBucket)).toEqual([false])
-      expect(logged).toHaveBeenCalledTimes(1)
-    } finally {
-      logged.mockRestore()
-    }
-  })
-
-  test('every row carries the server date', async () => {
-    const { app, auth, addPending } = await setup()
-    await addPending()
-    await addPending(SELL)
-    const rows = await list(app, auth)
-    expect(rows.map((r: any) => r.today)).toEqual(['2026-11-10', '2026-11-10'])
-  })
-
-  test('a row whose run is gone is listed with needsBucket false and nothing is loaded for it', async () => {
+  test('a row whose run is gone is listed with no buckets, the default cost ppm and needsBucket false, and nothing is loaded for it', async () => {
     const { f, app, auth, runId, addPending } = await setup()
     await f.repos.pendingRepo.insert({ runId: 999, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: '2026-11-10', status: 'pending' })
     await addPending()
@@ -145,19 +86,9 @@ describe('GET /api/mr/pending needsBucket and today', () => {
     f.repos.bucketRepo.loadState = async (id: number) => { stateCalls.push(id); return loadState(id) }
     f.repos.orderRepo.listForRunFrom = async (id: number, from: string) => { orderCalls.push(id); return listForRunFrom(id, from) }
     const rows = await list(app, auth)
-    expect(rows[0]).toMatchObject({ runId: 999, needsBucket: false })
+    expect(rows[0]).toMatchObject({ runId: 999, needsBucket: false, heldBuckets: [], costPpm: makeDeps(f).defaultSettings.defaultCostPpm })
     expect(stateCalls).toEqual([runId])
     expect(orderCalls).toEqual([])
-  })
-
-  test('a row captured before the order columns existed lists and confirms', async () => {
-    const { f, app, auth, runId, addPending, post } = await setup()
-    f.states.set(runId, applyBuyFill(f.states.get(runId)!, 3, 10, 1_000_000n, 0, '2026-11-01'))
-    const pid = await addPending({ ...SELL, shares: 3 })
-    const rows = await list(app, auth)
-    expect(rows[0].detected).toBeNull()
-    expect(typeof rows[0].needsBucket).toBe('boolean')
-    expect((await post(`/api/mr/pending/${pid}/confirm`)).status).toBe(200)
   })
 })
 

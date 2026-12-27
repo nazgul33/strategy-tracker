@@ -26,8 +26,8 @@ describe('a booked fill remembers the order it was booked with (#102)', () => {
   })
 
   test('a target keeps its order price', async () => {
-    const { f } = await confirmed({ side: 'sell', ticker: 'AAPL', shares: 10, price: '103.00', date: D, orderType: '매도/LOC', orderPrice: '102.5000', orderedShares: 10 }, null, 'FILL-TARGET')
-    expect(lastFill(f)).toMatchObject({ orderType: 'target', orderPrice: parseUsd('102.50'), orderedShares: 10 })
+    const { f } = await confirmed({ side: 'sell', ticker: 'AAPL', shares: 10, price: '103.00', date: D, orderType: '매도/LOC', orderPrice: '102.5000', orderedShares: 10, orderTime: '22:01:02' }, null, 'FILL-TARGET')
+    expect(lastFill(f)).toMatchObject({ orderType: 'target', orderPrice: parseUsd('102.50'), orderedShares: 10, orderTime: '22:01:02' })
   })
 
   test('an unreadable order type is stored as unknown, with the values it came with', async () => {
@@ -51,11 +51,6 @@ describe('a booked fill remembers the order it was booked with (#102)', () => {
   test('a confirmed buy stores its order evidence and order time', async () => {
     const { f } = await confirmed({ side: 'buy', ticker: 'AAPL', shares: 3, price: '50.00', date: D, orderType: '매수/LOC', orderPrice: '50.0000', orderedShares: 3, orderTime: '22:00:25' }, null, 'FILL-BUY')
     expect(lastFill(f)).toMatchObject({ side: 'buy', source: 'capture', orderType: 'unknown', orderPrice: parseUsd('50.00'), orderedShares: 3, orderTime: '22:00:25' })
-  })
-
-  test('a confirmed sell stores its order time', async () => {
-    const { f } = await confirmed({ side: 'sell', ticker: 'AAPL', shares: 10, price: '103.00', date: D, orderType: '매도/LOC', orderPrice: '103.0000', orderedShares: 10, orderTime: '22:01:02' }, null, 'FILL-SELL-TIME')
-    expect(lastFill(f)).toMatchObject({ orderType: 'target', orderTime: '22:01:02' })
   })
 
   test('a buy read without an order time stores null for it', async () => {

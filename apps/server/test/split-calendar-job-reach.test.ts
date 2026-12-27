@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { SPLIT_CALENDAR_READ_AT, calendarStale, fromOf } from '../src/pipeline/split-calendar'
+import { SPLIT_CALENDAR_READ_AT, fromOf } from '../src/pipeline/split-calendar'
 import { FOUR_15, listed, setup } from './split-calendar-fixture'
 
 // The job reads on 2026-12-16 at 04:15 New York; the table already holds a row, so no read is "the first".
@@ -32,12 +32,5 @@ describe('how far back a read asks', () => {
 
   test('a future read time asks 14 days back', () => {
     expect(fromOf('2026-12-16', '2026-12-20T14:15:00.000Z', false)).toBe('2026-12-02')
-  })
-})
-
-describe('a future read time', () => {
-  test('is stale', () => {
-    expect(calendarStale('2026-12-17T09:15:00Z', FOUR_15)).toBe(true)
-    expect(calendarStale(FOUR_15.toISOString(), FOUR_15)).toBe(false)
   })
 })

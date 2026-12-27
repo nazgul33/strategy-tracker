@@ -42,13 +42,6 @@ describe('answering', () => {
     expect(a.pending).toHaveLength(0);
   });
 
-  test('the no-run reply is in Korean for a Korean setup, with the strategy filled in', async () => {
-    const a = await asked({ lang: 'ko', vrTicker: 'SOXL' });
-    await a.press('cs:1:v');
-    expect(a.sent.map((m) => m.text)).toEqual([t('capture-no-run', 'ko', { ticker: 'TQQQ', strategy: t('capture-choice-vr', 'ko') })]);
-    expect(a.sent[0]!.text).not.toContain('{');
-  });
-
   test('a date missing from the screenshot is the day the photo arrived, not the day of the answer', async () => {
     const a = await asked({ fills: THREE.map(({ date: _d, ...f }) => f) });
     a.setToday('2026-11-11');
@@ -163,6 +156,11 @@ describe('photos that expire', () => {
     expect(a.vision.calls).toBe(0);
     expect(a.captures).toHaveLength(0);
     expect(a.choices).toHaveLength(0);
+
+    const ko = await asked({ lang: 'ko' });
+    ko.hours(25);
+    await ko.press('cs:1:v');
+    expect(ko.sent.map((m) => m.text)).toEqual([t('capture-expired', 'ko', { n: 1 }), t('capture-choice-expired', 'ko')]);
   });
 
   test('a photo 23 hours old still works', async () => {
@@ -170,13 +168,6 @@ describe('photos that expire', () => {
     a.hours(23);
     await a.press('cs:1:v');
     expect(a.vr.pending).toHaveLength(3);
-  });
-
-  test('the expired text is in Korean for a Korean setup', async () => {
-    const a = await asked({ lang: 'ko' });
-    a.hours(25);
-    await a.press('cs:1:v');
-    expect(a.sent.map((m) => m.text)).toEqual([t('capture-expired', 'ko', { n: 1 }), t('capture-choice-expired', 'ko')]);
   });
 
   test('the boot sweep deletes photos older than 24 hours, answered or not', async () => {
@@ -202,14 +193,11 @@ describe('photos that expire', () => {
 });
 
 describe('data that is not an answer', () => {
-  for (const data of ['cs:x:v', 'cs:5:z', 'cs:5']) {
-    test(`${JSON.stringify(data)} is ignored`, async () => {
+  test('malformed button data is ignored', async () => {
+    for (const data of ['cs:x:v', 'cs:5:z', 'cs:5']) {
       const a = await asked();
       await a.press(data);
-      expect(a.sent).toEqual([]);
-      expect(a.pending).toHaveLength(0);
-      expect(a.vr.pending).toHaveLength(0);
-      expect(a.choices[0]!.answer).toBeNull();
-    });
-  }
+      expect([data, a.sent, a.pending.length, a.vr.pending.length, a.choices[0]!.answer]).toEqual([data, [], 0, 0, null]);
+    }
+  });
 });

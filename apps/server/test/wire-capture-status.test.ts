@@ -87,20 +87,17 @@ describe('capture status and orders', () => {
     );
   });
 
-  test('onOrders renders the run header in Korean', async () => {
+  test('onOrders renders the run header in Korean, and names a missing run', async () => {
     const h = makeOrdersCapture({ runs: [activeRun(1, 'NVDA')], lang: 'ko' });
     const order: OrderRecord = { id: 1, runId: 1, bucketIdx: 0, kind: 'buy_loc', limitPrice: parseUsd('170.00'), shares: 10, tradeDate: '2026-11-10', status: 'open', skipReason: null, cancelReason: null, reportedAt: null };
     h.repos.orderRepo.listOpenForDate = async () => [order];
     await h.handlers.onOrders('777');
     expect(h.sent[0]!.text).toBe('런 #1 NVDA\n#1 buy_loc 10주 @ $170.00');
-  });
 
-  test('onOrders names a missing run in Korean', async () => {
-    const h = makeOrdersCapture({ runs: [], lang: 'ko' });
-    const order: OrderRecord = { id: 3, runId: 9, bucketIdx: 0, kind: 'buy_loc', limitPrice: parseUsd('50.00'), shares: 1, tradeDate: '2026-11-10', status: 'open', skipReason: null, cancelReason: null, reportedAt: null };
-    h.repos.orderRepo.listOpenForDate = async () => [order];
-    await h.handlers.onOrders('777');
-    expect(h.sent[0]!.text).toBe('런 #9\n#3 buy_loc 1주 @ $50.00');
+    const gone = makeOrdersCapture({ runs: [], lang: 'ko' });
+    gone.repos.orderRepo.listOpenForDate = async () => [{ ...order, id: 3, runId: 9, limitPrice: parseUsd('50.00'), shares: 1 }];
+    await gone.handlers.onOrders('777');
+    expect(gone.sent[0]!.text).toBe('런 #9\n#3 buy_loc 1주 @ $50.00');
   });
 });
 

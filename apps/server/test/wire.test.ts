@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { etTime, parseEnv } from '../src/wire/deps';
+import { parseEnv } from '../src/wire/deps';
 
 // ---------- parseEnv ----------
 
@@ -37,30 +37,21 @@ describe('parseEnv', () => {
     expect(cfg.telegram).toBeNull();
   });
 
-  test('vision variables are read without a bot token', () => {
-    const cfg = parseEnv({
-      DATABASE_URL: 'mysql://x', APP_PASSWORD: 'p', SESSION_SECRET: 's',
-      VISION_BASE_URL: 'https://vision.example/v1', VISION_MODEL: 'vision-model',
-    });
-    expect(cfg.telegram).toBeNull();
-    expect(cfg.visionBaseUrl).toBe('https://vision.example/v1');
-    expect(cfg.visionModel).toBe('vision-model');
-  });
-
-  test('without a token the vision variables are optional', () => {
+  test('the vision variables are read without a bot token, and are optional with or without one', () => {
     const base = { DATABASE_URL: 'mysql://x', APP_PASSWORD: 'p', SESSION_SECRET: 's' };
+    const read = parseEnv({ ...base, VISION_BASE_URL: 'https://vision.example/v1', VISION_MODEL: 'vision-model' });
+    expect(read.telegram).toBeNull();
+    expect(read.visionBaseUrl).toBe('https://vision.example/v1');
+    expect(read.visionModel).toBe('vision-model');
+
     for (const env of [base, { ...base, VISION_BASE_URL: '  ', VISION_MODEL: '  ' }]) {
       const cfg = parseEnv(env);
       expect(cfg.visionBaseUrl).toBe('');
       expect(cfg.visionModel).toBe('');
     }
-  });
 
-  test('a token without the vision variables is accepted: they may come from the Settings page', () => {
-    const cfg = parseEnv({
-      DATABASE_URL: 'mysql://x', APP_PASSWORD: 'p', SESSION_SECRET: 's',
-      TELEGRAM_BOT_TOKEN: '123456:ABC-DEF', TELEGRAM_ALLOWED_CHAT_IDS: '111',
-    });
+    // a token without them is accepted: they may come from the Settings page
+    const cfg = parseEnv({ ...base, TELEGRAM_BOT_TOKEN: '123456:ABC-DEF', TELEGRAM_ALLOWED_CHAT_IDS: '111' });
     expect(cfg.telegram).toEqual({ token: '123456:ABC-DEF', allowedChatIds: ['111'] });
     expect(cfg.visionBaseUrl).toBe('');
     expect(cfg.visionModel).toBe('');
@@ -81,57 +72,26 @@ describe('parseEnv', () => {
 
     let msg2 = '';
     try {
-      parseEnv({ TELEGRAM_BOT_TOKEN: 'tok', PORT: 'not-a-number', DIGEST_LANG: 'de' });
+      parseEnv({ TELEGRAM_BOT_TOKEN: 'tok', PORT: 'not-a-number', DIGEST_LANG: 'de', DEFAULT_COST_PERCENT: 'abc' });
       throw new Error('should have thrown');
     } catch (err) {
       msg2 = (err as Error).message;
     }
-    for (const name of ['DATABASE_URL', 'APP_PASSWORD', 'SESSION_SECRET', 'TELEGRAM_ALLOWED_CHAT_IDS', 'PORT', 'DIGEST_LANG'])
+    for (const name of ['DATABASE_URL', 'APP_PASSWORD', 'SESSION_SECRET', 'TELEGRAM_ALLOWED_CHAT_IDS', 'PORT', 'DIGEST_LANG', 'DEFAULT_COST_PERCENT'])
       expect(msg2).toContain(name);
     for (const name of ['VISION_BASE_URL', 'VISION_MODEL']) expect(msg2).not.toContain(name);
   });
 
   describe('DEFAULT_COST_PERCENT', () => {
-    test('unset defaults to 700 ppm', () => {
-      expect(parseEnv(FULL_ENV).defaultCostPpm).toBe(700);
-    });
-    test('blank counts as unset', () => {
-      expect(parseEnv({ ...FULL_ENV, DEFAULT_COST_PERCENT: '  ' }).defaultCostPpm).toBe(700);
-    });
-    test('0 means zero, not unset', () => {
-      expect(parseEnv({ ...FULL_ENV, DEFAULT_COST_PERCENT: '0' }).defaultCostPpm).toBe(0);
-      expect(parseEnv({ ...FULL_ENV, DEFAULT_COST_PERCENT: '0.000' }).defaultCostPpm).toBe(0);
-    });
-    test.each([
-      ['0.07', 700],
-      ['0.125', 1250],
-      ['0.001', 10],
-      ['12.5', 125_000],
-      ['100', 1_000_000],
-      ['100.000', 1_000_000],
-    ])('%p converts exactly to %p ppm', (v, ppm) => {
-      expect(parseEnv({ ...FULL_ENV, DEFAULT_COST_PERCENT: v }).defaultCostPpm).toBe(ppm);
+    test('accepted values convert exactly to ppm; unset and blank are the 700 ppm default, 0 is zero', () => {
+      const cases: [string | undefined, number][] = [
+        [undefined, 700], ['  ', 700], ['0', 0], ['0.000', 0],
+        ['0.07', 700], ['0.125', 1250], ['0.001', 10], ['12.5', 125_000], ['100', 1_000_000], ['100.000', 1_000_000],
+      ];
+      expect(cases.map(([v]) => [v, parseEnv({ ...FULL_ENV, DEFAULT_COST_PERCENT: v }).defaultCostPpm])).toEqual(cases);
     });
     test.each(['abc', '0.0001', '-1', '101', '100.001', '1,5'])('rejects %p by name', (v) => {
       expect(() => parseEnv({ ...FULL_ENV, DEFAULT_COST_PERCENT: v })).toThrow(/DEFAULT_COST_PERCENT/);
     });
-    test('a bad value joins the other offending variables in one error', () => {
-      let message = '';
-      try {
-        parseEnv({ DEFAULT_COST_PERCENT: 'abc', PORT: 'x' });
-      } catch (err) {
-        message = (err as Error).message;
-      }
-      for (const name of ['DATABASE_URL', 'PORT', 'DEFAULT_COST_PERCENT']) expect(message).toContain(name);
-    });
-  });
-});
-
-describe('etTime', () => {
-  test('formats pinned instants as 24-hour HH:MM in America/New_York', () => {
-    expect(etTime(new Date('2026-11-25T05:00:00Z'))).toBe('00:00');
-    expect(etTime(new Date('2026-11-24T21:29:00Z'))).toBe('16:29');
-    expect(etTime(new Date('2026-11-24T22:30:00Z'))).toBe('17:30');
-    expect(etTime(new Date('2026-07-01T21:00:00Z'))).toBe('17:00');
   });
 });

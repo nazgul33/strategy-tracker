@@ -36,6 +36,8 @@ describe('broker accounts: edit', () => {
       accountNumber: ACCOUNT_NUMBER, credentials: { appKey: 'NEWKEY-abcdef12', appSecret: APP_SECRET },
     })
     expect(out.hasSecret).toEqual({ appKey: true, appSecret: true })
+    expect(h.lines.at(-1)).toBe(`account ${id} edited`)
+    expect(h.lines.join('\n')).not.toContain('NEWKEY')
   })
 
   test('a new MAC address clears the token and the check', async () => {
@@ -54,13 +56,6 @@ describe('broker accounts: edit', () => {
     expect(out.accountLast4).toBe('7766')
   })
 
-  test('the same values again clear nothing', async () => {
-    const { h, id } = await withToken()
-    const out = await h.service.edit(id, { credentials: { appKey: APP_KEY, macAddress: MAC } })
-    expect(await h.repo.getToken(id)).not.toBeNull()
-    expect(out.lastCheck).not.toBeNull()
-  })
-
   test('an edit that supplies every secret and the number re-seals without opening the old one, so it clears', async () => {
     const { h, id } = await withToken()
     const out = await h.service.edit(id, { accountNumber: ACCOUNT_NUMBER, credentials: { appKey: APP_KEY, appSecret: APP_SECRET } })
@@ -68,12 +63,14 @@ describe('broker accounts: edit', () => {
     expect(out.lastCheck).toBeNull()
   })
 
-  test('a nickname change keeps the token and the check', async () => {
+  test('the same values again, or a new nickname, keep the token and the check', async () => {
     const { h, id } = await withToken()
-    const out = await h.service.edit(id, { nickname: 'Renamed' })
-    expect(out.nickname).toBe('Renamed')
-    expect(await h.repo.getToken(id)).not.toBeNull()
-    expect(out.lastCheck).not.toBeNull()
+    for (const body of [{ credentials: { appKey: APP_KEY, macAddress: MAC } }, { nickname: 'Renamed' }]) {
+      const out = await h.service.edit(id, body)
+      expect(await h.repo.getToken(id)).not.toBeNull()
+      expect(out.lastCheck).not.toBeNull()
+    }
+    expect((await h.service.list()).accounts[0]!.nickname).toBe('Renamed')
   })
 
   test('edit drops the cached session', async () => {
@@ -92,12 +89,5 @@ describe('broker accounts: edit', () => {
     expect(await code(() => h.service.edit(second.id, { nickname: 'Main US' }))).toEqual([409, 'nickname-taken'])
     expect(await code(() => h.service.edit(second.id, { credentials: { appKey: APP_KEY } }))).toEqual([409, 'credential-taken'])
     expect(await code(() => h.service.edit(id, { nickname: 'Main US' }))).toBeNull()
-  })
-
-  test('an edit logs one line without values', async () => {
-    const { h, id } = await withToken()
-    await h.service.edit(id, { credentials: { appKey: 'NEWKEY-abcdef12' } })
-    expect(h.lines.at(-1)).toBe(`account ${id} edited`)
-    expect(h.lines.join('\n')).not.toContain('NEWKEY')
   })
 })

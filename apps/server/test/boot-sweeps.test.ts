@@ -3,40 +3,45 @@ import { runBootSweeps } from '../src/wire/boot-sweeps'
 import { makeRepos, now } from './boot-sweeps-fixture'
 
 describe('runBootSweeps', () => {
-  test('a failing draft sweep still runs the screenshot sweep, and neither throws', async () => {
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos, orphanCalls } = makeRepos({ sweepDrafts: async () => { throw new Error('lock timeout') } })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
-      expect(err).toHaveBeenCalledTimes(1)
-      expect(orphanCalls()).toBe(1)
-    } finally {
-      err.mockRestore()
-      log.mockRestore()
+  test('a failing step is logged, not thrown, and the other steps still run', async () => {
+    const boom = async (): Promise<never> => { throw new Error('db down') }
+    const expired = [{ chatId: 'a', unanswered: 2 }]
+    const counts = [{ chatId: 'a', count: 2 }]
+    const steps = [
+      ['sweepDrafts', 'sim draft sweep failed (continuing):'],
+      ['sweepOrphans', 'screenshot sweep failed (continuing):'],
+      ['deleteOlderThan', 'expired question sweep failed (continuing):'],
+      ['sweepPendingDelivery', 'IB delivery sweep failed (continuing):'],
+      ['requeueUnfinished', 'screenshot re-queue failed (continuing):'],
+    ] as const
+    for (const [step, line] of steps) {
+      const err = spyOn(console, 'error').mockImplementation(() => {})
+      const log = spyOn(console, 'log').mockImplementation(() => {})
+      try {
+        let delivery = 0
+        const { repos, calls, choiceCutoffs } = makeRepos({
+          deleteOlderThan: async () => expired, requeueUnfinished: async () => counts, sweepPendingDelivery: async () => { delivery++; return 0 },
+          [step]: step === 'sweepPendingDelivery' ? async () => { delivery++; return boom() } : boom,
+        })
+        const swept = await runBootSweeps(repos, now)
+        expect([step, swept]).toEqual([step, { expiredChoices: step === 'deleteOlderThan' ? [] : expired, requeued: step === 'requeueUnfinished' ? [] : counts }])
+        expect([step, calls, choiceCutoffs.length, delivery]).toEqual([step, ['sweepDrafts', 'sweepOrphans', 'requeueUnfinished'], 1, 1])
+        expect(err).toHaveBeenCalledTimes(1)
+        expect(String(err.mock.calls[0]![0])).toContain(line)
+      } finally {
+        err.mockRestore()
+        log.mockRestore()
+      }
     }
   })
 
-  test('a failing screenshot sweep is logged, not thrown', async () => {
-    const err = spyOn(console, 'error').mockImplementation(() => {})
+  test('the swept capture ids and the undelivered IB orders messages are logged', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
-      const { repos } = makeRepos({ sweepOrphans: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
-      expect(err).toHaveBeenCalledTimes(1)
-    } finally {
-      err.mockRestore()
-      log.mockRestore()
-    }
-  })
-
-  test('swept capture ids are logged', async () => {
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos } = makeRepos({ sweepOrphans: async () => [3, 9] })
+      const { repos } = makeRepos({ sweepOrphans: async () => [3, 9], sweepPendingDelivery: async () => 2 })
       await runBootSweeps(repos, now)
-      const lines = log.mock.calls.map((c) => String(c[0]))
-      expect(lines.some((l) => l.includes('3, 9'))).toBe(true)
+      expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('3, 9'))).toBe(true)
+      expect(log).toHaveBeenCalledWith('[main] marked 2 unfinished IB orders message(s) undelivered')
     } finally {
       log.mockRestore()
     }
@@ -60,28 +65,13 @@ describe('runBootSweeps', () => {
     }
   })
 
-  test('nothing is logged about screenshots when none was unanswered', async () => {
+  test('nothing is logged about screenshots or the delivery when there was nothing', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
-      const { repos } = makeRepos()
-      await runBootSweeps(repos, now)
-      expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('screenshot'))).toBe(false)
+      await runBootSweeps(makeRepos().repos, now)
+      const lines = log.mock.calls.map((c) => String(c[0]))
+      expect(lines.some((l) => l.includes('screenshot') || l.includes('undelivered'))).toBe(false)
     } finally {
-      log.mockRestore()
-    }
-  })
-
-  test('a failing question sweep is logged, not thrown, and the other steps still ran', async () => {
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos, calls } = makeRepos({ deleteOlderThan: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
-      expect(err).toHaveBeenCalledTimes(1)
-      expect(String(err.mock.calls[0]![0])).toContain('expired question sweep failed (continuing):')
-      expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'requeueUnfinished'])
-    } finally {
-      err.mockRestore()
       log.mockRestore()
     }
   })
@@ -96,57 +86,6 @@ describe('runBootSweeps', () => {
       expect(calls.at(-1)).toBe('requeueUnfinished')
       expect(log).toHaveBeenCalledWith('[main] re-queued 3 unfinished screenshot(s)')
     } finally {
-      log.mockRestore()
-    }
-  })
-
-  test('a failing re-queue is logged and returns none, and the other steps still ran', async () => {
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const counts = [{ chatId: 'a', unanswered: 2 }]
-      const { repos } = makeRepos({ requeueUnfinished: async () => { throw new Error('db down') }, deleteOlderThan: async () => counts })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: counts, requeued: [] })
-      expect(err).toHaveBeenCalledTimes(1)
-      expect(String(err.mock.calls[0]![0])).toContain('screenshot re-queue failed (continuing):')
-    } finally {
-      err.mockRestore()
-      log.mockRestore()
-    }
-  })
-
-  test('the fifth step marks pending rows undelivered and logs the count', async () => {
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos } = makeRepos({ sweepPendingDelivery: async () => 2 })
-      await runBootSweeps(repos, now)
-      expect(log).toHaveBeenCalledWith('[main] marked 2 unfinished IB orders message(s) undelivered')
-    } finally {
-      log.mockRestore()
-    }
-  })
-
-  test('nothing is logged about the delivery when no row was pending', async () => {
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      await runBootSweeps(makeRepos().repos, now)
-      expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('undelivered'))).toBe(false)
-    } finally {
-      log.mockRestore()
-    }
-  })
-
-  test('a failing delivery sweep is logged and the boot goes on', async () => {
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const counts = [{ chatId: 'a', unanswered: 2 }]
-      const { repos } = makeRepos({ sweepPendingDelivery: async () => { throw new Error('db down') }, deleteOlderThan: async () => counts })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: counts, requeued: [] })
-      expect(err).toHaveBeenCalledTimes(1)
-      expect(String(err.mock.calls[0]![0])).toContain('IB delivery sweep failed (continuing):')
-    } finally {
-      err.mockRestore()
       log.mockRestore()
     }
   })

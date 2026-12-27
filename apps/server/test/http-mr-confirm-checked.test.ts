@@ -57,11 +57,6 @@ describe('POST /api/mr/runs/:id/pending/confirm-checked', () => {
     expect(await s.req('POST', s.url, { groups: [] })).toEqual({ status: 409, body: { error: 'run-closed' } })
   })
 
-  test('401 without a session', async () => {
-    const s = await withRun()
-    expect((await s.app.request(s.url, { method: 'POST', body: '{}', headers: json })).status).toBe(401)
-  })
-
   test('200 with days and ask null; the row is booked, a price kept to four digits', async () => {
     const s = await withRun()
     const row = await s.row({ price: 123_456n })

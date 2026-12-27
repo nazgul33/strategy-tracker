@@ -171,19 +171,18 @@ describeIf('db integration: the broker intake', () => {
         expect(after.map((r) => [r.shares, r.price, r.fee, r.status])).toEqual([[6, 600_000n, 5, 'pending'], [4, 600_500n, 0, 'pending']])
       })
 
-      for (const how of ['confirmed', 'rejected'] as const) {
-        test(`${kind}: a row that was ${how} before the retry is not written again`, async () => {
-          const sc = await scenario(kind)
-          await sc.preInsert(2)
-          const [first] = await sc.rows()
-          await sc.flip(first!.id, how)
-          const before = await sc.rows()
-          expect(before.map((r) => r.status)).toEqual([how, 'pending'])
-          expect(await sc.take()).toBe(0)
-          expect(await sc.taken()).toBe(true)
-          expect(await sc.rows()).toEqual(before)
-        })
-      }
+      test(`${kind}: a row that was confirmed or rejected before the retry is not written again`, async () => {
+        const sc = await scenario(kind)
+        await sc.preInsert(2)
+        const [first, second] = await sc.rows()
+        await sc.flip(first!.id, 'confirmed')
+        await sc.flip(second!.id, 'rejected')
+        const before = await sc.rows()
+        expect(before.map((r) => r.status)).toEqual(['confirmed', 'rejected'])
+        expect(await sc.take()).toBe(0)
+        expect(await sc.taken()).toBe(true)
+        expect(await sc.rows()).toEqual(before)
+      })
     }
 
     test('an order whose stored executions fall short of its filled shares is not taken', async () => {

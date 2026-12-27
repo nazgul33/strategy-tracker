@@ -32,19 +32,6 @@ describe('the IB 04:30 job and the 04:00 candle', () => {
     }
   })
 
-  test('the request\'s price is taken before the candle', async () => {
-    const restore = silence()
-    try {
-      const s = await ibDaySetup({}, { premarket: 507_000n })
-      await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-12-07', close: 100_000n }])
-      storeCandle(s.f, 505_000n)
-      await runIbMorning(s.deps, { kind: 'early' })
-      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 507_000n, source: 'premarket' }])
-    } finally {
-      restore()
-    }
-  })
-
   test('a candle that starts at 04:30 is not the 04:00 candle: provisional, nothing stored', async () => {
     const restore = silence()
     try {

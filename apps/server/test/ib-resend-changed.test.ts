@@ -68,12 +68,12 @@ describe('resendIfChanged', () => {
     expect(s.rows()).toEqual([['morning', IB_PREV], ['provisional', IB_TODAY], ['skipped', IB_TODAY], ['resend', IB_TODAY]])
   })
 
-  test.each(['morning', 'resend'] as const)('unchanged: the orders of the day\'s %s row are the plan\'s, so nothing is written', async (kind) => {
+  test('unchanged: the orders of the day\'s morning row are the plan\'s, so nothing is written', async () => {
     const s = await setup()
     await s.log()
-    s.f.ib.logs[0]!.kind = kind
+    s.f.ib.logs[0]!.kind = 'morning'
     expect(await s.changed()).toBeNull()
-    expect(s.rows()).toEqual([[kind, IB_TODAY]])
+    expect(s.rows()).toEqual([['morning', IB_TODAY]])
   })
 
   test('changed: a fill booked after the orders went out moves them, and they are logged once', async () => {

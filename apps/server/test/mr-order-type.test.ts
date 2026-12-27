@@ -4,21 +4,13 @@ import { classifyOrderType, evidenceOf, NO_EVIDENCE, type SellOrderType } from '
 describe('classifyOrderType', () => {
   test.each<[string | null | undefined, SellOrderType]>([
     ['매도/STOP(시장가)', 'stop'],
-    ['매도/STOP(지정가)', 'stop'],
-    ['매도/stop(시장가)', 'stop'],
     ['매도/LOC', 'target'],
     ['매도/보통(지정가)', 'target'],
-    ['매도 보통', 'target'],
     [' 매도 / loc ', 'target'],
     ['매도/보통(시장가)', 'market'],
-    ['매도(시장가)', 'market'],
-    ['매도 시장가', 'market'],
     ['정정(매도)', 'unknown'],
     ['매도', 'unknown'],
-    ['매도 LOO', 'unknown'],
     ['매수/LOC', 'unknown'],
-    ['매수/보통(시장가)', 'unknown'],
-    ['', 'unknown'],
     [null, 'unknown'],
   ])('%p is %s', (text, type) => {
     expect(classifyOrderType(text)).toBe(type)

@@ -136,35 +136,44 @@ describe('a read that lacks few of the upcoming entries, or few of them upcoming
     expect(t.sends).toEqual([])
   })
 
-  test('9 stored and all lacking is applied, as a short list always was', async () => {
-    const { t, out } = await afterAnswer(9, 0)
-    expect(out).toEqual({ rows: 1, announced: 0 })
-    expect(t.cal.rows.filter((r) => r.ticker !== 'ZZZ').map((r) => r.missed)).toEqual(Array(9).fill(1))
-  })
-
   test('only the entries dated today or later count: ten that are past, all lacking, are applied', async () => {
     const { t, out } = await afterAnswer(10, 0, { dated: '2026-12-15' })
     expect(out).toEqual({ rows: 1, announced: 0 })
     expect(t.cal.rows.filter((r) => r.ticker !== 'ZZZ').map((r) => r.missed)).toEqual(Array(10).fill(1))
   })
+})
 
-  test('an entry that already missed is not one the last answers listed: with 13 stored and 3 of them already missed, 6 lacking of the 10 that count is refused', async () => {
-    const t = await setupRefusal()
-    const tickers = Array.from({ length: 13 }, (_, i) => `T${i}`)
-    const rows = t.cal.seed(tickers.map((ticker, i) => ({ ticker, effectiveOn: '2026-12-20' as never, missed: i < 3 ? 1 : 0 })))
-    t.script.answer = [...tickers.slice(3, 7).map((x) => listed(x, '2026-12-20')), listed('ZZZ', '2027-03-01')]
-    const { out, lines } = await t.quiet(() => t.run())
-    expect(out).toBe('refused')
-    expect(lines).toEqual([REFUSED(6, 10, 6)])
-    expect(rows.map((r) => r.missed)).toEqual([1, 1, 1, ...Array(10).fill(0)])
+describe('the refusal question', () => {
+  test('the question names five examples, tracked first, then by day, and "and N more"', async () => {
+    const t = await setupRefusal({ owner: ['T9'] })
+    const day = (i: number) => (i === 11 ? '2026-12-18' : i === 10 ? '2026-12-19' : '2026-12-20')
+    t.cal.seed(Array.from({ length: 12 }, (_, i) => ({ ticker: `T${i}`, effectiveOn: day(i) as never, announcedAt: 1 })))
+    t.script.answer = [listed('ZZZ', '2027-03-01')]
+    expect((await t.quiet(() => t.run())).out).toBe('refused')
+    expect(t.sends).toHaveLength(1)
+    expect(t.sends[0]!.text).toContain(
+      'lacks 12 of the 12 upcoming splits it listed before, for example T9 2026-12-20, T11 2026-12-18, T10 2026-12-19, T0 2026-12-20, T1 2026-12-20 and 7 more. ',
+    )
   })
 
-  test('a refused read leaves the board as it was: the stale judgement still follows the earlier read', async () => {
+  test('a question that reached nobody is asked again by the next refused read', async () => {
     const t = await setupRefusal()
-    t.f.settings[SPLIT_CALENDAR_READ_AT] = '2026-12-15T09:15:00.000Z'
-    t.cal.seed(Array.from({ length: 10 }, (_, i) => ({ ticker: `T${i}`, effectiveOn: '2026-12-20' as never })))
-    t.script.answer = [listed('T0', '2026-12-20')]
+    t.store(10, 4)
+    let down = true
+    const insert = t.f.repos.notificationRepo.insert
+    t.f.repos.notificationRepo.insert = async (n) => {
+      if (down) throw new Error('notifications down')
+      return insert(n)
+    }
     expect((await t.quiet(() => t.run())).out).toBe('refused')
-    expect(t.f.settings[SPLIT_CALENDAR_READ_AT]).toBe('2026-12-15T09:15:00.000Z')
+    const first = t.state()!
+    expect(first.askedAt).toBeNull()
+    expect(questions(t.sends)).toHaveLength(1) // sent to the chat, but no copy was recorded
+    down = false
+    expect((await t.quiet(() => t.run())).out).toBe('refused')
+    expect(questions(t.sends)).toHaveLength(2)
+    expect(t.state()).toMatchObject({ token: first.token, askedAt: '2026-12-16T09:15:00.000Z' })
+    expect((await t.quiet(() => t.run())).out).toBe('refused')
+    expect(questions(t.sends)).toHaveLength(2)
   })
 })

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { at, listed, setup } from './split-calendar-fixture'
 import { quietly } from './split-recorder-fixture'
 
@@ -68,12 +69,13 @@ describe('the split calendar notice', () => {
     expect(t.sent).toEqual(['Split calendar: AAA lists a split on 2026-12-20 whose ratio could not be read ("reverse 1 for 10"). Runs on this ticker: #1 A.'])
   })
 
-  test('the text follows the digest language', async () => {
+  test('the text follows the digest language, the line of the held runs too', async () => {
     const t = await setup({ mr: 'AAA' })
     t.deps.digestLang = 'ko'
-    t.script.answer = [listed('AAA', '2026-12-20')]
+    t.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
+    t.script.answer = [listed('AAA', '2026-12-21')]
     await t.run()
-    expect(t.sent).toEqual(['분할 일정: AAA 2026-12-20에 2대 1 분할. 이 종목의 런: #1 A.'])
+    expect(t.sent).toEqual(['분할 일정: AAA 2026-12-21에 2대 1 분할. 이 종목의 런: #1 A. 2026-12-21에 #1 A 런은 분할 질문에 답할 때까지 보류됩니다.'])
   })
 
   test('a gone entry that was announced is told gone once; one that was never announced is not', async () => {
@@ -118,6 +120,30 @@ describe('the split calendar notice', () => {
     t.clock.now = at('17:15')
     expect(await t.run()).toEqual({ rows: 1, announced: 1 })
     expect(t.cal.rows[0]!.announcedAt).not.toBeNull()
+  })
+
+  test('a failed read still tells an untold entry a failed broadcast left', async () => {
+    const t = await setup({ mr: 'AAA' })
+    t.script.answer = [listed('AAA', '2026-12-20')]
+    const insert = t.deps.repos.notificationRepo.insert
+    t.deps.repos = { ...t.deps.repos, notificationRepo: { insert: async () => { throw new Error('db down') } } }
+    await quietly(async () => expect(await t.run()).toEqual({ rows: 1, announced: 0 }))
+    expect(t.cal.rows[0]!.announcedAt).toBeNull()
+    expect(t.sent).toHaveLength(1) // sent to the chat, but no copy was recorded: nothing is marked
+
+    t.deps.repos = { ...t.deps.repos, notificationRepo: { insert } }
+    t.clock.now = at('17:15')
+    t.script.fail = true
+    await quietly(async () => expect(await t.run()).toBe('failed'))
+    expect(t.asked).toHaveLength(2) // the failing fetch is the only request
+    expect(t.sent).toHaveLength(2)
+    expect(t.sent[1]).toBe('Split calendar: AAA 2-for-1 on 2026-12-20. Runs on this ticker: #1 A.')
+    expect(t.f.notifications).toHaveLength(1)
+    expect(t.cal.rows[0]!.announcedAt).not.toBeNull()
+
+    t.clock.now = at('09:15', '2026-12-17')
+    await quietly(async () => expect(await t.run()).toBe('failed'))
+    expect(t.sent).toHaveLength(2)
   })
 
   test('a mark that cannot be written is logged and the other entries are still told', async () => {

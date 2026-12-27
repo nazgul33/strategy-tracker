@@ -55,39 +55,31 @@ describe('PageErrorBoundary', () => {
     expect(container.querySelector('[data-testid="pageError"]')).toBeNull();
   });
 
-  it('a render error shows the worded card with a Reload page action, and logs the error', async () => {
-    await show('a', d(Boom));
+  it('a render error shows the worded card, logs the error, and Reload page calls the reload action', async () => {
+    let reloads = 0;
+    await show('a', d(Boom), () => {
+      reloads += 1;
+    });
     const card = container.querySelector('[data-testid="pageError"]')!;
     expect(card.getAttribute('role')).toBe('alert');
     expect(card.querySelector('h2')?.textContent).toBe('Something went wrong on this page.');
     expect(card.textContent).toContain('This page could not be shown. The menu still works; reload the page to try again.');
     expect(card.textContent).not.toContain('render exploded');
     expect(logged.some((l) => l.some((x) => String(x).includes('render exploded')))).toBe(true);
-  });
-
-  it('Reload page calls the reload action', async () => {
-    let reloads = 0;
-    await show('a', d(Boom), () => {
-      reloads += 1;
-    });
     const btn = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Reload page')!;
     await act(async () => btn.click());
     expect(reloads).toBe(1);
   });
 
-  it('stays on the card while the reset key is the same, and shows the children again when it changes', async () => {
+  it('stays on the card while the reset key is the same, again when the child throws after a reset, and shows the children once it does not', async () => {
     await show('a', d(Boom));
     expect(container.querySelector('[data-testid="pageError"]')).not.toBeNull();
     await show('a', d('p', { 'data-testid': 'ok' }, 'fine'));
     expect(container.querySelector('[data-testid="pageError"]')).not.toBeNull();
-    await show('b', d('p', { 'data-testid': 'ok' }, 'fine'));
-    expect(container.querySelector('[data-testid="pageError"]')).toBeNull();
-    expect(container.querySelector('[data-testid="ok"]')?.textContent).toBe('fine');
-  });
-
-  it('a child that throws again after a reset shows the card again', async () => {
-    await show('a', d(Boom));
     await show('b', d(Boom));
     expect(container.querySelector('[data-testid="pageError"]')).not.toBeNull();
+    await show('c', d('p', { 'data-testid': 'ok' }, 'fine'));
+    expect(container.querySelector('[data-testid="pageError"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ok"]')?.textContent).toBe('fine');
   });
 });

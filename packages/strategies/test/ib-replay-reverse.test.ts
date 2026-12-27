@@ -29,7 +29,7 @@ describe('ib replay with a reverse threshold', () => {
       kind: 'reverse', reverseReason: 't', reverseDay: 1, reverseAboveTenths: 174,
     })
   })
-  test('a change from 12-09: 12-08 keeps second-half, 12-09 enters reverse', () => {
+  test('a change from 12-09: 12-08 keeps second-half, 12-09 enters reverse; each morning carries its own value', () => {
     const reverse = { openTenths: null, openOnPrice: false, changes: [{ from: '2026-12-09', tenths: 170, onPrice: false }] }
     const m8 = run(t175(), '2026-12-08', reverse)
     expect(m8.kind).toBe('second-half')
@@ -37,17 +37,15 @@ describe('ib replay with a reverse threshold', () => {
     expect(run(t175(), '2026-12-09', reverse)).toMatchObject({
       kind: 'reverse', reverseReason: 't', reverseDay: 1, reverseEnteredOn: '2026-12-09', reverseAboveTenths: 170,
     })
+    expect(run(t175(), '2026-12-08').reverseAboveTenths).toBe(190)
+    expect(run([], '2026-12-07').reverseAboveTenths).toBe(190)
+    expect(run(t175(), '2026-12-08', { openTenths: 160, openOnPrice: false, changes: [] }).reverseAboveTenths).toBe(160)
   })
   test("the exit test uses the morning's value: byT() and exitCloses, a change to 19.5 from 12-10 exits on 12-10", () => {
     expect(run(byT(), '2026-12-10', undefined, exitCloses)).toMatchObject({ kind: 'reverse', reverseDay: 3 })
     const reverse = { openTenths: null, openOnPrice: false, changes: [{ from: '2026-12-10', tenths: 195, onPrice: false }] }
     expect(run(byT(), '2026-12-09', reverse, exitCloses)).toMatchObject({ kind: 'reverse', reverseDay: 2 })
     expect(run(byT(), '2026-12-10', reverse, exitCloses)).toMatchObject({ kind: 'second-half', reverseDay: 0 })
-  })
-  test('reverseAboveTenths is the value of the morning (190 with no schedule)', () => {
-    expect(run(t175(), '2026-12-08').reverseAboveTenths).toBe(190)
-    expect(run([], '2026-12-07').reverseAboveTenths).toBe(190)
-    expect(run(t175(), '2026-12-08', { openTenths: 160, openOnPrice: false, changes: [] }).reverseAboveTenths).toBe(160)
   })
   test('a split that takes every share counts as a sale: the cycle ends on its morning, in reverse mode or not', () => {
     const wipe: IbCorrection = { id: 1, kind: 'split', effectiveOn: '2026-12-09', ratioNum: 1, ratioDen: 1000 }

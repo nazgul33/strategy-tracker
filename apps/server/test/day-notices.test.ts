@@ -89,27 +89,10 @@ describe('pipeline notices survive a failing chat or insert', () => {
       errors.mockRestore()
     }
   })
-
-  test('a closed-day notice that no chat accepts still returns closed', async () => {
-    const { f, deps } = await setup({
-      today: () => '2026-11-26',
-      send: async () => { throw new Error('telegram-down') },
-    })
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      expect(await runMorningPipeline(deps)).toBe('closed')
-      expect(rowsOf(f).map((r) => [r.chatId, r.text])).toEqual([
-        ['c1', 'Market closed (Thanksgiving)'],
-        ['c2', 'Market closed (Thanksgiving)'],
-      ])
-    } finally {
-      errors.mockRestore()
-    }
-  })
 })
 
 describe('reminder and December nudge report their failures', () => {
-  test('failed counts the chats that did not take the notice', async () => {
+  test('failed counts the chats that did not take the notice: 0 when all did, or on a closed day', async () => {
     const { deps } = await setup({ today: () => '2028-12-01', send: async (chatId) => { if (chatId === 'c1') throw new Error('telegram-down') } })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -118,9 +101,6 @@ describe('reminder and December nudge report their failures', () => {
     } finally {
       errors.mockRestore()
     }
-  })
-
-  test('all delivered, or no reminder on a closed day: 0', async () => {
     const open = await setup({ today: () => '2028-12-01' })
     expect(await runReminder(open.deps)).toEqual({ failed: 0 })
     expect(await runDecemberNudge(open.deps)).toEqual({ failed: 0, covered: null })
@@ -154,19 +134,12 @@ describe('a digest longer than one message', () => {
   })
 })
 
-describe('with no Telegram chat every notice leaves one web row', () => {
-  test('conflict', async () => {
+describe('with no Telegram chat a notice leaves one web row', () => {
+  test('a calendar conflict plans nothing', async () => {
     const { f, deps, sent } = await setup({ allowedChatIds: [], crossCheck: async () => ({ agree: false }) })
     expect(await runMorningPipeline(deps)).toBe('conflict')
     expect(sent).toEqual([])
     expect(rowsOf(f)).toEqual([{ runId: null, chatId: 'web', text: CONFLICT }])
     expect(f.orders).toEqual([])
-  })
-
-  test('digest', async () => {
-    const { f, deps, sent } = await setup({ allowedChatIds: [] }, ['TSLA'])
-    expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(sent).toEqual([])
-    expect(f.notifications.map((n) => [n.runId, n.chatId, head(n.text)])).toEqual([[1, 'web', 'T  TSLA']])
   })
 })

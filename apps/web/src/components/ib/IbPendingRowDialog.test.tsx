@@ -101,26 +101,15 @@ describe('IbPendingRowDialog', () => {
     expect(events).toEqual([]);
   });
 
-  const CHECKS: [string, string, string, string, string, string][] = [
-    ['an unreadable price', '3', 'abc', '0.09', '2026-12-07', 'manualInvalidPrice'],
-    ['zero shares', '0', '60.00', '0.09', '2026-12-07', 'manualInvalidQty'],
-    ['shares beyond the server limit', '2147483648', '60.00', '0.09', '2026-12-07', 'ib.invalidSharesLarge'],
-    ['a negative fee', '3', '60.00', '-1', '2026-12-07', 'manualInvalidFee'],
-    ['a malformed date', '3', '60.00', '0.09', '2026-13', 'manualInvalidDate'],
-  ];
-  for (const [name, shares, price, fee, date, key] of CHECKS) {
-    it(`blocks the request for ${name}`, async () => {
-      await mount();
-      await h.type('ibPendingSharesInput', shares);
-      await h.type('ibPendingPriceInput', price);
-      await h.type('ibPendingFeeInput', fee);
-      await h.type('ibPendingDateInput', date);
-      await h.submitForm();
-      expect(calls).toHaveLength(0);
-      expect(h.errorText()).toBe(lookup('en', key));
-      expect(events).toEqual([]);
-    });
-  }
+  // The checks themselves are in ibFillChecks.test.ts.
+  it('blocks the request for an unreadable price', async () => {
+    await mount();
+    await h.type('ibPendingPriceInput', 'abc');
+    await h.submitForm();
+    expect(calls).toHaveLength(0);
+    expect(h.errorText()).toBe(lookup('en', 'manualInvalidPrice'));
+    expect(events).toEqual([]);
+  });
 
   it('sends no fee key when the fee is empty, and the PUT goes to the row', async () => {
     await mount();

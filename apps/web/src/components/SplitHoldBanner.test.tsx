@@ -40,21 +40,14 @@ describe('SplitHoldBanner', () => {
 
   it('Confirm posts kind confirmed with the shares before of the pre-fill, then calls onChanged, and the page\'s remount reads the hold again', async () => {
     await mount();
+    expect(h.viewGets).toBe(1);
     setView(SPLIT_NOTHING);
     await click('splitHoldConfirm');
     expect(posts()).toEqual([
       { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 2500 } },
     ]);
     expect(h.changed).toBe(1);
-    expect(byId('splitHoldBanner')).toBeNull();
-  });
-
-  it('a request that works is followed by one read of the hold, the remount\'s', async () => {
-    await mount();
-    expect(h.viewGets).toBe(1);
-    setView(SPLIT_NOTHING);
-    await click('splitHoldConfirm');
-    expect(h.changed).toBe(1);
+    // one read of the hold follows a request that worked: the remount's
     expect(h.viewGets).toBe(2);
     expect(byId('splitHoldBanner')).toBeNull();
   });
@@ -92,13 +85,6 @@ describe('SplitHoldBanner', () => {
     expect((byId('splitHoldNone') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('no hold and no answer: renders nothing', async () => {
-    setView(SPLIT_NOTHING);
-    await mount();
-    expect(byId('splitHoldBanner')).toBeNull();
-    expect(h.container.textContent).toBe('');
-  });
-
   it('a hold wins over an earlier answer', async () => {
     setView({ ...SPLIT_HELD, answers: [splitAnswer({ id: 1, effectiveOn: '2026-11-01' })] });
     await mount();
@@ -112,11 +98,5 @@ describe('SplitHoldBanner', () => {
     await mount();
     expect(h.container.querySelector('[role="alert"]')).not.toBeNull();
     expect(byId('splitHoldConfirm')).toBeNull();
-  });
-
-  it('is worded in Korean', async () => {
-    await mount('ko');
-    expect([...byId('splitHoldBanner')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['확인', '수치 수정', '분할 아님']);
-    expect(byId('splitHoldText')!.textContent).toContain('2026-12-08');
   });
 });

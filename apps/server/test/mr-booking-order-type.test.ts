@@ -3,7 +3,8 @@ import { parseUsd } from '@st/core/money'
 import { confirmMrPendingFill } from '../src/domain/mr/booking'
 import { seedRead } from './read-seed'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'
-import { D, book43, held1, held43, pair, sellSetup, orderOf, fillsOf, heldShares, lastFill, type Fakes } from './mr-sell-fixture'
+import { D, book43, held1, held43, pair, sellSetup, sellTyped, orderOf, fillsOf, heldShares, lastFill, type Fakes } from './mr-sell-fixture'
+import { ev } from './mr-sell-attribute-fixture'
 
 const STOP = '매도/STOP(시장가)'
 
@@ -28,6 +29,7 @@ describe('a pending sell is attributed by its screenshot order type', () => {
     expect(orderOf(f, 9, 'sell_loc').status).toBe('open')
     expect(orderOf(f, 9, 'stop_sell').status).toBe('open')
     expect(rec.attributions).toEqual([])
+    expect(rec.siblings.map((s) => s.order.id)).toEqual([orderOf(f, 0, 'sell_loc').id])
   })
 
   test('the same row without an order type needs a choice', async () => {
@@ -73,6 +75,33 @@ describe('a pending sell is attributed by its screenshot order type', () => {
     expect(lastFill(f)).toMatchObject({ side: 'buy', bucketIdx: 1 })
     expect(f._stores.orders.every((o) => o.status === 'open')).toBe(true)
     expect(rec.attributions).toEqual([])
+  })
+})
+
+describe('sell attribution to the order of the screenshot\'s type', () => {
+  test('two stops possible: the nearest trigger wins and the alternatives are listed nearest first, whatever the insertion order', async () => {
+    const { f, deps, rec, runId } = await sellSetup(
+      [{ idx: 0, shares: 10, buy: '100.00' }, { idx: 1, shares: 10, buy: '100.00' }, { idx: 2, shares: 10, buy: '100.00' }],
+      [{ idx: 2, kind: 'stop_sell', price: '102.00' }, { idx: 1, kind: 'stop_sell', price: '99.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
+    )
+    await sellTyped(runId, 10, '96.50', deps, ev('stop'))
+    expect(lastFill(f).bucketIdx).toBe(0)
+    expect(orderOf(f, 0, 'stop_sell').status).toBe('filled')
+    expect(orderOf(f, 1, 'stop_sell').status).toBe('open')
+    expect(rec.attributions).toHaveLength(1)
+    expect(rec.attributions[0]).toMatchObject({
+      runId,
+      attribution: {
+        shares: 10,
+        price: parseUsd('96.50'),
+        rule: 'price',
+        chosen: { orderId: orderOf(f, 0, 'stop_sell').id, bucketIdx: 0, kind: 'stop_sell', limitPrice: parseUsd('97.00'), distance: parseUsd('0.50') },
+      },
+    })
+    expect(rec.attributions[0]!.attribution.alternatives).toMatchObject([
+      { bucketIdx: 1, kind: 'stop_sell', limitPrice: parseUsd('99.00'), distance: parseUsd('2.50') },
+      { bucketIdx: 2, kind: 'stop_sell', limitPrice: parseUsd('102.00'), distance: parseUsd('5.50') },
+    ])
   })
 })
 

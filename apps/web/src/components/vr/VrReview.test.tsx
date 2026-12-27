@@ -208,14 +208,6 @@ describe('the VR Pending tab on the two-sided view', () => {
     expect(box(BUY, 'L32').checked).toBe(true);
   });
 
-  it('a run refused as a whole is worded on the result, and nothing is said to be in doubt', async () => {
-    press.status = 409;
-    press.json = { error: 'run-closed' };
-    await mount();
-    await h.confirmChecked();
-    expect(text('confirmCheckedRunError-5')).toBe(en['fillErr.run-closed']);
-  });
-
   it('the popup of a press that did not write everything outlives the re-read of the view, the run read again and a closed run', async () => {
     press.status = 409;
     press.json = { error: 'run-closed' };

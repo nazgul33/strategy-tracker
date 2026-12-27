@@ -55,22 +55,6 @@ describe('SplitHoldBanner', () => {
     ]);
   });
 
-  it('Edit figures refuses figures that are not whole shares of 1 or more and cash of 0 or more, and posts nothing', async () => {
-    await mount();
-    await click('splitHoldEdit');
-    await type('splitHoldEditShares', '0');
-    await click('splitHoldEditSave');
-    expect(byId('splitHoldBanner')!.textContent).toContain('Enter whole shares after (1 or more) and cash in lieu of $0 or more.');
-    await type('splitHoldEditShares', '2.5');
-    await click('splitHoldEditSave');
-    expect(byId('splitHoldBanner')!.textContent).toContain('Enter whole shares after');
-    await type('splitHoldEditShares', '3');
-    await type('splitHoldEditCash', '-1');
-    await click('splitHoldEditSave');
-    expect(posts()).toEqual([]);
-    expect(h.changed).toBe(0);
-  });
-
   it('a hold with no ratio: no Confirm, Edit figures with empty ratio fields, No split; the text says the ratio is unknown', async () => {
     setView(SPLIT_UNREAD);
     await mount();
@@ -91,14 +75,6 @@ describe('SplitHoldBanner', () => {
     await blur('splitHoldEditBefore');
     expect(inputByTestId('splitHoldEditShares').value).toBe('35');
     expect(inputByTestId('splitHoldEditCash').value).toBe('0.00');
-    await type('splitHoldEditAfter', '1');
-    await type('splitHoldEditBefore', '3');
-    await blur('splitHoldEditBefore');
-    expect(inputByTestId('splitHoldEditShares').value).toBe('16');
-    expect(inputByTestId('splitHoldEditCash').value).toBe('20.00');
-    await type('splitHoldEditAfter', '7');
-    await type('splitHoldEditBefore', '10');
-    await blur('splitHoldEditBefore');
     setView(SPLIT_NOTHING);
     await click('splitHoldEditSave');
     expect(posts().map((p) => p.body)).toEqual([
@@ -107,10 +83,13 @@ describe('SplitHoldBanner', () => {
     expect(h.changed).toBe(1);
   });
 
-  it('the server refusals of the ratio are worded', async () => {
+  it('a save without a ratio sends nothing, and the server refusals of the ratio are worded', async () => {
     setView(SPLIT_UNREAD);
     await mount();
     await click('splitHoldEdit');
+    await click('splitHoldEditSave');
+    expect(byId('splitHoldBanner')!.textContent).toContain('Enter the ratio as two whole numbers');
+    expect(posts()).toEqual([]);
     await type('splitHoldEditAfter', '5');
     await type('splitHoldEditBefore', '5');
     await blur('splitHoldEditBefore');
@@ -122,20 +101,6 @@ describe('SplitHoldBanner', () => {
     await click('splitHoldEditSave');
     expect(byId('splitHoldBanner')!.textContent).toContain('Enter the ratio as two whole numbers');
     expect(byId('splitHoldEditSave')).not.toBeNull();
-  });
-
-  it('a hold with no ratio: No split posts kind none', async () => {
-    setView(SPLIT_UNREAD);
-    await mount();
-    setView(SPLIT_NOTHING);
-    await click('splitHoldNone');
-    expect(posts().map((p) => p.body)).toEqual([{ effectiveOn: SPLIT_DAY, kind: 'none', sharesBefore: 50 }]);
-  });
-
-  it('a hold with no ratio and no shares before the split offers only No split', async () => {
-    setView({ ...SPLIT_UNREAD, prefill: { ...SPLIT_UNREAD.prefill!, sharesBefore: 0 } });
-    await mount();
-    expect([...byId('splitHoldBanner')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['No split']);
   });
 
   it('a run with no shares before the split has no figures to edit', async () => {

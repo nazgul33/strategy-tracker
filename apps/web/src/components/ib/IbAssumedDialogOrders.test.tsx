@@ -108,11 +108,6 @@ describe('IbAssumedDialog orders', () => {
     expect(dialogText()).toContain('These are the orders sent that day, each marked with what the stored prices say.');
   });
 
-  it('gives a likely market-on-close order with no fill price a line with an empty price and fee', async () => {
-    await mount();
-    expect(line(1)).toEqual(['sell', '4', '', '', 'reverse-sell']);
-  });
-
   it('a tick on an unlikely or an unknown order adds a line at its price and the fee of the rate, and unticking takes it away', async () => {
     await mount();
     await act(async () => tick(1).click());
@@ -193,8 +188,9 @@ describe('IbAssumedDialog orders', () => {
     expect(line(1)).not.toEqual(['buy', '3', '71.8000', '0.15', 'main']);
   });
 
-  it('a market-on-close line left with no price does not book: the price error shows and nothing is sent', async () => {
+  it('gives a likely market-on-close order with no fill price a line with an empty price and fee, which does not book until a price is typed', async () => {
     await mount();
+    expect(line(1)).toEqual(['sell', '4', '', '', 'reverse-sell']);
     await h.submitForm();
     expect(h.errorText()).toBe('Enter a price like 226.81.');
     expect(calls).toHaveLength(0);

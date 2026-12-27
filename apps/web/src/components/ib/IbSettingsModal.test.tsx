@@ -8,7 +8,6 @@ import { alertText, buttonByText, elementByTestId, inputByTestId, setInputValue 
 import { flush } from '../../testing/flush';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { goOffline } from '../../testing/offline';
 import { IB_RUN, IB_SETTINGS } from '../../testing/ib';
 
 GlobalRegistrator.register();
@@ -91,6 +90,12 @@ describe('IbSettingsModal', () => {
     expect(document.querySelector('[data-testid="ibNameInput"]')).toBeNull();
     expect(document.querySelector('[data-testid="ibTickerInput"]')).toBeNull();
     expect(document.activeElement).toBe(inputByTestId('ibPoolInput'));
+    expect(elementByTestId('ibSettingsNote').textContent).toBe(
+      'Splits, the accepted volatility range and the pool apply from the next cycle. ' +
+        'The fee rate changes the current cycle and later ones, never an earlier cycle: fills already booked keep their fees, ' +
+        'and the fees of fills still assumed (days not settled yet) are worked out again at the new rate. ' +
+        'The other settings apply from the next orders.',
+    );
   });
 
   it('prefills a percent with four decimals exactly, so saving it again changes nothing', async () => {
@@ -104,20 +109,14 @@ describe('IbSettingsModal', () => {
     expect(calls[0]!.body).toEqual({ ladderMaxRows: 25 });
   });
 
-  it('says what applies when', () => {
-    expect(elementByTestId('ibSettingsNote').textContent).toBe(
-      'Splits, the accepted volatility range and the pool apply from the next cycle. ' +
-        'The fee rate changes the current cycle and later ones, never an earlier cycle: fills already booked keep their fees, ' +
-        'and the fees of fills still assumed (days not settled yet) are worked out again at the new rate. ' +
-        'The other settings apply from the next orders.',
-    );
-  });
-
-  it('posts nothing when no field changed, and says so', async () => {
+  it('posts nothing when no field changed, and says so; Cancel then closes it without a request', async () => {
     await save();
     expect(calls).toHaveLength(0);
     expect(alertText()).toBe(lookup('en', 'settingsUnchanged'));
     expect(saved).toBe(0);
+    await act(async () => buttonByText('Cancel').click());
+    expect(closed).toBe(1);
+    expect(calls).toHaveLength(0);
   });
 
   it('posts only the field changed: the volatility, not the pool, the other settings or the cost rate', async () => {
@@ -171,15 +170,9 @@ describe('IbSettingsModal', () => {
     });
   });
 
+  // The settings parser's other rows are in ibText.test.ts.
   const CHECKS: [string, string, string, string][] = [
     ['a pool of 0', 'ibPoolInput', '0', 'ib.invalidPool'],
-    ['a volatility range of 0', 'ibVolatilityInput', '0', 'ib.invalidVolatility'],
-    ['a take-profit of 0', 'ibTakeProfitInput', '0', 'ib.invalidTakeProfit'],
-    ['an acceptance range of 100', 'ibAcceptanceInput', '100', 'ib.invalidAcceptance'],
-    ['a first-buy big number that is not a number', 'ibFirstBigInput', 'x', 'ib.invalidFirstBig'],
-    ['a mid-cycle big number with a sign', 'ibMidBigInput', '-1', 'ib.invalidMidBig'],
-    ['a ladder cover of 0', 'ibLadderCoverInput', '0', 'ib.invalidLadderCover'],
-    ['31 ladder rows', 'ibLadderRowsInput', '31', 'ib.invalidLadderRows'],
     ['a reverse threshold at the splits', 'ibReverseAboveInput', '20', 'ib.invalidReverseAbove'],
     ['a cost with four decimals', 'ibCostInput', '0.0705', 'runInvalidCostPpm'],
   ];
@@ -203,14 +196,6 @@ describe('IbSettingsModal', () => {
     expect(saved).toBe(0);
   });
 
-  it('words a network failure and keeps the form open', async () => {
-    goOffline('POST', '/settings');
-    await type('ibLadderRowsInput', '25');
-    await save();
-    expect(alertText()).toBe(lookup('en', 'errNetwork'));
-    expect(saved).toBe(0);
-  });
-
   it('shows the saved view with Close after a successful save', async () => {
     await type('ibLadderRowsInput', '25');
     await save();
@@ -223,11 +208,5 @@ describe('IbSettingsModal', () => {
     expect(document.querySelector('[data-testid="ibPoolInput"]')).toBeNull();
     await act(async () => buttonByText('Close').click());
     expect(closed).toBe(1);
-  });
-
-  it('Cancel closes it without a request', async () => {
-    await act(async () => buttonByText('Cancel').click());
-    expect(closed).toBe(1);
-    expect(calls).toHaveLength(0);
   });
 });

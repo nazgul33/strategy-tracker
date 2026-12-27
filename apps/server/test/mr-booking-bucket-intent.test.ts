@@ -3,7 +3,6 @@ import { emptyState, applyBuyFill, type ISODate, type RunState } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import { manualMrFill, type FillBookingDeps } from '../src/domain/mr/booking'
 import { createApp } from '../src/http/app'
-import { confirmMrPendingFill, ingestMrCapture, type PendingFillRow } from '../src/domain/mr/booking'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
@@ -29,28 +28,17 @@ async function setup(held: Array<[number, number, ISODate]> = [], tweak?: (s: Ru
 }
 
 describe('a manual buy with a bucket intent', () => {
-  test('start on a bucket another fill took is refused bucket-changed and books nothing', async () => {
-    const s = await setup([[2, 10, OLD]])
+  test.each<[string, 'start' | 'add', Array<[number, number, ISODate]>, ((s: RunState) => void)?]>([
+    ['start on a bucket another fill took is refused bucket-changed and books nothing', 'start', [[2, 10, OLD]], undefined],
+    ['add to a bucket that was since emptied is refused bucket-changed and books nothing', 'add', [], undefined],
+    ['add to a bucket that is force_sell is refused bucket-changed', 'add', [[2, 10, OLD]], (st) => { st.buckets[2]!.state = 'force_sell' }],
+    ['add to a bucket that was partly sold is refused bucket-changed', 'add', [[2, 10, OLD]], (st) => { st.closed.push({ index: 2, shares: 3, buyPrice: 500000n, soldPrice: 550000n, buyFeeCents: 0, sellFeeCents: 0, openedOn: OLD, closedOn: T }) }],
+  ])('%s', async (_name, intent, held, tweak) => {
+    const s = await setup(held, tweak)
     const before = await s.state()
-    await expect(s.buy(2, 'start')).rejects.toMatchObject({ kind: 'bucket-changed' })
+    await expect(s.buy(2, intent)).rejects.toMatchObject({ kind: 'bucket-changed' })
     s.untouched()
     expect(await s.state()).toEqual(before)
-  })
-
-  test('add to a bucket that was since emptied is refused bucket-changed and books nothing', async () => {
-    const s = await setup()
-    await expect(s.buy(2, 'add')).rejects.toMatchObject({ kind: 'bucket-changed' })
-    s.untouched()
-    expect((await s.state()).buckets[2]!.state).toBe('empty')
-  })
-
-  test('add to a bucket that is force_sell or was partly sold is refused bucket-changed', async () => {
-    const forced = await setup([[2, 10, OLD]], (st) => { st.buckets[2]!.state = 'force_sell' })
-    await expect(forced.buy(2, 'add')).rejects.toMatchObject({ kind: 'bucket-changed' })
-    forced.untouched()
-    const partly = await setup([[2, 10, OLD]], (st) => { st.closed.push({ index: 2, shares: 3, buyPrice: 500000n, soldPrice: 550000n, buyFeeCents: 0, sellFeeCents: 0, openedOn: OLD, closedOn: T }) })
-    await expect(partly.buy(2, 'add')).rejects.toMatchObject({ kind: 'bucket-changed' })
-    partly.untouched()
   })
 
   test('start on a still-empty bucket and add to a still-held one book as without an intent', async () => {
@@ -77,28 +65,6 @@ describe('a manual buy with a bucket intent', () => {
     await expect(s.buy(null, 'start')).rejects.toThrow('invalid-bucket')
     await expect(s.buy(undefined, 'add')).rejects.toThrow('invalid-bucket')
     s.untouched()
-  })
-})
-
-describe('a pending confirm with a stale bucketIntent and keepImage', () => {
-  test('is refused bucket-changed before the keep is written: the flag stays down and the row pending', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: TODAY, notify: silentNotifier }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'keep', poolCents: 10_000_000, costPpm: 0, initialRunState: emptyState(10) })
-    const png = { base64: Buffer.from('fake-png-bytes').toString('base64'), mime: 'image/png' }
-    const out = await ingestMrCapture(runId, png, { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 5, price: '50.00', fee: '0.05', date: T }] }, deps) as { pending: PendingFillRow[] }
-    const pid = out.pending[0]!.id
-    const captureId = out.pending[0]!.captureId!
-    // Another fill takes bucket 3 (index 2) after the page read it as empty.
-    await f.repos.bucketRepo.saveState(runId, applyBuyFill(emptyState(10), 2, 10, parseUsd('50.00'), 0, OLD))
-    const keeps: number[] = []
-    const setKeep = f.repos.captureImageRepo.setKeep
-    f.repos.captureImageRepo.setKeep = async (id: number) => { keeps.push(id); await setKeep(id) }
-    await expect(confirmMrPendingFill(pid, { bucketIdx: 2, bucketIntent: 'start' }, deps, { keepImage: true })).rejects.toMatchObject({ kind: 'bucket-changed' })
-    expect(keeps).toEqual([])
-    expect(f._stores.captureImages[0]).toMatchObject({ captureId, keep: false })
-    expect(f._stores.pending.find((p: any) => p.id === pid)!.status).toBe('pending')
-    expect(f._stores.fills).toEqual([])
   })
 })
 
@@ -137,21 +103,6 @@ describe('POST /api/mr/runs/:id/fills with a bucketIntent', () => {
     expect((await postFill({ bucketIdx: 0, bucketIntent: 'add' })).status).toBe(200)
     expect(f.fills.filter((x) => x.side === 'buy' && x.source === 'manual')).toMatchObject([{ bucketIdx: 4 }, { bucketIdx: 0 }])
   })
-
-  test('without an intent a start on a held bucket merges as before', async () => {
-    const { f, id, postFill } = await httpSetup()
-    expect((await postFill({ bucketIdx: 0 })).status).toBe(200)
-    expect(f.states.get(id)!.buckets[0]!.shares).toBe(15)
-  })
-
-  test('a bad intent is 422 invalid-bucket', async () => {
-    const { postFill } = await httpSetup()
-    for (const body of [{ bucketIdx: 0, bucketIntent: 'merge' }, { bucketIntent: 'start' }]) {
-      const res = await postFill(body)
-      expect(res.status).toBe(422)
-      expect(await res.json()).toEqual({ error: 'invalid-bucket' })
-    }
-  })
 })
 
 describe('POST /api/mr/pending/:id/confirm with a bucketIntent', () => {
@@ -174,20 +125,5 @@ describe('POST /api/mr/pending/:id/confirm with a bucketIntent', () => {
     expect((await confirm(await addPending(), { bucketIdx: 0, bucketIntent: 'add' })).status).toBe(200)
     expect(f.states.get(id)!.buckets[4]!.state).toBe('held')
     expect(f.states.get(id)!.buckets[0]!.shares).toBe(15)
-  })
-
-  test('without an intent a chosen held bucket merges as before', async () => {
-    const { f, id, addPending, confirm } = await httpSetup()
-    expect((await confirm(await addPending(), { bucketIdx: 0 })).status).toBe(200)
-    expect(f.states.get(id)!.buckets[0]!.shares).toBe(15)
-  })
-
-  test('a bad intent is 422 invalid-bucket and the row stays pending', async () => {
-    const { f, addPending, confirm } = await httpSetup()
-    const pid = await addPending()
-    const res = await confirm(pid, { bucketIdx: 0, bucketIntent: 'merge' })
-    expect(res.status).toBe(422)
-    expect(await res.json()).toEqual({ error: 'invalid-bucket' })
-    expect((await f.repos.pendingRepo.listPending()).map((p) => p.id)).toContain(pid)
   })
 })

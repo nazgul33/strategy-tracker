@@ -45,19 +45,23 @@ describe('POST /api/captures', () => {
     expect(calls).toHaveLength(1)
   })
 
-  test('400 invalid-body', async () => {
-    const bodies: FormData[] = [
-      form([]),
-      form([['image', 'not-a-file']]),
-      form([['image', png()], ['image', png()]]),
-      ...['abc', '0', '07', '-1'].map((runId) => form([['image', png()], ['runId', runId]])),
+  test('400 invalid-body: a wrong image or runId field, neither runId nor strategy, an unknown strategy, strategy together with runId', async () => {
+    const bodies: [string, FormData][] = [
+      ['nothing', form([])],
+      ['image as text', form([['image', 'not-a-file']])],
+      ['two images', form([['image', png()], ['image', png()]])],
+      ...['abc', '0', '07', '-1'].map((runId): [string, FormData] => [`runId ${runId}`, form([['image', png()], ['runId', runId]])]),
+      ['neither', form([['image', png()]])],
+      ...['MR', '', 'both', 'IB '].map((strategy): [string, FormData] => [`strategy '${strategy}'`, form([['image', png()], ['strategy', strategy]])]),
+      ['strategy as a file', form([['image', png()], ['strategy', png()]])],
+      ['two strategies', form([['image', png()], ['strategy', 'mr'], ['strategy', 'vr']])],
+      ['runId and strategy', form([['image', png()], ['runId', '7'], ['strategy', 'mr']])],
     ]
-    for (const body of bodies) {
+    for (const [name, body] of bodies) {
       const { app, calls } = setup()
       const res = await post(app, await loginAs(app), body)
-      expect(res.status).toBe(400)
-      expect(await res.json()).toEqual({ error: 'invalid-body' })
-      expect(calls).toHaveLength(0)
+      expect([name, res.status, await res.json()]).toEqual([name, 400, { error: 'invalid-body' }])
+      expect([name, calls.length]).toEqual([name, 0])
     }
   })
 
@@ -110,30 +114,6 @@ describe('POST /api/captures', () => {
       expect(await res.json()).toEqual({ events: [] })
       expect(calls).toHaveLength(1)
       expect(calls[0]).toMatchObject({ pinnedRunId: null, strategy })
-    }
-  })
-
-  test('400 invalid-body when neither runId nor strategy is sent', async () => {
-    const { app, calls } = setup()
-    const res = await post(app, await loginAs(app), form([['image', png()]]))
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: 'invalid-body' })
-    expect(calls).toHaveLength(0)
-  })
-
-  test('400 invalid-body for an unknown strategy and for strategy together with runId', async () => {
-    const bodies: FormData[] = [
-      ...['MR', '', 'both', 'IB '].map((strategy) => form([['image', png()], ['strategy', strategy]])),
-      form([['image', png()], ['strategy', png()]]),
-      form([['image', png()], ['strategy', 'mr'], ['strategy', 'vr']]),
-      form([['image', png()], ['runId', '7'], ['strategy', 'mr']]),
-    ]
-    for (const body of bodies) {
-      const { app, calls } = setup()
-      const res = await post(app, await loginAs(app), body)
-      expect(res.status).toBe(400)
-      expect(await res.json()).toEqual({ error: 'invalid-body' })
-      expect(calls).toHaveLength(0)
     }
   })
 

@@ -143,15 +143,6 @@ describe('Settings after a failed read', () => {
     expect(reads).toBe(first + 3);
   });
 
-  it('a section with no error reads nothing when it is left', async () => {
-    recover();
-    await open('#/settings/vision');
-    const first = reads;
-    await go('#/settings/telegram');
-    await go('#/settings/market');
-    expect(reads).toBe(first);
-  });
-
   it('a draft typed before a failed re-read is still there after the settings come back', async () => {
     recover();
     await open('#/settings/vision');

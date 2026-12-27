@@ -23,20 +23,18 @@ describe('errorText', () => {
     );
   });
 
-  it('words a malformed trade date and a taken run name of the mean reversion screens, in both languages', () => {
-    expect(errorText(api(422, 'invalid-fill-date'), en, 'fillErr')).toBe('Enter the trade date as a real date in YYYY-MM-DD form.');
-    expect(errorText(api(422, 'invalid-fill-date'), ko, 'fillErr')).toBe('체결일은 실제로 있는 날짜를 YYYY-MM-DD 형식으로 입력하세요.');
-    expect(errorText(api(409, 'name-taken'), en, 'fillErr')).toBe('Another run already uses this name. Choose a different name.');
-    expect(errorText(api(409, 'name-taken'), ko, 'fillErr')).toBe('이미 다른 런이 이 이름을 사용하고 있습니다. 다른 이름을 입력하세요.');
-  });
-
-  it('words a refused side, price and fee of a mean reversion fill, in both languages', () => {
-    expect(errorText(api(422, 'invalid-side'), en, 'fillErr')).toBe('Choose buy or sell.');
-    expect(errorText(api(422, 'invalid-price'), en, 'fillErr')).toBe('Enter a price above $0 with at most 4 decimals.');
-    expect(errorText(api(422, 'invalid-fee'), en, 'fillErr')).toBe('Enter a fee of $0 or more.');
-    expect(errorText(api(422, 'invalid-side'), ko, 'fillErr')).toBe('매수 또는 매도를 선택하세요.');
-    expect(errorText(api(422, 'invalid-price'), ko, 'fillErr')).toBe('0달러보다 큰 가격을 소수점 넷째 자리까지 입력하세요.');
-    expect(errorText(api(422, 'invalid-fee'), ko, 'fillErr')).toBe('0달러 이상의 수수료를 입력하세요.');
+  it('words a refused date, name, side, price and fee of a mean reversion fill, in both languages', () => {
+    const rows: Array<[number, string, string, string]> = [
+      [422, 'invalid-fill-date', 'Enter the trade date as a real date in YYYY-MM-DD form.', '체결일은 실제로 있는 날짜를 YYYY-MM-DD 형식으로 입력하세요.'],
+      [409, 'name-taken', 'Another run already uses this name. Choose a different name.', '이미 다른 런이 이 이름을 사용하고 있습니다. 다른 이름을 입력하세요.'],
+      [422, 'invalid-side', 'Choose buy or sell.', '매수 또는 매도를 선택하세요.'],
+      [422, 'invalid-price', 'Enter a price above $0 with at most 4 decimals.', '0달러보다 큰 가격을 소수점 넷째 자리까지 입력하세요.'],
+      [422, 'invalid-fee', 'Enter a fee of $0 or more.', '0달러 이상의 수수료를 입력하세요.'],
+    ];
+    for (const [status, code, english, korean] of rows) {
+      expect([code, errorText(api(status, code), en, 'fillErr')]).toEqual([code, english]);
+      expect([code, errorText(api(status, code), ko, 'fillErr')]).toEqual([code, korean]);
+    }
   });
 
   it('a code with no copy under the prefix, or no prefix at all, keeps its code in a worded fallback', () => {
@@ -127,6 +125,36 @@ describe('errorText of a closed run', () => {
     expect(errorText(err, ko, 'fillErr')).toBe('이 런은 종료되어 장부를 더 이상 바꿀 수 없습니다.');
     expect(moveErrorText(err, en)).toBe(en('fillErr.run-closed'));
     expect(moveErrorText(err, ko)).toBe(ko('fillErr.run-closed'));
+  });
+});
+
+describe('errorText of a closed run', () => {
+  it('words a 409 run-closed of every owner write on any screen prefix, and of an edit, a delete and a move, in both languages', () => {
+    const err = api(409, 'run-closed');
+    for (const prefix of [undefined, 'recalcErr', 'captureErr']) {
+      expect(errorText(err, en, prefix)).toBe(en('fillErr.run-closed'));
+      expect(errorText(err, ko, prefix)).toBe(ko('fillErr.run-closed'));
+    }
+    expect(errorText(err, en, 'fillErr')).toBe('This run is closed: its books can no longer be changed.');
+    expect(errorText(err, ko, 'fillErr')).toBe('이 런은 종료되어 장부를 더 이상 바꿀 수 없습니다.');
+    expect(moveErrorText(err, en)).toBe(en('fillErr.run-closed'));
+    expect(moveErrorText(err, ko)).toBe(ko('fillErr.run-closed'));
+  });
+});
+
+describe('errorText of a refusal after a close', () => {
+  it('a 422 ib-run-closed-after with closedOn is worded with the date', () => {
+    const err = new ApiError(422, 'ib-run-closed-after', { error: 'ib-run-closed-after', closedOn: '2026-12-09' });
+    expect(errorText(err, en, 'ibErr')).toBe('This run was closed on 2026-12-09: nothing dated after that day can be booked or changed.');
+    expect(errorText(err, ko, 'ibErr')).toBe('이 런은 2026-12-09에 종료되었습니다. 그 이후 날짜로는 기록하거나 바꿀 수 없습니다.');
+  });
+
+  it('another code gets no date param and its text has no placeholder (the body names none)', () => {
+    const seen: (Record<string, string | number> | undefined)[] = [];
+    const spy = (k: string, p?: Record<string, string | number>) => (seen.push(p), en(k, p));
+    const err = new ApiError(409, 'ib-run-closed', { error: 'ib-run-closed' });
+    expect(errorText(err, spy, 'ibErr')).not.toContain('{');
+    expect(seen).toEqual([{ code: 'ib-run-closed' }]);
   });
 });
 

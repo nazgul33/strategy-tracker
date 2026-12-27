@@ -229,26 +229,7 @@ describe('MrMoveFillsDialog', () => {
     expect(stub).toHaveLength(0);
   });
 
-  it('a second press while the move is in flight sends no second request', async () => {
-    const finish = holdRequest();
-    await render({ initialBucket: 0, initialFillId: 3 });
-    await choose('moveTo', '2');
-    await act(async () => {
-      moveButton().click();
-    });
-    expect(moveButton().disabled).toBe(true);
-    await act(async () => {
-      moveButton().click();
-    });
-    await act(async () => {
-      finish();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(stub).toHaveLength(1);
-    expect(moved).toHaveLength(1);
-  });
-
-  it('the dialog\'s own guard refuses a second submit while one is in flight, even past the disabled button', async () => {
+  it('a second press while the move is in flight sends no second request, even past the disabled button', async () => {
     const finish = holdRequest();
     let sent = 0;
     const held = globalThis.fetch;
@@ -262,6 +243,9 @@ describe('MrMoveFillsDialog', () => {
       moveButton().click();
     });
     expect(moveButton().disabled).toBe(true);
+    await act(async () => {
+      moveButton().click();
+    });
     // The button's React onClick, called as a keyboard or a double dispatch would, without the disabled attribute in the way.
     const key = Object.keys(moveButton()).find((k) => k.startsWith('__reactProps$'))!;
     const onClick = (moveButton() as unknown as Record<string, { onClick: () => void }>)[key]!.onClick;

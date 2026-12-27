@@ -49,7 +49,7 @@ describe('asking', () => {
     expect(a.choices[0]!.messageId).toBeNull();
   });
 
-  test('parking fails: one line, nothing asked', async () => {
+  test('parking fails: one line, nothing asked; a reply that cannot be sent either does not escape', async () => {
     const a = await asker();
     a.repos.captureChoiceRepo.park = async () => { throw new Error('Got a packet bigger than max_allowed_packet'); };
     const err = spyOn(console, 'error').mockImplementation(() => {});
@@ -65,14 +65,9 @@ describe('asking', () => {
     }
     expect(a.vision.calls).toBe(0);
     expect(a.captures).toHaveLength(0);
-  });
-
-  test('parking fails and the reply cannot be sent either: nothing escapes', async () => {
-    const a = await asker();
-    a.repos.captureChoiceRepo.park = async () => { throw new Error('too large'); };
-    a.fail.next = Infinity;
+      a.fail.next = Infinity;
     await silenced(() => a.photo());
-    expect(a.sent).toEqual([]);
+    expect(a.sent).toHaveLength(1);
     expect(a.captures).toHaveLength(0);
   });
 

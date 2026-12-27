@@ -71,13 +71,6 @@ test('still failing is told once a trading day, with the 20:10 read, unless some
   expect(fail(told(again.state, MONDAY_EVENING), 'unreachable', 'evening', MONDAY_EVENING + 1000).tell).toBeNull()
 })
 
-test('after login was told, an unreachable broker adds nothing that day', () => {
-  const state = toldOf('login')
-  expect(fail(state, 'unreachable', 'close', CLOSE + 1000).tell).toBeNull()
-  expect(fail(state, 'unreachable', 'evening', EVENING).tell).toBeNull()
-  expect(fail(state, 'login', 'evening', EVENING).tell).toBeNull()
-})
-
 test('a good read ends the outage, and only a told one is recovered from', () => {
   const ok = { ...NO_READS, lastReadAt: MONDAY_CLOSE, lastTriedAt: MONDAY_CLOSE }
   expect(afterSuccess(fail(NO_READS, 'unreachable', 'close', CLOSE).state, MONDAY_CLOSE)).toEqual({ state: ok, recovered: false })

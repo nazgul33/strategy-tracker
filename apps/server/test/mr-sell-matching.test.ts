@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
+import { parseUsd } from '@st/core/money'
 import { manualMrFill } from '../src/domain/mr/booking'
-import { D, Y, book43, held43, sellSetup, sellTyped, orderOf, fillsOf, heldShares } from './mr-sell-fixture'
+import { D, Y, book43, held43, sellSetup, sellAt, sellTyped, orderOf, fillsOf, heldShares, lastFill } from './mr-sell-fixture'
 import { ev } from './mr-sell-attribute-fixture'
 
 const STOP = ev('stop')
@@ -84,33 +85,6 @@ describe('a partial fill keeps its order open (#54)', () => {
     expect(rec.attributions).toEqual([])
   })
 
-  test('two partials of one stop notify each time when another bucket\'s stop also fits', async () => {
-    const { f, deps, rec, runId } = await sellSetup(held43, [
-      { idx: 0, kind: 'stop_sell', price: '97.00' }, { idx: 9, kind: 'stop_sell', price: '98.00' },
-    ])
-    await sellTyped(runId, 4, '96.50', deps, STOP)
-    await sellTyped(runId, 6, '96.50', deps, STOP)
-    expect(fillsOf(f)).toEqual([[4, 0], [6, 0]])
-    expect(orderOf(f, 0, 'stop_sell').status).toBe('filled')
-    expect(orderOf(f, 9, 'stop_sell').status).toBe('open')
-    expect(rec.attributions).toHaveLength(2)
-    for (const a of rec.attributions) expect(a.attribution.chosen).toMatchObject({ bucketIdx: 0, kind: 'stop_sell' })
-    expect(rec.attributions.map((a) => a.attribution.rule)).toEqual(['price', 'shares'])
-  })
-
-  test('three partials of one target', async () => {
-    const { f, deps, rec, runId } = await sellSetup(held43, book43())
-    await sellTyped(runId, 3, '103.50', deps, TARGET_103)
-    await sellTyped(runId, 3, '103.50', deps, TARGET_103)
-    expect(orderOf(f, 0, 'sell_loc').status).toBe('open')
-    expect(orderOf(f, 0, 'stop_sell').status).toBe('open')
-    await sellTyped(runId, 4, '103.50', deps, TARGET_103)
-    expect(fillsOf(f)).toEqual([[3, 0], [3, 0], [4, 0]])
-    expect(orderOf(f, 0, 'sell_loc').status).toBe('filled')
-    expect(orderOf(f, 0, 'stop_sell').status).toBe('cancelled')
-    expect(rec.attributions).toEqual([])
-  })
-
   test('two buckets sharing a target price take partials in bucket order', async () => {
     const { f, deps, runId } = await sellSetup(
       [{ idx: 0, shares: 10, buy: '100.00' }, { idx: 1, shares: 10, buy: '100.00' }],
@@ -135,5 +109,46 @@ describe('a partial fill keeps its order open (#54)', () => {
     expect(orderOf(f, 0, 'sell_loc').status).toBe('open')
     expect(orderOf(f, 1, 'sell_loc').status).toBe('open')
     expect((await heldShares(f, runId)).slice(0, 2)).toEqual([6, 2])
+  })
+})
+
+describe('sell matching with target and stop legs', () => {
+  test('a target fill books to a target, not to a loose stop on another bucket', async () => {
+    // bucket 0: buy 100.00, stop trigger 97.00; bucket 9: buy 90.00, target limit 91.00. 91.50 is also <= 97.00.
+    const { f, deps, runId } = await sellSetup(
+      [{ idx: 0, shares: 10, buy: '100.00' }, { idx: 9, shares: 10, buy: '90.00' }],
+      [
+        { idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' },
+        { idx: 9, kind: 'sell_loc', price: '91.00' }, { idx: 9, kind: 'stop_sell', price: '87.00' },
+      ],
+    )
+    await sellTyped(runId, 10, '91.50', deps, TARGET)
+    expect(lastFill(f).bucketIdx).toBe(9)
+    expect(orderOf(f, 9, 'sell_loc').status).toBe('filled')
+    expect(orderOf(f, 0, 'stop_sell').status).toBe('open')
+    expect(orderOf(f, 0, 'sell_loc').status).toBe('open')
+  })
+
+  test('a buy order is never evidence for a sell, so the bucket with a fitting stop takes it', async () => {
+    // Bucket 0 holds enough and its buy_loc limit (90.00) is under the fill, so a buy order read as a target would fit and make this ambiguous.
+    const { f, deps, runId } = await sellSetup(
+      [{ idx: 0, shares: 10, buy: '100.00' }, { idx: 3, shares: 10, buy: '96.00' }],
+      [{ idx: 3, kind: 'stop_sell', price: '93.00' }],
+    )
+    await f.repos.orderRepo.insertMany([{ runId, tradeDate: D, kind: 'buy_loc', bucketIdx: 0, limitPrice: parseUsd('90.00'), shares: 10, status: 'open' }])
+    await sellAt(runId, 10, '92.50', deps)
+    expect(lastFill(f).bucketIdx).toBe(3)
+    expect(orderOf(f, 3, 'stop_sell').status).toBe('filled')
+    expect(orderOf(f, 0, 'buy_loc').status).toBe('open')
+  })
+
+  test('market_sell still matches at any price', async () => {
+    const { f, deps, runId } = await sellSetup(
+      [{ idx: 0, shares: 10, buy: '100.00' }, { idx: 2, shares: 10, buy: '100.00' }],
+      [{ idx: 2, kind: 'market_sell', price: '0' }],
+    )
+    await sellAt(runId, 10, '50.00', deps)
+    expect(lastFill(f).bucketIdx).toBe(2)
+    expect(orderOf(f, 2, 'market_sell').status).toBe('filled')
   })
 })

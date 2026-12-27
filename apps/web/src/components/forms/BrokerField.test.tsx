@@ -16,7 +16,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { BrokerField, useBrokerChoices } = await import('./BrokerField');
-const { LangProvider, lookup } = await import('../../i18n');
+const { lookup } = await import('../../i18n');
 type Choices = ReturnType<typeof useBrokerChoices>;
 
 const d = React.createElement;
@@ -41,10 +41,10 @@ describe('BrokerField', () => {
     return d(BrokerField, { accounts: seen.accounts, choice: seen.choice, onChange: seen.setChoice, loading: seen.loading });
   }
 
-  const mount = async (routes: Route[], before: () => void = () => {}, node: React.ReactNode = d(Harness)) => {
+  const mount = async (routes: Route[], before: () => void = () => {}) => {
     installFetchStub(routes);
     before();
-    await act(async () => root.render(node));
+    await act(async () => root.render(d(Harness)));
     await flush();
   };
 
@@ -60,15 +60,11 @@ describe('BrokerField', () => {
     restoreFetch();
   });
 
-  it('lists mPOP then each account by its label', async () => {
+  it('lists mPOP then each account by its label, with nothing chosen and a placeholder that cannot be chosen back', async () => {
     await mount([accountsRoute([MAIN_US, brokerAccount({ id: 4, nickname: 'Second', accountLast4: '0042' })])]);
     expect(brokerOptions()).toEqual(['Choose a broker', 'mPOP (screenshots)', MAIN_US_LABEL, 'Second · Meritz · ****0042']);
     expect(container.querySelector('label span')?.textContent).toBe('Broker');
     expect(byId('brokerField')!.className).toContain('col-span-2');
-  });
-
-  it('with accounts nothing is chosen, and the placeholder cannot be chosen back', async () => {
-    await mount([accountsRoute([MAIN_US])]);
     expect(seen.choice).toEqual({ kind: 'unset' });
     expect(brokerSelect().value).toBe('');
     expect(brokerSelect().options[0]!.disabled).toBe(true);
@@ -129,18 +125,5 @@ describe('BrokerField', () => {
     await flush();
     expect(seen.choice).toEqual({ kind: 'unset' });
     expect(brokerOptions()).toEqual(['Choose a broker', 'mPOP (screenshots)']);
-  });
-
-  it('reads in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    try {
-      await mount([accountsRoute([MAIN_US])], () => {}, d(LangProvider, null, d(Harness)));
-      expect(brokerOptions()).toEqual(['증권사를 선택하세요', 'mPOP (스크린샷)', 'Main US · 메리츠증권 · ****7801']);
-      expect(container.querySelector('label span')?.textContent).toBe('증권사');
-      await chooseBroker(MAIN_US.id);
-      expect(brokerNote()).toBe(lookup('ko', 'broker.field.manualNote'));
-    } finally {
-      localStorage.removeItem('st-lang');
-    }
   });
 });

@@ -12,24 +12,22 @@ const pending = { ...base, matchedKind: 'pending' as const, pendingId: 4, pendin
 const outcome = (o: unknown): CaptureEvent => ({ type: 'outcome', runId: 1, ticker: 'TQQQ', outcome: o as never });
 
 describe('storedRows', () => {
-  test('a conflict with a booked fill and an open correction stored a row for Pending', () => {
-    expect(storedRows(outcome({ conflicts: [booked({ id: 3, status: 'open' })] }))).toBe(true);
-    expect(storedRows(outcome({ pending: [], conflicts: [booked({ id: 3, status: 'open' })] }))).toBe(true);
-  });
-
-  test('conflicts without an open correction, duplicates and rejected reads stored none', () => {
-    expect(storedRows(outcome({ conflicts: [booked({ id: 3, status: 'dismissed' })] }))).toBe(false);
-    expect(storedRows(outcome({ conflicts: [booked({ id: null, status: 'fill-gone' })] }))).toBe(false);
-    expect(storedRows(outcome({ conflicts: [booked(null)] }))).toBe(false);
-    expect(storedRows(outcome({ conflicts: [pending] }))).toBe(false);
-    expect(storedRows(outcome('duplicate'))).toBe(false);
-    expect(storedRows(outcome('rejected'))).toBe(false);
-  });
-
-  test('pending fills and waiting VR or IB fills still count', () => {
-    expect(storedRows(outcome({ pending: [{}] }))).toBe(true);
-    expect(storedRows({ type: 'vr-outcome', runId: 1, ticker: 'T', outcome: { waiting: 1, dropped: 0, possibleDuplicates: 0 } })).toBe(true);
-    expect(storedRows({ type: 'vr-outcome', runId: 1, ticker: 'T', outcome: { waiting: 0, dropped: 2, possibleDuplicates: 0 } })).toBe(false);
+  test('counts waiting fills and conflicts with an open correction, and nothing else', () => {
+    const vr = (waiting: number, dropped: number): CaptureEvent => ({ type: 'vr-outcome', runId: 1, ticker: 'T', outcome: { waiting, dropped, possibleDuplicates: 0 } });
+    const cases: [string, CaptureEvent, boolean][] = [
+      ['open correction', outcome({ conflicts: [booked({ id: 3, status: 'open' })] }), true],
+      ['open correction, no pending', outcome({ pending: [], conflicts: [booked({ id: 3, status: 'open' })] }), true],
+      ['dismissed correction', outcome({ conflicts: [booked({ id: 3, status: 'dismissed' })] }), false],
+      ['fill gone', outcome({ conflicts: [booked({ id: null, status: 'fill-gone' })] }), false],
+      ['no correction', outcome({ conflicts: [booked(null)] }), false],
+      ['conflict with a pending row', outcome({ conflicts: [pending] }), false],
+      ['duplicate', outcome('duplicate'), false],
+      ['rejected', outcome('rejected'), false],
+      ['pending fills', outcome({ pending: [{}] }), true],
+      ['waiting VR fills', vr(1, 0), true],
+      ['only dropped VR fills', vr(0, 2), false],
+    ];
+    expect(cases.map(([name, event]) => [name, storedRows(event)])).toEqual(cases.map(([name, , stored]) => [name, stored]));
   });
 });
 

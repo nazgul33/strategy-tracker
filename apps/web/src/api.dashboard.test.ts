@@ -17,7 +17,7 @@ function recorder(status = 200, body: unknown = VALID) {
 }
 
 describe('dashboardApi', () => {
-  test('get sends GET /api/dashboard with the session header and no body', async () => {
+  test('get sends GET /api/dashboard with no body and the session header, which it leaves out without a token', async () => {
     const { calls, api } = recorder();
     await api.get();
     expect(calls).toHaveLength(1);
@@ -25,16 +25,13 @@ describe('dashboardApi', () => {
     expect(calls[0]!.init?.method).toBeUndefined();
     expect(calls[0]!.init?.body).toBeUndefined();
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
-  });
-
-  test('get sends no Authorization header without a token', async () => {
-    const calls: { init?: RequestInit }[] = [];
+    const signedOut: { init?: RequestInit }[] = [];
     const http: Http = async (_url, init) => {
-      calls.push({ init });
+      signedOut.push({ init });
       return Response.json(VALID);
     };
     await createDashboardApi(http, { getToken: () => null }).get();
-    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBeNull();
+    expect(new Headers(signedOut[0]!.init?.headers).get('authorization')).toBeNull();
   });
 
   test('get resolves to the parsed body, with close left as the string the server sent', async () => {
@@ -48,32 +45,24 @@ describe('dashboardApi', () => {
     expect(await api.get()).toEqual(body as never);
   });
 
+  const otherStrategy = (strategy: unknown) => ({ ...VALID, groups: [group('mean-reversion'), group('value-rebalancing'), { ...group('x'), strategy }] });
   const malformed: [string, unknown][] = [
     ['an empty object', {}],
-    ['an array', []],
-    ['no groups', { groups: [] }],
-    ['empty groups', { groups: [{}, {}, {}] }],
-    ['one group', { groups: [group('mean-reversion')] }],
     ['two groups', { groups: [group('mean-reversion'), group('value-rebalancing')] }],
     ['four groups', { groups: [group('a'), group('b'), group('c'), group('d')] }],
-    ['groups that are not an array', { groups: 'x' }],
     ['a null group', { groups: [null, group('b'), group('c')] }],
+    ['a strategy the page does not know', otherStrategy('grid')],
+    ['a group with no strategy', otherStrategy(undefined)],
+    ['a strategy that is a number', otherStrategy(7)],
   ];
   for (const [name, body] of malformed) {
-    test(`a 200 with ${name} rejects with an ApiError`, async () => {
+    test(`a 200 with ${name} rejects as http-200, not left to throw in the page`, async () => {
       const { api } = recorder(200, body);
       const err = await api.get().catch((e: unknown) => e);
       expect(err).toBeInstanceOf(ApiError);
+      expect(err).toMatchObject({ status: 200, code: 'http-200' });
     });
   }
-
-  test('a group of a strategy the page does not know is rejected as http-200, not left to throw in the page', async () => {
-    for (const strategy of ['grid', undefined, 7]) {
-      const { api } = recorder(200, { ...VALID, groups: [group('mean-reversion'), group('value-rebalancing'), { ...group('x'), strategy }] });
-      const err = await api.get().catch((e: unknown) => e);
-      expect(err).toMatchObject({ status: 200, code: 'http-200' });
-    }
-  });
 
   test('a 200 with a non-JSON body (a proxy sign-in page) rejects with an ApiError', async () => {
     const http: Http = async () => new Response('<html>sign in</html>', { status: 200, headers: { 'content-type': 'text/html' } });

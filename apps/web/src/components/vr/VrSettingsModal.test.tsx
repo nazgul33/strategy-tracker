@@ -7,7 +7,6 @@ import { alertText, buttonByText, elementByTestId, inputByTestId, setInputValue 
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { flush } from '../../testing/flush';
-import { goOffline } from '../../testing/offline';
 import { VR_RUN } from '../../testing/vr';
 
 GlobalRegistrator.register();
@@ -131,15 +130,6 @@ describe('VrSettingsModal', () => {
     expect(saved).toBe(0);
   });
 
-  it('words a network failure and keeps the form open', async () => {
-    goOffline('POST', '/settings');
-    await type('vrGInput', '20');
-    await save();
-    expect(alertText()).toBe(lookup('en', 'errNetwork'));
-    expect(inputByTestId('vrGInput')).toBeTruthy();
-    expect(saved).toBe(0);
-  });
-
   it('shows the saved view with Close after a successful save', async () => {
     await type('vrGInput', '20');
     await save();
@@ -150,7 +140,7 @@ describe('VrSettingsModal', () => {
     expect(closed).toBe(1);
   });
 
-  it('Escape does not close it', async () => {
+  it('Escape does not close it; Cancel closes it without a request', async () => {
     await type('vrGInput', '12');
     await act(async () => {
       document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -158,9 +148,6 @@ describe('VrSettingsModal', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(inputByTestId('vrGInput').value).toBe('12');
     expect(closed).toBe(0);
-  });
-
-  it('Cancel closes it without a request', async () => {
     await act(async () => buttonByText('Cancel').click());
     expect(closed).toBe(1);
     expect(calls).toHaveLength(0);

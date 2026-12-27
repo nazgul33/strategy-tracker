@@ -42,7 +42,6 @@ describe('AccountDialog', () => {
     calls = installFetchStub([post, patch]);
     closed = 0;
     saved = 0;
-    localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -52,11 +51,9 @@ describe('AccountDialog', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
-    localStorage.removeItem('st-lang');
   });
 
-  const render = async (edit: boolean, lang?: 'ko', account = brokerAccount()) => {
-    if (lang) localStorage.setItem('st-lang', lang);
+  const render = async (edit: boolean, account = brokerAccount()) => {
     const props = {
       platforms: accountsList().platforms,
       ...(edit ? { account } : {}),
@@ -121,14 +118,10 @@ describe('AccountDialog', () => {
     expect(inputByTestId('account-number').value).toBe('');
   });
 
-  it('on add the secret inputs are password fields with no keep placeholder', async () => {
+  it('on add the secret inputs are password fields with no keep placeholder, asking password managers to leave them alone; the other fields do not', async () => {
     await render(false);
-    const input = inputByTestId('account-field-appKey');
-    expect([input.type, input.autocomplete, input.placeholder]).toEqual(['password', 'new-password', '']);
-  });
-
-  it('secret inputs ask password managers to leave them alone; the other fields do not', async () => {
-    await render(false);
+    const first = inputByTestId('account-field-appKey');
+    expect([first.type, first.autocomplete, first.placeholder]).toEqual(['password', 'new-password', '']);
     for (const key of ['appKey', 'appSecret']) {
       const input = inputByTestId(`account-field-${key}`);
       expect([input.getAttribute('data-1p-ignore') !== null, input.getAttribute('data-lpignore')]).toEqual([true, 'true']);
@@ -137,31 +130,21 @@ describe('AccountDialog', () => {
     expect([mac.getAttribute('data-1p-ignore'), mac.getAttribute('data-lpignore'), mac.autocomplete]).toEqual([null, null, 'off']);
   });
 
-  it('after a key loss the edit shows no keep placeholder on the secrets or the account number', async () => {
-    const lost = { ok: false as const, reason: 'secrets-unreadable' as const, code: 'secrets', detail: '' };
-    await render(true, undefined, brokerAccount({ lastCheck: lost, lastCheckAt: '2026-12-21T14:30:00.000Z' }));
-    for (const key of ['appKey', 'appSecret']) expect(inputByTestId(`account-field-${key}`).placeholder).toBe('');
-    expect(inputByTestId('account-number').placeholder).toBe('');
+  it.each([
+    ['after a key loss the edit shows no keep placeholder on the secrets or the account number', { reason: 'secrets-unreadable', code: 'secrets', detail: '' }, '', ''],
+    ['another failed check keeps the placeholders', { reason: 'login', code: 'EGW00103', detail: 'bad key' }, 'Stored. Leave empty to keep it.', 'Leave empty to keep ****5678'],
+  ] as const)('%s', async (_name, check, secret, number) => {
+    await render(true, brokerAccount({ lastCheck: { ok: false, ...check }, lastCheckAt: '2026-12-21T14:30:00.000Z' }));
+    for (const key of ['appKey', 'appSecret']) expect(inputByTestId(`account-field-${key}`).placeholder).toBe(secret);
+    expect(inputByTestId('account-number').placeholder).toBe(number);
   });
 
-  it('another failed check keeps the placeholders', async () => {
-    const failed = { ok: false as const, reason: 'login' as const, code: 'EGW00103', detail: 'bad key' };
-    await render(true, undefined, brokerAccount({ lastCheck: failed, lastCheckAt: '2026-12-21T14:30:00.000Z' }));
-    expect(inputByTestId('account-field-appKey').placeholder).toBe('Stored. Leave empty to keep it.');
-    expect(inputByTestId('account-number').placeholder).toBe('Leave empty to keep ****5678');
-  });
-
-  it('a 409 secrets-unreadable names the account number and every secret, in both languages', async () => {
+  it('a 409 secrets-unreadable names the account number and every secret', async () => {
     patch.status = 409;
     patch.json = { error: 'secrets-unreadable' };
     await render(true);
     await save();
     expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe('The stored secrets cannot be read: enter the account number and every secret field again.');
-    act(() => root.unmount());
-    root = createRoot(container);
-    await render(true, 'ko');
-    await save();
-    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe('저장된 비밀 값을 읽을 수 없습니다. 계좌번호와 모든 비밀 항목을 다시 입력하세요.');
   });
 
   it('a refusal stays in the dialog', async () => {
@@ -174,11 +157,5 @@ describe('AccountDialog', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect([closed, saved]).toEqual([0, 0]);
     expect((byId('account-save') as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it('is worded in Korean', async () => {
-    await render(true, 'ko');
-    expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Main US 수정');
-    expect(inputByTestId('account-number').placeholder).toBe('비워 두면 ****5678을(를) 유지합니다');
   });
 });

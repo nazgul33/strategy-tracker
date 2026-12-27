@@ -19,83 +19,15 @@ describe('http runs', () => {
     expect(d.progressView.cashCents).toBe(1000)
     expect(d.progressView.heldCount).toBe(0)
   })
-  test('create run with seed -> buckets seeded + ledger source seed', async () => {
+  test('an invalid body or an unsupported param is a 400', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r2', ticker: 'AAPL', costPpm: 100, poolCents: 1000, seed: { cashCents: 500, buckets: [{ shares: 5, buyPrice: '10.0000', filledOn: '2026-11-01' }] } }), headers: { 'content-type': 'application/json', ...auth } })
-    const { id } = await cr.json()
-    const state = f.states.get(id)!
-    expect(state.buckets.filter((b) => b.state !== 'empty').length).toBe(1)
-    const fills = await f.repos.fillRepo.listForRun(id)
-    expect(fills[0].source).toBe('seed')
-    const ledger = await f.repos.ledgerRepo.listForRun(id)
-    expect(ledger.length).toBe(1)
-  })
-  // A seed without cashCents would leave state.cashCents undefined in
-  // booking.seedMrRun and permanently brick the run — reject before creating.
-  test('seed without cashCents -> 400, no run created', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r3', ticker: 'AAPL', costPpm: 100, poolCents: 1000, seed: { buckets: [] } }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(cr.status).toBe(400)
-    expect(await cr.json()).toEqual({ error: 'invalid seed' })
-    expect(f.runs.length).toBe(0) // runRepo.create never called
-    expect(f.states.size).toBe(0)
-  })
-  test('seed cashCents 1.5 -> 400, no run created', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r3', ticker: 'AAPL', costPpm: 100, poolCents: 1000, seed: { cashCents: 1.5, buckets: [] } }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(cr.status).toBe(400)
-    expect(f.runs.length).toBe(0)
-  })
-  test('seed bucket shares 0 -> 400, no run created', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r3', ticker: 'AAPL', costPpm: 100, poolCents: 1000, seed: { cashCents: 500, buckets: [{ shares: 0, buyPrice: '10.0000', filledOn: '2026-11-01' }] } }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(cr.status).toBe(400)
-    expect(f.runs.length).toBe(0)
-  })
-  test('seed with more buckets than bucketCount -> 400, no run created', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const buckets = Array.from({ length: 11 }, () => ({ shares: 1, buyPrice: '10.0000', filledOn: '2026-11-01' }))
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r3', ticker: 'AAPL', costPpm: 100, poolCents: 1000, seed: { cashCents: 500, buckets } }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(cr.status).toBe(400)
-    expect(f.runs.length).toBe(0)
-  })
-  test('invalid body 400', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: '', ticker: 'A', costPpm: -1, poolCents: 0 }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(cr.status).toBe(400)
-  })
-  test('unsupported param 400', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100, params: { foo: 1 } }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(cr.status).toBe(400)
+    const auth = await loginAs(app)
+    const bodies = [{ name: '', ticker: 'A', costPpm: -1, poolCents: 0 }, { name: 'r', ticker: 'A', costPpm: 0, poolCents: 100, params: { foo: 1 } }]
+    for (const body of bodies) {
+      const res = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
+      expect([body, res.status]).toEqual([body, 400])
+    }
   })
   test('pool edit raises the run page cash and the dashboard row by the difference', async () => {
     const f = makeFakes()
@@ -145,16 +77,7 @@ describe('http runs', () => {
     expect((await app.request(`/api/mr/runs/${id2}`, { method: 'PATCH', body: JSON.stringify({ status: 'closed' }), headers: { 'content-type': 'application/json', ...auth } })).status).toBe(200)
     expect((await (await app.request(`/api/mr/runs/${id2}`, { headers: auth })).json()).status).toBe('closed')
     expect((await app.request('/api/mr/runs/999999', { method: 'PATCH', body: JSON.stringify({ status: 'paused' }), headers: { 'content-type': 'application/json', ...auth } })).status).toBe(404)
-  })
-  // Status validation runs before the lookup: an invalid value on a
-  // nonexistent id is 400, not 404.
-  test('invalid status on nonexistent run -> 400 beats 404', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const res = await app.request('/api/mr/runs/999999', { method: 'PATCH', body: JSON.stringify({ status: 'done' }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(res.status).toBe(400)
+    // status validation runs before the lookup: an invalid value on a nonexistent id is 400, not 404
+    expect((await app.request('/api/mr/runs/999999', { method: 'PATCH', body: JSON.stringify({ status: 'done' }), headers: { 'content-type': 'application/json', ...auth } })).status).toBe(400)
   })
 })

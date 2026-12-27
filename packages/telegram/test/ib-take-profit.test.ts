@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { renderIbTakeProfit, type IbTakeProfitView } from '../src/ib-take-profit'
+import { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitView } from '../src/ib-take-profit'
 
 // 15:00 UTC on 2026-12-03 is 10:00 in New York.
 const AT = '2026-12-03T15:00:00.000Z'
@@ -9,9 +9,12 @@ const base: IbTakeProfitView = {
 }
 
 describe('the take-profit notice', () => {
-  test('the assumed line names the price, the half hour and the session', () => {
+  test('the assumed line names the price, the half hour and the session; the settled line says that nothing is assumed', () => {
     expect(renderIbTakeProfit(base, 'en')).toBe(
       'Run A (IBTQ): the take-profit price $52.10 was reached in the half hour from 10:00 New York (regular session). 10 sh are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.',
+    )
+    expect(renderIbTakeProfit({ ...base, kind: 'settled' }, 'en')).toBe(
+      'Run A (IBTQ): the take-profit price $52.10 was reached in the half hour from 10:00 New York (regular session), but 2026-12-03 is already settled, so nothing is assumed. If the order filled, book it on the run\'s page.',
     )
   })
 
@@ -19,12 +22,6 @@ describe('the take-profit notice', () => {
     expect(renderIbTakeProfit({ ...base, seen: { by: 'candle', at: '2026-12-03T22:30:00.000Z', session: 'post' } }, 'en')).toContain('from 17:30 New York (after hours)')
     expect(renderIbTakeProfit({ ...base, seen: { by: 'candle', at: '2026-12-03T09:00:00.000Z', session: 'pre' } }, 'en')).toContain('from 04:00 New York (pre-market)')
     expect(renderIbTakeProfit({ ...base, seen: { by: 'candle', at: '2026-07-01T13:30:00.000Z', session: 'regular' } }, 'en')).toContain('from 09:30 New York')
-  })
-
-  test('the settled line says that nothing is assumed', () => {
-    expect(renderIbTakeProfit({ ...base, kind: 'settled' }, 'en')).toBe(
-      'Run A (IBTQ): the take-profit price $52.10 was reached in the half hour from 10:00 New York (regular session), but 2026-12-03 is already settled, so nothing is assumed. If the order filled, book it on the run\'s page.',
-    )
   })
 
   test('the misfit line says that the fills do not hold with the sale; it is always a candle, never a day\'s high', () => {
@@ -62,5 +59,26 @@ describe('the take-profit notice', () => {
     expect(renderIbTakeProfit(base, 'ko')).toContain('정규장')
     expect(renderIbTakeProfit({ ...base, kind: 'settled' }, 'ko')).toContain('2026-12-03')
     expect(renderIbTakeProfit({ ...base, seen: { by: 'day-high', high: 523_000n } }, 'ko')).toContain('$52.30')
+  })
+})
+
+describe('the withdrawn take-profit line', () => {
+  const view = { name: 'Run A', ticker: 'IBTQ', price: 521_000n, date: '2026-12-03', today: true }
+
+  test('says that nothing is assumed sold, today or on the named past day, with every Korean placeholder filled', () => {
+    expect(renderIbTakeProfitWithdrawn(view, 'en')).toBe(
+      'Run A (IBTQ): corrected price data no longer shows today\'s take-profit price $52.10 reached. The earlier line about it no longer holds: nothing is assumed sold today. If the order filled, book it on the run\'s page.',
+    )
+    expect(renderIbTakeProfitWithdrawn({ ...view, today: false }, 'en')).toBe(
+      'Run A (IBTQ): corrected price data no longer shows the take-profit price $52.10 of 2026-12-03 reached. The earlier line about it no longer holds: nothing is assumed sold that day. If the order filled, book it on the run\'s page.',
+    )
+    for (const today of [true, false]) {
+      const ko = renderIbTakeProfitWithdrawn({ ...view, today }, 'ko')
+      expect(ko).not.toContain('{')
+      expect(ko).toContain('Run A (IBTQ)')
+      expect(ko).toContain('$52.10')
+      expect(ko).toMatch(/[가-힣]/)
+      expect(ko.includes('2026-12-03')).toBe(!today)
+    }
   })
 })

@@ -54,32 +54,27 @@ describe('IbFillDialog focus and Escape', () => {
     restoreFetch();
   });
 
-  it('focuses the side select first, in add and in edit mode', async () => {
+  it('focuses the side select first, in add and in edit mode, and moves with the step: to Cancel on the delete step and back', async () => {
     await mount();
     expect(document.activeElement).toBe(elementByTestId('ibFillSideSelect'));
     await act(async () => root.render(null));
     await mount({ fill: IB_FILLS[0] });
     expect(document.activeElement).toBe(elementByTestId('ibFillSideSelect'));
-  });
-
-  it('moves focus with the step: to Cancel on the delete step, and back to the side select', async () => {
-    await mount({ fill: IB_FILLS[0] });
     await h.clickId('ibFillDeleteBtn');
     expect(document.activeElement).toBe(h.button('Cancel'));
     await h.click('Cancel');
     expect(document.activeElement).toBe(elementByTestId('ibFillSideSelect'));
   });
 
-  it('ignores Escape on the form and keeps the typed values', async () => {
+  it('ignores Escape on the form, keeping the typed values, and on the delete step', async () => {
     await mount();
     await h.type('ibFillSharesInput', '7');
     await h.pressEscape();
     expect(h.dialogOpen()).toBe(true);
     expect(h.value('ibFillSharesInput')).toBe('7');
     expect(closed).toBe(0);
-  });
 
-  it('ignores Escape on the delete step', async () => {
+    await act(async () => root.render(null));
     await mount({ fill: IB_FILLS[0], startOnDelete: true });
     expect(document.activeElement).toBe(h.button('Cancel'));
     await h.pressEscape();

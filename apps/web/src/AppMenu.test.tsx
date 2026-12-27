@@ -87,12 +87,15 @@ describe('App menu', () => {
     window.location.hash = '';
   });
 
-  it('the top row is Dashboard, MR, VR, IB, Settings and Dashboard has no second row', async () => {
-    await open('#/dashboard');
+  it('the top row is Dashboard, MR, VR, IB, Settings; the empty address opens the Dashboard, which has no second row', async () => {
+    await open('');
+    expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
     expect(hrefs(TOP)).toEqual(['#/dashboard', '#/mr', '#/vr', '#/ib', '#/settings']);
     expect(labels(TOP)).toEqual(['Dashboard', 'MR', 'VR', 'IB', 'Settings']);
     expect(current(TOP)).toEqual(['Dashboard']);
     expect(document.querySelector(SUB)).toBeNull();
+    const brand = [...document.querySelectorAll('header a')].find((a) => !a.closest('nav'))!;
+    expect([brand.getAttribute('href'), brand.textContent]).toEqual(['#/dashboard', 'Strategy Tracker']);
   });
 
   it('a strategy shows Runs, Pending, Vision review, Sim under it', async () => {
@@ -100,15 +103,12 @@ describe('App menu', () => {
       await open(`#/${strategy}`);
       expect(hrefs(SUB)).toEqual([`#/${strategy}`, `#/${strategy}/pending`, `#/${strategy}/vision-review`, `#/${strategy}/sim`]);
       expect(labels(SUB)).toEqual(['Runs', 'Pending', 'Vision review', 'Sim']);
+      // the two rows have names of their own
+      expect(document.querySelector(TOP)!.getAttribute('aria-label')).toBe('Strategy Tracker');
+      expect(document.querySelector(SUB)!.getAttribute('aria-label')).toBe(strategy.toUpperCase());
       act(() => root?.unmount());
       container?.remove();
     }
-  });
-
-  it('the two rows have names of their own', async () => {
-    await open('#/vr');
-    expect(document.querySelector(TOP)!.getAttribute('aria-label')).toBe('Strategy Tracker');
-    expect(document.querySelector(SUB)!.getAttribute('aria-label')).toBe('VR');
   });
 
   it('highlights: a run page -> Runs, a simulation -> Sim, a section -> itself', async () => {
@@ -154,51 +154,36 @@ describe('App menu', () => {
     }
   });
 
-  it('Settings and an address that is not a page (the Dashboard) have no second row', async () => {
-    await open('#/settings');
-    expect(current(TOP)).toEqual(['Settings']);
-    expect(document.querySelector(SUB)).toBeNull();
-    act(() => root?.unmount());
-    container?.remove();
-
-    await open('#/nonsense');
-    expect(window.location.hash).toBe('#/dashboard');
-    expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
-    expect(document.querySelector(SUB)).toBeNull();
-    expect(current(TOP)).toEqual(['Dashboard']);
-  });
-
-  it('every Settings section keeps Settings on top and has no second row of the app menu', async () => {
-    for (const section of ['vision', 'telegram', 'market', 'accounts']) {
-      await open(`#/settings/${section}`);
-      expect({ section, top: current(TOP), sub: document.querySelector(SUB) }).toEqual({ section, top: ['Settings'], sub: null });
+  it('Settings, its sections and an address that is not a page (the Dashboard) have no second row', async () => {
+    const cases: Array<[string, string]> = [
+      ['#/settings', 'Settings'],
+      ['#/settings/vision', 'Settings'],
+      ['#/settings/telegram', 'Settings'],
+      ['#/settings/market', 'Settings'],
+      ['#/settings/accounts', 'Settings'],
+      ['#/nonsense', 'Dashboard'],
+    ];
+    for (const [hash, top] of cases) {
+      await open(hash);
+      expect({ hash, top: current(TOP), sub: document.querySelector(SUB) }).toEqual({ hash, top: [top], sub: null });
       act(() => root?.unmount());
       container?.remove();
     }
   });
 
-  it('#/vr/pending opens the VR pending page with VR and Pending highlighted', async () => {
-    await open('#/vr/pending');
-    expect(document.querySelector('h1')?.textContent).toBe('Pending');
-    expect(current(TOP)).toEqual(['VR']);
-    expect(current(SUB)).toEqual(['Pending']);
-  });
-
-  it('#/ib/sim opens the simulation page, not the "not available yet" page', async () => {
-    await open('#/ib/sim');
-    expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
-    expect(document.querySelector('[data-testid="ib-sim-page"] h1')?.textContent).toBe('Infinite Buying simulation');
-    expect(current(TOP)).toEqual(['IB']);
-    expect(current(SUB)).toEqual(['Sim']);
-  });
-
-  it('#/ib/pending opens the IB pending page with IB and Pending highlighted', async () => {
-    await open('#/ib/pending');
-    expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
-    expect(document.querySelector('[data-testid="ib-pending-page"] h1')?.textContent).toBe('Pending');
-    expect(document.body.textContent).toContain('Nothing is waiting: no day on assumed fills and no screenshot fill to confirm.');
-    expect(current(TOP)).toEqual(['IB']);
-    expect(current(SUB)).toEqual(['Pending']);
+  it('the pending pages and the IB simulation page open, not the "not available yet" page', async () => {
+    const cases: Array<[string, string, string]> = [
+      ['#/vr/pending', 'h1', 'Pending'],
+      ['#/ib/pending', '[data-testid="ib-pending-page"] h1', 'Pending'],
+      ['#/ib/sim', '[data-testid="ib-sim-page"] h1', 'Infinite Buying simulation'],
+    ];
+    for (const [hash, selector, heading] of cases) {
+      await open(hash);
+      expect({ hash, unavailable: document.querySelector('[data-testid="notAvailable"]'), heading: document.querySelector(selector)?.textContent }).toEqual({ hash, unavailable: null, heading });
+      if (hash === '#/ib/pending') expect(document.body.textContent).toContain('Nothing is waiting: no day on assumed fills and no screenshot fill to confirm.');
+      act(() => root?.unmount());
+      container?.remove();
+    }
   });
 
   it('#/ib/1?tab=pending opens the IB run page on its Pending tab', async () => {

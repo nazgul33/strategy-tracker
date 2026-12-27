@@ -38,29 +38,23 @@ describe('SplitHoldBanner', () => {
     expect(byId('splitHoldBanner')).toBeNull();
   });
 
-  it('answered: the other kinds are worded, and the newest answer is the one shown', async () => {
-    setView({ hold: null, prefill: null, answers: [splitAnswer({ id: 1, effectiveOn: '2026-11-01' }), splitAnswer({ id: 2, kind: 'none', sharesAfter: null, cashInLieuCents: 0 })] });
+  it.each([
+    ['the newest answer is the one shown, a none answer worded', [splitAnswer({ id: 1, effectiveOn: '2026-11-01' }), splitAnswer({ id: 2, kind: 'none', sharesAfter: null, cashInLieuCents: 0 })], 'Split of 2026-12-08 (1-for-10) answered: no split.'],
+    ['your figures', [splitAnswer({ kind: 'edited', sharesAfter: 5, cashInLieuCents: 1240 })], 'answered with your figures: 45 shares became 5, $12.40 cash in lieu.'],
+    ['by itself', [splitAnswer({ kind: 'auto', sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0 })], 'answered by itself: the run held no shares.'],
+    ['a none answer of a hold with no ratio names it unknown', [splitAnswer({ kind: 'none', numerator: null, denominator: null, sharesAfter: null, cashInLieuCents: 0 })], 'Split of 2026-12-08 (ratio unknown) answered: no split.'],
+  ])('answered: %s', async (_name, answers, line) => {
+    setView({ hold: null, prefill: null, answers });
     await mount();
-    expect(byId('splitHoldBanner')!.textContent).toContain('Split of 2026-12-08 (1-for-10) answered: no split.');
+    expect(byId('splitHoldBanner')!.textContent).toContain(line);
     expect(byId('splitHoldBanner')!.textContent).not.toContain('2026-11-01');
-    setView({ hold: null, prefill: null, answers: [splitAnswer({ kind: 'edited', sharesAfter: 5, cashInLieuCents: 1240 })] });
-    await h.remount();
-    await mount();
-    expect(byId('splitHoldBanner')!.textContent).toContain('answered with your figures: 45 shares became 5, $12.40 cash in lieu.');
-    setView({ hold: null, prefill: null, answers: [splitAnswer({ kind: 'auto', sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0 })] });
-    await h.remount();
-    await mount();
-    expect(byId('splitHoldBanner')!.textContent).toContain('answered by itself: the run held no shares.');
   });
 
-  it('answered: a none answer of a hold with no ratio names the ratio as unknown', async () => {
-    setView({ hold: null, prefill: null, answers: [splitAnswer({ kind: 'none', numerator: null, denominator: null, sharesAfter: null, cashInLieuCents: 0 })] });
-    await mount();
-    expect(byId('splitHoldBanner')!.textContent).toContain('Split of 2026-12-08 (ratio unknown) answered: no split.');
-  });
-
-  it('answered more than 30 days ago: nothing', async () => {
-    setView({ hold: null, prefill: null, answers: [splitAnswer({ runId: 7, createdAtMs: Date.now() - 31 * 86_400_000 })] });
+  it.each([
+    ['no hold and no answer: renders nothing', () => []],
+    ['answered more than 30 days ago: nothing', () => [splitAnswer({ runId: 7, createdAtMs: Date.now() - 31 * 86_400_000 })]],
+  ])('%s', async (_name, answers) => {
+    setView({ hold: null, prefill: null, answers: answers() });
     await mount();
     expect(byId('splitHoldBanner')).toBeNull();
     expect(h.container.textContent).toBe('');

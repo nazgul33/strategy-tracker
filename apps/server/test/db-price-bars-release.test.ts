@@ -41,13 +41,7 @@ describeIf('price bar release stamp on the real repos', () => {
     expect(await releasedAt(ticker)).not.toBeNull()
     await repo().tickers.hold(ticker)
     await repo().store(ticker, '30m', [candle('2026-12-03', 0)], '2026-12-04', '')
-    expect(await repo().restart(ticker, '2026-12-05')).toBe('restarted')
-    expect(await releasedAt(ticker)).toBeNull()
-  })
-
-  test('a restart clears a stamp left by an earlier release', async () => {
-    const ticker = freshTicker()
-    await repo().tickers.hold(ticker)
+    // a stamp left by an earlier release, on a ticker that is held
     await db.update(s.priceBarTickers).set({ releasedAt: '2026-12-01 10:00:00' }).where(eq(s.priceBarTickers.ticker, ticker))
     expect(await releasedAt(ticker)).not.toBeNull()
     expect(await repo().restart(ticker, '2026-12-05')).toBe('restarted')

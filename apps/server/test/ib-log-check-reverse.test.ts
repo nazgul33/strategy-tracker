@@ -37,13 +37,9 @@ async function check(f: Fakes, runId: number, row: IbDayLogRow, orderDay = IB_TO
 }
 
 describe('checkLog with a reverse threshold', () => {
-  test('the plan records the threshold it used', async () => {
-    const { row } = await logged()
-    expect(JSON.parse(row.stateJson)).toMatchObject({ kind: 'second-half', reverseAboveTenths: 190 })
-  })
-
   test('the resend row logged after the change (174) checks same: true', async () => {
     const { f, runId, row, change, logPlan } = await logged()
+    expect(JSON.parse(row.stateJson)).toMatchObject({ kind: 'second-half', reverseAboveTenths: 190 }) // the threshold the plan used is recorded
     change(IB_TODAY, 174)
     const resent = await logPlan('resend', IB_TODAY)
     expect(JSON.parse(resent.stateJson)).toMatchObject({ kind: 'reverse', reverseAboveTenths: 174 })
@@ -64,16 +60,11 @@ describe('checkLog with a reverse threshold', () => {
     expect(await check(f, runId, resent)).toMatchObject({ same: true, fields: [], ordersChanged: false })
   })
 
-  test('a row without the field (written before this change) is checked with the stored schedule: same: true for a default run', async () => {
-    const { f, runId, row } = await logged()
+  test('a row without the field (written before this change) is checked with the stored schedule: the default run is the same, a change for its morning is read', async () => {
+    const { f, runId, row, change } = await logged()
     const { reverseAboveTenths: _gone, ...old } = JSON.parse(row.stateJson)
     expect(await check(f, runId, { ...row, stateJson: JSON.stringify(old) })).toMatchObject({ same: true, fields: [] })
-  })
-
-  test('a row without the field reads the change list for its morning', async () => {
-    const { f, runId, row, change } = await logged()
     change(IB_TODAY, 174)
-    const { reverseAboveTenths: _gone, ...old } = JSON.parse(row.stateJson)
     const res = await check(f, runId, { ...row, stateJson: JSON.stringify(old) })
     expect(res.same).toBe(false)
     expect(res.fields).toContainEqual({ field: 'kind', logged: 'second-half', now: 'reverse' })

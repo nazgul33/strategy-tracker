@@ -30,17 +30,23 @@ describeIf('price split repository on the real repos', () => {
     return { ticker, split, ref, bar, closeOn, priceSplitRepo, priceHistoryRepo, ibRefPriceRepo }
   }
 
-  test('records a split with its bars and leaves the stored premarket reference price as it is', async () => {
-    const { ticker, split, ref, bar, closeOn, priceSplitRepo, ibRefPriceRepo } = await seeded()
+  test('records a split with its bars, 1,200 of them in one call, and leaves the stored premarket reference price as it is', async () => {
+    const { ticker, split, ref, bar, closeOn, priceSplitRepo, priceHistoryRepo, ibRefPriceRepo } = await seeded()
     await ibRefPriceRepo.insertIfAbsent(ref)
+    const day = (i: number) => new Date(Date.UTC(2023, 0, 1) + i * 86_400_000).toISOString().slice(0, 10)
+    const bars = Array.from({ length: 1_200 }, (_, i) => bar(day(i), BigInt(10_000 + i)))
 
-    expect(await recordSplit(db, split, [bar('2026-12-14', 150_000n)])).toBe('recorded')
+    expect(await recordSplit(db, split, [...bars, bar('2026-12-14', 150_000n)])).toBe('recorded')
 
     const rows = await priceSplitRepo.listForTicker(ticker)
     expect(rows).toMatchObject([{ ticker, effectiveOn: '2026-12-15', numerator: 2, denominator: 1, source: 'provider' }])
     expect(rows[0]!.recordedAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
     // the same instant as epoch milliseconds, read by the database whatever its time zone
     expect(Math.abs(rows[0]!.recordedAtMs! - Date.now())).toBeLessThan(60_000)
+    const stored = await priceHistoryRepo.listForTicker(ticker)
+    expect(stored).toHaveLength(1_202)
+    expect(stored[0]).toMatchObject({ tradeDate: day(0), open: 10_000n, high: 10_000n, low: 10_000n, close: 10_000n })
+    expect(stored[1_199]).toMatchObject({ tradeDate: day(1_199), close: 11_199n })
     expect(await closeOn('2026-12-14')).toBe(150_000n)
     expect(await closeOn('2026-12-15')).toBe(152_000n)
     expect(await ibRefPriceRepo.get(ticker, '2026-12-15')).toEqual(ref)
@@ -65,19 +71,6 @@ describeIf('price split repository on the real repos', () => {
     expect((await priceSplitRepo.listForTicker(ticker)).map((r) => r.source)).toEqual(['owner', 'provider'])
   })
 
-  test('record replaces an owner row: provider ratio and source, bars written, answers replaced-owner', async () => {
-    const { ticker, split, ref, bar, closeOn, priceSplitRepo, ibRefPriceRepo } = await seeded()
-    await ibRefPriceRepo.insertIfAbsent(ref)
-    await priceSplitRepo.recordOwner({ ...split, numerator: 3, denominator: 2 })
-
-    expect(await recordSplit(db, split, [bar('2026-12-14', 150_000n)])).toBe('replaced-owner')
-
-    expect(await priceSplitRepo.listForTicker(ticker)).toMatchObject([{ ticker, effectiveOn: '2026-12-15', numerator: 2, denominator: 1, source: 'provider' }])
-    expect(await closeOn('2026-12-14')).toBe(150_000n)
-    // the record rewrites no reference price, so the stored one stays
-    expect(await ibRefPriceRepo.get(ticker, '2026-12-15')).toEqual(ref)
-  })
-
   test('removeOwner deletes an owner row and refuses a provider row', async () => {
     const { ticker, split, priceSplitRepo } = await seeded()
     await priceSplitRepo.recordOwner({ ...split, effectiveOn: '2027-01-20' })
@@ -96,19 +89,5 @@ describeIf('price split repository on the real repos', () => {
 
     expect(await priceHistoryRepo.oldestDate(ticker.toLowerCase())).toBe('2026-12-14')
     expect(await priceHistoryRepo.oldestDate(freshTicker())).toBeNull()
-  })
-
-  test('upserts 1,200 bars in one record call', async () => {
-    const { ticker, split, bar, closeOn, priceSplitRepo, priceHistoryRepo } = await seeded()
-    const day = (i: number) => new Date(Date.UTC(2023, 0, 1) + i * 86_400_000).toISOString().slice(0, 10)
-    const bars = Array.from({ length: 1_200 }, (_, i) => bar(day(i), BigInt(10_000 + i)))
-
-    expect(await recordSplit(db, split, [...bars, bar('2026-12-14', 150_000n)])).toBe('recorded')
-
-    const stored = await priceHistoryRepo.listForTicker(ticker)
-    expect(stored).toHaveLength(1_202)
-    expect(stored[0]).toMatchObject({ tradeDate: day(0), open: 10_000n, high: 10_000n, low: 10_000n, close: 10_000n })
-    expect(stored[1_199]).toMatchObject({ tradeDate: day(1_199), close: 11_199n })
-    expect(await closeOn('2026-12-14')).toBe(150_000n)
   })
 })

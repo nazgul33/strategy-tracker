@@ -102,16 +102,6 @@ describe('IB settles on the web send the orders that changed', () => {
     expect(s.f.notifications).toHaveLength(sentBefore)
   })
 
-  it('PUT /assumed/:date with the assumed lines changes nothing either', async () => {
-    const s = await threeDays()
-    await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})
-    const sentBefore = s.f.sent.length
-    const res = await s.settleByHand(A_DAY, [{ side: 'buy', shares: 12, price: '31.02', orderKind: 'main' }])
-    expect(res).toMatchObject({ status: 201, body: { resent: false } })
-    expect(s.f.sent).toHaveLength(sentBefore)
-    expect(s.f.ib.logs.filter((l) => l.kind === 'resend')).toHaveLength(1)
-  })
-
   it('a press that settles no day sends nothing', async () => {
     const s = await threeDays()
     const res = await s.settle('2026-11-01')

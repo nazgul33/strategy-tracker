@@ -4,7 +4,6 @@ import { A_COST_PPM, A_DAY, A_NEXT, A_TICKER, order } from './ib-assumed-fixture
 import { FRI, WED, WED_AM, assumedHttp, fillBody, type AssumedHttp } from './ib-assumed-http-fixture'
 import { acceptEnd, endsBody } from './ib-accept-end'
 import { candlesKit } from './ib-candles-fixture'
-import { press } from './ib-press-http-fixture'
 
 const THU = '2026-12-03'
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -205,30 +204,53 @@ describe('a write that ends no cycle', () => {
   })
 })
 
-describe('the press at the end of a cycle', () => {
-  /** `threeDays` and the sell-out of 12-08, as a waiting screenshot row. */
-  async function sellOutRow() {
+describe('the cycle-end token over HTTP', () => {
+  it('a stale token: after another fill changed the book, the old token answers 409 with the new book and a new token; nothing written', async () => {
     const s = await threeDays()
-    await s.sent(A_NEXT, [order('sell', 'moc', 'quarter', null, 10)])
-    await s.close(A_NEXT, 340_000n)
-    const id = await s.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: A_NEXT })
-    return { s, id }
-  }
-
-  it('POST /pending/confirm-checked answers the cycle-end ask with the prices as strings; with accept in the body it books the end', async () => {
-    const { s, id } = await sellOutRow()
-    const p = press(s)
+    const asked = await s.addFill(sellOut())
+    // A typed buy and sell of 1 on Monday settle that day: the book loses it, the booked shares still end the cycle.
+    expect((await s.addFill(fillBody('buy', 1, '31', A_DAY, 'main'))).status).toBe(201)
+    expect((await s.addFill(fillBody('sell', 1, '31', A_DAY, 'quarter'))).status).toBe(201)
     const before = s.stored()
-    const ticks = { [A_NEXT]: { take: [`L${id}`] } }
-    const res = await p.post(ticks)
-    expect(res).toMatchObject({ status: 200, body: { days: [{ day: A_NEXT, status: 'not-run' }], ask: { day: A_NEXT, kind: 'cycle-end', endsOn: WED, seq: 1, book: THREE, leaves: [] } } })
-    const token = res.body.ask.token
-    expect(token).toMatch(/^[0-9a-f]{12}$/)
+    const stale = await s.addFill({ ...sellOut(), acceptCycleEnd: asked.body.token })
+    expect(stale.status).toBe(409)
+    expect(stale.body.token).toMatch(/^[0-9a-f]{12}$/)
+    expect(stale.body.token).not.toBe(asked.body.token)
+    expect(stale.body.book).toEqual(THREE.slice(0, 2))
     expect(s.stored()).toEqual(before)
-    const accepted = await p.post(ticks, { day: A_NEXT, acceptCycleEnd: token })
-    expect(accepted.body).toMatchObject({ days: [{ day: A_NEXT, status: 'done', booked: 1 }], ask: null })
-    expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('confirmed')
-    expect(s.f.ib.cycles).toHaveLength(2)
+    expect((await s.addFill({ ...sellOut(), acceptCycleEnd: stale.body.token })).status).toBe(201)
   })
 
+  it('a bare true over HTTP answers 409 and writes nothing', async () => {
+    const s = await threeDays()
+    const before = s.stored()
+    const res = await s.addFill({ ...sellOut(), acceptCycleEnd: true })
+    expect(res).toMatchObject({ status: 409, body: { error: 'ib-cycle-ends' } })
+    expect(s.stored()).toEqual(before)
+  })
+
+  it('the clock passes 16:00 between the 409 and the accept: an equal end books; a changed one answers 409 again', async () => {
+    const equal = await threeDays(TUE_AM)
+    const asked = await equal.addFill(sellOut())
+    expect(asked.status).toBe(409)
+    equal.setNow('2026-12-08T21:30:00Z')
+    expect((await equal.addFill({ ...sellOut(), acceptCycleEnd: asked.body.token })).status).toBe(201)
+    expect(equal.f.ib.settles).toHaveLength(1)
+
+    // A take-profit sale of 12-07 settles nothing: the day is an assumed day only once the order day has moved past it.
+    const s = await assumedHttp('2026-12-07T20:00:00Z')
+    await s.hold(10)
+    await s.sent(A_DAY, [TAKE_PROFIT])
+    await s.close(A_DAY, 345_000n, 350_000n)
+    const tp = fillBody('sell', 10, '34', A_DAY, 'take-profit')
+    const first = await s.addFill(tp)
+    expect(first).toMatchObject({ status: 409, body: { error: 'ib-cycle-ends', endsOn: A_NEXT, seq: 1, book: [] } })
+    s.setNow('2026-12-07T21:30:00Z')
+    const before = s.stored()
+    const again = await s.addFill({ ...tp, acceptCycleEnd: first.body.token })
+    expect(again).toMatchObject({ status: 409, body: { error: 'ib-cycle-ends', endsOn: A_NEXT, seq: 1, book: [{ date: A_DAY, fills: [] }] } })
+    expect(again.body.token).not.toBe(first.body.token)
+    expect(s.stored()).toEqual(before)
+    expect((await s.addFill({ ...tp, acceptCycleEnd: again.body.token })).status).toBe(201)
+  })
 })

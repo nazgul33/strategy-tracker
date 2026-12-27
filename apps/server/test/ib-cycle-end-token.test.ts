@@ -57,26 +57,20 @@ describe('readAccept', () => {
 })
 
 describe('ends.leaves', () => {
-  test('lists the sent trade dates on or after the end morning, ascending, once each', async () => {
+  test('lists the sent trade dates on or after the end morning, ascending, once each; empty when nothing was sent then', async () => {
     const s = await assumedSetup()
     await s.fill('buy', 10, 300_000n, A_START)
+    await s.fill('sell', 10, 345_000n, A_DAY, 'quarter')
+    const before = await s.partsAt(WED)
+    expect(endsCycleAfter(before, latestCycle(before), horizonOf(WED, [A_DAY]), null)).toMatchObject({ ends: { endsOn: A_NEXT, leaves: [] } })
     await s.sent('2026-12-04', [order('buy', 'loc', 'main', 290_000n, 2)])
     await s.close('2026-12-04', 310_000n)
     await s.sent(THU, [order('buy', 'loc', 'main', 290_000n, 2)])
     await s.sent(WED, [order('buy', 'loc', 'main', 290_000n, 2)])
     await s.sent(WED, [order('buy', 'loc', 'main', 290_000n, 2)], { kind: 'resend' })
     await s.sent(A_NEXT, [order('buy', 'loc', 'main', 290_000n, 2)])
-    await s.fill('sell', 10, 345_000n, A_DAY, 'quarter')
     const parts = await s.partsAt(THU)
     const end = endsCycleAfter(parts, latestCycle(parts), horizonOf(THU, [A_DAY]), null)
     expect(end).toMatchObject({ ends: { endsOn: A_NEXT, leaves: [A_NEXT, WED, THU] } })
-  })
-
-  test('is empty when nothing was sent on or after the end morning', async () => {
-    const s = await assumedSetup()
-    await s.fill('buy', 10, 300_000n, A_START)
-    await s.fill('sell', 10, 345_000n, A_DAY, 'quarter')
-    const parts = await s.partsAt(WED)
-    expect(endsCycleAfter(parts, latestCycle(parts), horizonOf(WED, [A_DAY]), null)).toMatchObject({ ends: { endsOn: A_NEXT, leaves: [] } })
   })
 })

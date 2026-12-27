@@ -69,15 +69,16 @@ describe('POST /api/vr/runs/:id/fills', () => {
     ['invalid-price', { price: '0' }], ['invalid-price', { price: 'abc' }], ['invalid-price', { price: '1.23456' }], ['invalid-price', { price: 45.15 }], ['invalid-price', { price: '-1' }],
     ['invalid-fee', { fee: '-1' }], ['invalid-fee', { fee: 'x' }], ['invalid-fee', { fee: 1 }], ['invalid-fee', { fee: '21474836.48' }],
     ['invalid-date', { filledOn: '2026/11/01' }], ['invalid-date', { filledOn: '2026-13-45' }], ['invalid-date', { filledOn: undefined }],
+    ['invalid-date', { filledOn: '0000-02-29' }], ['invalid-date', { filledOn: '0999-12-31' }],
     ['fill-date-in-future', { filledOn: '2026-11-11' }],
   ]
-  for (const [code, patch] of bad) {
-    test(`${code} for ${JSON.stringify(patch)}`, async () => {
-      const s = await withRun()
-      expect(await s.req('POST', s.url, { ...BUY, ...patch })).toEqual({ status: 422, body: { error: code } })
-      expect(s.f.vr.fills).toHaveLength(0)
-    })
-  }
+  test('a bad fill is a 422 with its code and books nothing', async () => {
+    const s = await withRun()
+    for (const [code, patch] of bad) {
+      expect([patch, await s.req('POST', s.url, { ...BUY, ...patch })]).toEqual([patch, { status: 422, body: { error: code } }])
+      expect([patch, s.f.vr.fills.length]).toEqual([patch, 0])
+    }
+  })
 
   test('today itself is accepted', async () => {
     const s = await withRun()
@@ -154,13 +155,6 @@ describe('the price cap, the date floor and the check order', () => {
     expect(s.f.vr.fills[0]).toMatchObject({ shares: 1, price: 9_007_199_254_740_991n, fee: 0 })
   })
 
-  for (const day of ['0000-02-29', '0999-12-31']) {
-    test(`${day} is 422 invalid-date`, async () => {
-      const s = await withRun()
-      expect(await s.req('POST', s.url, { ...BUY, filledOn: day })).toEqual({ status: 422, body: { error: 'invalid-date' } })
-    })
-  }
-
   test('an oversell with an unsafe cost answers vr-negative-shares', async () => {
     const s = await withRun()
     await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
@@ -191,7 +185,7 @@ describe('PUT /api/vr/runs/:id/fills/:fillId', () => {
     expect(await s.req('PUT', `${s.url}/${fillId}`, { ...BUY, filledOn: '2026-11-11' })).toEqual({ status: 422, body: { error: 'fill-date-in-future' } })
   })
 
-  test('an unknown fill or another run fill is a 404', async () => {
+  test('an unknown fill or another run fill is a 404 on PUT and DELETE', async () => {
     const s = await withRun()
     const other = await newVrRun(s, { name: 'other' })
     const theirs = await seedFill(s, other, 'buy', 10, 451_500n, 0, '2026-11-01')
@@ -199,6 +193,9 @@ describe('PUT /api/vr/runs/:id/fills/:fillId', () => {
     expect(await s.req('PUT', `${s.url}/${theirs}`, BUY)).toEqual(expected)
     expect(await s.req('PUT', `${s.url}/9999`, BUY)).toEqual(expected)
     expect(await s.req('PUT', `${s.url}/${theirs}`, { side: 'nonsense' })).toEqual(expected)
+    expect(await s.req('DELETE', `${s.url}/${theirs}`)).toEqual(expected)
+    expect(await s.req('DELETE', `${s.url}/9999`)).toEqual(expected)
+    expect(s.f.vr.fills).toHaveLength(1)
     expect(s.f.vr.fills[0]).toMatchObject({ runId: other, shares: 10 })
   })
 })
@@ -217,15 +214,6 @@ describe('DELETE /api/vr/runs/:id/fills/:fillId', () => {
     await seedFill(s, s.id, 'sell', 10, 500_000n, 0, '2026-11-02')
     expect(await s.req('DELETE', `${s.url}/${buy}`)).toEqual({ status: 422, body: { error: 'vr-negative-shares' } })
     expect(s.f.vr.fills).toHaveLength(2)
-  })
-
-  test('an unknown fill or another run fill is a 404', async () => {
-    const s = await withRun()
-    const other = await newVrRun(s, { name: 'other' })
-    const theirs = await seedFill(s, other, 'buy', 10, 451_500n, 0, '2026-11-01')
-    expect(await s.req('DELETE', `${s.url}/${theirs}`)).toEqual({ status: 404, body: { error: 'not found' } })
-    expect(await s.req('DELETE', `${s.url}/9999`)).toEqual({ status: 404, body: { error: 'not found' } })
-    expect(s.f.vr.fills).toHaveLength(1)
   })
 })
 

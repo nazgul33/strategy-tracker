@@ -8,54 +8,34 @@ test('addDays crosses month, leap-day and year boundaries', () => {
   expect(addDays('2026-03-08', 1)).toBe('2026-03-09');
 });
 
-test('sat closed no name', () => {
-  const d = dayInfo('2026-11-07');
-  expect(d.open).toBe(false);
-  expect(d.holidayName).toBeUndefined();
-});
-
-test('thanksgiving', () => {
-  const d = dayInfo('2026-11-26');
-  expect(d.open).toBe(false);
-  expect(d.holidayName!.en).toBe('Thanksgiving');
-});
-
-test('july 3 closed', () => {
-  expect(dayInfo('2026-07-03').open).toBe(false);
-});
-
-test('veterans day open', () => {
-  expect(dayInfo('2026-11-11').open).toBe(true);
-});
-
-test('july 2 open no early close', () => {
-  expect(dayInfo('2026-07-02').open).toBe(true);
-  expect(dayInfo('2026-07-02').earlyCloseET).toBeUndefined();
-});
-
-test('nov 27 early close', () => {
-  expect(dayInfo('2026-11-27').earlyCloseET).toBe('13:00');
-  expect(dayInfo('2026-11-27').open).toBe(true);
-});
-
-test('prev trading', () => {
-  expect(prevTradingDay('2026-11-09')).toBe('2026-11-06');
-});
-
-test('carter day', () => {
+test('dayInfo: weekends and holidays are closed, an ordinary day is open, early closes carry the time', () => {
+  // date, open, early close
+  const days = [
+    ['2026-11-07', false, undefined], // Saturday
+    ['2026-11-26', false, undefined], // Thanksgiving
+    ['2026-07-03', false, undefined],
+    ['2026-11-11', true, undefined], // Veterans Day
+    ['2026-07-02', true, undefined],
+    ['2026-11-27', true, '13:00'],
+    ['2027-12-31', true, undefined],
+    ['2024-12-25', false, undefined],
+    ['2024-11-28', false, undefined],
+    ['2024-07-04', false, undefined],
+    ['2024-12-24', true, '13:00'],
+    ['2025-01-09', false, undefined], // the one-off closure for President Carter
+  ] as const;
+  expect(days.map(([date]) => [date, dayInfo(date).open, dayInfo(date).earlyCloseET])).toEqual(days.map((d) => [...d]));
+  expect(dayInfo('2026-11-07').holidayName).toBeUndefined();
+  expect(dayInfo('2026-11-26').holidayName!.en).toBe('Thanksgiving');
   expect(isTradingDay('2025-01-09')).toBe(false);
 });
 
-test('prevTradingDay 11-27', () => {
+test('the previous and the next trading day skip weekends and holidays, across a year too', () => {
+  expect(prevTradingDay('2026-11-09')).toBe('2026-11-06');
   expect(prevTradingDay('2026-11-27')).toBe('2026-11-25');
-});
-
-test('nextTradingDay 11-26', () => {
   expect(nextTradingDay('2026-11-26')).toBe('2026-11-27');
-});
-
-test('2027-12-31 open', () => {
-  expect(dayInfo('2027-12-31').open).toBe(true);
+  expect(nextTradingDay('2024-12-24')).toBe('2024-12-26');
+  expect(prevTradingDay('2025-01-02')).toBe('2024-12-31');
 });
 
 test('weekday consistency', () => {
@@ -67,16 +47,6 @@ test('weekday consistency', () => {
       expect(dayInfo(h.date).open).toBe(false);
     }
   }
-});
-
-test('2024 holidays and early closes', () => {
-  expect(isTradingDay('2024-12-25')).toBe(false);
-  expect(isTradingDay('2024-11-28')).toBe(false);
-  expect(isTradingDay('2024-07-04')).toBe(false);
-  expect(isTradingDay('2024-12-24')).toBe(true);
-  expect(dayInfo('2024-12-24').earlyCloseET).toBe('13:00');
-  expect(nextTradingDay('2024-12-24')).toBe('2024-12-26');
-  expect(prevTradingDay('2025-01-02')).toBe('2024-12-31');
 });
 
 test('crosscheck garbage', async () => {

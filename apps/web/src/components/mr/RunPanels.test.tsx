@@ -51,7 +51,7 @@ describe('MrFillsPanel', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
     restoreFetch();
   });
-  it('renders the fills table from the stubbed GET with an Edit button per row', () => {
+  it("renders the fills table with an Edit per row, and Delete on the row and in the dialog for each bucket's last fill", async () => {
     expect(document.getElementById('fillEdit-2')).not.toBeNull();
     expect(document.getElementById('fillEdit-3')).not.toBeNull();
     expect(document.body.textContent ?? '').not.toContain('No fills.');
@@ -59,6 +59,17 @@ describe('MrFillsPanel', () => {
     expect(document.getElementById('fillDelete-1')).not.toBeNull();
     expect(document.getElementById('fillDelete-3')).not.toBeNull();
     expect(document.getElementById('fillDelete-2')).toBeNull();
+
+    for (const id of [3, 1]) {
+      await click(document.getElementById(`fillEdit-${id}`)!);
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(document.querySelector('[data-testid="fillDeleteBtn"]')).not.toBeNull();
+      await click(button('Cancel'));
+    }
+    // id 2 shares bucket 0 with the newer id 3, so the server would reject it.
+    await click(document.getElementById('fillEdit-2')!);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="fillDeleteBtn"]')).toBeNull();
   });
 
   it('edits the buy row: prefilled, PUTs the payload, fires onMutated once, unmounts', async () => {
@@ -79,44 +90,22 @@ describe('MrFillsPanel', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("shows Delete in the dialog for each bucket's last fill", async () => {
-    await click(document.getElementById('fillEdit-3')!);
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="fillDeleteBtn"]')).not.toBeNull();
-    await click(button('Cancel'));
-
-    await click(document.getElementById('fillEdit-1')!);
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="fillDeleteBtn"]')).not.toBeNull();
-    await click(button('Cancel'));
-
-    // id 2 shares bucket 0 with the newer id 3, so the server would reject it.
-    await click(document.getElementById('fillEdit-2')!);
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="fillDeleteBtn"]')).toBeNull();
-  });
-
-  it('deletes from the row: confirm modal, DELETE recorded, onMutated fired', async () => {
+  it('deletes from the row only once confirmed: Cancel sends nothing, Delete for real sends the DELETE', async () => {
     await click(document.getElementById('fillDelete-1')!);
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog!.textContent ?? '').toContain('(4 shares)');
+    await click(button('Cancel'));
+    expect(st.calls.filter((c) => c.method === 'DELETE').length).toBe(0);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
 
+    await click(document.getElementById('fillDelete-1')!);
     await click(button('Delete for real'));
 
     const del = st.calls.filter((c) => c.method === 'DELETE');
     expect(del.length).toBe(1);
     expect(del[0]!.url).toContain('/api/mr/runs/7/fills/1');
     expect(mutated).toBe(1);
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it('row delete cancel: no DELETE call, dialog closed', async () => {
-    await click(document.getElementById('fillDelete-1')!);
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    await click(button('Cancel'));
-
-    expect(st.calls.filter((c) => c.method === 'DELETE').length).toBe(0);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -131,29 +120,38 @@ describe('MrFillsPanel', () => {
     expect(mutated).toBe(0);
   });
 
-  it('row delete refused as run-closed: the dialog words the refusal', async () => {
-    st.failDelete = true;
-    st.failCode = 'run-closed';
+  it('row delete with a nonzero delta: result modal first, OK dismisses and fires onMutated', async () => {
+    st.delDelta = 80;
     await click(document.getElementById('fillDelete-1')!);
     await click(button('Delete for real'));
 
-    expect(document.querySelector('[role="dialog"]')!.textContent ?? '').toContain(
-      'This run is closed: its books can no longer be changed.',
-    );
+    // Confirm modal is gone; the result modal is up with the booked adjustment.
+    expect(document.body.textContent ?? '').toContain('Recalculation complete');
+    expect(document.body.textContent ?? '').toContain('$0.80');
+    expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
     expect(mutated).toBe(0);
-  });
 
-  it('deletes the last fill through the confirm step: DELETE recorded, onMutated fired', async () => {
-    await click(document.getElementById('fillEdit-3')!);
-    await click(document.querySelector('[data-testid="fillDeleteBtn"]')!);
-    expect(button('Delete for real')).toBeDefined();
-    await click(button('Delete for real'));
-
-    const del = st.calls.filter((c) => c.method === 'DELETE');
-    expect(del.length).toBe(1);
-    expect(del[0]!.url).toContain('/api/mr/runs/7/fills/3');
+    await click(button('OK'));
+    expect(document.body.textContent ?? '').not.toContain('Recalculation complete');
     expect(mutated).toBe(1);
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('warns about a closed bucket on the row delete and the edit dialog, and not for an open bucket', async () => {
+    const warning = 'This fill belongs to a closed position. Saving re-derives all later history and may book a cash adjustment.';
+    const dialogText = () => document.querySelector('[role="dialog"]')!.textContent ?? '';
+    // Re-render the shared root with closed bucket 0 (fills 2 and 3 live there).
+    await act(async () => {
+      root.render(d(LangProvider, null, d(MrFillsPanel, { runId: 7, closedIndexes: [0], onMutated: () => {} })));
+    });
+    await flush();
+
+    await click(document.getElementById('fillDelete-3')!); // bucket 0, closed
+    expect(dialogText()).toContain(warning);
+    await click(button('Cancel'));
+    await click(document.getElementById('fillDelete-1')!); // bucket 1, open
+    expect(dialogText()).not.toContain('closed position');
+    await click(button('Cancel'));
+    await click(document.getElementById('fillEdit-2')!); // bucket 0, closed
+    expect(dialogText()).toContain(warning);
+  });
 });

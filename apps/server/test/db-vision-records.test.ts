@@ -64,16 +64,11 @@ describeIf('db integration: vision calls, reads and decisions', () => {
     expect(typeof latest.get(r0)!.decidedAt).toBe('string')
   })
 
-  test('a rejected decision has no final values', async () => {
+  test('a decision reads back with no final when rejected or stored with no final values, and with a fee of 0 when it has no final fee', async () => {
     const callId = await repos.visionCallRepo.insert(call())
     const [id] = await db.transaction((tx) => repos.captureReadRepo.insertMany(tx, [read(callId)])) as [number]
     await db.transaction((tx) => repos.visionDecisionRepo.insert(tx, { readId: id, captureId: null, runId: 7, outcome: 'rejected', final: null, feeOverridden: false }))
     expect((await repos.visionDecisionRepo.latestForReads([id])).get(id)).toMatchObject({ outcome: 'rejected', captureId: null, final: null })
-  })
-
-  test('a confirmed decision stored with no final fee reads back with a fee of 0 and one with no final values reads back as no final', async () => {
-    const callId = await repos.visionCallRepo.insert(call())
-    const [id] = await db.transaction((tx) => repos.captureReadRepo.insertMany(tx, [read(callId)])) as [number]
     await db.execute(sql`INSERT INTO vision_reviews (read_id, run_id, outcome, final_side, final_shares, final_price, final_filled_on, final_fee, fee_overridden) VALUES (${id}, 7, 'confirmed', 'buy', 3, 451500, '2026-11-03', NULL, 0)`)
     expect((await repos.visionDecisionRepo.latestForReads([id])).get(id)!.final).toEqual({ side: 'buy', shares: 3, price: 451_500n, filledOn: '2026-11-03', fee: 0, orderPrice: null })
     await db.execute(sql`INSERT INTO vision_reviews (read_id, run_id, outcome, fee_overridden) VALUES (${id}, 7, 'confirmed', 0)`)

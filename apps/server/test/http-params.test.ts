@@ -1,6 +1,13 @@
 import { test, expect } from 'bun:test'
 import { parseId } from '../src/http/params'
 
-test.each([['1', 1], ['42', 42], ['9007199254740991', 9007199254740991]])('parseId(%p) = %p', (raw, id) => expect(parseId(raw as string)).toBe(id as number))
+// null: not an id
+const ROWS: [string, number | null][] = [
+  ['1', 1], ['42', 42], ['9007199254740991', 9007199254740991],
+  ['0', null], ['01', null], ['0x1', null], ['1e0', null], ['1e2', null], ['+1', null], ['-1', null], ['1.0', null],
+  [' 1', null], ['1 ', null], ['', null], ['abc', null], ['9007199254740993', null],
+]
 
-test.each(['0', '01', '0x1', '1e0', '1e2', '+1', '-1', '1.0', ' 1', '1 ', '', 'abc', '9007199254740993'])('parseId(%p) is null', (raw) => expect(parseId(raw)).toBeNull())
+test('parseId takes a canonical positive safe integer and nothing else', () => {
+  for (const [raw, id] of ROWS) expect([raw, parseId(raw)]).toEqual([raw, id])
+})

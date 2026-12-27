@@ -137,19 +137,11 @@ describe('the IB Pending tab: the asks of a press', () => {
     expect(query('confirmCheckedAlert')).toBeNull();
   });
 
-  it('a rebook-later ask presses again with rebookLater', async () => {
-    await open();
-    tab.tab.press.answers = [asking(REBOOK), DONE];
-    await confirmChecked();
-    // It opens no step of its own: the cycle end that follows names the fills that move.
-    expect(h.dialogOpen()).toBe(false);
-    expect(accepts()).toEqual([undefined, { day: D07, rebookLater: true }]);
-  });
-
-  it('rebook-later, then cycle-end: the repeat carries both answers, and the warning names the fills that move', async () => {
+  it('a rebook-later ask presses again with rebookLater; the cycle end that follows names the fills that move and carries both answers', async () => {
     await open();
     tab.tab.press.answers = [asking(REBOOK), asking({ ...END, moves: [91, 92] }), DONE];
     await confirmChecked();
+    // The rebook ask opens no step of its own: the press was repeated with nothing clicked.
     expect(accepts()).toEqual([undefined, { day: D07, rebookLater: true }]);
     expect(text('ibCycleEndLater')).toBe('2 later fill(s) dated on or after 2026-12-08 move into cycle 3 with this change, keeping their dates, prices and fees.');
     // The first of the two asks was no accepted end: this warning is not a changed one.
@@ -172,18 +164,6 @@ describe('the IB Pending tab: the asks of a press', () => {
     expect(accepts()).toEqual([undefined, { day: D07, acceptCycleEnd: 'tok-1' }, { day: D07, acceptCycleEnd: 'tok-1', acceptEarlyLoss: true }]);
     expect(h.dialogOpen()).toBe(false);
     expect(state.changed).toBe(1);
-  });
-
-  it('all three in a row: the last repeat carries the move, the token and the flag', async () => {
-    await open();
-    tab.tab.press.answers = [asking(REBOOK), asking({ ...END, moves: [91] }), asking(LOSS), DONE];
-    await confirmChecked();
-    await h.clickId('ibCycleEndAccept');
-    await settle();
-    await h.clickId('ibEarlyLossAccept');
-    await settle();
-    expect(accepts().at(-1)).toEqual({ day: D07, rebookLater: true, acceptCycleEnd: 'tok-1', acceptEarlyLoss: true });
-    expect(presses()).toHaveLength(4);
   });
 
   it('a new press forgets what the press before it accepted', async () => {

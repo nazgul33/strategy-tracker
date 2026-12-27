@@ -67,12 +67,18 @@ describe('VR morning job: the bounded wait for screenshot reads in flight', () =
     expect(f.vr.cycles).toHaveLength(1)
   })
 
-  test('a read still in flight after the cap: the run rolls and a warning is logged', async () => {
+  // the limit the read in flight began with, the saved limit in seconds, the whole wait
+  test.each([
+    ['a saved limit', undefined, '30', 40_000],
+    ['none saved (the default limit)', undefined, null, 70_000],
+    ['a longer one in flight than the lowered limit', 240_000, '5', 250_000],
+    ['a shorter one in flight than the current limit', 5_000, null, 70_000],
+  ])('a read still in flight after the cap, the limit plus 10 s, with %s: the run rolls and a warning is logged', async (_name, began, saved, total) => {
     const captureInflight = makeCaptureInflight()
-    captureInflight.begin()
+    captureInflight.begin(began)
     const s = sleeper()
     const { f, deps } = await dueRun({ captureInflight, sleep: s.sleep })
-    await f.repos.settingsRepo.set('visionTimeoutSec', '30')
+    if (saved !== null) await f.repos.settingsRepo.set('visionTimeoutSec', saved)
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     try {
       expect(await runMorningPipeline(deps)).toBe('sent')
@@ -81,52 +87,8 @@ describe('VR morning job: the bounded wait for screenshot reads in flight', () =
     } finally {
       warn.mockRestore()
     }
-    expect(s.slept).toHaveLength(40)
-    expect(s.slept.reduce((a, b) => a + b, 0)).toBe(40_000)
+    expect(s.slept).toEqual(Array(total / 1000).fill(1000))
     expect(f.vr.cycles).toHaveLength(2)
-  })
-
-  test('the cap is the default vision time limit plus 10 s when none is saved', async () => {
-    const captureInflight = makeCaptureInflight()
-    captureInflight.begin()
-    const s = sleeper()
-    const { deps } = await dueRun({ captureInflight, sleep: s.sleep })
-    const warn = spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      await runMorningPipeline(deps)
-    } finally {
-      warn.mockRestore()
-    }
-    expect(s.slept.reduce((a, b) => a + b, 0)).toBe(70_000)
-  })
-
-  test('lowering the limit while a read with a longer one is in flight: the wait still covers that read', async () => {
-    const captureInflight = makeCaptureInflight()
-    captureInflight.begin(240_000)
-    const s = sleeper()
-    const { deps, f } = await dueRun({ captureInflight, sleep: s.sleep })
-    await f.repos.settingsRepo.set('visionTimeoutSec', '5')
-    const warn = spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      await runMorningPipeline(deps)
-    } finally {
-      warn.mockRestore()
-    }
-    expect(s.slept.reduce((a, b) => a + b, 0)).toBe(250_000)
-  })
-
-  test('a read that began with a shorter limit than the current one does not shorten the cap', async () => {
-    const captureInflight = makeCaptureInflight()
-    captureInflight.begin(5_000)
-    const s = sleeper()
-    const { deps } = await dueRun({ captureInflight, sleep: s.sleep })
-    const warn = spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      await runMorningPipeline(deps)
-    } finally {
-      warn.mockRestore()
-    }
-    expect(s.slept.reduce((a, b) => a + b, 0)).toBe(70_000)
   })
 
   test('a due run held by a split: no wait', async () => {

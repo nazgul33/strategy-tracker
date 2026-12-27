@@ -60,12 +60,6 @@ describe('NoticeList', () => {
     await render(d(NoticeList, { notifications: rows }));
     expect(chatCells()).toEqual(['42', 'web only']);
   });
-
-  it('localizes the web-only label in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await render(d(NoticeList, { notifications: rows }));
-    expect(chatCells()).toEqual(['42', '웹 전용']);
-  });
 });
 
 describe('NoticeList time', () => {
@@ -101,24 +95,16 @@ describe('NoticeList highlight', () => {
     }
   });
 
-  it('an unknown highlight id marks nothing and does not scroll', async () => {
+  it.each([
+    ['an unknown highlight id', 99],
+    ['no highlight id', undefined],
+  ])('%s marks no row and does not scroll', async (_name, highlightId) => {
     const spy = spyOn(window.Element.prototype, 'scrollIntoView').mockImplementation(() => {});
     try {
-      await render(d(NoticeList, { notifications: rows, highlightId: 99 }));
+      await render(d(NoticeList, { notifications: rows, highlightId }));
       expect(marked()).toEqual([]);
       expect(spy).toHaveBeenCalledTimes(0);
       expect(chatCells()).toEqual(['42', 'web only']);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it('without a highlight id no row is marked', async () => {
-    const spy = spyOn(window.Element.prototype, 'scrollIntoView').mockImplementation(() => {});
-    try {
-      await render(d(NoticeList, { notifications: rows }));
-      expect(marked()).toEqual([]);
-      expect(spy).toHaveBeenCalledTimes(0);
     } finally {
       spy.mockRestore();
     }

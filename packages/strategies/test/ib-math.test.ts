@@ -42,14 +42,13 @@ describe('ib math', () => {
     expect(splitBand(100_000n, 169_900n)).toBeNull()
     expect(splitBand(100_000n, 105_000n)).toBeNull()
   })
-  test.each([[3, 2], [2, 3], [5, 4], [4, 5], [5, 2], [2, 5]])('splitFraction %i-for-%i matches at ±1.9%% and not at ±2.1%%', (n, d) => {
-    const centre = (1_200_000n * BigInt(d)) / BigInt(n)
-    expect(splitFraction(1_200_000n, (centre * 1019n) / 1000n)).toEqual({ ratioNum: n, ratioDen: d })
-    expect(splitFraction(1_200_000n, (centre * 981n) / 1000n)).toEqual({ ratioNum: n, ratioDen: d })
-    expect(splitFraction(1_200_000n, (centre * 1021n) / 1000n)).toBeNull()
-    expect(splitFraction(1_200_000n, (centre * 979n) / 1000n)).toBeNull()
-  })
-  test('a whole-band move or a price of 0 answers null', () => {
+  test('splitFraction matches a fraction at ±1.9% and not at ±2.1%; a whole-band move or a price of 0 answers null', () => {
+    for (const [n, d] of [[3, 2], [2, 3], [5, 4], [4, 5], [5, 2], [2, 5]] as const) {
+      const centre = (1_200_000n * BigInt(d)) / BigInt(n)
+      const at = (permille: bigint) => [n, d, permille, splitFraction(1_200_000n, (centre * permille) / 1000n)]
+      expect([at(1019n), at(981n)]).toEqual([1019n, 981n].map((m) => [n, d, m, { ratioNum: n, ratioDen: d }]))
+      expect([at(1021n), at(979n)]).toEqual([1021n, 979n].map((m) => [n, d, m, null]))
+    }
     expect(splitFraction(1_000_000n, 500_000n)).toBeNull()
     expect(splitFraction(1_000_000n, 3_000_000n)).toBeNull()
     expect(splitFraction(0n, 1n)).toBeNull()

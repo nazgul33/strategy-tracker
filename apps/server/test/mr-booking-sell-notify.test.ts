@@ -7,7 +7,19 @@ import {
 } from '../src/domain/mr/booking'
 import { withRunLock } from '../src/domain/run-lock'
 import { silentNotifier } from './booking-fakes'
-import { D, sellSetup, orderOf, bookInput, pair, held1 } from './mr-sell-fixture'
+import { ev } from './mr-sell-attribute-fixture'
+import { D, sellSetup, sellTyped, orderOf, bookInput, pair, held1, type Held, type Ord } from './mr-sell-fixture'
+import { seedRead } from './read-seed'
+
+const STOP = ev('stop')
+const STOP_TYPE = '매도/STOP(시장가)'
+
+// Two held buckets, each with a target and a stop; a 10-share stop fill at 96.50 fits both stops, bucket 0's the nearer.
+const twoStops: Held[] = [{ idx: 0, shares: 10, buy: '100.00' }, { idx: 1, shares: 10, buy: '100.00' }]
+const twoStopsBook: Ord[] = [
+  { idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' },
+  { idx: 1, kind: 'sell_loc', price: '105.00' }, { idx: 1, kind: 'stop_sell', price: '99.00' },
+]
 
 describe('sell matching with target and stop legs', () => {
   describe('notifying the operator of the cancelled leg', () => {
@@ -17,12 +29,20 @@ describe('sell matching with target and stop legs', () => {
       notify: { ...silentNotifier, siblingCancelled: async (runId, order) => { notified.push({ runId, order: { ...order } }) } },
     })
 
-    test('every cancelled leg gets its own notification, lowest id first', async () => {
+    test('every cancelled leg gets its own notification, lowest id first, also after one that fails', async () => {
       const { f, deps, runId } = await sellSetup(held1, [...pair, { idx: 1, kind: 'market_sell', price: '0' }])
       const notified: Notified[] = []
-      await runMrBooking(bookInput(runId, 10, '103.00'), withNotifier(deps, notified))
-      expect(notified.map((n) => n.order.kind)).toEqual(['stop_sell', 'market_sell'])
-      expect(notified.map((n) => n.order.id)).toEqual([orderOf(f, 1, 'stop_sell').id, orderOf(f, 1, 'market_sell').id])
+      const errors = spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const d: FillBookingDeps = {
+          ...deps,
+          notify: { ...silentNotifier, siblingCancelled: async (rid, order) => { notified.push({ runId: rid, order: { ...order } }); if (notified.length === 1) throw new Error('flaky') } },
+        }
+        await runMrBooking(bookInput(runId, 10, '103.00'), d)
+        expect(notified.map((n) => n.order.kind)).toEqual(['stop_sell', 'market_sell'])
+        expect(notified.map((n) => n.order.id)).toEqual([orderOf(f, 1, 'stop_sell').id, orderOf(f, 1, 'market_sell').id])
+        expect(errors).toHaveBeenCalledTimes(1)
+      } finally { errors.mockRestore() }
     })
 
     // A screenshot of yesterday's fills, confirmed today after the morning re-plan:
@@ -110,38 +130,32 @@ describe('sell matching with target and stop legs', () => {
         expect(errors).toHaveBeenCalledTimes(1)
       } finally { errors.mockRestore() }
     })
+  })
+})
 
-    test('a notifier that throws synchronously is swallowed too', async () => {
-      const { f, deps, runId } = await sellSetup(held1, pair)
-      const errors = spyOn(console, 'error').mockImplementation(() => {})
-      try {
-        const d: FillBookingDeps = { ...deps, notify: { ...silentNotifier, siblingCancelled: () => { throw new Error('boom') } } }
-        await expect(manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, d)).resolves.toBeUndefined()
-        expect(f._stores.fills).toHaveLength(1)
-      } finally { errors.mockRestore() }
-    })
+describe('delivery of the attribution notice', () => {
+  test('a failing attribution notice still lets the sibling notices through', async () => {
+    const { f, deps, rec, runId } = await sellSetup(twoStops, twoStopsBook, (base) => ({ ...base, sellAttributed: async () => { throw new Error('telegram-down') } }))
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await sellTyped(runId, 10, '96.50', deps, STOP)
+      expect(f._stores.fills).toHaveLength(1)
+      expect(rec.siblings).toHaveLength(1)
+      expect(errors).toHaveBeenCalledTimes(1)
+    } finally { errors.mockRestore() }
+  })
 
-    test('a failing notification does not stop the next cancelled leg from being notified', async () => {
-      const { f, deps, runId } = await sellSetup(held1, [...pair, { idx: 1, kind: 'market_sell', price: '0' }])
-      const errors = spyOn(console, 'error').mockImplementation(() => {})
-      try {
-        const attempts: number[] = []
-        const d: FillBookingDeps = {
-          ...deps,
-          notify: { ...silentNotifier, siblingCancelled: async (_rid, o) => { attempts.push(o.id); if (attempts.length === 1) throw new Error('flaky') } },
-        }
-        await runMrBooking(bookInput(runId, 10, '103.00'), d)
-        expect(attempts).toEqual([orderOf(f, 1, 'stop_sell').id, orderOf(f, 1, 'market_sell').id])
-        expect(errors).toHaveBeenCalledTimes(1)
-      } finally { errors.mockRestore() }
-    })
-
-    test('a booking that throws notifies nobody', async () => {
-      const { f, deps, runId } = await sellSetup(held1, pair)
-      const notified: Notified[] = []
-      f.repos.fillRepo.insert = async () => { throw new Error('db-exploded') }
-      await expect(manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, withNotifier(deps, notified))).rejects.toThrow('db-exploded')
-      expect(notified).toHaveLength(0)
-    })
+  test('confirming a pending sell sends the attribution notice after the run lock is released', async () => {
+    let seen = 'never called'
+    const { f, deps, runId } = await sellSetup(twoStops, twoStopsBook, (base) => ({
+      ...base,
+      sellAttributed: async (rid) => {
+        seen = await Promise.race([withRunLock(rid, async () => 'free'), new Promise<string>((r) => setTimeout(() => r('held'), 100))])
+      },
+    }))
+    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
+    await seedRead(f._stores.records.captureReadRepo, 'mr', pid, { side: 'sell', orderType: STOP_TYPE })
+    await confirmMrPendingFill(pid, null, deps)
+    expect(seen).toBe('free')
   })
 })

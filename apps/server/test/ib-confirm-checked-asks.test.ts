@@ -52,12 +52,16 @@ describe('the cycle-end ask', () => {
     expect(await t.snapshot()).toEqual(before)
   })
 
-  test('the repeat with accept { day, acceptCycleEnd: token } books the day with the closing', async () => {
+  test('the repeat with accept { day, acceptCycleEnd: token } books the day with the closing; a token accepted for another day does not count', async () => {
     const t = await sellOutDay()
     const p = pressTools(t)
     const ticks = { [A_NEXT]: { take: [L(t.sell)] } }
     const asked = (await p.press(ticks)).ask!
     if (asked.kind !== 'cycle-end') throw new Error('not a cycle-end ask')
+    const wrong = await p.press(ticks, { day: A_DAY, acceptCycleEnd: asked.token })
+    expect(wrong.ask).toMatchObject({ day: A_NEXT, kind: 'cycle-end', token: asked.token })
+    expect(await p.status(t.sell)).toBe('pending')
+    expect(t.f.ib.cycles).toHaveLength(1)
     const res = await p.press(ticks, { day: A_NEXT, acceptCycleEnd: asked.token })
     expect(res.ask).toBeNull()
     expect(day0(res)).toMatchObject({ status: 'done', booked: 1 })
@@ -66,18 +70,6 @@ describe('the cycle-end ask', () => {
     expect(t.f.ib.settles[0]!.fillIds).toHaveLength(2)
     expect(t.f.ib.settled.map((d) => [d.tradeDate, d.how])).toEqual([[THU, 'assumed'], [FRI, 'assumed'], [A_DAY, 'assumed']])
     expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
-  })
-
-  test('a token accepted for another day does not count', async () => {
-    const t = await sellOutDay()
-    const p = pressTools(t)
-    const ticks = { [A_NEXT]: { take: [L(t.sell)] } }
-    const asked = (await p.press(ticks)).ask!
-    if (asked.kind !== 'cycle-end') throw new Error('not a cycle-end ask')
-    const res = await p.press(ticks, { day: A_DAY, acceptCycleEnd: asked.token })
-    expect(res.ask).toMatchObject({ day: A_NEXT, kind: 'cycle-end', token: asked.token })
-    expect(await p.status(t.sell)).toBe('pending')
-    expect(t.f.ib.cycles).toHaveLength(1)
   })
 
   test('endBlocked: the first key carries the code and the days, every other key is held by it', async () => {

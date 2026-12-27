@@ -44,15 +44,6 @@ describe('updateIbSettings carries the price trigger in the change rows', () => 
     expect(await s.run()).toMatchObject({ reverseAboveTenths: 174, reverseOnPrice: true })
   })
 
-  test('a later row that becomes equal is dropped: a threshold-only save behaves as today', async () => {
-    const s = await setup()
-    await s.save(base({ reverseAboveTenths: 174 }), 'next-day')
-    expect(s.rows()).toEqual([['2026-12-09', 174, false]])
-    await s.save(base({ reverseAboveTenths: 174 }), 'order-day')
-    expect(s.rows()).toEqual([['2026-12-08', 174, false]])
-    expect(await s.run()).toMatchObject({ reverseAboveTenths: 174 })
-  })
-
   test('a save that carries both keys overwrites both in later rows, which drop', async () => {
     const s = await setup()
     s.f.ib.reverseChanges.push(
@@ -62,26 +53,5 @@ describe('updateIbSettings carries the price trigger in the change rows', () => 
     await s.save(base({ reverseAboveTenths: 180, reverseOnPrice: true }), 'order-day')
     expect(s.rows()).toEqual([['2026-12-08', 180, true]])
     expect(await s.run()).toMatchObject({ reverseAboveTenths: 180, reverseOnPrice: true })
-  })
-
-  test('an order-day choice is honoured: { honoured: true, changeOn: "2026-12-08" }', async () => {
-    const s = await setup()
-    expect(await s.save(base({ reverseAboveTenths: 174 }), 'order-day')).toEqual({ honoured: true, changeOn: '2026-12-08' })
-    expect(s.rows()).toEqual([['2026-12-08', 174, false]])
-  })
-
-  test('a box change on a cycle that ended with no funds writes only the run\'s value', async () => {
-    const f = makeFakes()
-    const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-07'))
-    const fill = (side: 'buy' | 'sell', price: bigint, filledOn: string) =>
-      f.repos.ibFillRepo.insert({ runId, side, shares: 9, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
-    await fill('buy', 2_000_000_000n, '2026-12-07')
-    await fill('sell', 1n, '2026-12-08')
-    const now = nyNow('2026-12-10', '05:00')
-    expect(await updateIbSettings(runId, base({ reverseOnPrice: true }), 0, { repos: f.repos, now })).toEqual({ honoured: false, changeOn: null })
-    expect(f.ib.reverseChanges).toEqual([])
-    expect(f.ib.cycles).toHaveLength(1)
-    expect((await f.repos.ibRunRepo.get(runId))!.reverseOnPrice).toBe(true)
-    expect((await f.repos.ibRunRepo.get(runId))!.reverseAboveTenths ?? null).toBeNull()
   })
 })

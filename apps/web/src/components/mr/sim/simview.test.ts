@@ -16,42 +16,26 @@ describe('simEventGroup', () => {
   const sell = { type: 'fill', side: 'sell', bucketIndex: 0, shares: 10, price: '1', feeCents: 0 } as const;
   const skipped = { type: 'skipped', bucketIndex: 0, reason: 'no-quote' } as const;
 
-  test('fills group by side, last-day sells are the forced liquidation', () => {
-    expect(simEventGroup(skipped, true)).toBe('skipped');
-    expect(simEventGroup(buy, false)).toBe('buy');
-    expect(simEventGroup(sell, true)).toBe('force');
-    expect(simEventGroup(sell, false)).toBe('target');
-  });
+  const stop = { ...sell, kind: 'stop_sell' } as const;
+  const loc = { ...sell, kind: 'sell_loc' } as const;
+  const market = { ...sell, kind: 'market_sell' } as const;
 
-  test('a stop_sell fill groups as stop, not target', () => {
-    const stop = { ...sell, kind: 'stop_sell' } as const;
-    expect(simEventGroup(stop, false)).toBe('stop');
-  });
-
-  test('a stop-out on the last day is still a stop, not the forced liquidation', () => {
-    const stop = { ...sell, kind: 'stop_sell' } as const;
-    expect(simEventGroup(stop, true)).toBe('stop');
-  });
-
-  test('kind and day agreeing: target on a normal day, force on the last', () => {
-    expect(simEventGroup({ ...sell, kind: 'sell_loc' }, false)).toBe('target');
-    expect(simEventGroup({ ...sell, kind: 'market_sell' }, true)).toBe('force');
-    expect(simEventGroup({ ...buy, kind: 'buy_loc' }, false)).toBe('buy');
-  });
-
-  test('a market_sell on a non-last day is a forced exit, not a target', () => {
-    expect(simEventGroup({ ...sell, kind: 'market_sell' }, false)).toBe('force');
-  });
-
-  test('a sell_loc target on the last day is a target, not the forced exit', () => {
-    expect(simEventGroup({ ...sell, kind: 'sell_loc' }, true)).toBe('target');
-  });
-
-  test('a fill with no kind still groups as before (stored plans predate the field)', () => {
-    const stored = JSON.parse('{"type":"fill","side":"sell","bucketIndex":0,"shares":10,"price":"1","feeCents":0}') as SimEvent;
-    expect(Object.keys(stored)).not.toContain('kind');
-    expect(simEventGroup(stored, false)).toBe('target');
-    expect(simEventGroup(stored, true)).toBe('force');
+  test('groups by the kind of the fill, and by the side and the day for a fill with no kind', () => {
+    // `buy` and `sell` carry no kind, as in plans stored before fills had one.
+    const cases = [
+      ['a skip', skipped, true, 'skipped'],
+      ['a buy with no kind', buy, false, 'buy'],
+      ['a buy_loc', { ...buy, kind: 'buy_loc' }, false, 'buy'],
+      ['a sell with no kind', sell, false, 'target'],
+      ['a sell with no kind on the last day (the forced liquidation)', sell, true, 'force'],
+      ['a stop_sell', stop, false, 'stop'],
+      ['a stop_sell on the last day (still a stop)', stop, true, 'stop'],
+      ['a sell_loc', loc, false, 'target'],
+      ['a sell_loc on the last day (still a target)', loc, true, 'target'],
+      ['a market_sell before the last day (a forced exit)', market, false, 'force'],
+      ['a market_sell on the last day', market, true, 'force'],
+    ] as const;
+    for (const [name, event, lastDay, group] of cases) expect([name, simEventGroup(event, lastDay)]).toEqual([name, group]);
   });
 });
 

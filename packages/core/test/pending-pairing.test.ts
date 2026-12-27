@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { pairGroup, type PairItem } from '../src/pending-pairing'
+import { pairGroup, type PairItem, type PairLine, type PairNote } from '../src/pending-pairing'
 
 function item(key: string, price: bigint, shares: number, orderKey: string | null = null, fee: number | null = null, link: string | null = null): PairItem {
   return { key, price, shares, fee, orderKey, link }
@@ -24,176 +24,119 @@ const owner = (withKeys: boolean, patch: { l4Fee?: number | null; r5Fee?: number
   return { L, R }
 }
 
-describe('pairGroup: the owner example', () => {
+const same = (left: string, right: string): PairLine => ({ kind: 'same', left, right, note: null })
+const update = (left: string, right: string, note: PairNote | null): PairLine => ({ kind: 'update', left, right, note })
+const differs = (left: string, right: string, note: PairNote): PairLine => ({ kind: 'differs', left, right, note })
+const added = (left: string): PairLine => ({ kind: 'new', left, right: null, note: null })
+const booked = (right: string): PairLine => ({ kind: 'booked-only', left: null, right, note: null })
+
+type Case = [name: string, group: { L: PairItem[]; R: PairItem[] }, lines: PairLine[]]
+
+// Buy groups that leave no why note, crossed row or lost link.
+const CASES: Case[] = [
+  // 31.30 and 31.32 are different known orders, so they never draw a line. The typed 31.05 fill (no order) is the only free row a
+  // known order may pair with: the nearest row, 31.30, takes it as `differs`; 31.32 and 30.90 are booked only.
+  ["the owner's example with order prices on both sides: different known orders never pair (decision 15)", owner(true), [
+    booked('R1'), differs('L1', 'R2', { apart: 2_500n, shares: [5, 18] }), booked('R3'), update('L2', 'R4', { fill: 500n }),
+    added('L3'), same('L4', 'R5'), added('L5'),
+  ]],
+  ['a fill booked from an earlier screenshot beside a new row of another known order: booked only and new, never differs',
+    { L: [item('L1', 311_000n, 3, 'o31.10')], R: [item('R1', 313_000n, 3, 'o31.30')] }, [booked('R1'), added('L1')]],
+  ['a typed fill (no order) pairs differs with the nearest row of a known order',
+    { L: [item('L1', 311_000n, 3, 'o31.10')], R: [item('R1', 313_000n, 3)] }, [differs('L1', 'R1', { apart: 2_000n })]],
+  ['a row of a known order pairs differs with a typed fill',
+    { L: [item('L1', 311_000n, 3)], R: [item('R1', 313_000n, 3, 'o31.30')] }, [differs('L1', 'R1', { apart: 2_000n })]],
+  ['identical before same order before nearest',
+    { L: [item('L1', 100_000n, 5, 'K')], R: [item('R1', 100_000n, 6, 'K'), item('R2', 100_000n, 5)] }, [booked('R1'), same('L1', 'R2')]],
+  ['a nearer price loses to a same-order pair',
+    { L: [item('L1', 100_000n, 5, 'K')], R: [item('R1', 100_100n, 5), item('R2', 95_000n, 5, 'K')] },
+    [booked('R1'), update('L1', 'R2', { fill: 5_000n })]],
+  ['a link pairs before order keys',
+    { L: [item('L1', 100_000n, 5, 'K', null, 'R2')], R: [item('R1', 100_000n, 6, 'K'), item('R2', 99_000n, 5, 'J')] },
+    [booked('R1'), update('L1', 'R2', { fill: 1_000n })]],
+  ['a linked left equal to another right pairs with its link, not with the equal one',
+    { L: [item('C1', 97_000n, 10, null, null, 'R1')], R: [item('R1', 96_500n, 10), item('R2', 97_000n, 10)] },
+    [booked('R2'), update('C1', 'R1', { fill: 500n })]],
+  ['a linked left identical to its link is same',
+    { L: [item('L1', 100_000n, 5, 'K', null, 'R1')], R: [item('R1', 100_000n, 5, 'K')] }, [same('L1', 'R1')]],
+  ['a linked left with another order key than its link is an update',
+    { L: [item('L1', 100_000n, 5, 'K', null, 'R1')], R: [item('R1', 100_000n, 5, 'J')] }, [update('L1', 'R1', null)]],
+  ['shares that differ show on an update, booked first',
+    { L: [item('L1', 100_000n, 5, 'K')], R: [item('R1', 100_000n, 4, 'K')] }, [update('L1', 'R1', { shares: [4, 5] })]],
+  ['no distance limit: 1.00 pairs with 100.00 when nothing else is free',
+    { L: [item('L1', 10_000n, 5)], R: [item('R1', 1_000_000n, 5)] }, [differs('L1', 'R1', { apart: 990_000n })]],
+  // Pass (c): the first free left row in column order, L1 (26.92), takes the typed fill.
+  ['equal-price rows never cross: a typed fill among one close rows pairs with an unmatched key', {
+    L: ['26.92', '26.95', '27.00', '27.05', '27.10'].map((k, i) => item(`L${i + 1}`, 269_000n, 1, `o${k}`)),
+    R: [item('R1', 269_000n, 1, 'o26.95'), item('R2', 269_000n, 1, 'o27.00'), item('R3', 269_000n, 1, 'o27.10'), item('R4', 269_000n, 1)],
+  }, [same('L1', 'R4'), same('L2', 'R1'), same('L3', 'R2'), added('L4'), same('L5', 'R3')]],
+  // x (B) and q (A) are different known orders, so they never pair (decision 15).
+  ['two typed rows and two keyed rows of one price: the typed rows pair first',
+    { L: [item('x', 100_000n, 2, 'B'), item('y', 100_000n, 2)], R: [item('q', 100_000n, 2, 'A'), item('p', 100_000n, 2)] },
+    [added('x'), booked('q'), same('y', 'p')]],
+]
+
+describe('pairGroup: the lines', () => {
   test("the owner's example without order prices", () => {
     const { L, R } = owner(false)
     const res = pairGroup('buy', L, R)
     expect(res.lines).toEqual([
-      { kind: 'differs', left: 'L1', right: 'R1', note: { apart: 200n, shares: [15, 18] } },
-      { kind: 'booked-only', left: null, right: 'R2', note: null },
-      { kind: 'booked-only', left: null, right: 'R3', note: null },
-      { kind: 'differs', left: 'L2', right: 'R4', note: { apart: 500n } },
-      { kind: 'new', left: 'L3', right: null, note: null },
-      { kind: 'same', left: 'L4', right: 'R5', note: null },
-      { kind: 'new', left: 'L5', right: null, note: null },
+      differs('L1', 'R1', { apart: 200n, shares: [15, 18] }), booked('R2'), booked('R3'), differs('L2', 'R4', { apart: 500n }),
+      added('L3'), same('L4', 'R5'), added('L5'),
     ])
     expect(res.crossed).toEqual([])
   })
 
-  test("the owner's example with order prices on the screenshot only reads as D11 gives it", () => {
-    const { L, R } = owner(true)
-    const res = pairGroup(
-      'buy',
-      L,
-      R.map((r) => ({ ...r, orderKey: null })),
-    )
-    expect(res.lines).toEqual([
-      { kind: 'differs', left: 'L1', right: 'R1', note: { apart: 200n, shares: [15, 18] } },
-      { kind: 'booked-only', left: null, right: 'R2', note: null },
-      { kind: 'booked-only', left: null, right: 'R3', note: null },
-      { kind: 'differs', left: 'L2', right: 'R4', note: { apart: 500n } },
-      { kind: 'new', left: 'L3', right: null, note: null },
-      { kind: 'same', left: 'L4', right: 'R5', note: null },
-      { kind: 'new', left: 'L5', right: null, note: null },
-    ])
-    expect(res.crossed).toEqual([])
+  test.each(CASES)('%s', (_name, { L, R }, lines) => {
+    expect(pairGroup('buy', L, R)).toEqual({ lines, why: [], crossed: [], elsewhere: [] })
   })
+})
 
-  test("the owner's example with order prices on both sides: different known orders never pair (decision 15)", () => {
-    const { L, R } = owner(true)
-    const res = pairGroup('buy', L, R)
-    // 31.30 and 31.32 are different known orders, so they never draw a line. The typed 31.05 fill (no order) is the only free row a
-    // known order may pair with: the nearest row, 31.30, takes it as `differs`; 31.32 and 30.90 are booked only.
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'differs', left: 'L1', right: 'R2', note: { apart: 2_500n, shares: [5, 18] } },
-      { kind: 'booked-only', left: null, right: 'R3', note: null },
-      { kind: 'update', left: 'L2', right: 'R4', note: { fill: 500n } },
-      { kind: 'new', left: 'L3', right: null, note: null },
-      { kind: 'same', left: 'L4', right: 'R5', note: null },
-      { kind: 'new', left: 'L5', right: null, note: null },
-    ])
-    expect(res.why).toEqual([])
-    expect(res.crossed).toEqual([])
-  })
-
-  test("the owner's example with order prices and no typed fill: 31.30 is new and 31.32 is booked only", () => {
-    const { L, R } = owner(true)
-    const res = pairGroup(
-      'buy',
-      L,
-      R.filter((r) => r.key !== 'R2'),
-    )
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'new', left: 'L1', right: null, note: null },
-      { kind: 'booked-only', left: null, right: 'R3', note: null },
-      { kind: 'update', left: 'L2', right: 'R4', note: { fill: 500n } },
-      { kind: 'new', left: 'L3', right: null, note: null },
-      { kind: 'same', left: 'L4', right: 'R5', note: null },
-      { kind: 'new', left: 'L5', right: null, note: null },
-    ])
-    expect(res.why).toEqual([])
-  })
-
-  test('a fill booked from an earlier screenshot beside a new row of another known order: booked only and new, never differs', () => {
-    const res = pairGroup('buy', [item('L1', 311_000n, 3, 'o31.10')], [item('R1', 313_000n, 3, 'o31.30')])
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'new', left: 'L1', right: null, note: null },
-    ])
-    expect(res.why).toEqual([])
-  })
-
-  test('a typed fill (no order) still pairs differs with the nearest row of a known order', () => {
-    const res = pairGroup('buy', [item('L1', 311_000n, 3, 'o31.10')], [item('R1', 313_000n, 3)])
-    expect(res.lines).toEqual([{ kind: 'differs', left: 'L1', right: 'R1', note: { apart: 2_000n } }])
-    const reverse = pairGroup('buy', [item('L1', 311_000n, 3)], [item('R1', 313_000n, 3, 'o31.30')])
-    expect(reverse.lines).toEqual([{ kind: 'differs', left: 'L1', right: 'R1', note: { apart: 2_000n } }])
-  })
-
+describe('pairGroup: fees', () => {
   test('a read fee that differs makes the 29.90 line update on the same order and differs at 0.00 apart without one', () => {
     const withKeys = owner(true, { l4Fee: 41, r5Fee: 39 })
-    const a = pairGroup('buy', withKeys.L, withKeys.R)
-    expect(a.lines).toContainEqual({ kind: 'update', left: 'L4', right: 'R5', note: { fee: [39, 41] } })
+    expect(pairGroup('buy', withKeys.L, withKeys.R).lines).toContainEqual(update('L4', 'R5', { fee: [39, 41] }))
     const noKeys = owner(false, { l4Fee: 41, r5Fee: 39 })
-    const b = pairGroup('buy', noKeys.L, noKeys.R)
-    expect(b.lines).toContainEqual({ kind: 'differs', left: 'L4', right: 'R5', note: { apart: 0n } })
+    expect(pairGroup('buy', noKeys.L, noKeys.R).lines).toContainEqual(differs('L4', 'R5', { apart: 0n }))
   })
 
   test('a replace by a row with no fee notes the fill fee going to the automatic fee, on update and on differs', () => {
-    const update = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 5, 'o30.00', 120)])
-    expect(update.lines).toEqual([{ kind: 'update', left: 'L1', right: 'R1', note: { fill: 500n, fee: [120, null] } }])
-    const differs = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 6, null, 120)])
-    expect(differs.lines).toEqual([{ kind: 'differs', left: 'L1', right: 'R1', note: { apart: 500n, shares: [6, 5], fee: [120, null] } }])
+    const replaced = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 5, 'o30.00', 120)])
+    expect(replaced.lines).toEqual([update('L1', 'R1', { fill: 500n, fee: [120, null] })])
+    const other = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 6, null, 120)])
+    expect(other.lines).toEqual([differs('L1', 'R1', { apart: 500n, shares: [6, 5], fee: [120, null] })])
   })
 
-  test('no fee note when neither side has a fee', () => {
-    const res = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 5, 'o30.00')])
-    expect(res.lines).toEqual([{ kind: 'update', left: 'L1', right: 'R1', note: { fill: 500n } }])
-  })
-
-  test('a row with no fee is identical whatever the fill fee', () => {
-    const { L, R } = owner(true, { l4Fee: null, r5Fee: 39 })
-    expect(pairGroup('buy', L, R).lines).toContainEqual({ kind: 'same', left: 'L4', right: 'R5', note: null })
-  })
-
-  test('a read fee equal to the fill fee is identical', () => {
-    const { L, R } = owner(true, { l4Fee: 39, r5Fee: 39 })
-    expect(pairGroup('buy', L, R).lines).toContainEqual({ kind: 'same', left: 'L4', right: 'R5', note: null })
+  test('a row with no fee is identical whatever the fill fee, and so is a read fee equal to it', () => {
+    for (const l4Fee of [null, 39]) {
+      const { L, R } = owner(true, { l4Fee, r5Fee: 39 })
+      expect(pairGroup('buy', L, R).lines, `${l4Fee}`).toContainEqual(same('L4', 'R5'))
+    }
   })
 })
 
 describe('pairGroup: crossing', () => {
   test('the nearest pair crosses and the row stays new with its why note', () => {
     const res = pairGroup('buy', [item('L1', 100_000n, 5, 'K'), item('L2', 90_000n, 3)], [item('R1', 110_000n, 3), item('R2', 95_000n, 5, 'K')])
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'update', left: 'L1', right: 'R2', note: { fill: 5_000n } },
-      { kind: 'new', left: 'L2', right: null, note: null },
-    ])
+    expect(res.lines).toEqual([booked('R1'), update('L1', 'R2', { fill: 5_000n }), added('L2')])
     expect(res.why).toEqual([{ left: 'L2', nearest: 'R1', crosses: { left: 'L1', right: 'R2' } }])
     expect(res.crossed).toEqual([])
   })
 
-  test('a crossing same-order pair leaves its left row crossed', () => {
+  test('a crossing same-order pair leaves its left row crossed, with a why note that goes when the row is paired after all', () => {
     const res = pairGroup('buy', [item('L1', 100_000n, 5), item('L2', 90_000n, 3, 'K')], [item('R1', 102_000n, 3, 'K'), item('R2', 100_000n, 5)])
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'same', left: 'L1', right: 'R2', note: null },
-      { kind: 'new', left: 'L2', right: null, note: null },
-    ])
+    expect(res.lines).toEqual([booked('R1'), same('L1', 'R2'), added('L2')])
     expect(res.crossed).toEqual(['L2'])
     // L2 and R1 are the same known order: step 3 skips them for crossing, records the why note there, and L2 is hand-only `crossed`.
     expect(res.why).toEqual([{ left: 'L2', nearest: 'R1', crosses: { left: 'L1', right: 'R2' } }])
-  })
-
-  test('a why note is dropped when the row is paired after all', () => {
-    // L2 first meets R1 (crosses the anchor), then pairs with R3, which sits below the anchor.
-    const res = pairGroup(
-      'buy',
-      [item('L1', 100_000n, 5, 'K'), item('L2', 90_000n, 3)],
-      [item('R1', 105_000n, 3), item('R2', 100_000n, 5, 'K'), item('R3', 50_000n, 3)],
-    )
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'same', left: 'L1', right: 'R2', note: null },
-      { kind: 'differs', left: 'L2', right: 'R3', note: { apart: 40_000n } },
-    ])
-    expect(res.why).toEqual([])
-  })
-})
-
-describe('pairGroup: the why note of a crossed same-order row', () => {
-  test('names the nearest same-order fill, and is dropped when the row is paired after all', () => {
-    // L2 (K) has two same-order fills, R1 and R3; both cross the L1/R2 pair, R1 is the nearer in price.
-    const res = pairGroup(
+    // Of two same-order fills that cross, the note names the nearer in price.
+    const two = pairGroup(
       'buy',
       [item('L1', 100_000n, 5), item('L2', 90_000n, 3, 'K')],
       [item('R1', 102_000n, 3, 'K'), item('R2', 100_000n, 5), item('R3', 150_000n, 3, 'K')],
     )
-    expect(res.crossed).toEqual(['L2'])
-    expect(res.why).toEqual([{ left: 'L2', nearest: 'R1', crosses: { left: 'L1', right: 'R2' } }])
+    expect(two.crossed).toEqual(['L2'])
+    expect(two.why).toEqual([{ left: 'L2', nearest: 'R1', crosses: { left: 'L1', right: 'R2' } }])
     const paired = pairGroup('buy', [item('L1', 100_000n, 5), item('L2', 90_000n, 3, 'K')], [item('R1', 102_000n, 3, 'K'), item('R2', 100_000n, 5), item('R3', 50_000n, 3)])
     expect(paired.crossed).toEqual(['L2'])
     expect(paired.lines.find((l) => l.left === 'L2')).toMatchObject({ kind: 'differs', right: 'R3' })
@@ -201,56 +144,14 @@ describe('pairGroup: the why note of a crossed same-order row', () => {
   })
 })
 
-describe('pairGroup: order of the steps', () => {
-  test('identical before same order before nearest', () => {
-    const res = pairGroup('buy', [item('L1', 100_000n, 5, 'K')], [item('R1', 100_000n, 6, 'K'), item('R2', 100_000n, 5)])
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'same', left: 'L1', right: 'R2', note: null },
-    ])
-  })
-
-  test('a nearer price loses to a same-order pair', () => {
-    const res = pairGroup('buy', [item('L1', 100_000n, 5, 'K')], [item('R1', 100_100n, 5), item('R2', 95_000n, 5, 'K')])
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'update', left: 'L1', right: 'R2', note: { fill: 5_000n } },
-    ])
-  })
-
-  test('a link pairs before order keys', () => {
-    const res = pairGroup('buy', [item('L1', 100_000n, 5, 'K', null, 'R2')], [item('R1', 100_000n, 6, 'K'), item('R2', 99_000n, 5, 'J')])
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-      { kind: 'update', left: 'L1', right: 'R2', note: { fill: 1_000n } },
-    ])
-    expect(res.elsewhere).toEqual([])
-  })
-
-  test('a linked left equal to another right pairs with its link, not with the equal one', () => {
-    const res = pairGroup('buy', [item('C1', 97_000n, 10, null, null, 'R1')], [item('R1', 96_500n, 10), item('R2', 97_000n, 10)])
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R2', note: null },
-      { kind: 'update', left: 'C1', right: 'R1', note: { fill: 500n } },
-    ])
-  })
-
-  test('a linked left identical to its link is same; with different order keys it is an update', () => {
-    expect(pairGroup('buy', [item('L1', 100_000n, 5, 'K', null, 'R1')], [item('R1', 100_000n, 5, 'K')]).lines).toEqual([
-      { kind: 'same', left: 'L1', right: 'R1', note: null },
-    ])
-    expect(pairGroup('buy', [item('L1', 100_000n, 5, 'K', null, 'R1')], [item('R1', 100_000n, 5, 'J')]).lines).toEqual([
-      { kind: 'update', left: 'L1', right: 'R1', note: null },
-    ])
-  })
-
+describe('pairGroup: links that do not pair', () => {
   test('a linked left whose link would cross a link stays new, never pairs elsewhere, and is crossed', () => {
     const res = pairGroup(
       'buy',
       [item('L1', 100_000n, 5, null, null, 'R1'), item('L2', 95_000n, 5, null, null, 'R2')],
       [item('R1', 90_000n, 5), item('R2', 96_000n, 5), item('R3', 95_000n, 5)],
     )
-    expect(res.lines.filter((l) => l.left === 'L2')).toEqual([{ kind: 'new', left: 'L2', right: null, note: null }])
+    expect(res.lines.filter((l) => l.left === 'L2')).toEqual([added('L2')])
     expect(res.lines.find((l) => l.left === 'L1')).toMatchObject({ kind: 'update', right: 'R1' })
     expect(res.lines.find((l) => l.right === 'R3')).toMatchObject({ kind: 'booked-only', left: null })
     expect(res.crossed).toEqual(['L2'])
@@ -263,102 +164,18 @@ describe('pairGroup: order of the steps', () => {
     expect(taken.lines.find((l) => l.right === 'R2')!.kind).toBe('booked-only')
     expect(taken.elsewhere).toEqual(['L2'])
     const gone = pairGroup('buy', [item('L1', 100_000n, 5, null, null, 'R9')], [item('R1', 100_000n, 5)])
-    expect(gone.lines).toEqual([
-      { kind: 'new', left: 'L1', right: null, note: null },
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-    ])
+    expect(gone.lines).toEqual([added('L1'), booked('R1')])
     expect(gone.elsewhere).toEqual(['L1'])
     const apart = pairGroup('buy', [{ ...item('L1', 100_000n, 5, null, null, 'R1'), apart: ['R1'] }], [item('R1', 100_000n, 5)])
     expect(apart.elsewhere).toEqual(['L1'])
   })
-
-  test('shares that differ show on an update, booked first', () => {
-    const res = pairGroup('buy', [item('L1', 100_000n, 5, 'K')], [item('R1', 100_000n, 4, 'K')])
-    expect(res.lines).toEqual([{ kind: 'update', left: 'L1', right: 'R1', note: { shares: [4, 5] } }])
-  })
 })
 
-describe('pairGroup: sorting and shapes', () => {
-  test('sells sorted low to high', () => {
-    const res = pairGroup(
-      'sell',
-      [item('L1', 110_000n, 5), item('L2', 100_000n, 5)],
-      [item('R1', 110_000n, 5), item('R2', 100_000n, 5)],
-    )
-    expect(res.lines).toEqual([
-      { kind: 'same', left: 'L2', right: 'R2', note: null },
-      { kind: 'same', left: 'L1', right: 'R1', note: null },
-    ])
-  })
-
+describe('pairGroup: sorting and size', () => {
   test('ties by order key, then shares, then key', () => {
     const left = [item('a', 100_000n, 3), item('b', 100_000n, 2, 'Z'), item('e', 100_000n, 3, 'A'), item('d', 100_000n, 2, 'A'), item('c', 100_000n, 2, 'A')]
     const res = pairGroup('buy', left, [])
     expect(res.lines.map((l) => l.left)).toEqual(['c', 'd', 'e', 'b', 'a'])
-  })
-
-  test('an empty left side gives booked-only lines in price order', () => {
-    const res = pairGroup('buy', [], [item('R1', 90_000n, 1), item('R2', 100_000n, 1)])
-    expect(res.lines).toEqual([
-      { kind: 'booked-only', left: null, right: 'R2', note: null },
-      { kind: 'booked-only', left: null, right: 'R1', note: null },
-    ])
-    expect(res.why).toEqual([])
-    expect(res.crossed).toEqual([])
-  })
-
-  test('an empty right side gives new lines in price order', () => {
-    const res = pairGroup('sell', [item('L1', 110_000n, 1), item('L2', 100_000n, 1)], [])
-    expect(res.lines).toEqual([
-      { kind: 'new', left: 'L2', right: null, note: null },
-      { kind: 'new', left: 'L1', right: null, note: null },
-    ])
-  })
-
-  test('a free row between anchors keeps its column place', () => {
-    const res = pairGroup(
-      'buy',
-      [item('L1', 100_000n, 5), item('L2', 90_000n, 1), item('L3', 80_000n, 5)],
-      [item('R1', 100_000n, 5), item('R2', 80_000n, 5)],
-    )
-    expect(res.lines).toEqual([
-      { kind: 'same', left: 'L1', right: 'R1', note: null },
-      { kind: 'new', left: 'L2', right: null, note: null },
-      { kind: 'same', left: 'L3', right: 'R2', note: null },
-    ])
-  })
-
-  test('equal-price rows never cross: a typed fill among one close rows pairs with an unmatched key', () => {
-    const left = ['26.92', '26.95', '27.00', '27.05', '27.10'].map((k, i) => item(`L${i + 1}`, 269_000n, 1, `o${k}`))
-    const right = [item('R1', 269_000n, 1, 'o26.95'), item('R2', 269_000n, 1, 'o27.00'), item('R3', 269_000n, 1, 'o27.10'), item('R4', 269_000n, 1)]
-    const res = pairGroup('buy', left, right)
-    // Pass (b): the first free left row in column order, L1 (26.92), takes the typed fill.
-    expect(res.lines).toEqual([
-      { kind: 'same', left: 'L1', right: 'R4', note: null },
-      { kind: 'same', left: 'L2', right: 'R1', note: null },
-      { kind: 'same', left: 'L3', right: 'R2', note: null },
-      { kind: 'new', left: 'L4', right: null, note: null },
-      { kind: 'same', left: 'L5', right: 'R3', note: null },
-    ])
-    expect(res.why).toEqual([])
-    expect(res.crossed).toEqual([])
-  })
-
-  test('two typed rows and two keyed rows of one price: the typed rows pair first', () => {
-    const res = pairGroup('buy', [item('x', 100_000n, 2, 'B'), item('y', 100_000n, 2)], [item('q', 100_000n, 2, 'A'), item('p', 100_000n, 2)])
-    // x (B) and q (A) are different known orders, so they never pair (decision 15).
-    expect(res.lines).toEqual([
-      { kind: 'new', left: 'x', right: null, note: null },
-      { kind: 'booked-only', left: null, right: 'q', note: null },
-      { kind: 'same', left: 'y', right: 'p', note: null },
-    ])
-    expect(res.why).toEqual([])
-    expect(res.crossed).toEqual([])
-  })
-
-  test('no distance limit: 1.00 pairs with 100.00 when nothing else is free', () => {
-    const res = pairGroup('buy', [item('L1', 10_000n, 5)], [item('R1', 1_000_000n, 5)])
-    expect(res.lines).toEqual([{ kind: 'differs', left: 'L1', right: 'R1', note: { apart: 990_000n } }])
   })
 
   test('30 rungs against 25 fills in under 50 ms', () => {

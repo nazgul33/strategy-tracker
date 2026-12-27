@@ -5,7 +5,7 @@ import { PNG_B64, activeRun, fakeSettingsRepo as settingsOf, makeCapture, photoA
 const refused = (async () => ({ ok: false, status: 500 })) as unknown as typeof fetch;
 
 describe('Telegram screenshots follow the saved vision settings', () => {
-  test('nothing configured: the not-set-up line, once, nothing stored; after a save the next photo is read', async () => {
+  test('nothing configured: the not-set-up line, once, nothing stored; after a save the next photo is read; the line in ko', async () => {
     const settings = settingsOf();
     const live = makeLiveSettings({ settingsRepo: settings, env: { digestLang: 'en' } });
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], getVision: live.vision });
@@ -20,6 +20,11 @@ describe('Telegram screenshots follow the saved vision settings', () => {
     h.sent.length = 0;
     await photoAs(h, 'mr');
     expect(h.sent.map((s) => s.text)).toEqual(['Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?']);
+
+    const koLive = makeLiveSettings({ settingsRepo: settingsOf(), env: { digestLang: 'ko' } });
+    const ko = makeCapture({ runs: [activeRun(1, 'NVDA')], getVision: koLive.vision, lang: 'ko' });
+    await ko.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    expect(ko.sent.map((s) => s.text)).toEqual(['비전이 설정되지 않아 이 스크린샷은 보관하지 않았고 아무것도 읽지 않았습니다. 설정 페이지에서 비전 URL과 모델을 입력한 뒤 스크린샷을 다시 보내 주세요.']);
   });
 
   test('a photo refused as not set up is recorded as a call with that outcome, and nothing else', async () => {
@@ -45,13 +50,6 @@ describe('Telegram screenshots follow the saved vision settings', () => {
       await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
     } finally { errors.mockRestore(); }
     expect(h.sent.map((x) => x.text)).toEqual(['Vision is not set up — this screenshot was not kept and nothing was read. Set the vision URL and model on the Settings page, then send the screenshot again.']);
-  });
-
-  test('the Korean line', async () => {
-    const live = makeLiveSettings({ settingsRepo: settingsOf(), env: { digestLang: 'ko' } });
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], getVision: live.vision, lang: 'ko' });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
-    expect(h.sent.map((s) => s.text)).toEqual(['비전이 설정되지 않아 이 스크린샷은 보관하지 않았고 아무것도 읽지 않았습니다. 설정 페이지에서 비전 URL과 모델을 입력한 뒤 스크린샷을 다시 보내 주세요.']);
   });
 
   test('a failed read names the URL and model of that read; a save changes the next one', async () => {

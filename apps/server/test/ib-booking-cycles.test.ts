@@ -46,43 +46,16 @@ describe('cycles and fills', () => {
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-09', openFillId: s.f.ib.fills[1]!.id })
   })
 
-  test('a refused write while cycle 2 is empty leaves cycle 2 in place', async () => {
-    const { s, id, sell } = await endedRun()
-    s.setNow(TUE_5PM)
-    await s.req('GET', `/api/ib/runs/${id}`)
-    const before = snapshot(s)
-    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 10, '120', '2026-12-08'))).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
-    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 9, '120', '2026-12-10'))).toEqual({ status: 422, body: { error: 'fill-date-in-future' } })
-    expect(snapshot(s)).toEqual(before)
-  })
-
-  describe('once a buy is booked in cycle 2', () => {
-    async function withCycleTwo() {
-      const r = await endedRun()
-      r.s.setNow(WED_AM)
-      const buy2 = (await r.s.req('POST', `/api/ib/runs/${r.id}/fills`, fill('buy', 1, '100', '2026-12-09'))).body.id
-      return { ...r, buy2 }
-    }
-
-    test('the fill lands in cycle 2', async () => {
-      const { s, id } = await withCycleTwo()
-      const fills = await s.req('GET', `/api/ib/runs/${id}/fills`)
-      expect(fills.body.map((f: any) => f.cycleSeq)).toEqual([2, 1, 1])
-      expect((await s.req('GET', `/api/ib/runs/${id}`)).body.books.shares).toBe(1)
-    })
-
-    test('a cycle-2 fill can still be edited and deleted', async () => {
-      const { s, id, buy2 } = await withCycleTwo()
-      expect((await s.req('PUT', `/api/ib/runs/${id}/fills/${buy2}`, fill('buy', 2, '100', '2026-12-09'))).status).toBe(204)
-      expect((await s.req('DELETE', `/api/ib/runs/${id}/fills/${buy2}`)).status).toBe(204)
-      expect(s.f.ib.cycles).toHaveLength(2)
-    })
-
-    test('a correction in cycle 2 makes the correction list report cycle 2', async () => {
-      const { s, id } = await withCycleTwo()
-      expect((await s.req('POST', `/api/ib/runs/${id}/splits`, { effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
-      expect((await s.req('GET', `/api/ib/runs/${id}/corrections`)).body[0]).toMatchObject({ effectiveOn: '2026-12-09', cycleSeq: 2 })
-    })
+  test('once a buy is booked in cycle 2 the fill lands in it, and can still be edited and deleted', async () => {
+    const { s, id } = await endedRun()
+    s.setNow(WED_AM)
+    const buy2 = (await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 1, '100', '2026-12-09'))).body.id
+    const fills = await s.req('GET', `/api/ib/runs/${id}/fills`)
+    expect(fills.body.map((f: any) => f.cycleSeq)).toEqual([2, 1, 1])
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.books.shares).toBe(1)
+    expect((await s.req('PUT', `/api/ib/runs/${id}/fills/${buy2}`, fill('buy', 2, '100', '2026-12-09'))).status).toBe(204)
+    expect((await s.req('DELETE', `/api/ib/runs/${id}/fills/${buy2}`)).status).toBe(204)
+    expect(s.f.ib.cycles).toHaveLength(2)
   })
 
   test('a fill dated before the start of cycle 1 answers ib-before-start', async () => {

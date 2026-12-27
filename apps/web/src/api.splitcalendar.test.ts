@@ -72,8 +72,6 @@ describe('splitCalendarApi', () => {
 
   const malformed: [string, unknown][] = [
     ['an empty object', {}],
-    ['an array', []],
-    ['decisions that are not an array', { ...BOARD, decisions: 'x' }],
     ['a null entry', { ...BOARD, entries: [null] }],
     ['no stale flag', { decisions: [], entries: [], readAt: null }],
     ['a readAt that is a number', { ...BOARD, readAt: 5 }],

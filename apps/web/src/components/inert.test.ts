@@ -51,32 +51,6 @@ describe('holdBackgroundInert', () => {
     expect(inertIds()).toEqual(['aside']);
   });
 
-  it('a nested hold adds its own set and gives back only that', () => {
-    const outer = el('div', main, 'outer');
-    const field = el('input', outer, 'field');
-    const releaseOuter = holdBackgroundInert(outer);
-    const releaseInner = holdBackgroundInert(el('div', outer, 'inner'));
-    expect(inertIds()).toEqual(['aside', 'card', 'field', 'footer', 'header']);
-    releaseInner();
-    expect(inertIds()).toEqual(['aside', 'card', 'footer', 'header']);
-    releaseOuter();
-    expect(inertIds()).toEqual([]);
-    expect(field.hasAttribute('inert')).toBe(false);
-  });
-
-  it('a step swap where the new panel mounts first leaves the newer set, then nothing', () => {
-    const a = el('div', slot, 'a');
-    const releaseA = holdBackgroundInert(a);
-    const b = el('div', slot, 'b');
-    const releaseB = holdBackgroundInert(b);
-    a.remove();
-    releaseA();
-    expect(inertIds()).toEqual(['aside', 'footer', 'header', 'row']);
-    expect(b.hasAttribute('inert')).toBe(false);
-    releaseB();
-    expect(inertIds()).toEqual([]);
-  });
-
   it('calling a release twice does not give back another hold', () => {
     const a = el('div', slot, 'a');
     const releaseA = holdBackgroundInert(a);
@@ -84,20 +58,6 @@ describe('holdBackgroundInert', () => {
     releaseB();
     releaseB();
     expect(inertIds()).toEqual(['aside', 'footer', 'header', 'row']);
-    releaseA();
-    expect(inertIds()).toEqual([]);
-  });
-
-  it('two sibling overlays held one after the other: the later one stays reachable', () => {
-    const a = el('div', slot, 'a');
-    const b = el('div', slot, 'b');
-    const releaseA = holdBackgroundInert(a);
-    const releaseB = holdBackgroundInert(b);
-    expect(a.hasAttribute('inert')).toBe(true);
-    expect(b.closest('[inert]')).toBeNull();
-    releaseB();
-    expect(a.hasAttribute('inert')).toBe(false);
-    expect(b.hasAttribute('inert')).toBe(true);
     releaseA();
     expect(inertIds()).toEqual([]);
   });

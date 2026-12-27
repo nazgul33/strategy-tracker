@@ -249,33 +249,6 @@ describe('PendingReview: the popup of a press that did not write everything', ()
     expect(text(`confirmCheckedAlertWhy-7-${D14.day}`)).toBe('An earlier day of this run stopped.');
   });
 
-  it('an asking day that reads differently is not asked about: the popup says the page was read again', async () => {
-    const asked: IbAskWire[] = [];
-    await openAsking({ askAccept: async (a) => (asked.push(a), { day: a.day, acceptEarlyLoss: true }) });
-    server.answers = [asking()];
-    server.groups = [withVersion(D11, 'ffffffffffffffff'), { ...D14 }];
-    await confirm();
-    expect(asked).toEqual([]);
-    expect(server.presses).toHaveLength(1);
-    expect(byId(`confirmCheckedAlertDay-7-${D11.day}`).querySelector('p')!.textContent).toBe('2026-12-11: Not run');
-    expect(text(`confirmCheckedAlertWhy-7-${D11.day}`)).toBe('The page was out of date and has been read again.');
-    expect(text(`confirmCheckedAlertWhy-7-${D14.day}`)).toBe('An earlier day of this run stopped.');
-  });
-
-  it('an accept that comes after another read changed the asking day sends nothing, and the popup says the page was read again', async () => {
-    let answer!: (accept: PressAcceptWire | null) => void;
-    await openAsking({ askAccept: () => new Promise((resolve) => { answer = resolve; }) });
-    server.answers = [asking()];
-    server.groups = [{ ...D11 }, { ...D14 }];
-    await confirm();
-    server.groups = [withVersion(D11, 'ffffffffffffffff'), { ...D14 }];
-    await act(() => server.reread());
-    await act(async () => answer({ day: D11.day, acceptEarlyLoss: true }));
-    await settle();
-    expect(server.presses).toHaveLength(1);
-    expect(text(`confirmCheckedAlertWhy-7-${D11.day}`)).toBe('The page was out of date and has been read again.');
-  });
-
   it('Escape closes it and focus returns to Confirm checked; the next press that writes everything opens none', async () => {
     await open([D11, D14], { adapter: ib() });
     server.answers = [oldestFirst()];

@@ -83,13 +83,19 @@ describe('one failing run never stops the others', () => {
     }
   })
 
-  test('the warning is rendered in Korean', async () => {
-    const { f, deps, sent } = await setup({ digestLang: 'ko' })
+  test('the run-error and data-error warnings are rendered in Korean', async () => {
+    const { f, deps, sent } = await setup({
+      digestLang: 'ko',
+      fetchLastClose: async (ticker) => ({ date: ticker === 'AAPL' ? '2026-11-04' : '2026-11-05', close: 3402300n }),
+    })
     failPlanWrite(f, [1])
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
       await runMorningPipeline(deps)
-      expect(sent[0]).toBe('아침 파이프라인 오류 — 런 #1 TSLA: 오늘 주문을 계획하지 못했습니다. 웹 앱에서 이 런의 주문 탭을 확인하고, 오늘 주문이 없으면 아침 파이프라인을 다시 실행하세요.')
+      expect([...sent].sort()).toEqual([
+        '시세 데이터 오류 — 런 #2 AAPL: 최근 종가를 가져올 수 없습니다. 오늘 런의 주문을 계산할 수 없습니다.',
+        '아침 파이프라인 오류 — 런 #1 TSLA: 오늘 주문을 계획하지 못했습니다. 웹 앱에서 이 런의 주문 탭을 확인하고, 오늘 주문이 없으면 아침 파이프라인을 다시 실행하세요.',
+      ])
     } finally {
       errors.mockRestore()
     }

@@ -27,22 +27,14 @@ const rowOf = (tradeDate: string): IbDayLogRow =>
   ({ id: 1, runId: 1, tradeDate, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3, createdAt: '2026-12-09 14:30:00', delivery: null })
 
 describe('checkLog keeps of the early days only those dated before the logged day', () => {
-  it('both days are early for a reader of the order day', async () => {
+  it('the early days and the day not counted yet go from a row dated on or before them, and stay on a later one', async () => {
     const { parts } = await setup()
     expect(assumedOf(parts).early.map((e) => [e.date, e.why])).toEqual([[WED, 'assumed'], [THU, 'assumed']])
-  })
-
-  it('a row checked on a later day: the early days before it stay, the ones on or after it go', async () => {
-    const { parts } = await setup()
+    expect(assumedOf(parts).notCountedYet).toBe(WED)
     const early = (day: string) => checkLog(rowOf(day), parts).now.early.map((e) => e.date)
     expect(early(WED)).toEqual([])
     expect(early(THU)).toEqual([WED])
     expect(early(FRI)).toEqual([WED, THU])
-  })
-
-  it('the day not counted yet follows the same rule', async () => {
-    const { parts } = await setup()
-    expect(assumedOf(parts).notCountedYet).toBe(WED)
     expect(checkLog(rowOf(WED), parts).now.notCountedYet).toBeNull()
     expect(checkLog(rowOf(THU), parts).now.notCountedYet).toBe(WED)
   })

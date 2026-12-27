@@ -8,6 +8,7 @@ import { flush } from './testing/flush';
 import { elementByTestId, setInputValue } from './testing/dom';
 import { VR_APP_ROUTES } from './testing/vr';
 import { imageFile, pickFiles, stubUploads } from './testing/upload';
+import { EDITED, entry, summary } from './testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -60,6 +61,8 @@ describe('App VR routes', () => {
       { method: 'POST', url: '/api/login', json: { token: 'new-token' } },
       { url: '/api/dashboard', json: EMPTY_DASH },
       { url: '/notifications', json: { entries: [], nextBefore: null } },
+      { url: '/api/vision-reviews/summary', json: summary({ calls: 7 }) },
+      { url: '/api/vision-reviews?strategy=vr', json: { entries: [entry(9, [EDITED], 'SOXL')] } },
       ...VR_APP_ROUTES,
     ]);
   });
@@ -127,18 +130,24 @@ describe('App VR routes', () => {
     expect(first.isConnected).toBe(true);
   });
 
-  const expectDashboardLanding = () => {
-    expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
-    const first = document.querySelectorAll('[data-testid="topnav"] a')[0]!;
-    expect(first.getAttribute('href')).toBe('#/dashboard');
-    expect(first.textContent).toBe('Dashboard');
-    expect(first.classList.contains('bg-muted')).toBe(true);
-    expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
-  };
-
-  it('the empty hash opens the Dashboard with its menu item first and active', async () => {
-    await open('');
-    expectDashboardLanding();
+  it('#/vr/vision-review renders the shared page over the VR routes', async () => {
+    const requested: string[] = [];
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      requested.push(String(input));
+      return stubbed(input, init);
+    }) as typeof fetch;
+    await open('#/vr/vision-review');
+    expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
+    expect(document.querySelector('h1')?.textContent).toBe('Vision review');
+    expect(document.querySelector('[data-capture="9"] a[href="#/vr/7"]')).not.toBeNull();
+    expect(document.querySelector('[data-stat="calls"] [data-value]')?.textContent).toBe('7');
+    expect(requested).toContain('/api/vision-reviews/summary?strategy=vr&days=30');
+    expect(requested).toContain('/api/vision-reviews?strategy=vr');
+    const current = (selector: string) =>
+      [...document.querySelectorAll(`${selector} a`)].filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent);
+    expect(current('[data-testid="topnav"]')).toEqual(['VR']);
+    expect(current('[data-testid="subnav"]')).toEqual(['Vision review']);
   });
 
   it('#/mr opens the mean reversion runs list', async () => {
@@ -147,13 +156,6 @@ describe('App VR routes', () => {
     expect(document.querySelector('h1')?.textContent).toBe('MR runs');
     expect(nav('#/mr').classList.contains('bg-muted')).toBe(true);
     expect(document.querySelectorAll('[data-testid="topnav"] a')[1]!.getAttribute('href')).toBe('#/mr');
-  });
-
-  it('the app name in the header links to the Dashboard', async () => {
-    await open('#/mr');
-    const brand = [...document.querySelectorAll('header a')].find((a) => !a.closest('nav'))!;
-    expect(brand.getAttribute('href')).toBe('#/dashboard');
-    expect(brand.textContent).toBe('Strategy Tracker');
   });
 
   it('a successful sign-in lands on the Dashboard', async () => {

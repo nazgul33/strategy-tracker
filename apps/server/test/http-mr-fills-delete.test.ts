@@ -40,36 +40,21 @@ describe('fill delete endpoints', () => {
     expect(f.fills.length).toBe(2)
   })
 
-  test('DELETE unknown numeric fillId -> 422 no-fill', async () => {
+  test('DELETE of an unknown fill, or on a run without fills, is 422 no-fill; on an unknown run 404 no-run', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
     const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000 })
+    const del = async (path: string) => {
+      const res = await app.request(`/api/mr/runs/${path}`, { method: 'DELETE', headers: auth })
+      return [path, res.status, await res.json()]
+    }
+    expect(await del(`${id}/fills/1`)).toEqual([`${id}/fills/1`, 422, { error: 'no-fill' }])
+    expect(await del('999/fills/1')).toEqual(['999/fills/1', 404, { error: 'no-run' }])
     await postFill(app, auth, id, { side: 'buy', shares: 1, price: '10.0000', filledOn: '2026-11-10' })
     for (const bad of ['99', '0']) {
-      const res = await app.request(`/api/mr/runs/${id}/fills/${bad}`, { method: 'DELETE', headers: auth })
-      expect(res.status).toBe(422)
-      expect(await res.json()).toEqual({ error: 'no-fill' })
+      expect(await del(`${id}/fills/${bad}`)).toEqual([`${id}/fills/${bad}`, 422, { error: 'no-fill' }])
     }
     expect(f.fills.length).toBe(1)
-  })
-
-  test('DELETE on run without fills -> 422 no-fill', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const auth = await loginAs(app)
-    const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000 })
-    const res = await app.request(`/api/mr/runs/${id}/fills/1`, { method: 'DELETE', headers: auth })
-    expect(res.status).toBe(422)
-    expect(await res.json()).toEqual({ error: 'no-fill' })
-  })
-
-  test('DELETE unknown run -> 404 no-run', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const auth = await loginAs(app)
-    const res = await app.request('/api/mr/runs/999/fills/1', { method: 'DELETE', headers: auth })
-    expect(res.status).toBe(404)
-    expect(await res.json()).toEqual({ error: 'no-run' })
   })
 })

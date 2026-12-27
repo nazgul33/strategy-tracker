@@ -54,7 +54,7 @@ test("today's orders map type, status, money and refs", async () => {
   expect(o[0]).toMatchObject({
     ref: { orderNo: '1234', orderDate: '2026-12-21' }, originalOrderNo: null, ticker: 'AAPL', orderExchange: '0537', side: 'buy',
     type: 'loc', kind: 'new', status: 'filled', price: 501_234n, avgFillPrice: 501_000n, filledAmount: 5_010_000n, fee: 2_500n,
-    shares: 10, filledShares: 10, cancelledShares: 0, refusal: null, placedAt: '2026-12-21 09:30:05', fraction: false,
+    shares: 10, filledShares: 10, cancelledShares: 0, refusal: null, placedAt: '2026-12-21 09:30:05', placedAtMs: Date.parse('2026-12-21T00:30:05Z'), fraction: false,
   })
   expect(o[1]).toMatchObject({ side: 'sell', type: 'limit', status: 'partly', shares: 10, filledShares: 4, price: 605_000n, avgFillPrice: 605_000n })
   expect(o[2]).toMatchObject({ status: 'refused', refusal: 'Not enough orderable amount', avgFillPrice: null, filledAmount: 0n })
@@ -72,17 +72,6 @@ test('the fee is commission plus local costs', async () => {
   expect(o[1]!.fee).toBeNull()
   expect(o[1]!.feeParts).toBeNull()
   expect(o[2]).toMatchObject({ fee: 512n, feeParts: { commission: 512n, local: null } })
-})
-
-test("today's rows carry their order and fill times as instants", async () => {
-  const { client } = open([
-    { match: '/trading/v1/overseas/orders/today', body: fixture('orders-today') },
-    { match: '/trading/v1/overseas/orders/detail', body: fixture('orders-detail') },
-  ])
-  const [first] = await readTodayOrders(client)
-  expect(first!.placedAtMs).toBe(Date.parse('2026-12-21T00:30:05Z'))
-  const e = await readExecutions(client, { orderNo: '1234', orderDate: '2026-12-21' })
-  expect(e[0]!.filledAtMs).toBe(Date.parse('2026-12-21T06:59:58Z'))
 })
 
 test('a data that is not an array is a parse error', async () => {

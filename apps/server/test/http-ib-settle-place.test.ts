@@ -26,14 +26,6 @@ describe('IB "Filled as assumed" stores the place of each assumed fill', () => {
     expect(booked(s)).toEqual([['take-profit', 'before-close'], ['main', 'close']])
   })
 
-  it('a day with no take-profit reached stores every fill at the close', async () => {
-    const s = await assumedHttp()
-    await s.hold(100)
-    await s.sent(A_DAY, DAY_ORDERS)
-    await s.close(A_DAY, 310_200n, 330_000n)
-    await s.settle(A_DAY)
-    expect(booked(s)).toEqual([['main', 'close']])
-  })
 })
 
 describe('IB "Edit and book" stores the place of each line', () => {
@@ -46,13 +38,6 @@ describe('IB "Edit and book" stores the place of each line', () => {
     expect(res.body.ids[0]).toBeLessThan(res.body.ids[1])
     // Bought first, sold after the close: 112 shares at 31.4486; the sell leaves the average.
     expect((await s.books()).avg).toBe('314486')
-  })
-
-  it('without the box the take-profit line is before the close and is stored first', async () => {
-    const s = await monday()
-    await s.settleByHand(A_DAY, [line('buy', 12, '31.02', 'main'), line('sell', 75, '36.2', 'take-profit')])
-    expect(booked(s)).toEqual([['take-profit', 'before-close'], ['main', 'close']])
-    expect((await s.books()).avg).toBe('313443')
   })
 
   it('on a LOC run the take-profit line is at the close whatever the box', async () => {

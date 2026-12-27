@@ -169,11 +169,9 @@ describe('expectedCloseDate', () => {
     ['2026-11-27', '17:30', '2026-11-27', 'the half day from 17:30 expects its own close'],
     ['2026-11-27', '17:29', '2026-11-25', 'the half day before 17:30 expects the day before the holiday'],
   ]
-  for (const [today, time, want, why] of cases) {
-    test(`${today} at ${time} -> ${want}: ${why}`, () => {
-      expect(expectedCloseDate(today, time)).toBe(want)
-    })
-  }
+  test('a trading day expects its own close from 17:30, else the previous trading day\'s', () => {
+    expect(cases.map(([today, time, , why]) => [why, expectedCloseDate(today, time)])).toEqual(cases.map(([, , want, why]) => [why, want]))
+  })
 })
 
 describe('loadDashboard', () => {

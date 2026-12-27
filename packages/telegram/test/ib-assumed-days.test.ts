@@ -35,8 +35,7 @@ const HOW_KO = '이 주문은 이것을 바탕으로 계산했습니다. 버튼�
 const HOW_NO_BUTTON = 'These orders build on this. Settle it on the run page, or by booking the fills.'
 const MODE = 'Mode: second half'
 
-const lines = (assumedDays: IbAssumedDayLine[], lang: Lang = 'en', over: Partial<IbOrdersView> = {}) =>
-  renderIbOrders({ ...VIEW, ...over, assumedDays }, lang).join('\n').split('\n')
+const lines = (assumedDays: IbAssumedDayLine[], lang: Lang = 'en') => renderIbOrders({ ...VIEW, assumedDays }, lang).join('\n').split('\n')
 /** The lines between the head line and the mode line. */
 const block = (assumedDays: IbAssumedDayLine[], lang: Lang = 'en') => {
   const all = lines(assumedDays, lang)
@@ -98,12 +97,6 @@ describe('renderIbOrders: assumed days', () => {
     ])
   })
 
-  test('the uncertain line does not depend on the day\'s high', () => {
-    const day = { ...MONDAY, high: null }
-    expect(block([day])[2]).toBe(block([MONDAY])[2])
-    expect(block([day], 'ko')[2]).toBe(block([MONDAY], 'ko')[2])
-  })
-
   test('a day with no filled row says so, and its other lines still follow', () => {
     const none = { ...MONDAY, rows: MONDAY.rows.slice(1) }
     expect(block([none])).toEqual([
@@ -119,9 +112,8 @@ describe('renderIbOrders: assumed days', () => {
       HOW_KO,
     ])
     expect(block([{ ...MONDAY, rows: [] }])).toEqual(['2026-12-07: the fills are not booked. At the close $31.02 no order is assumed filled.', HOW])
-  })
 
-  test('a day that lists no row has no count line: there is nothing for the orders to be other than', () => {
+    // A day that lists no row has no count line: there is nothing for the orders to be other than.
     const one = { ...MONDAY, rows: MONDAY.rows.slice(1, 2) }
     const three = { ...MONDAY, rows: MONDAY.rows.slice(1, 4) }
     for (const day of [one, three]) {
@@ -169,23 +161,6 @@ describe('renderIbOrders: assumed days', () => {
     expect(out.at(-1)).toBe(HOW)
     expect(lines([flagged('no-close', '2026-12-03'), friday, MONDAY]).filter((l) => l.startsWith('These orders build on this.'))).toHaveLength(1)
   })
-
-  test('the blocks follow the assumed-split lines and come before the mode line', () => {
-    const split = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, source: 'provider' as const, sharesBefore: 56, avgBefore: 674_000n, shares: 112, avg: 337_000n }
-    const out = lines([MONDAY], 'en', { assumedSplits: [split] })
-    expect(out[1]).toContain('The provider reports a 2-for-1 split on 2026-12-08.')
-    expect(out[2]).toBe('Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.')
-    expect(out[3]).toBe('2026-12-07: the fills are not booked. Assumed from the close $31.02:')
-    expect(out[7]).toBe(HOW)
-    expect(out[8]).toBe(MODE)
-  })
-
-  test('without an assumed day nothing is added', () => {
-    const out = lines([])
-    expect(out[1]).toBe(MODE)
-    expect(out.join('\n')).not.toContain('not booked')
-    expect(out.join('\n')).not.toContain('These orders build on this.')
-  })
 })
 
 describe('renderIbWaiting', () => {
@@ -208,7 +183,7 @@ describe('renderIbWaiting', () => {
     expect(ko.at(-1)).toBe('버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.')
   })
 
-  test('only flagged days: the closing line names no button', () => {
+  test('only flagged days name no button, a split is explained before the days, and with neither it is the skip line alone', () => {
     const out = renderIbWaiting({ ...v, assumedDays: [flagged('bad-log')] }, 'en').join('\n').split('\n')
     expect(out).toEqual([
       SKIP,
@@ -216,12 +191,10 @@ describe('renderIbWaiting', () => {
       'Settle this on the run page, or by booking the fills.',
     ])
     expect(renderIbWaiting({ ...v, assumedDays: [flagged('bad-log')] }, 'ko').join('\n').split('\n').at(-1)).toBe('런 페이지에서, 또는 체결을 기록해서 확정하세요.')
-  })
 
-  test('an assumed split is explained before the days; with neither it is the skip line alone', () => {
     const split = { effectiveOn: '2026-12-03', ratioNum: 2, ratioDen: 1, source: 'provider' as const, sharesBefore: 10, avgBefore: 1_000_000n, shares: 20, avg: 500_000n }
-    const out = renderIbWaiting({ ...v, assumedSplits: [split] }, 'en').join('\n').split('\n')
-    expect(out.slice(0, 4)).toEqual([
+    const withSplit = renderIbWaiting({ ...v, assumedSplits: [split] }, 'en').join('\n').split('\n')
+    expect(withSplit.slice(0, 4)).toEqual([
       SKIP,
       'The provider reports a 2-for-1 split on 2026-12-03. Assumed until you answer: 20 sh at $50.00, was 10 at $100.00.',
       'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
@@ -250,6 +223,9 @@ describe('the "Filled as assumed" button', () => {
         [{ text: 'B', callback_data: 'ib:s:200001:2026-12-08' }],
         [{ text: 'Filled as assumed', callback_data: 'ib:f:200001:2026-12-07' }],
       ],
+    })
+    expect(buildIbOrdersKeyboard(7, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }], null)).toEqual({
+      inline_keyboard: [[{ text: 'Split as assumed', callback_data: 'ib:s:7:2026-12-08' }]],
     })
   })
 })

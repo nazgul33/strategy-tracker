@@ -1,7 +1,23 @@
 import { describe, expect, test } from 'bun:test'
-import { assumedOf } from './ib-assumed-fixture'
+import { renderIbTakeProfit } from '@st/telegram/ib'
+import { notifyIbTakeProfit } from '../src/wire/ib-take-profit-notice'
+import { secondRun } from './ib-after-candles-fixture'
+import { A_START, A_TICKER, assumedOf } from './ib-assumed-fixture'
+import { candlesKit } from './ib-candles-fixture'
 import { ASSUMED_LINE, ORDERS, REACHED, THU, TP_PRICE, WED, setup } from './ib-take-profit-fixture'
 import { quietly } from './split-recorder-fixture'
+
+// Two runs on the ticker, both with the day's orders sent and a candle that reached the price: each is due one line.
+async function twoRuns() {
+  const t = await setup()
+  await t.withOrders()
+  t.candle(WED, '08:30', 'pre', REACHED)
+  const second = await secondRun(t.f)
+  const k2 = candlesKit(t.f, second, A_TICKER)
+  await k2.fill('buy', 100, 315_000n, A_START)
+  await k2.sentAt(WED, '04:30', ORDERS)
+  return { ...t, second }
+}
 
 describe('the line that tells that a take-profit price was reached', () => {
   test('a regular candle of 10:00 that reached the price: one line at the 10:33 run, with its mark and its record', async () => {
@@ -84,6 +100,18 @@ describe('the line that tells that a take-profit price was reached', () => {
     expect(b.sent).toEqual([])
   })
 
+  test('the Korean misfit line has no placeholder left and names the figures', () => {
+    const ko = renderIbTakeProfit(
+      { name: 'Tq', ticker: 'TQQQ', price: 521_000n, shares: 10, date: WED, kind: 'misfit', seen: { by: 'candle', at: '2026-12-09T15:00:00.000Z', session: 'regular' } },
+      'ko',
+    )
+    expect(ko).not.toContain('{')
+    expect(ko).toContain('Tq (TQQQ)')
+    expect(ko).toContain('$52.10')
+    expect(ko).toContain('10:00(뉴욕 시간)')
+    expect(ko).toContain('정규장')
+  })
+
   test('after the close is stored, a day the books cannot carry (misfit) keeps its filled take-profit row but is not told and keeps no mark', async () => {
     const t = await setup()
     await t.withOrders()
@@ -164,5 +192,20 @@ describe('the line that tells that a take-profit price was reached', () => {
     expect(r.out).toBe(0)
     expect(r.logged).toBe(1)
     expect(await t.step()).toBe(1)
+  })
+})
+
+describe('the take-profit step and a job run that was taken over', () => {
+  test('a step that is no longer current stops before the next run', async () => {
+    const t = await twoRuns()
+    let checks = 0
+    expect(await notifyIbTakeProfit(t.deps, () => checks++ < 1)).toBe(1)
+    expect(t.sent).toHaveLength(1)
+    expect(await t.f.repos.ibDayNoticeRepo.has(t.runId, WED, 'take-profit')).toBe(true)
+    expect(await t.f.repos.ibDayNoticeRepo.has(t.second, WED, 'take-profit')).toBe(false)
+
+    // current again (the run that took over): the run that was left is told, the first is not told twice
+    expect(await notifyIbTakeProfit(t.deps)).toBe(1)
+    expect(t.sent).toHaveLength(2)
   })
 })

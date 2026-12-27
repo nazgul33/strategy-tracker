@@ -41,24 +41,16 @@ test('submitAtOf: 0 open, 1 close-10, 2 close-30, 3 open+30, others other', () =
   for (const [code, want] of table) expect(submitAtOf(code)).toBe(want as never)
 })
 
-test('orderStatusOf: one case per rule, in order', () => {
-  const base = { stat: '0', shares: 10, filled: 0, cancelled: 0 }
-  expect(orderStatusOf({ ...base, stat: '1' })).toBe('refused')
-  expect(orderStatusOf({ ...base, stat: '2' })).toBe('refused')
-  expect(orderStatusOf({ ...base, stat: '4' })).toBe('refused')
-  expect(orderStatusOf({ ...base, stat: '3' })).toBe('cancelled')
-  expect(orderStatusOf({ ...base, stat: '3', filled: 4 })).toBe('cancelled')
-  expect(orderStatusOf({ ...base, cancelled: 6, filled: 4 })).toBe('cancelled')
-  expect(orderStatusOf({ ...base, filled: 10 })).toBe('filled')
-  expect(orderStatusOf({ ...base, filled: 4 })).toBe('partly')
-  expect(orderStatusOf(base)).toBe('open')
-})
-
-test('orderStatusOf: a 0/0 row is open', () => {
-  expect(orderStatusOf({ stat: '0', shares: 0, filled: 0, cancelled: 0 })).toBe('open')
-  expect(orderStatusOf({ stat: '1', shares: 0, filled: 0, cancelled: 0 })).toBe('refused')
-  expect(orderStatusOf({ stat: '3', shares: 0, filled: 0, cancelled: 0 })).toBe('cancelled')
-  expect(orderStatusOf({ stat: '0', shares: 0, filled: 0, cancelled: 5 })).toBe('cancelled')
+test('orderStatusOf: one case per rule, in order; a 0/0 row is open', () => {
+  const cases: [stat: string, shares: number, filled: number, cancelled: number, status: string][] = [
+    ['1', 10, 0, 0, 'refused'], ['2', 10, 0, 0, 'refused'], ['4', 10, 0, 0, 'refused'], ['3', 10, 0, 0, 'cancelled'], ['3', 10, 4, 0, 'cancelled'],
+    ['0', 10, 4, 6, 'cancelled'], ['0', 10, 10, 0, 'filled'], ['0', 10, 4, 0, 'partly'], ['0', 10, 0, 0, 'open'],
+    ['0', 0, 0, 0, 'open'], ['1', 0, 0, 0, 'refused'], ['3', 0, 0, 0, 'cancelled'], ['0', 0, 0, 5, 'cancelled'],
+  ]
+  for (const [stat, shares, filled, cancelled, status] of cases) {
+    const row = { stat, shares, filled, cancelled }
+    expect([row, orderStatusOf(row)]).toEqual([row, status as never])
+  }
 })
 
 test('isoOf and compactOf', () => {

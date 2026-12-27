@@ -119,14 +119,16 @@ test('a session that cannot open leaves the state down and is tried again, loggi
   expect(live.state(1)).toBe('up')
 })
 
-test('stop closes every stream and later notices do nothing', async () => {
+test('stop closes every stream; a notice still waiting out its window and later ones do nothing', async () => {
   const { s, live, refreshed, sleeps, open } = await liveSetup(
     [run(1, 'SOXL', 'value-rebalancing', {}, 1), run(2, 'SOXL', 'value-rebalancing', {}, 2)], { accounts: 2 },
   )
-  open()
   await live.refreshAccounts()
   const handlers = [s.broker(1).streams[0]!.handlers, s.broker(2).streams[0]!.handlers]
+  fakeNotice(s.broker(1), notice())
+  await tick()
   await live.stop()
+  open()
   expect(s.broker(1).streams[0]!.closed).toBe(true)
   expect(s.broker(2).streams[0]!.closed).toBe(true)
   expect(live.state(1)).toBe('off')
@@ -139,19 +141,8 @@ test('stop closes every stream and later notices do nothing', async () => {
   await live.refreshAccounts()
   await live.ensure(1)
   expect(refreshed).toEqual([])
-  expect(sleeps).toEqual([])
+  expect(sleeps).toEqual([3000])
   expect(s.broker(1).streams).toHaveLength(1)
-})
-
-test('a notice that is waiting out its window does nothing once the stream is stopped', async () => {
-  const { s, live, refreshed, open } = await liveSetup([run(1, 'SOXL', 'value-rebalancing')])
-  await live.refreshAccounts()
-  fakeNotice(s.broker(), notice())
-  await tick()
-  await live.stop()
-  open()
-  await tick()
-  expect(refreshed).toEqual([])
 })
 
 /** Holds every session open until `release`; an `edited` row gets a session of its own, as after a drop. */
@@ -236,13 +227,6 @@ test('a removal during an open leaves no stream and reads off', async () => {
   slow.release()
   await Promise.all([first, second])
   expect(s.broker().streams).toHaveLength(0)
-  expect(live.state(1)).toBe('off')
-})
-
-test('reopening an account that no run uses opens no session and leaves no entry', async () => {
-  const { s, live } = await liveSetup([run(1, 'SOXL', 'value-rebalancing', { status: 'closed' })])
-  await live.reopen(1)
-  expect(s.opened).toEqual([])
   expect(live.state(1)).toBe('off')
 })
 

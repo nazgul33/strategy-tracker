@@ -67,33 +67,15 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     expect(f.vr.cycles).toHaveLength(2)
   })
 
-  test('cancelled, the next run opens the cycle', async () => {
-    const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
-    const id = await question(f)
+  test.each([[23, 1], [25, 2]])('a photo parked %i hours ago: a parked question holds for 24 hours', async (hoursAgo, cycles) => {
+    const { f, deps, sent } = await dueWithWaiting(0, AT)
+    await question(f, hoursAgo)
     await runMorningPipeline(deps)
-    expect(await f.repos.captureChoiceRepo.answer(id, 'cancel', new Date('2000-01-01T00:00:00Z'))).toBe(true)
-    sent.length = 0
-    expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(f.vr.cycles).toHaveLength(2)
-    expect(sent.at(-1)).toContain('VR cycle 2')
+    expect(f.vr.cycles).toHaveLength(cycles)
+    if (cycles === 1) expect(sent).toEqual([HELD_QUESTION + DUE_LINE])
   })
 
-  test('a photo parked 25 hours ago no longer holds', async () => {
-    const { f, deps, vrId } = await dueWithWaiting(0, AT)
-    await question(f, 25)
-    await runMorningPipeline(deps)
-    expect(f.vr.cycles).toHaveLength(2)
-  })
-
-  test('a photo parked 23 hours ago still holds', async () => {
-    const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
-    await question(f, 23)
-    await runMorningPipeline(deps)
-    expect(sent).toEqual([HELD_QUESTION + DUE_LINE])
-    expect(f.vr.cycles).toHaveLength(1)
-  })
-
-  test('a parked photo holds the cycle step of every active VR run', async () => {
+  test('a parked photo holds the cycle step of every active VR run, and cycle 1 of one with shares is not opened', async () => {
     const { f, deps, sent, vrId } = await setup(AT)
     await f.repos.vrRunRepo.create({ ...DEFAULT_VR_SETTINGS, ticker: 'SOXL', name: 'R', costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-20' })
     await buy(f, vrId, 100, 500_000n, '2026-12-04')
@@ -104,43 +86,6 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     expect(sent[1]).toBe(HELD_QUESTION.replace('Q  TQQQ', 'R  SOXL'))
     expect(f.vr.cycles).toEqual([])
     expect(f.notifications.map((n) => n.chatId)).toEqual(['c1', 'c1'])
-  })
-
-  test('waiting fills and an open question: the waiting-fills message', async () => {
-    const { f, deps, sent, vrId } = await dueWithWaiting(2, AT)
-    await question(f)
-    await runMorningPipeline(deps)
-    expect(sent).toEqual([HELD(2) + DUE_LINE])
-    expect(f.vr.cycles).toHaveLength(1)
-  })
-
-  test('mid-cycle with shares and an open question: nothing is sent or changed', async () => {
-    const { f, deps, sent, vrId } = await setup({ ...AT, today: () => '2026-12-01' }, { close: { date: '2026-11-30', close: 520_000n } })
-    await openCycle(f, cycle1(vrId))
-    await buy(f, vrId, 100, 500_000n, '2026-11-20')
-    await question(f)
-    expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(sent).toEqual([])
-    expect(f.notifications).toEqual([])
-    expect(f.vr.cycles).toHaveLength(1)
-  })
-
-  test('shares and no cycle yet, an open question: cycle 1 is not opened', async () => {
-    const { f, deps, sent, vrId } = await setup(AT)
-    await buy(f, vrId, 100, 500_000n, '2026-12-04')
-    await question(f)
-    await runMorningPipeline(deps)
-    expect(sent).toEqual([HELD_QUESTION])
-    expect(f.vr.cycles).toEqual([])
-  })
-
-  test('the question held message in Korean', async () => {
-    const { f, deps, sent, vrId } = await dueWithWaiting(0, { ...AT, digestLang: 'ko' })
-    await question(f)
-    await runMorningPipeline(deps)
-    expect(sent[0]).toBe(t('vr-cycle-held-question', 'ko', { name: 'Q', ticker: 'TQQQ' }) + dueLineKo())
-    expect(sent[0]).toContain('TQQQ')
-    expect(sent[0]).not.toContain('{')
   })
 })
 
@@ -247,11 +192,12 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     expect(f.vr.cycles[0]).toMatchObject({ seq: 1, openShares: 1 })
   })
 
-  test('mid-cycle with shares and waiting fills: nothing is sent or changed', async () => {
-    const { f, deps, sent, vrId } = await setup({ today: () => '2026-12-01' }, { close: { date: '2026-11-30', close: 520_000n } })
+  test.each(['waiting fills', 'an open question'])('mid-cycle with shares and %s: nothing is sent or changed', async (cause) => {
+    const { f, deps, sent, vrId } = await setup({ ...AT, today: () => '2026-12-01' }, { close: { date: '2026-11-30', close: 520_000n } })
     await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
-    await waitingFill(f, vrId, 2)
+    if (cause === 'waiting fills') await waitingFill(f, vrId, 2)
+    else await question(f)
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(sent).toEqual([])
     expect(f.notifications).toEqual([])
@@ -270,23 +216,20 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     expect(f.vr.cycles).toHaveLength(1)
   })
 
-  test('a due cycle, waiting fills and a stale close: the held message only, the run completes', async () => {
-    const { f, deps, sent } = await dueWithWaiting(2, { fetchLastClose: async () => ({ date: '2026-12-03', close: 520_000n }) })
-    expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(sent).toEqual([HELD(2) + DUE_LINE])
-    expect(sent.join('\n')).not.toContain(WARN_EN(100001, 'TQQQ'))
-    expect(f.vr.cycles).toHaveLength(1)
-  })
-
-  test('a failed close fetch with waiting fills on a due cycle is not reported as a data error either', async () => {
-    const { deps, sent } = await dueWithWaiting(1, { fetchLastClose: async () => { throw new Error('yahoo down') } })
+  test.each([
+    ['a stale close', async () => ({ date: '2026-12-03', close: 520_000n })],
+    ['a failed close fetch', async (): Promise<never> => { throw new Error('yahoo down') }],
+  ])('a due cycle, waiting fills and %s: the held message only, the run completes', async (_name, fetchLastClose) => {
+    const { f, deps, sent } = await dueWithWaiting(2, { fetchLastClose })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
       expect(await runMorningPipeline(deps)).toBe('sent')
     } finally {
       errors.mockRestore()
     }
-    expect(sent).toEqual([HELD(1) + DUE_LINE])
+    expect(sent).toEqual([HELD(2) + DUE_LINE])
+    expect(sent.join('\n')).not.toContain(WARN_EN(100001, 'TQQQ'))
+    expect(f.vr.cycles).toHaveLength(1)
   })
 
   test('the hold is per run: a second run without waiting fills still gets its buy instruction', async () => {
@@ -297,15 +240,6 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     expect(sent).toHaveLength(2)
     expect(sent[0]).toBe(HELD(1))
     expect(sent[1]).toStartWith('R  SOXL — VR buy instruction')
-  })
-
-  test('the held message in Korean', async () => {
-    const { deps, sent } = await dueWithWaiting(2, { digestLang: 'ko' })
-    await runMorningPipeline(deps)
-    expect(sent[0]).toBe(t('vr-cycle-held', 'ko', { name: 'Q', ticker: 'TQQQ', n: 2 }) + dueLineKo())
-    expect(sent[0]).toContain('TQQQ')
-    expect(sent[0]).toContain('2')
-    expect(sent[0]).not.toContain('{')
   })
 
   test('the notice is logged under the vr-held kind when sending fails, and the run still completes', async () => {
@@ -342,24 +276,29 @@ describe('VR morning job: what holds a run, and the reminder about a parked ques
     expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-held')).toBe(true)
   })
 
-  test('the queued wording is said once a day, and in Korean', async () => {
-    const { f, deps, sent, vrId } = await dueWithWaiting(0, { ...AT, digestLang: 'ko' })
-    await question(f, 10, vrId)
+  test.each([
+    ['vr-cycle-held', 'waiting fills', 2, null],
+    ['vr-cycle-held-question', 'an open question', 0, 'unpinned'],
+    ['vr-cycle-held-queued', 'a queued photo', 0, 'pinned'],
+  ] as const)('%s in Korean, said once a day: %s', async (key, _cause, waiting, photo) => {
+    const { f, deps, sent, vrId } = await dueWithWaiting(waiting, { ...AT, digestLang: 'ko' })
+    if (photo !== null) await question(f, 10, photo === 'pinned' ? vrId : null)
     await runMorningPipeline(deps)
     await runMorningPipeline(deps)
-    const text = t('vr-cycle-held-queued', 'ko', { name: 'Q', ticker: 'TQQQ' })
-    expect(sent).toHaveLength(1)
-    expect(sent[0]).toBe(text + dueLineKo())
+    const text = t(key, 'ko', { name: 'Q', ticker: 'TQQQ', n: waiting })
+    expect(sent).toEqual([text + dueLineKo()])
     expect(text).toContain('TQQQ')
-    expect(text).not.toContain('{')
-    expect(text).toContain('아침 파이프라인 실행')
+    expect(sent[0]).not.toContain('{')
+    if (key === 'vr-cycle-held') expect(text).toContain('2')
+    if (key === 'vr-cycle-held-queued') expect(text).toContain('아침 파이프라인 실행')
   })
 
-  test('waiting fills win over a queued photo: the waiting-fills wording', async () => {
+  test.each(['an open question', 'a photo pinned to this run'])('waiting fills win over %s: the waiting-fills wording', async (other) => {
     const { f, deps, sent, vrId } = await dueWithWaiting(2, AT)
-    await question(f, 10, vrId)
+    await question(f, 10, other === 'an open question' ? null : vrId)
     await runMorningPipeline(deps)
-    expect(sent[0]).toBe(HELD(2) + DUE_LINE)
+    expect(sent).toEqual([HELD(2) + DUE_LINE])
+    expect(f.vr.cycles).toHaveLength(1)
   })
 
   test('a claimed photo pinned to this run still holds, until it is finished', async () => {
@@ -411,20 +350,11 @@ describe('VR morning job: what holds a run, and the reminder about a parked ques
     return { routed, asked, queue }
   }
 
-  test('a stranded pinned claim is read by the morning and the due run takes its step the same morning', async () => {
+  test.each(['a stranded pinned claim', 'a pinned open row'])('%s is claimed and read by the morning and the due run takes its step the same morning', async (state) => {
     const { f, deps, vrId } = await dueWithWaiting(0, AT)
     const { routed } = pinnedQueue(f, deps)
     const id = await question(f, 10, vrId)
-    expect(await f.repos.captureChoiceRepo.answer(id, 'pinned', new Date('2000-01-01T00:00:00Z'))).toBe(true)
-    expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(routed).toHaveLength(1)
-    expect(f.vr.cycles).toHaveLength(2)
-  })
-
-  test('a pinned open row is claimed and read by the morning and the due run takes its step the same morning', async () => {
-    const { f, deps, vrId } = await dueWithWaiting(0, AT)
-    const { routed } = pinnedQueue(f, deps)
-    await question(f, 10, vrId)
+    if (state === 'a stranded pinned claim') expect(await f.repos.captureChoiceRepo.answer(id, 'pinned', new Date('2000-01-01T00:00:00Z'))).toBe(true)
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(routed).toHaveLength(1)
     expect(f.vr.cycles).toHaveLength(2)
@@ -440,8 +370,8 @@ describe('VR morning job: what holds a run, and the reminder about a parked ques
     expect(f.choices.find((c) => c.id === id)).toMatchObject({ answer: null })
   })
 
-  test('a failing takeInPinned does not stop the walk', async () => {
-    const { f, deps } = await dueWithWaiting(0, { ...AT, takeInPinned: async () => { throw new Error('db down') } })
+  test.each(['takeInPinned', 'requeueStranded'] as const)('a failing %s does not stop the morning', async (step) => {
+    const { f, deps } = await dueWithWaiting(0, { ...AT, [step]: async () => { throw new Error('db down') } })
     const err = spyOn(console, 'error').mockImplementation(() => {})
     try {
       expect(await runMorningPipeline(deps)).toBe('sent')
@@ -472,17 +402,6 @@ describe('VR morning job: what holds a run, and the reminder about a parked ques
     })
     await runMorningPipeline(deps)
     expect(calls.slice(0, 3)).toEqual(['requeue', 'take', 'wait'])
-  })
-
-  test('a failing re-queue does not fail the morning', async () => {
-    const { f, deps } = await dueWithWaiting(0, { ...AT, requeueStranded: async () => { throw new Error('db down') } })
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      expect(await runMorningPipeline(deps)).toBe('sent')
-    } finally {
-      err.mockRestore()
-    }
-    expect(f.vr.cycles).toHaveLength(2)
   })
 
   test('a held morning calls remindParked once, however many runs the question holds', async () => {

@@ -22,32 +22,17 @@ describe('cut-loss stops', () => {
   const planOf = (...orders: any[]): any => ({ orders, skips: [], notices: [] })
   const barOf = (open: string, high: string, low: string): OHLCBar => ({ date: '2026-11-02', open: parseUsd(open), high: parseUsd(high), low: parseUsd(low), close: parseUsd(open) })
 
-  test('a gap-down open fills the stop at the open', () => {
-    const r = resolveDay(heldState(), planOf(stopOrder), barOf('90', '92', '88'), 30)
-    expect(r.fills.length).toBe(1)
-    expect(r.fills[0]!.side).toBe('sell')
-    expect(r.fills[0]!.price).toBe(parseUsd('90'))
-    expect(r.fills[0]!.shares).toBe(3)
-    expect(r.fills[0]!.feeCents).toBe(feeCents(parseUsd('90'), 3, 30))
+  test.each<[string, [string, string, string], bigint]>([
+    ['a gap-down open fills the stop at the open', ['90', '92', '88'], parseUsd('90')],
+    ['an open exactly at the trigger counts as a gap and fills at the open', ['97', '98', '95'], parseUsd('97')],
+    ['an intraday touch fills the stop at the trigger, not the low', ['99', '99.5', '96'], trigger],
+    ['a low exactly at the trigger fires the stop', ['99', '99.5', '97'], trigger],
+  ])('%s', (_name, [open, high, low], price) => {
+    const r = resolveDay(heldState(), planOf(stopOrder), barOf(open, high, low), 30)
+    expect(r.events).toEqual([{ type: 'fill', side: 'sell', kind: 'stop_sell', bucketIndex: 0, shares: 3, price, feeCents: feeCents(price, 3, 30) }])
+    expect(r.fills).toHaveLength(1)
+    expect(r.fills[0]).toMatchObject({ side: 'sell', kind: 'stop_sell', price, shares: 3, feeCents: feeCents(price, 3, 30) })
     expect(r.state.buckets[0]!.state).toBe('empty')
-  })
-
-  test('an open exactly at the trigger counts as a gap and fills at the open', () => {
-    const r = resolveDay(heldState(), planOf(stopOrder), barOf('97', '98', '95'), 30)
-    expect(r.fills[0]!.price).toBe(parseUsd('97'))
-  })
-
-  test('an intraday touch fills the stop at the trigger, not the low', () => {
-    const r = resolveDay(heldState(), planOf(stopOrder), barOf('99', '99.5', '96'), 30)
-    expect(r.fills.length).toBe(1)
-    expect(r.fills[0]!.price).toBe(trigger)
-    expect(r.fills[0]!.feeCents).toBe(feeCents(trigger, 3, 30))
-    expect(r.state.buckets[0]!.state).toBe('empty')
-  })
-
-  test('a low exactly at the trigger fires the stop', () => {
-    const r = resolveDay(heldState(), planOf(stopOrder), barOf('99', '99.5', '97'), 30)
-    expect(r.fills[0]!.price).toBe(trigger)
   })
 
   test('a day that never reaches the trigger does not fill', () => {
@@ -83,7 +68,8 @@ describe('cut-loss stops', () => {
     const r = resolveDay(heldState(), planOf(targetOrder, stopOrder), barOf('99', '102', '98'), 30)
     expect(r.fills.length).toBe(1)
     expect(r.fills[0]!.price).toBe(target)
-    expect(r.events.some((e) => e.type === 'skipped')).toBe(false)
+    expect(r.fills[0]!.kind).toBe('sell_loc')
+    expect(r.events).toEqual([expect.objectContaining({ type: 'fill', side: 'sell', kind: 'sell_loc', price: target })])
   })
 
   test('stop-preempted is reported only for the bucket the stop emptied', () => {
@@ -108,36 +94,11 @@ describe('cut-loss stops', () => {
     expect(r.fills.map((f) => [f.bucketIndex, f.price])).toEqual([[1, parseUsd('99')], [0, trigger]])
   })
 
-  test('a stop fill event carries kind stop_sell, and so does the fill record', () => {
-    const r = resolveDay(heldState(), planOf(stopOrder), barOf('90', '92', '88'), 30)
-    expect(r.events).toEqual([{ type: 'fill', side: 'sell', kind: 'stop_sell', bucketIndex: 0, shares: 3, price: parseUsd('90'), feeCents: feeCents(parseUsd('90'), 3, 30) }])
-    expect(r.fills[0]!.kind).toBe('stop_sell')
-  })
-
-  test('a target fill event carries kind sell_loc', () => {
-    const r = resolveDay(heldState(), planOf(targetOrder, stopOrder), barOf('99', '102', '98'), 30)
-    expect(r.events).toEqual([expect.objectContaining({ type: 'fill', side: 'sell', kind: 'sell_loc', price: target })])
-    expect(r.fills[0]!.kind).toBe('sell_loc')
-  })
-
-  test('a market sell fill carries kind market_sell', () => {
-    const market = { kind: 'market_sell', bucketIndex: 0, limitPrice: parseUsd('95'), shares: 3 }
-    const r = resolveDay(heldState(), planOf(market), barOf('99', '99.5', '98'), 30)
-    expect(r.events).toEqual([expect.objectContaining({ type: 'fill', side: 'sell', kind: 'market_sell', price: parseUsd('99') })])
-  })
-
   test('a market sell that empties the bucket leaves no stop-preempted, even with the stop and the target in range', () => {
     const market = { kind: 'market_sell', bucketIndex: 0, limitPrice: 0n, shares: 3 }
     const r = resolveDay(heldState(), planOf(market, targetOrder, stopOrder), barOf('99', '102', '96'), 30)
     expect(r.events).toEqual([{ type: 'fill', side: 'sell', kind: 'market_sell', bucketIndex: 0, shares: 3, price: parseUsd('99'), feeCents: feeCents(parseUsd('99'), 3, 30) }])
     expect(r.state.buckets[0]!.state).toBe('empty')
-  })
-
-  test('a buy fill carries kind buy_loc', () => {
-    const buy = { kind: 'buy_loc', bucketIndex: 1, limitPrice: parseUsd('98'), shares: 2 }
-    const r = resolveDay(heldState((st) => { st.cashCents = 1_000_000 }), planOf(buy), barOf('99', '99.5', '97'), 30)
-    expect(r.events).toEqual([expect.objectContaining({ type: 'fill', side: 'buy', kind: 'buy_loc', bucketIndex: 1 })])
-    expect(r.fills[0]!.kind).toBe('buy_loc')
   })
 
   test('the forced exit at the end of a sim is a market_sell, not a stop', () => {

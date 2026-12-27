@@ -1,4 +1,4 @@
-// IbFillDialog: client checks and worded server errors. The dialog stays open on every failure.
+// IbFillDialog: worded server errors. The dialog stays open on every failure. The client checks are in ibFillChecks.test.ts.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { lookup } from '../../i18n/catalog';
@@ -69,41 +69,18 @@ describe('IbFillDialog errors', () => {
     restoreFetch();
   });
 
-  const CHECKS: [string, string, string, string, string, string][] = [
-    ['an unreadable price', '3', 'abc', '', '2026-12-09', 'manualInvalidPrice'],
-    ['a zero price', '3', '0', '', '2026-12-09', 'manualInvalidPrice'],
-    ['zero shares', '0', '71.80', '', '2026-12-09', 'manualInvalidQty'],
-    ['fractional shares', '1.5', '71.80', '', '2026-12-09', 'manualInvalidQty'],
-    ['shares beyond the server limit', '2147483648', '71.80', '', '2026-12-09', 'ib.invalidSharesLarge'],
-    ['a negative fee', '3', '71.80', '-1', '2026-12-09', 'manualInvalidFee'],
-    ['a blank date', '3', '71.80', '', '', 'manualInvalidDate'],
-  ];
-  for (const [name, shares, price, fee, date, key] of CHECKS) {
-    it(`blocks the request for ${name}`, async () => {
-      await mount();
-      await fillForm(shares, price);
-      if (fee !== '') await h.type('ibFillFeeInput', fee);
-      await h.type('ibFillDateInput', date);
-      await h.submitForm();
-      expect(calls).toHaveLength(0);
-      expect(h.errorText()).toBe(lookup('en', key));
-      expect(saved).toBe(0);
-    });
-  }
-
-  it('accepts the largest share count the server takes', async () => {
+  it('blocks the request for an unreadable price', async () => {
     await mount();
-    await fillForm('2147483647', '1');
-    await h.submit();
-    expect(calls).toHaveLength(1);
+    await fillForm('3', 'abc');
+    await h.submitForm();
+    expect(calls).toHaveLength(0);
+    expect(h.errorText()).toBe(lookup('en', 'manualInvalidPrice'));
+    expect(saved).toBe(0);
   });
 
   const SERVER: [string, 'post' | 'put' | 'del', number, string, string][] = [
-    ['fill-date-in-future', 'post', 422, 'fill-date-in-future', 'The trade date is after today (New York time).'],
     ['ib-negative-shares', 'put', 422, 'ib-negative-shares', 'This change would leave the run with fewer than 0 shares. Check the sells that come after it.'],
     ['ib-negative-cash', 'post', 422, 'ib-negative-cash', 'This change would leave the cycle with less than $0 in cash. Check the buys that come after it.'],
-    ['ib-cycle-closed', 'put', 422, 'ib-cycle-closed', 'This belongs to a cycle that has ended. An ended cycle cannot be changed.'],
-    ['ib-fill-after-cycle-end', 'put', 422, 'ib-fill-after-cycle-end', 'This change would end the cycle while a fill dated on or after that day is booked in it, and those fills cannot be moved into the next cycle from here. Delete them first, make this change, then add them again.'],
   ];
   const routes = { post, put, del };
   for (const [name, route, status, code, text] of SERVER) {
@@ -135,29 +112,29 @@ describe('IbFillDialog errors', () => {
   });
 
   it('words an unreachable server and an unknown error code', async () => {
-    await mount();
-    await fillForm();
-    goOffline('POST', '/fills');
-    await h.submit();
-    expect(h.errorText()).toBe('Could not reach the server. Check the connection and try again.');
-    expect(h.dialogOpen()).toBe(true);
-  });
-
-  it('words an unknown error code generically', async () => {
     post.status = 404;
     post.json = { error: 'not found' };
     await mount();
     await fillForm();
     await h.submit();
     expect(h.errorText()).toBe('The request failed (not found).');
+
+    goOffline('POST', '/fills');
+    await h.submit();
+    expect(h.errorText()).toBe('Could not reach the server. Check the connection and try again.');
+    expect(h.dialogOpen()).toBe(true);
   });
 
-  it('can retry after an error', async () => {
+  it('words fill-date-in-future, keeps the typed values and can retry after it', async () => {
     post.status = 422;
     post.json = { error: 'fill-date-in-future' };
     await mount();
     await fillForm();
     await h.submit();
+    expect(h.errorText()).toBe('The trade date is after today (New York time).');
+    expect(h.dialogOpen()).toBe(true);
+    expect(h.value('ibFillSharesInput')).toBe('3');
+    expect(saved).toBe(0);
     post.status = 201;
     post.json = { id: 13 };
     await h.submit();

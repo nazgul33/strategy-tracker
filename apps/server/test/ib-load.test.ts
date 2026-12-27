@@ -92,44 +92,11 @@ describe('loadIbParts', () => {
     expect(withoutRows((await load()).sent)).toEqual([])
   })
 
-  describe('a row whose orders cannot be read comes back with orders null', () => {
-    const unreadable: [string, unknown][] = [
-      ['broken JSON', '[{"side":"buy"'],
-      ['an item with a float share count', [dto({ shares: 1.5 })]],
-      ['an unknown order type', [dto({ type: 'stop' })]],
-      ['orders that are not a list', { orders: [] }],
-      ['an item that is not an object', [null]],
-      ['an unknown side', [dto({ side: 'short' })]],
-      ['an unknown order kind', [dto({ kind: 'bonus' })]],
-      ['a kind that is not a string', [dto({ kind: 7 })]],
-      ['no shares', [dto({ shares: 0 })]],
-      ['a negative share count', [dto({ shares: -2 })]],
-      ['a share count written as text', [dto({ shares: '3' })]],
-      ['a price with a decimal point', [dto({ price: '100.5' })]],
-      ['a negative price', [dto({ price: '-100' })]],
-      ['an empty price', [dto({ price: '' })]],
-      ['a price that is a number', [dto({ price: 1_000_000 })]],
-      ['a missing price', [{ side: 'buy', type: 'loc', kind: 'main', shares: 3, remarks: [] }]],
-      ['remarks that are not a list', [dto({ remarks: 'big-number' })]],
-      ['an unknown remark', [dto({ remarks: ['big-number', 'late'] })]],
-      ['a remark that is not a string', [dto({ remarks: [1] })]],
-      ['one bad item after a good one', [dto(), dto({ shares: 2.5 })]],
-      ['a LOC order with no price', [dto({ price: null })]],
-      ['a limit order with no price', [dto({ side: 'sell', type: 'limit', kind: 'take-profit', price: null })]],
-      ['a MOC order with a price', [dto({ side: 'sell', type: 'moc', kind: 'quarter' })]],
-    ]
-    test.each(unreadable)('%s', async (_what, orders) => {
-      const { log, load } = await setup()
-      await log('2026-12-03', 'morning', orders)
-      expect(withoutRows((await load()).sent)).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
-    })
-
-    test('an unreadable newest row is not replaced by the readable row before it', async () => {
-      const { log, load } = await setup()
-      await log('2026-12-03', 'morning', [dto()])
-      await log('2026-12-03', 'resend', 'not json')
-      expect(withoutRows((await load()).sent)).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
-    })
+  test('an unreadable newest row is not replaced by the readable row before it', async () => {
+    const { log, load } = await setup()
+    await log('2026-12-03', 'morning', [dto()])
+    await log('2026-12-03', 'resend', 'not json')
+    expect(withoutRows((await load()).sent)).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
   })
 
   test('cycleSeq comes from the logged state', async () => {

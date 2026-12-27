@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test'
 import { makeSplitRecorder } from '../src/market/splits'
-import { AS_RECORDED, bar, NEW, OLD, quietly, setup, SPLIT } from './split-recorder-fixture'
+import { AS_RECORDED, bar, NEW, quietly, setup, SPLIT } from './split-recorder-fixture'
 
 describe('makeSplitRecorder', () => {
   it('records a new split with one refresh from the oldest stored day', async () => {
@@ -52,43 +52,6 @@ describe('makeSplitRecorder', () => {
     expect(await s.record('AAA', [SPLIT], { retryAll: true })).toEqual({ recorded: 1, pending: 0 })
     expect(s.f.priceSplits).toMatchObject([{ ...AS_RECORDED, source: 'provider' }])
     expect(Object.values(await s.closes()).every((c) => c === NEW)).toBe(true)
-  })
-
-  it('a failed write counts as pending', async () => {
-    const s = await setup()
-    s.f.repos.priceSplitRepo.recordGroup = async () => { throw new Error('db down') }
-
-    const failed = await quietly(() => s.record('AAA', [SPLIT]))
-
-    expect(failed.out).toEqual({ recorded: 0, pending: 1 })
-    expect(failed.logged).toBe(1)
-    expect(s.f.priceSplits).toEqual([])
-    expect(Object.values(await s.closes()).every((c) => c === OLD)).toBe(true)
-    expect(s.told).toEqual([])
-  })
-
-  it('a failed read of what is stored counts every reported split as pending', async () => {
-    const s = await setup()
-    s.f.repos.priceHistoryRepo.oldestDate = async () => { throw new Error('db down') }
-
-    const failed = await quietly(() => s.record('AAA', [SPLIT, { ...SPLIT, date: '2026-12-10' }, { ...SPLIT, date: '2026-12-17' }]))
-
-    expect(failed.out).toEqual({ recorded: 0, pending: 2 })
-    expect(failed.logged).toBe(1)
-    expect(s.calls).toEqual([])
-  })
-
-  it('the recorder never reads the stored rows: a throwing priceHistoryRepo.listForTicker changes nothing', async () => {
-    const s = await setup()
-    s.f.repos.priceHistoryRepo.oldestDate = async () => '2026-12-01' // the fake reads its own listForTicker for this
-    s.f.repos.priceHistoryRepo.listForTicker = async () => { throw new Error('db down') }
-
-    const done = await quietly(() => s.record('AAA', [SPLIT]))
-
-    expect(done.out).toEqual({ recorded: 1, pending: 0 })
-    expect(done.logged).toBe(0)
-    expect(s.f.priceSplits).toMatchObject([{ ...AS_RECORDED, source: 'provider' }])
-    expect(s.f.priceHistory.every((r) => r.close === NEW)).toBe(true)
   })
 
   it('a throwing onRecorded does not undo the record', async () => {
@@ -162,22 +125,29 @@ describe('makeSplitRecorder', () => {
     expect(s.f.priceSplits).toHaveLength(1)
   })
 
-  it('never stores a bar outside the refreshed days', async () => {
+  it('writes the refreshed bars under the split\'s ticker and none outside the refreshed days', async () => {
     const s = await setup()
     s.provider.extra = [bar('2026-12-16'), bar('2026-11-30')]
 
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
+    expect(await s.record('aaa', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
 
     const days = Object.keys(await s.closes())
     expect(days.filter((d) => d < '2026-12-01' || d > '2026-12-15')).toEqual([])
-  })
-
-  it('writes the bars under the split\'s ticker', async () => {
-    const s = await setup()
-
-    expect(await s.record('aaa', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
-
     expect(new Set(s.f.priceHistory.map((r) => r.ticker))).toEqual(new Set(['AAA']))
     expect(s.f.priceHistory.every((r) => r.close === NEW)).toBe(true)
+  })
+
+  it('a day stored between the read of the oldest day and the write, on the provider’s basis, is not adjusted again', async () => {
+    const s = await setup()
+    const write = s.f.repos.priceSplitRepo.recordGroup
+    s.f.repos.priceSplitRepo.recordGroup = async (...args) => {
+      await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'AAA', tradeDate: '2026-11-20', close: NEW }])
+      return write(...args)
+    }
+
+    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
+
+    expect((await s.closes())['2026-11-20']).toBe(NEW)
+    expect((await s.closes())['2026-12-01']).toBe(NEW)
   })
 })

@@ -45,7 +45,6 @@ describe('SplitCalendarRefusal', () => {
     answer = { method: 'POST', url: '/api/split-calendar/refusal', json: { result: 'accepted' } };
     calls = installFetchStub([answer]);
     changed = 0;
-    localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -55,11 +54,9 @@ describe('SplitCalendarRefusal', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
-    localStorage.removeItem('st-lang');
   });
 
-  const render = async (r: RefusalDto, lang?: 'ko') => {
-    if (lang) localStorage.setItem('st-lang', lang);
+  const render = async (r: RefusalDto) => {
     await act(async () => root.render(d(LangProvider, null, d(SplitCalendarRefusal, { refusal: r, onChanged: () => { changed += 1; } }))));
     await flush();
   };
@@ -80,18 +77,15 @@ describe('SplitCalendarRefusal', () => {
     expect(container.querySelector('[data-refusal-kept]')).toBeNull();
   });
 
-  it('is worded in Korean', async () => {
-    await render(refusal({ examples: [{ ticker: 'AAA', effectiveOn: '2026-12-10' }] }), 'ko');
-    expect(text('[data-refusal-text]')).toBe(
-      '최신 목록에서 이전 예정 분할이 빠졌습니다 (빠진 수: 9, 이전 목록: 12, 시작: 2026-12-09). 예: AAA 2026-12-10. 분할이 다시 올라오거나 받아들일 때까지 목록을 거부하고 아무것도 저장하지 않습니다.',
-    );
-    expect(labels()).toEqual(['새 목록 받아들이기', '계속 거부']);
-  });
-
   it('after keep: the kept line and only Accept', async () => {
     await render(refusal({ answer: 'keep', answeredAt: SINCE }));
     expect(text('[data-refusal-kept]')).toBe('You chose to keep refusing on 2026-12-09.');
     expect(labels()).toEqual(['Accept the new list']);
+  });
+
+  it('a stored answer of accept shows the accepted-later line after a reload', async () => {
+    await render(refusal({ answer: 'accept', answeredAt: SINCE }));
+    expect(text('[data-refusal-later]')).toBe('Accepted; the list is applied at the next read.');
   });
 
   it('pressing a button sends the action and the token, then reads the board again', async () => {
@@ -124,26 +118,16 @@ describe('SplitCalendarRefusal', () => {
     }
   });
 
-  it('stale shows the stale line and reloads the board', async () => {
-    answer.status = 409;
-    answer.json = { error: 'stale' };
+  it.each([
+    ['stale shows the stale line and reloads the board', 409, { error: 'stale' }, '[data-refusal-stale]', 'This question is no longer current.'],
+    ['accepted-later shows its line', 200, { result: 'accepted-later' }, '[data-refusal-later]', 'Accepted; the list is applied at the next read.'],
+  ])('%s', async (_name, status, json, selector, line) => {
+    answer.status = status;
+    answer.json = json;
     await render(refusal());
     await press('Accept the new list');
-    expect(text('[data-refusal-stale]')).toBe('This question is no longer current.');
+    expect(text(selector)).toBe(line);
     expect(changed).toBe(1);
-  });
-
-  it('accepted-later shows its line', async () => {
-    answer.json = { result: 'accepted-later' };
-    await render(refusal());
-    await press('Accept the new list');
-    expect(text('[data-refusal-later]')).toBe('Accepted; the list is applied at the next read.');
-    expect(changed).toBe(1);
-  });
-
-  it('a stored answer of accept shows the same line after a reload', async () => {
-    await render(refusal({ answer: 'accept', answeredAt: SINCE }));
-    expect(text('[data-refusal-later]')).toBe('Accepted; the list is applied at the next read.');
   });
 
   it('a failed request shows its note, leaves the buttons on and reads nothing again', async () => {

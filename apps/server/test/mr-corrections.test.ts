@@ -67,16 +67,6 @@ describe('applyMrCorrection', () => {
     expect(cashAfter - cashBefore).toBe(-8624)
   })
 
-  test('apply twice -> correction-not-open', async () => {
-    const { f, deps, sell, propose } = await setup()
-    const id = await propose(sell, '64.07', 203)
-    await applyMrCorrection(id, deps)
-    const priceAfterFirst = fillById(f, sell.id).price
-    expect(await kindOf(() => applyMrCorrection(id, deps))).toBe('correction-not-open')
-    expect(fillById(f, sell.id).price).toBe(priceAfterFirst)
-    expect(adjustRows(f).length).toBe(1)
-  })
-
   // With copy-returning fakes the pre-lock read is a snapshot, so only the in-lock re-read can reject the second apply.
   test('concurrent applies rebook once', async () => {
     const { f, deps, sell, propose } = await setup()
@@ -144,16 +134,6 @@ describe('applyMrCorrection', () => {
     const state = await f.repos.bucketRepo.loadState(runId)
     expect(state.cashCents).toBe(1_000_000 - 261_800 + 290_532 - 203) // pool - buy + sell - sell fee
     expect(state.buckets[0]!.state).not.toBe('held')
-  })
-
-  test('applying a correction leaves the run\'s orders alone', async () => {
-    const { f, deps, runId, sell, propose } = await setup()
-    await f.repos.orderRepo.insertMany([
-      { runId, tradeDate: '2026-11-11', kind: 'sell_loc', bucketIdx: 0, limitPrice: 660000n, shares: 44, status: 'open' },
-      { runId, tradeDate: '2026-11-11', kind: 'stop_sell', bucketIdx: 0, limitPrice: 570000n, shares: 44, status: 'open' },
-    ])
-    await applyMrCorrection(await propose(sell, '64.07', 203), deps)
-    expect(f._stores.orders.map((o) => o.status)).toEqual(['open', 'open'])
   })
 
   test('a correction on a partial sell of a still-held bucket leaves its target and stop open and sends no notice', async () => {

@@ -4,7 +4,7 @@ import { computeOrders, DEFAULT_MR_PARAMS } from '@st/strategies'
 import { seedMrRun } from '../src/domain/mr/booking'
 import { setMrRunPool } from '../src/domain/mr/pool-edit'
 import { rebuildState, recalcMrRunState } from '../src/domain/mr/recompute'
-import { TODAY, bigintSafe, cash, heldRun, newRun, poolOf, poolRows, setup } from './mr-pool-edit-fixture'
+import { TODAY, bigintSafe, cash, heldRun, newRun, poolOf, poolRows, setup, type S } from './mr-pool-edit-fixture'
 
 describe('setMrRunPool', () => {
   test('raising the pool moves the cash by the difference and books one adjust row', async () => {
@@ -74,55 +74,32 @@ describe('setMrRunPool', () => {
     saveWithPool.mockRestore()
   })
 
-  test('a difference is written with one saveStateWithPool call carrying the new state and pool', async () => {
+  // each breaks one write of the transaction and answers how to mend it
+  test.each<[string, string, (s: S) => () => void]>([
+    ['the transaction fails: the pool and the cash stay, nothing is recorded, the error propagates, and a retry applies the difference once', 'db down', (s) => {
+      const working = s.repos.bucketRepo.saveStateWithPool
+      s.repos.bucketRepo.saveStateWithPool = async () => { throw new Error('db down') }
+      return () => { s.repos.bucketRepo.saveStateWithPool = working }
+    }],
+    ['the pool-edit row fails inside the transaction: pool, cash and audit rows all stay as they were, and a retry applies the difference once', 'audit down', (s) => {
+      const working = s.repos.poolEditRepo
+      s.repos.poolEditRepo = { async insert() { throw new Error('audit down') } }
+      return () => { s.repos.poolEditRepo = working }
+    }],
+  ])('%s', async (_name, message, breakWrite) => {
     const s = setup()
     const id = await heldRun(s)
-    const saveWithPool = spyOn(s.repos.bucketRepo, 'saveStateWithPool')
-
-    await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)
-
-    expect(saveWithPool).toHaveBeenCalledTimes(1)
-    const [runId, state, pool] = saveWithPool.mock.calls[0]!
-    expect([runId, state.cashCents, pool]).toEqual([id, 1_350_000, 1_500_000])
-    saveWithPool.mockRestore()
-  })
-
-  test('the transaction fails: the pool and the cash stay, nothing is recorded, the error propagates, and a retry applies the difference once', async () => {
-    const s = setup()
-    const id = await heldRun(s)
-    const working = s.repos.bucketRepo.saveStateWithPool
     const ledgerBefore = s.f._stores.ledger.length
-    s.repos.bucketRepo.saveStateWithPool = async () => { throw new Error('db down') }
+    const mend = breakWrite(s)
 
-    await expect(setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).rejects.toThrow('db down')
+    await expect(setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).rejects.toThrow(message)
 
     expect(poolOf(s, id)).toBe(1_000_000)
     expect(await cash(s, id)).toBe(850_000)
     expect(s.edits).toEqual([])
     expect(s.f._stores.ledger.length).toBe(ledgerBefore)
 
-    s.repos.bucketRepo.saveStateWithPool = working
-    expect(await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).toEqual({ deltaCents: 500_000 })
-    expect(poolOf(s, id)).toBe(1_500_000)
-    expect(await cash(s, id)).toBe(1_350_000)
-    expect(poolRows(s, id).map((r) => r.amountCents)).toEqual([500_000])
-    expect(s.edits).toEqual([{ runId: id, poolCents: 1_500_000 }])
-  })
-
-  test('the pool-edit row fails inside the transaction: pool, cash and audit rows all stay as they were, and a retry applies the difference once', async () => {
-    const s = setup()
-    const id = await heldRun(s)
-    const working = s.repos.poolEditRepo
-    const ledgerBefore = s.f._stores.ledger.length
-    s.repos.poolEditRepo = { async insert() { throw new Error('audit down') } }
-
-    await expect(setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).rejects.toThrow('audit down')
-
-    expect(poolOf(s, id)).toBe(1_000_000)
-    expect(await cash(s, id)).toBe(850_000)
-    expect(s.f._stores.ledger.length).toBe(ledgerBefore)
-
-    s.repos.poolEditRepo = working
+    mend()
     expect(await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).toEqual({ deltaCents: 500_000 })
     expect(poolOf(s, id)).toBe(1_500_000)
     expect(await cash(s, id)).toBe(1_350_000)

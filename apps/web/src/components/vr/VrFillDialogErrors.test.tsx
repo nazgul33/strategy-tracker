@@ -31,6 +31,7 @@ afterAll(() => {
 const post = { method: 'POST' as const, url: '/fills', status: 201, json: { id: 13 } as unknown };
 const put = { method: 'PUT' as const, url: '/fills/', status: 204, json: undefined as unknown };
 const del = { method: 'DELETE' as const, url: '/fills/', status: 204, json: undefined as unknown };
+const NEGATIVE = 'This change would leave the run with fewer than 0 shares. Check the sells that come after it.';
 
 describe('VrFillDialog errors', () => {
   let container: HTMLDivElement;
@@ -79,7 +80,7 @@ describe('VrFillDialog errors', () => {
     expect(saved).toBe(0);
   });
 
-  it('words fill-date-in-future and keeps the typed values', async () => {
+  it('words fill-date-in-future, keeps the typed values, and can retry', async () => {
     post.status = 422;
     post.json = { error: 'fill-date-in-future' };
     await mount();
@@ -89,49 +90,32 @@ describe('VrFillDialog errors', () => {
     expect(h.dialogOpen()).toBe(true);
     expect(h.value('vrFillSharesInput')).toBe('3');
     expect(saved).toBe(0);
-  });
-
-  it('words vr-negative-shares on an edit', async () => {
-    put.status = 422;
-    put.json = { error: 'vr-negative-shares' };
-    await mount({ fill: VR_FILLS[0] });
-    await h.click('Save');
-    expect(h.errorText()).toBe(
-      'This change would leave the run with fewer than 0 shares. Check the sells that come after it.',
-    );
-    expect(h.dialogOpen()).toBe(true);
-    expect(saved).toBe(0);
-  });
-
-  it('words vr-negative-shares on a delete and stays on the confirm step', async () => {
-    del.status = 422;
-    del.json = { error: 'vr-negative-shares' };
-    await mount({ fill: VR_FILLS[0], startOnDelete: true });
-    await h.click('Delete for real');
-    expect(h.errorText()).toBe(
-      'This change would leave the run with fewer than 0 shares. Check the sells that come after it.',
-    );
-    expect(h.findButton('Delete for real')).toBeDefined();
-    expect(saved).toBe(0);
-  });
-
-  it('409 split-held on add and split-answered on edit are worded', async () => {
-    post.status = 409;
-    post.json = { error: 'split-held' };
-    await mount();
-    await fillForm();
+    post.status = 201;
+    post.json = { id: 13 };
     await h.submit();
-    expect(h.errorText()).toBe(lookup('en', 'splitErr.split-held'));
+    expect(saved).toBe(1);
+    expect(h.errorText()).toBeNull();
+  });
+
+  it.each([
+    ['add', 409, 'split-held', lookup('en', 'splitErr.split-held')],
+    ['add', 404, 'not found', 'The request failed (not found).'],
+    ['edit', 422, 'vr-negative-shares', NEGATIVE],
+    ['edit', 409, 'split-answered', lookup('en', 'splitErr.split-answered')],
+    ['delete', 422, 'vr-negative-shares', NEGATIVE],
+  ] as const)('%s refused as %i %s is worded and the dialog stays on its step', async (action, status, error, text) => {
+    Object.assign({ add: post, edit: put, delete: del }[action], { status, json: { error } });
+    if (action === 'add') {
+      await mount();
+      await fillForm();
+      await h.submit();
+    } else {
+      await mount({ fill: VR_FILLS[0], startOnDelete: action === 'delete' });
+      await h.click(action === 'edit' ? 'Save' : 'Delete for real');
+    }
+    expect(h.errorText()).toBe(text);
     expect(h.dialogOpen()).toBe(true);
-    expect(saved).toBe(0);
-    act(() => root.unmount());
-    root = createRoot(container);
-    put.status = 409;
-    put.json = { error: 'split-answered' };
-    await mount({ fill: VR_FILLS[0] });
-    await h.click('Save');
-    expect(h.errorText()).toBe(lookup('en', 'splitErr.split-answered'));
-    expect(h.dialogOpen()).toBe(true);
+    expect(h.findButton('Delete for real') !== undefined).toBe(action === 'delete');
     expect(saved).toBe(0);
   });
 
@@ -142,27 +126,5 @@ describe('VrFillDialog errors', () => {
     await h.submit();
     expect(h.errorText()).toBe('Could not reach the server. Check the connection and try again.');
     expect(h.dialogOpen()).toBe(true);
-  });
-
-  it('words an unknown error code generically', async () => {
-    post.status = 404;
-    post.json = { error: 'not found' };
-    await mount();
-    await fillForm();
-    await h.submit();
-    expect(h.errorText()).toBe('The request failed (not found).');
-  });
-
-  it('can retry after an error', async () => {
-    post.status = 422;
-    post.json = { error: 'fill-date-in-future' };
-    await mount();
-    await fillForm();
-    await h.submit();
-    post.status = 201;
-    post.json = { id: 13 };
-    await h.submit();
-    expect(saved).toBe(1);
-    expect(h.errorText()).toBeNull();
   });
 });

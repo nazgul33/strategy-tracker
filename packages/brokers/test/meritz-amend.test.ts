@@ -34,16 +34,6 @@ test('a confirmed modify row is its own order and ends its target', () => {
   expect(out[1]).toMatchObject({ ref: { orderNo: '2' }, kind: 'modify', originalOrderNo: '1', status: 'open' })
 })
 
-test('an unconfirmed cancel changes nothing', () => {
-  const rows = [order('1'), order('2', { kind: 'cancel', originalOrderNo: '1', cancelledShares: 0 })]
-  expect(foldAmendments(rows, 'today')).toEqual(rows)
-})
-
-test('a refused modify changes nothing', () => {
-  const rows = [order('1'), order('2', { kind: 'modify', originalOrderNo: '1', status: 'refused' })]
-  expect(foldAmendments(rows, 'today')).toEqual(rows)
-})
-
 test('in the history a cancel row in state 0 cancels the rest of its target', () => {
   const a = order('1', { filledShares: 4, status: 'partly' })
   const cancel = order('2', { kind: 'cancel', originalOrderNo: '1', shares: 10, status: 'open' })
@@ -52,12 +42,16 @@ test('in the history a cancel row in state 0 cancels the rest of its target', ()
   expect(out[0]).toMatchObject({ status: 'cancelled', filledShares: 4, cancelledShares: 6 })
 })
 
-test('in the history a refused or cancelled cancel row changes nothing, and today a cancel row of state 0 is not enough', () => {
-  const a = order('1')
-  const refused = order('2', { kind: 'cancel', originalOrderNo: '1', status: 'refused' })
-  expect(foldAmendments([a, refused], 'history')).toEqual([a, refused])
-  const open = order('2', { kind: 'cancel', originalOrderNo: '1', status: 'open' })
-  expect(foldAmendments([a, open], 'today')).toEqual([a, open])
+test('an unconfirmed or refused cancel or modify changes nothing', () => {
+  const amend = (over: Partial<OrderState>) => order('2', { originalOrderNo: '1', ...over })
+  const cases: [Parameters<typeof foldAmendments>[1], OrderState][] = [
+    ['today', amend({ kind: 'cancel', cancelledShares: 0 })],
+    ['today', amend({ kind: 'modify', status: 'refused' })],
+    ['history', amend({ kind: 'cancel', status: 'refused' })],
+    // today a cancel row of state 0 is not enough
+    ['today', amend({ kind: 'cancel', status: 'open' })],
+  ]
+  for (const [source, row] of cases) expect(foldAmendments([order('1'), row], source)).toEqual([order('1'), row])
 })
 
 test('a cancel row with no target in the rows is dropped, and the rows do not mutate', () => {

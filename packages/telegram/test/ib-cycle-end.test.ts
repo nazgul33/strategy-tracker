@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { buildIbCycleEndKeyboard } from '../src/bot'
 import { renderIbCycleEndBlocked, renderIbCycleEnds } from '../src/ib'
+import { t } from '../src/i18n'
 
 const head = { name: 'Tq', ticker: 'TQQQ', seq: 1, endsOn: '2026-12-08' }
+const lines = (v: Parameters<typeof renderIbCycleEnds>[0], lang: 'en' | 'ko') => renderIbCycleEnds(v, lang).split('\n')
 
 describe('renderIbCycleEnds', () => {
   const book = [
@@ -29,12 +31,47 @@ describe('renderIbCycleEnds', () => {
     ].join('\n'))
   })
 
-  test('renderIbCycleEnds with an empty book has no books line', () => {
-    expect(renderIbCycleEnds({ ...head, book: [] }, 'en').split('\n')).toEqual([
-      'Tq (TQQQ): this ends cycle 1 and starts the next one on 2026-12-08. It cannot be undone, and nothing of cycle 1 can be changed afterwards.',
-      'Book every other fill of 2026-12-07 before you confirm: once cycle 1 has ended, no fill of 2026-12-07 or earlier can be added.',
-      'Confirm to book this and end the cycle.',
-    ])
+  const changedBook = [{ date: '2026-12-07', fills: [{ side: 'sell' as const, kind: 'quarter', shares: 10, price: 345_000n }] }]
+
+  test('the changed line comes first, en and ko; without it the warning is unchanged', () => {
+    expect(t('ib-cycle-ends-changed', 'en')).toBe('The run changed since the last warning. This is what ending the cycle books now:')
+    expect(t('ib-cycle-ends-changed', 'ko')).toBe('앞선 안내 이후 런이 바뀌었습니다. 지금 사이클을 끝내면 다음과 같이 기록됩니다:')
+    for (const lang of ['en', 'ko'] as const) {
+      const plain = renderIbCycleEnds({ ...head, book: changedBook }, lang)
+      expect(renderIbCycleEnds({ ...head, book: changedBook, changed: true }, lang)).toBe(`${t('ib-cycle-ends-changed', lang)}\n${plain}`)
+      expect(renderIbCycleEnds({ ...head, book: changedBook, changed: false }, lang)).toBe(plain)
+    }
+  })
+})
+
+describe('the same-day line of the cycle-end warning', () => {
+  test('it sits before the ask and names the trading day before the end: across a weekend and across a holiday', () => {
+    for (const [endsOn, day] of [['2026-12-08', '2026-12-07'], ['2026-12-14', '2026-12-11'], ['2026-11-27', '2026-11-25']] as const) {
+      for (const lang of ['en', 'ko'] as const) {
+        const out = lines({ ...head, seq: 2, endsOn, book: [] }, lang)
+        expect(out.slice(-2)).toEqual([t('ib-cycle-ends-same-day', lang, { date: day, seq: 2 }), t('ib-cycle-ends-ask', lang)])
+        expect(out).toHaveLength(3)
+      }
+    }
+  })
+})
+
+describe('the leaves line of the cycle-end warning', () => {
+  test('only with leaves: after the books, before the same-day line', () => {
+    const book = [{ date: '2026-12-07', fills: [] }]
+    for (const lang of ['en', 'ko'] as const) {
+      const leaves = ['2026-12-10', '2026-12-11']
+      expect(lines({ ...head, seq: 2, book, leaves }, lang).slice(1)).toEqual([
+        t('ib-cycle-ends-books', lang),
+        t('ib-cycle-ends-day-none', lang, { date: '2026-12-07' }),
+        t('ib-cycle-ends-leaves', lang, { dates: '2026-12-10, 2026-12-11', seq: 2 }),
+        t('ib-cycle-ends-same-day', lang, { date: '2026-12-07', seq: 2 }),
+        t('ib-cycle-ends-ask', lang),
+      ])
+      for (const none of [undefined, []]) {
+        expect(lines({ ...head, seq: 2, book, leaves: none }, lang)).toHaveLength(5)
+      }
+    }
   })
 })
 

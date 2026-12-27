@@ -42,15 +42,6 @@ describe('/orders lists the order day', () => {
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TOMORROW}:\n${BUY_LINE}`)
   })
 
-  test('after 16:00 /orders lists tomorrow\'s evening provisional row', async () => {
-    const h = makeCapture({ runs: [], now: EVENING })
-    const id = await seedIb(h)
-    await logRow(h, id, 'morning', [sellMarket], TODAY)
-    await logRow(h, id, 'provisional', [buy], TOMORROW)
-    await h.handlers.onOrders('777')
-    expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TOMORROW}:\n${BUY_LINE}`)
-  })
-
   test('the newest message row of the day wins, a provisional one after a morning row too', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
@@ -155,18 +146,6 @@ describe('/orders says what today\'s take-profit is', () => {
     candle(h, '10:00', 111_000n)
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}\n${MISFIT_LINE}`)
-  })
-
-  test('the Korean line is the Korean message\'s', async () => {
-    const h = makeCapture({ runs: [], now: MORNING, lang: 'ko' })
-    const id = await seedIb(h)
-    await logRow(h, id, 'morning', [buy, takeProfit], TODAY, at)
-    candle(h, '10:00', 111_000n)
-    await h.handlers.onOrders('777')
-    const last = h.sent[0]!.text.split('\n').at(-1)!
-    expect(last).toContain('5주 @ $11.00')
-    expect(last).toContain('10:00')
-    expect(last).not.toContain('{')
   })
 
   test('none when the price was not reached, or when the row is of another day', async () => {

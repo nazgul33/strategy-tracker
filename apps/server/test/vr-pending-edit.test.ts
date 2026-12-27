@@ -7,18 +7,11 @@ import { code, setup } from './vr-pending-fixture'
 describe('editVrPending', () => {
   const GOOD = { side: 'sell', shares: 4, price: '61.10', fee: '0.50', filledOn: '2026-11-08' }
 
-  test('stores the typed values (USD strings) and keeps the order price; the mark is worked out again (none against no entry)', async () => {
+  test('stores the typed values (USD strings), marks the date read and keeps the order price; the mark is worked out again (none against no entry)', async () => {
     const t = await setup()
-    const pid = await t.seed({ dupPrice: 443_900n, dupKind: 'booked', dupOn: '2026-11-09', dupShares: 3, dupOrderPrice: 443_900n, orderPrice: 443_900n })
+    const pid = await t.seed({ dateRead: false, dupPrice: 443_900n, dupKind: 'booked', dupOn: '2026-11-09', dupShares: 3, dupOrderPrice: 443_900n, orderPrice: 443_900n })
     await editVrPending(t.run, pid, GOOD, t.deps)
     expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ side: 'sell', shares: 4, price: 611_000n, fee: 50, filledOn: '2026-11-08', dupPrice: null, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null, dateRead: true, orderPrice: 443_900n, status: 'pending' })
-  })
-
-  test('an edit that sends filledOn marks the date read', async () => {
-    const t = await setup()
-    const pid = await t.seed({ dateRead: false })
-    await editVrPending(t.run, pid, GOOD, t.deps)
-    expect((await t.s.f.repos.vrPendingRepo.get(t.id, pid))!.dateRead).toBe(true)
   })
 
   test('an edit sets the order price; absent keeps it; 0 clears it; junk is invalid-order-price', async () => {
@@ -55,12 +48,10 @@ describe('editVrPending', () => {
     expect((await t.s.f.repos.vrPendingRepo.get(t.id, pid))!.filledOn).toBe('2026-11-20')
   })
 
+  // one body per code: the field checks themselves are pinned in fill-fields.test.ts
   const bad: [string, Record<string, unknown>][] = [
-    ['invalid-side', { side: 'hold' }], ['invalid-side', { side: undefined }],
-    ['invalid-shares', { shares: 0 }], ['invalid-shares', { shares: 1.5 }], ['invalid-shares', { shares: '3' }], ['invalid-shares', { shares: 2_147_483_648 }],
-    ['invalid-price', { price: '0' }], ['invalid-price', { price: 'abc' }], ['invalid-price', { price: '1.23456' }], ['invalid-price', { price: 45.15 }],
-    ['invalid-fee', { fee: '-1' }], ['invalid-fee', { fee: 'x' }], ['invalid-fee', { fee: 1 }], ['invalid-fee', { fee: '21474836.48' }],
-    ['invalid-date', { filledOn: '2026/11/01' }], ['invalid-date', { filledOn: '2026-13-45' }], ['invalid-date', { filledOn: undefined }],
+    ['invalid-side', { side: 'hold' }], ['invalid-shares', { shares: 0 }], ['invalid-price', { price: '0' }],
+    ['invalid-fee', { fee: '-1' }], ['invalid-date', { filledOn: '2026/11/01' }],
   ]
   for (const [c, patch] of bad) {
     test(`${c} for ${JSON.stringify(patch)}`, async () => {

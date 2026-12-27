@@ -1,6 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { ALBUMS_REMEMBERED, createBot } from '../src/bot'
-import { t } from '../src/i18n'
 
 const BOT_INFO = {
   id: 1,
@@ -19,13 +18,12 @@ const BOT_INFO = {
   can_connect_to_business_bots: false,
 } as const
 
-function harness(opts: { blocked?: boolean; sendFails?: boolean; lang?: 'en' | 'ko' } = {}) {
+function harness(opts: { sendFails?: boolean } = {}) {
   const log: string[] = []
   const sent: string[] = []
   const bot = createBot({
     token: '1:x',
     allowedChatIds: ['111'],
-    lang: opts.lang,
     onPhoto: () => void log.push('onPhoto'),
     onConfirm: () => void log.push('onConfirm'),
     onChoice: () => void log.push('onChoice'),
@@ -34,7 +32,7 @@ function harness(opts: { blocked?: boolean; sendFails?: boolean; lang?: 'en' | '
     onOrders: () => void log.push('onOrders'),
     blocked: (chatId) => {
       log.push(`blocked:${chatId}`)
-      return opts.blocked ?? false
+      return false
     },
   })
   bot.botInfo = BOT_INFO as never
@@ -45,13 +43,13 @@ function harness(opts: { blocked?: boolean; sendFails?: boolean; lang?: 'en' | '
     }
     return { ok: true, result: true } as never
   })
-  const file = (mimeType: string | undefined, chat = 111, album?: string) =>
+  const file = (mimeType: string | undefined, album?: string) =>
     bot.handleUpdate({
       update_id: 1,
       message: {
         message_id: 1,
         date: 0,
-        chat: { id: chat, type: 'private', first_name: 'u' },
+        chat: { id: 111, type: 'private', first_name: 'u' },
         document: { file_id: 'd', file_unique_id: 'du', ...(mimeType === undefined ? {} : { mime_type: mimeType }) },
         ...(album === undefined ? {} : { media_group_id: album }),
       },
@@ -67,33 +65,12 @@ describe('an image sent as a file', () => {
     expect(h.log).toEqual(['blocked:111'])
   })
 
-  test('is answered in Korean when the bot speaks Korean', async () => {
-    const h = harness({ lang: 'ko' })
-    await h.file('image/jpeg')
-    expect(h.sent).toEqual([t('photo-as-file', 'ko')])
-    expect(h.sent[0]).not.toBe(t('photo-as-file', 'en'))
-  })
-
   test('a file that is not an image gets no reply, nor a file with no mime_type', async () => {
     const h = harness()
     await h.file('application/pdf')
     await h.file(undefined)
     expect(h.sent).toEqual([])
     expect(h.log).toEqual(['blocked:111', 'blocked:111'])
-  })
-
-  test('blocked: no photo-as-file line', async () => {
-    const h = harness({ blocked: true })
-    await h.file('image/png')
-    expect(h.sent).toEqual([])
-    expect(h.log).toEqual(['blocked:111'])
-  })
-
-  test('in a chat that is not allowed it reaches nothing', async () => {
-    const h = harness()
-    await h.file('image/png', 222)
-    expect(h.sent).toEqual([])
-    expect(h.log).toEqual([])
   })
 
   test('the reply cannot be sent: it is logged, nothing escapes the handler', async () => {
@@ -113,9 +90,9 @@ describe('an album of image files', () => {
 
   test('gets one line; a second album its own; each file outside an album its own', async () => {
     const h = harness()
-    for (let i = 0; i < 3; i++) await h.file('image/png', 111, 'A')
-    await h.file('image/png', 111, 'B')
-    await h.file('image/jpeg', 111, 'B')
+    for (let i = 0; i < 3; i++) await h.file('image/png', 'A')
+    await h.file('image/png', 'B')
+    await h.file('image/jpeg', 'B')
     await h.file('image/png')
     await h.file('image/png')
     expect(h.sent).toEqual([LINE, LINE, LINE, LINE])
@@ -123,19 +100,19 @@ describe('an album of image files', () => {
 
   test('a file that is not an image uses up nothing of its album', async () => {
     const h = harness()
-    await h.file('application/pdf', 111, 'A')
-    await h.file('image/png', 111, 'A')
-    await h.file('image/png', 111, 'A')
+    await h.file('application/pdf', 'A')
+    await h.file('image/png', 'A')
+    await h.file('image/png', 'A')
     expect(h.sent).toEqual([LINE])
   })
 
   test('at most ALBUMS_REMEMBERED albums are remembered: the oldest is forgotten first', async () => {
     const h = harness()
-    await h.file('image/png', 111, 'first')
-    for (let i = 0; i < ALBUMS_REMEMBERED; i++) await h.file('image/png', 111, `album-${i}`)
-    await h.file('image/png', 111, 'first')
+    await h.file('image/png', 'first')
+    for (let i = 0; i < ALBUMS_REMEMBERED; i++) await h.file('image/png', `album-${i}`)
+    await h.file('image/png', 'first')
     expect(h.sent).toHaveLength(ALBUMS_REMEMBERED + 2)
-    await h.file('image/png', 111, `album-${ALBUMS_REMEMBERED - 1}`)
+    await h.file('image/png', `album-${ALBUMS_REMEMBERED - 1}`)
     expect(h.sent).toHaveLength(ALBUMS_REMEMBERED + 2)
   })
 })

@@ -14,31 +14,30 @@ function codeOf(parse: (b: unknown) => unknown, body: unknown): string {
   try { parse(body); return 'ok' } catch (e) { if (e instanceof DomainError) return e.kind; throw e }
 }
 const at = (over: Record<string, unknown>) => ({ ...BASE, ...over })
-// The pending editor runs every row. VR and IB call the same functions of domain/fill-fields.ts, so each runs only the rows that name it.
-type Row = [want: string, body: unknown, also?: ('vr' | 'ib')[]]
+// The pending editor runs every row. VR and IB call the same functions of domain/fill-fields.ts, so each runs only the rows marked shared,
+// which show the wiring and the order of the checks.
+type Row = [want: string, body: unknown, shared?: 'shared']
 const ROWS: Row[] = [
-  ['invalid-side', at({ side: 'hold' }), ['vr', 'ib']], ['invalid-side', at({ side: undefined }), ['ib']], ['invalid-side', null],
-  ['invalid-shares', at({ shares: 0 })], ['invalid-shares', at({ shares: 1.5 }), ['ib']], ['invalid-shares', at({ shares: '3' }), ['ib']],
-  ['invalid-shares', at({ shares: 2 ** 31 }), ['ib']], ['ok', at({ shares: 2 ** 31 - 1 }), ['vr', 'ib']],
-  ['invalid-price', at({ price: '0' })], ['invalid-price', at({ price: 12 }), ['ib']], ['invalid-price', at({ price: 'abc' }), ['ib']],
-  ['invalid-price', at({ price: '1.23456' }), ['ib']], ['invalid-price', at({ price: undefined })],
-  ['ok', at({ price: '0.0001' })], ['ok', at({ price: '900719925474.0991' })], ['invalid-price', at({ price: '900719925474.0992' }), ['ib']],
-  ['invalid-fee', at({ fee: '-0.01' })], ['invalid-fee', at({ fee: 'x' }), ['ib']], ['invalid-fee', at({ fee: 3 }), ['ib']],
-  ['invalid-fee', at({ fee: '21474836.48' }), ['ib']], ['ok', at({ fee: '21474836.47' })],
-  ['invalid-date', at({ filledOn: '2026-02-30' }), ['vr', 'ib']], ['invalid-date', at({ filledOn: 20261111 })],
-  ['invalid-date', at({ filledOn: undefined }), ['ib']], ['ok', at({ filledOn: '1970-01-01' })], ['invalid-date', at({ filledOn: '1969-12-31' }), ['ib']],
-  ['invalid-shares', at({ shares: 0, price: '0', fee: 'x', filledOn: 'x' }), ['vr', 'ib']],
-  ['invalid-price', at({ price: '0', fee: 'x', filledOn: 'x' }), ['vr', 'ib']],
-  ['invalid-fee', at({ fee: 'x', filledOn: 'x' }), ['vr', 'ib']],
+  ['invalid-side', at({ side: 'hold' }), 'shared'], ['invalid-side', at({ side: undefined })], ['invalid-side', null],
+  ['invalid-shares', at({ shares: 0 })], ['invalid-shares', at({ shares: 1.5 })], ['invalid-shares', at({ shares: '3' })],
+  ['invalid-shares', at({ shares: 2 ** 31 })], ['ok', at({ shares: 2 ** 31 - 1 })],
+  ['invalid-price', at({ price: '0' })], ['invalid-price', at({ price: 12 })], ['invalid-price', at({ price: 'abc' })],
+  ['invalid-price', at({ price: '1.23456' })], ['invalid-price', at({ price: undefined })],
+  ['ok', at({ price: '0.0001' })], ['ok', at({ price: '900719925474.0991' })], ['invalid-price', at({ price: '900719925474.0992' })],
+  ['invalid-fee', at({ fee: '-0.01' })], ['invalid-fee', at({ fee: 'x' })], ['invalid-fee', at({ fee: 3 })],
+  ['invalid-fee', at({ fee: '21474836.48' })], ['ok', at({ fee: '21474836.47' })],
+  ['invalid-date', at({ filledOn: '2026-02-30' }), 'shared'], ['invalid-date', at({ filledOn: 20261111 })],
+  ['invalid-date', at({ filledOn: undefined })], ['ok', at({ filledOn: '1970-01-01' })], ['invalid-date', at({ filledOn: '1969-12-31' })],
+  ['invalid-shares', at({ shares: 0, price: '0', fee: 'x', filledOn: 'x' }), 'shared'],
+  ['invalid-price', at({ price: '0', fee: 'x', filledOn: 'x' }), 'shared'],
+  ['invalid-fee', at({ fee: 'x', filledOn: 'x' }), 'shared'],
 ]
 
 describe('the three fill parsers', () => {
-  for (const [name, parse] of Object.entries(parsers)) {
-    for (const [want, body, also] of ROWS) {
-      if (name !== 'pending' && !also?.includes(name as 'vr' | 'ib')) continue
-      test(`${name}: ${JSON.stringify(body)} -> ${want}`, () => expect(codeOf(parse, body)).toBe(want))
-    }
-  }
+  test.each(Object.entries(parsers))('%s: every body gets its code', (name, parse) => {
+    const rows = ROWS.filter(([, , shared]) => name === 'pending' || shared)
+    expect(rows.map(([, body]) => [JSON.stringify(body), codeOf(parse, body)])).toEqual(rows.map(([want, body]) => [JSON.stringify(body), want]))
+  })
 
   test('pending edit: a missing, null or empty fee is null', () => {
     for (const body of [NO_FEE, { ...NO_FEE, fee: null }, { ...NO_FEE, fee: '' }]) expect(parsePendingEdit(body).fee).toBeNull()

@@ -20,7 +20,7 @@ async function monday() {
 }
 
 describe('IB "Edit and book": a limit order fills before the close fills', () => {
-  it('the assumed lines in the order they were sent leave the books and the next orders as they were', async () => {
+  it('the assumed lines in the order they were sent store the take-profit first, before the close, and leave the books and the next orders as they were', async () => {
     const s = await monday()
     const before = await booksAndOrders(s)
     expect(before.books.shares).toBe(100 - 75 + 12)
@@ -30,13 +30,8 @@ describe('IB "Edit and book": a limit order fills before the close fills', () =>
     // The take-profit fill is stored first, the way the day's assumption counts it.
     expect(stored(s)).toEqual([[res.body.ids[0], 'sell', 75, 'take-profit'], [res.body.ids[1], 'buy', 12, 'main']])
     expect(res.body.ids[0]).toBeLessThan(res.body.ids[1])
-  })
-
-  it('a body that is limit-first already is stored as given', async () => {
-    const s = await monday()
-    const res = await s.settleByHand(A_DAY, [line('sell', 75, '36.2', 'take-profit'), line('buy', 12, '31.02', 'main')])
-    expect(res.status).toBe(201)
-    expect(stored(s)).toEqual([[res.body.ids[0], 'sell', 75, 'take-profit'], [res.body.ids[1], 'buy', 12, 'main']])
+    expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])).toEqual([['take-profit', 'before-close'], ['main', 'close']])
+    expect((await s.books()).avg).toBe('313443')
   })
 
   it('the others keep the order given, and a fill with no order kind keeps its place among them', async () => {

@@ -183,19 +183,6 @@ describe('IbAssumedDialog lines', () => {
     expect(fills().slice(1)).toEqual([MAIN, AVERAGE]);
   });
 
-  it('unticking takes the line away again, and removing the line unticks the order', async () => {
-    await mount();
-    await act(async () => tick(7).click());
-    await act(async () => tick(7).click());
-    expect(tick(7).checked).toBe(false);
-    expect(lineCount()).toBe(2);
-
-    await act(async () => tick(7).click());
-    await h.clickId('ibAssumedRemove-0');
-    expect(tick(7).checked).toBe(false);
-    expect(lineCount()).toBe(2);
-  });
-
   it('gives an order the owner booked no line and does not send it', async () => {
     const rows = IB_DAY_FILLED.rows.map((row) => (row.outcome === 'uncertain' ? { ...row, outcome: 'booked' as const } : row));
     await mount({ ...IB_DAY_FILLED, rows });
@@ -204,9 +191,9 @@ describe('IbAssumedDialog lines', () => {
     expect(elementByTestId('ibAssumedMark-7').textContent).toBe('booked by you');
     await h.submit();
     expect(fills()).toEqual([MAIN, AVERAGE]);
-  });
 
-  it('gives no line to a day whose only row is one the owner booked', async () => {
+    // A day whose only row is a booked one has no line at all.
+    await act(async () => root.render(null));
     await mount({ ...IB_DAY_QUIET, rows: [{ ...IB_DAY_QUIET.rows[1]!, outcome: 'booked' }] });
     expect(lineCount()).toBe(0);
     expect(bookText()).toBe('Nothing filled that day');

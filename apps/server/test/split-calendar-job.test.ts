@@ -86,8 +86,9 @@ describe('calendarStale', () => {
     expect(calendarStale(undefined, now)).toBe(true)
   })
 
-  test('a value that is not a time counts as none', () => {
+  test('a value that is not a time counts as none; a read time in the future is stale', () => {
     expect(calendarStale('', now)).toBe(true)
     expect(calendarStale('yesterday', now)).toBe(true)
+    expect(calendarStale(hoursAgo(-24), now)).toBe(true)
   })
 })

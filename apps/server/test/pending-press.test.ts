@@ -55,8 +55,8 @@ describe('readPressBody', () => {
     }, 'vr'],
     [`${PRESS_MAX_KEYS + 1} keys`, { groups: [wire({ take: Array.from({ length: PRESS_MAX_KEYS + 1 }, (_, i) => ({ key: `L${i + 1}` })) })] }, 'vr'],
   ]
-  test.each(invalid)('refuses invalid-body: %s', (_name, raw, strategy) => {
-    expect(code(() => readPressBody(raw, strategy))).toBe('invalid-body')
+  test('every malformed body is refused invalid-body', () => {
+    expect(invalid.map(([name, raw, strategy]) => [name, code(() => readPressBody(raw, strategy))])).toEqual(invalid.map(([name]) => [name, 'invalid-body']))
   })
 
   test('takes exactly the key maximum', () => {

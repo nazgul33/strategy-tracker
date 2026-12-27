@@ -95,25 +95,17 @@ describeIf('a split recorded after "Start again" (real repos)', () => {
       expect(await closes(ticker)).toEqual([100_000n, 100_000n, 100_000n])
     })
 
-    test('a ticker that was never started again, and a ticker with no row, adjust as always', async () => {
-      const never_ = freshTicker()
+    test('a ticker that was never started again, and a ticker with no row, adjust as always, whatever another ticker\'s restart day is', async () => {
+      const [restarted, never_, noRow] = [freshTicker(), freshTicker(), freshTicker()]
+      await started(restarted, SPLIT_DAY)
       await started(never_, null)
-      const noRow = freshTicker()
       await repos.priceBarRepo.store(noRow, '30m', [candle('2026-12-14', 0)], '2026-12-16', '')
+      expect(await recordSplit(db, split(restarted), [])).toBe('recorded')
       expect(await recordSplit(db, split(never_), [])).toBe('recorded')
       expect(await recordSplit(db, split(noRow), [])).toBe('recorded')
+      expect(await closes(restarted)).toEqual([200_000n, 200_000n, 200_000n])
       expect(await closes(never_)).toEqual([100_000n, 100_000n, 100_000n])
       expect(await closes(noRow)).toEqual([100_000n])
-    })
-
-    test('another ticker\'s candles are adjusted whatever the first one\'s restart day is', async () => {
-      const [a, b] = [freshTicker(), freshTicker()]
-      await started(a, SPLIT_DAY)
-      await started(b, null)
-      await recordSplit(db, split(a), [])
-      await recordSplit(db, split(b), [])
-      expect(await closes(a)).toEqual([200_000n, 200_000n, 200_000n])
-      expect(await closes(b)).toEqual([100_000n, 100_000n, 100_000n])
     })
 
     test('it reads the ticker\'s row with a lock before it touches a candle: a row locked by another transaction makes it wait, and it holds no candle lock meanwhile', async () => {

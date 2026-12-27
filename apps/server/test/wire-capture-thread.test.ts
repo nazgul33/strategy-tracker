@@ -57,17 +57,14 @@ describe('a screenshot read replies to its photo', () => {
 });
 
 describe('a row with no message id is answered as before', () => {
-  test('no reply_parameters on any message; a fill message carries its buttons alone', async () => {
+  test('no reply_parameters on any message: a fill message carries its buttons alone and the failure notice is plain', async () => {
     const a = await asker();
     await pinned(a);
     await a.handlers.settled();
     expect(a.pending).toHaveLength(3);
     for (const m of a.sent) expect(m.extra === undefined || Object.keys(m.extra).join() === 'reply_markup').toBe(true);
-  });
-
-  test('the failure notice is sent in its plain form', async () => {
-    const a = await asker({ fills: [] });
-    await pinned(a);
-    expect(a.sent).toEqual([{ chatId: '777', text: a.notifications[0]!.text, extra: undefined }]);
+    const b = await asker({ fills: [] });
+    await pinned(b);
+    expect(b.sent).toEqual([{ chatId: '777', text: b.notifications[0]!.text, extra: undefined }]);
   });
 });

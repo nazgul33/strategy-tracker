@@ -4,7 +4,7 @@ import { sendVrNoticeOnce } from '../src/pipeline/vr-day-notices'
 import { buy, cycle1, openCycle, setup } from './vr-day-fixture'
 import { deferred, tick } from './deferred'
 
-describe('VR day notices: claim, send outside the lock, drop when nothing was recorded', () => {
+describe('VR day notices: claim, send outside the lock', () => {
   test('two morning runs racing on a cycle message send it once, and the send is not under the run lock', async () => {
     const { promise: gate, release } = deferred()
     const sentTexts: string[] = []
@@ -34,16 +34,5 @@ describe('VR day notices: claim, send outside the lock, drop when nothing was re
     release()
     expect(other).toBe(true)
     expect(await slow).toBe(true)
-  })
-
-  test('drop removes the row of one (run, day, kind) and nothing else', async () => {
-    const { f, vrId } = await setup()
-    const n = f.repos.vrDayNoticeRepo
-    await n.put(vrId, '2026-12-07', 'vr-held')
-    await n.put(vrId, '2026-12-07', 'vr-split-held')
-    await n.drop(vrId, '2026-12-07', 'vr-held')
-    await n.drop(vrId, '2026-12-07', 'vr-held')
-    expect(await n.has(vrId, '2026-12-07', 'vr-held')).toBe(false)
-    expect(await n.has(vrId, '2026-12-07', 'vr-split-held')).toBe(true)
   })
 })

@@ -16,30 +16,24 @@ describe('digest', () => {
     const out = renderDigest(run, plan, ctx, 'en').join('\n')
     expect(out).toContain('Buy  LOC  29 sh  @ 340.22  → bucket 1')
   })
-  test('unconfirmed notice exact', () => {
-    const plan: DayPlan = {
-      orders: [],
-      skips: [],
-      notices: [{ code: 'unconfirmed', params: { count: 3, date: '2026-11-05' } }],
-    }
-    const out = renderDigest(run, plan, ctx, 'en').join('\n')
-    expect(out).toContain('⚠️ Unconfirmed orders from 2026-11-05: 3')
-  })
-  test('a notice code the catalog lacks reads as itself, on a skip line and on its own', () => {
+  test('notices are worded from the catalog; a code it lacks reads as itself, on a skip line and on its own', () => {
+    const unconfirmed: DayPlan = { orders: [], skips: [], notices: [{ code: 'unconfirmed', params: { count: 3, date: '2026-11-05' } }] }
+    expect(renderDigest(run, unconfirmed, ctx, 'en').join('\n')).toContain('⚠️ Unconfirmed orders from 2026-11-05: 3')
+
     const plan: DayPlan = {
       orders: [],
       skips: [{ kind: 'sell_loc', bucketIndex: 1, limitPrice: 0n, shares: 700 }],
       notices: [{ code: 'sell-capped', params: { bucket: '1', price: 164.5 } }, { code: 'no-such-notice' }],
     }
-    const en = renderDigest(run, plan, ctx, 'en').join('\n').split('\n')
-    expect(en).toContain('SKIP  sell_loc  bucket 2  sell-capped')
-    expect(en).toContain('no-such-notice')
-    const ko = renderDigest(run, plan, ctx, 'ko').join('\n').split('\n')
-    expect(ko).toContain('건너뜀  sell_loc  bucket 2  sell-capped')
-    expect(ko).toContain('no-such-notice')
+    const lacking = renderDigest(run, plan, ctx, 'en').join('\n').split('\n')
+    expect(lacking).toContain('SKIP  sell_loc  bucket 2  sell-capped')
+    expect(lacking).toContain('no-such-notice')
+    const lackingKo = renderDigest(run, plan, ctx, 'ko').join('\n').split('\n')
+    expect(lackingKo).toContain('건너뜀  sell_loc  bucket 2  sell-capped')
+    expect(lackingKo).toContain('no-such-notice')
   })
-  test('ko variant 매수/매도', () => {
-    const plan: DayPlan = {
+  test('the Korean lines: buy and sell, the age clauses, the stop line', () => {
+    const orders: DayPlan = {
       orders: [
         { kind: 'buy_loc', bucketIndex: 0, limitPrice: 3402200n, shares: 29 },
         { kind: 'market_sell', bucketIndex: 1, limitPrice: 0n, shares: 120 },
@@ -47,16 +41,29 @@ describe('digest', () => {
       skips: [],
       notices: [],
     }
-    const out = renderDigest(run, plan, ctx, 'ko', { 1: 21 }).join('\n')
-    expect(out).toContain('매수')
-    expect(out).toContain('매도')
+    const sides = renderDigest(run, orders, ctx, 'ko', { 1: 21 }).join('\n')
+    expect(sides).toContain('매수')
+    expect(sides).toContain('매도')
+
+    const plan: DayPlan = {
+      orders: [
+        { kind: 'sell_loc', bucketIndex: 0, limitPrice: 3500000n, shares: 10, ageDays: 21 },
+        { kind: 'market_sell', bucketIndex: 1, limitPrice: 0n, shares: 120, ageDays: 120 },
+      ],
+      skips: [],
+      notices: [],
+    }
+    const out = renderDigest(run, plan, ctx, 'ko').join('\n')
+    expect(out).toContain('→ bucket 1  (21일 경과)')
+    expect(out).toContain('매도  MARKET  120 sh  bucket 2  (120일 경과 — 강제 청산)')
+
+    const stop: DayPlan = { orders: [{ kind: 'stop_sell', bucketIndex: 0, limitPrice: 2700000n, shares: 10 }], skips: [], notices: [] }
+    expect(renderDigest(run, stop, ctx, 'ko')[0]!.split('\n')).toContain('매도  STOP  10 sh  발동가 270.00  → bucket 1')
   })
-  test('renderClosed holiday', () => {
+  test('renderClosed names the holiday in both languages; a weekend says closed', () => {
     expect(renderClosed(dayInfo('2026-11-26'), 'en')).toContain('Thanksgiving')
     expect(renderClosed(dayInfo('2026-11-26'), 'ko')).toContain('추수감사절')
     expect(renderClosed(dayInfo('2026-12-25'), 'ko')).toContain('크리스마스')
-  })
-  test('renderClosed weekend/normal', () => {
     const s = renderClosed(dayInfo('2026-11-07'), 'en')
     expect(s).toContain('closed')
   })
@@ -83,16 +90,15 @@ describe('digest', () => {
     expect(out).toContain('AAPL')
     expect(out).toContain('2026-11-06')
   })
-  test('sell loc line shows age when known', () => {
-    const plan: DayPlan = {
+  test('a sell line shows the age when known; the stamped ageDays wins over the ages argument', () => {
+    const loc: DayPlan = {
       orders: [{ kind: 'sell_loc', bucketIndex: 2, limitPrice: 3500000n, shares: 10, ageDays: 21 }],
       skips: [],
       notices: [],
     }
-    const out = renderDigest(run, plan, ctx, 'en').join('\n')
-    expect(out).toContain('Sell  LOC  10 sh  @ 350.00  → bucket 3  (age 21)')
-  })
-  test('stamped ageDays wins over the ages argument', () => {
+    const locOut = renderDigest(run, loc, ctx, 'en').join('\n')
+    expect(locOut).toContain('Sell  LOC  10 sh  @ 350.00  → bucket 3  (age 21)')
+
     const plan: DayPlan = {
       orders: [{ kind: 'market_sell', bucketIndex: 1, limitPrice: 0n, shares: 120, ageDays: 21 }],
       skips: [],
@@ -100,19 +106,6 @@ describe('digest', () => {
     }
     const out = renderDigest(run, plan, ctx, 'en', { 1: 5 }).join('\n')
     expect(out).toContain('Market  SELL  120 sh  bucket 2  (age 21 — forced exit)')
-  })
-  test('ko age clauses translated', () => {
-    const plan: DayPlan = {
-      orders: [
-        { kind: 'sell_loc', bucketIndex: 0, limitPrice: 3500000n, shares: 10, ageDays: 21 },
-        { kind: 'market_sell', bucketIndex: 1, limitPrice: 0n, shares: 120, ageDays: 120 },
-      ],
-      skips: [],
-      notices: [],
-    }
-    const out = renderDigest(run, plan, ctx, 'ko').join('\n')
-    expect(out).toContain('→ bucket 1  (21일 경과)')
-    expect(out).toContain('매도  MARKET  120 sh  bucket 2  (120일 경과 — 강제 청산)')
   })
 })
 
@@ -136,16 +129,11 @@ describe('digest stop line', () => {
     const sell2 = lines.findIndex((l) => l.includes('bucket 3') && l.includes('LOC'))
     expect(lines[sell2 + 1]).toBe('Sell  STOP  5 sh  trigger 280.00  → bucket 3')
   })
-  test('stop line renders in ko', () => {
-    const lines = renderDigest(run, planWithStops, ctx, 'ko')[0]!.split('\n')
-    expect(lines).toContain('매도  STOP  10 sh  발동가 270.00  → bucket 1')
-  })
-  test('stop lines stay paired with their sell lines when input order is shuffled', () => {
+  test('stop lines stay paired with their sell lines when shuffled; one without a sell line is still rendered, market sells after it', () => {
     const shuffled: DayPlan = { ...planWithStops, orders: [planWithStops.orders[3]!, planWithStops.orders[2]!, planWithStops.orders[1]!, planWithStops.orders[0]!] }
-    const lines = renderDigest(run, shuffled, ctx, 'en')[0]!.split('\n').slice(2)
-    expect(lines.map((l) => l.split('→ ')[1] + ':' + l.split('  ')[1])).toEqual(['bucket 1:LOC', 'bucket 1:STOP', 'bucket 3:LOC', 'bucket 3:STOP'])
-  })
-  test('a stop without a sell line is still rendered, and market sells keep their place after', () => {
+    const paired = renderDigest(run, shuffled, ctx, 'en')[0]!.split('\n').slice(2)
+    expect(paired.map((l) => l.split('→ ')[1] + ':' + l.split('  ')[1])).toEqual(['bucket 1:LOC', 'bucket 1:STOP', 'bucket 3:LOC', 'bucket 3:STOP'])
+
     const plan: DayPlan = {
       orders: [
         { kind: 'market_sell', bucketIndex: 1, limitPrice: 0n, shares: 7 },

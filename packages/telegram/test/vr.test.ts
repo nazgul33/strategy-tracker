@@ -84,7 +84,7 @@ describe('renderVrCycle', () => {
     expect(mixed).toContain('Buy 3 rungs:\n2 sh @ $44.90\n3 sh @ $44.15\n3 sh @ $43.42\n')
   })
 
-  test('30 + 30 rungs stay within 4000 characters a chunk and lose no price', () => {
+  test('chunks stay within 4000 characters and lose no price: 30 + 30 rungs, and a message long enough to be split', () => {
     const many = (base: number) => Array.from({ length: 30 }, (_, i) => ({ shares: 1, price: BigInt(base + i * 100) }))
     const buy = many(400000)
     const sell = many(600000)
@@ -92,14 +92,13 @@ describe('renderVrCycle', () => {
     for (const c of chunks) expect(c.length).toBeLessThanOrEqual(4000)
     const joined = chunks.join('\n')
     for (const r of [...buy, ...sell]) expect(joined).toContain('$' + (Number(r.price) / 10000).toFixed(2))
-  })
 
-  test('a long message is split at line boundaries into chunks of at most 4000 characters', () => {
+    // a message long enough to be split is cut at line boundaries
     const long = { ...VIEW, name: 'N'.repeat(3800) }
-    const chunks = renderVrCycle(long, 'en')
-    expect(chunks.length).toBeGreaterThan(1)
-    for (const c of chunks) expect(c.length).toBeLessThanOrEqual(4000)
-    expect(chunks.join('\n')).toContain('$79.65')
+    const split = renderVrCycle(long, 'en')
+    expect(split.length).toBeGreaterThan(1)
+    for (const c of split) expect(c.length).toBeLessThanOrEqual(4000)
+    expect(split.join('\n')).toContain('$79.65')
   })
 })
 

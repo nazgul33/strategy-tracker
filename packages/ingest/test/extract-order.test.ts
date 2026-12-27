@@ -37,14 +37,13 @@ describe('extract shares, price and fee typing', () => {
     ]);
   });
 
-  test('a fill whose shares, price or fee is neither a string nor a number is dropped', async () => {
+  test('a fill is dropped when its shares are not digits only, or its shares, price or fee are neither a string nor a number', async () => {
     const bad = [
-      { shares: true }, { shares: [5] }, { shares: ['5'] }, { shares: {} }, { shares: null },
-      { price: [43.25] }, { price: ['43.25'] }, { price: {} }, { price: true }, { price: null },
-      { fee: [1] }, { fee: ['1.00'] }, { fee: {} }, { fee: true },
+      ...[true, [5], ['5'], {}, null, '0x10', '1e3', '1E3', '+5', '-5', '5.0', '5.5', '', ' ', ' 5', '5 ', '0b11', 'Infinity', 'NaN'].map((shares) => ({ shares })),
+      ...[[43.25], ['43.25'], {}, true, null].map((price) => ({ price })),
+      ...[[1], ['1.00'], {}, true].map((fee) => ({ fee })),
     ];
-    const good = { ...BUY, ticker: 'KEEP' };
-    const fills = await fillsOf([...bad.map((b) => ({ ...BUY, ...b })), good]);
+    const fills = await fillsOf([...bad.map((b) => ({ ...BUY, ...b })), { ...BUY, ticker: 'KEEP' }]);
     expect(fills).toEqual([{ side: 'buy', ticker: 'KEEP', shares: 1, price: '43.2500' }]);
   });
 
@@ -55,99 +54,48 @@ describe('extract shares, price and fee typing', () => {
       { side: 'buy', ticker: 'NOFEE', shares: 1, price: '43.2500' },
     ]);
   });
-
-  test('shares are digits only: hex, exponent, sign, fraction and blank strings are dropped, thousands commas read', async () => {
-    const bad = ['0x10', '1e3', '1E3', '+5', '-5', '5.0', '5.5', '', ' ', ' 5', '5 ', '0b11', 'Infinity', 'NaN'];
-    const fills = await fillsOf([...bad.map((shares) => ({ ...BUY, shares })), { ...BUY, ticker: 'KEEP', shares: '1,268' }, { ...BUY, ticker: 'NUM', shares: 7 }]);
-    expect(fills).toEqual([
-      { side: 'buy', ticker: 'KEEP', shares: 1268, price: '43.2500' },
-      { side: 'buy', ticker: 'NUM', shares: 7, price: '43.2500' },
-    ]);
-  });
 });
 
 describe('extract order columns', () => {
-  test('a filled stop-market row (IMG_2141)', async () => {
-    const fills = await fillsOf([{ ...SELL, orderType: '매도/STOP(시장가)', orderPrice: '0.0000', orderedShares: '1' }]);
+  test('a filled stop-market row (IMG_2141) and a filled limit sell (IMG_2112)', async () => {
+    const fills = await fillsOf([
+      { ...SELL, orderType: '매도/STOP(시장가)', orderPrice: '0.0000', orderedShares: '1' },
+      { ...SELL, shares: '44', price: '64.0700', orderType: '매도/보통(지정가)', orderPrice: '64.0700', orderedShares: '44' },
+    ]);
     expect(fills).toEqual([
       { side: 'sell', ticker: 'SOXL', shares: 1, price: '43.2500', date: '2026-11-23', orderType: '매도/STOP(시장가)', orderPrice: '0.0000', orderedShares: 1 },
-    ]);
-  });
-
-  test('a filled limit sell (IMG_2112)', async () => {
-    const fills = await fillsOf([{ ...SELL, shares: '44', price: '64.0700', orderType: '매도/보통(지정가)', orderPrice: '64.0700', orderedShares: '44' }]);
-    expect(fills).toEqual([
       { side: 'sell', ticker: 'SOXL', shares: 44, price: '64.0700', date: '2026-11-23', orderType: '매도/보통(지정가)', orderPrice: '64.0700', orderedShares: 44 },
     ]);
   });
 
-  test('a date-range row carries the bare order type and nothing else', async () => {
-    const [fill] = await fillsOf([{ ...SELL, orderType: '매도' }]);
-    expect(fill).toEqual({ side: 'sell', ticker: 'SOXL', shares: 1, price: '43.2500', date: '2026-11-23', orderType: '매도' });
-    expect('orderPrice' in fill).toBe(false);
-    expect('orderedShares' in fill).toBe(false);
+  test('a date-range row carries the bare order type, a row with no order columns has no order keys', async () => {
+    const fills = await fillsOf([{ ...SELL, orderType: '매도' }, SELL]);
+    expect(fills).toStrictEqual([{ ...EXPECTED_SELL, orderType: '매도' }, EXPECTED_SELL]);
   });
 
-  test('a row with no order columns at all has no order keys', async () => {
-    const [fill] = await fillsOf([SELL]);
-    expect(fill).toEqual({ side: 'sell', ticker: 'SOXL', shares: 1, price: '43.2500', date: '2026-11-23' });
+  test('order values are read: thousands separators, numbers, the largest accepted, a trimmed type and an order time', async () => {
+    const cases: [Record<string, unknown>, Record<string, unknown>][] = [
+      [{ orderType: '매도/보통(지정가)', orderPrice: '1,234.5000', orderedShares: '1,268' }, { orderType: '매도/보통(지정가)', orderPrice: '1234.5000', orderedShares: 1268 }],
+      [{ orderPrice: 64.07, orderedShares: 44 }, { orderPrice: '64.07', orderedShares: 44 }],
+      [{ orderedShares: '1000000000', orderPrice: '999999999.9999' }, { orderPrice: '999999999.9999', orderedShares: 1_000_000_000 }],
+      [{ orderType: '  매도/LOC  ' }, { orderType: '매도/LOC' }],
+      [{ orderTime: '22:00:25' }, { orderTime: '22:00:25' }],
+    ];
+    const fills = await fillsOf(cases.map(([over]) => ({ ...SELL, ...over })));
+    expect(fills).toEqual(cases.map(([, read]) => ({ ...EXPECTED_SELL, ...read })));
   });
 
-  test('thousands separators', async () => {
-    const fills = await fillsOf([{ ...SELL, orderType: '매도/보통(지정가)', orderPrice: '1,234.5000', orderedShares: '1,268' }]);
-    expect(fills).toEqual([{ ...EXPECTED_SELL, orderType: '매도/보통(지정가)', orderPrice: '1234.5000', orderedShares: 1268 }]);
-  });
-
-  test('a numeric order price and count', async () => {
-    const fills = await fillsOf([{ ...SELL, orderPrice: 64.07, orderedShares: 44 }]);
-    expect(fills).toEqual([{ ...EXPECTED_SELL, orderPrice: '64.07', orderedShares: 44 }]);
-  });
-
-  test('junk order values are dropped, the fill stays', async () => {
-    const fills = await fillsOf([
-      { ...SELL, orderType: 'x'.repeat(40), orderPrice: 'abc', orderedShares: '0' },
-      { ...SELL, orderType: '  ', orderPrice: '-1', orderedShares: '1.5' },
-    ]);
-    expect(fills).toHaveLength(2);
-    for (const fill of fills) {
-      expect('orderType' in fill).toBe(false);
-      expect('orderPrice' in fill).toBe(false);
-      expect('orderedShares' in fill).toBe(false);
-    }
-  });
-
-  test('out-of-range or mistyped order values are dropped, the fill stays', async () => {
-    const fills = await fillsOf([
-      { ...SELL, orderedShares: '12345678901', orderPrice: '1234567890.00' },
-      { ...SELL, orderedShares: true, orderPrice: true },
-      { ...SELL, orderedShares: [5], orderPrice: ['5.00'] },
-    ]);
-    expect(fills).toHaveLength(3);
-    for (const fill of fills) {
-      expect('orderPrice' in fill).toBe(false);
-      expect('orderedShares' in fill).toBe(false);
-    }
-  });
-
-  test('the largest accepted order values are kept', async () => {
-    const fills = await fillsOf([{ ...SELL, orderedShares: '1000000000', orderPrice: '999999999.9999' }]);
-    expect(fills).toEqual([{ ...EXPECTED_SELL, orderPrice: '999999999.9999', orderedShares: 1_000_000_000 }]);
-  });
-
-  test('the order type is trimmed', async () => {
-    const fills = await fillsOf([{ ...SELL, orderType: '  매도/LOC  ' }]);
-    expect(fills).toEqual([{ ...EXPECTED_SELL, orderType: '매도/LOC' }]);
-  });
-
-  test('orderTime "22:00:25" is kept', async () => {
-    const fills = await fillsOf([{ ...SELL, orderTime: '22:00:25' }]);
-    expect(fills).toEqual([{ ...EXPECTED_SELL, orderTime: '22:00:25' }]);
-  });
-
-  test('a malformed order time is dropped, the fill stays', async () => {
-    const fills = await fillsOf(['24:00:00', '2:00:25', '22:00', '2026-11-23', '22:00:25 KST', 2200, true, ['22:00:25']].map((orderTime) => ({ ...SELL, orderTime })));
-    expect(fills).toHaveLength(8);
-    for (const fill of fills) expect('orderTime' in fill).toBe(false);
+  test('junk, out-of-range or mistyped order values are dropped, the fill stays', async () => {
+    const bad = [
+      { orderType: 'x'.repeat(40), orderPrice: 'abc', orderedShares: '0' },
+      { orderType: '  ', orderPrice: '-1', orderedShares: '1.5' },
+      { orderedShares: '12345678901', orderPrice: '1234567890.00' },
+      { orderedShares: true, orderPrice: true },
+      { orderedShares: [5], orderPrice: ['5.00'] },
+      ...['24:00:00', '2:00:25', '22:00', '2026-11-23', '22:00:25 KST', 2200, true, ['22:00:25']].map((orderTime) => ({ orderTime })),
+    ];
+    const fills = await fillsOf(bad.map((over) => ({ ...SELL, ...over })));
+    expect(fills).toStrictEqual(bad.map(() => EXPECTED_SELL));
   });
 
   test('the prompt names 매매일 as the multi-day trade date, 결제일 as the settlement date to never output, and 일자 for the single-day view', () => {

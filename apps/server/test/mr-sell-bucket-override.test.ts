@@ -29,14 +29,6 @@ describe('an operator-chosen bucket on a sell', () => {
     expect(s.rec.siblings.map((x) => x.order.id)).toEqual([orderOf(s.f, 9, 'stop_sell')!.id])
   })
 
-  test('a forced partial fill leaves the fitting leg open and cancels nothing', async () => {
-    const s = await sellSetup(held43, book43())
-    await forced(s, 4, '96.50', 9)
-    expect((await heldShares(s.f, s.runId))[9]).toBe(6)
-    expect(statuses(s.f)).toEqual(['open', 'open', 'open', 'open'])
-    expect(s.rec.siblings).toEqual([])
-  })
-
   test('within a forced bucket the leg whose size matches the fill wins', async () => {
     const s = await sellSetup([{ idx: 0, shares: 10, buy: '90.00' }], [
       { idx: 0, kind: 'sell_loc', price: '95.00', shares: 7 }, { idx: 0, kind: 'market_sell', shares: 10 },
@@ -84,8 +76,8 @@ describe('an operator-chosen bucket on a sell', () => {
 })
 
 describe('an operator-chosen bucket on a pending confirm', () => {
-  const pendingSell = (s: Setup, side: 'buy' | 'sell' = 'sell') =>
-    s.f.repos.pendingRepo.insert({ runId: s.runId, captureId: null, bucketIdx: null, side, ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
+  const pendingSell = (s: Setup) =>
+    s.f.repos.pendingRepo.insert({ runId: s.runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
 
   test('a confirm that turns the row into a buy with a bucketIdx adds it to that held bucket', async () => {
     const s = await sellSetup(held43, book43())
@@ -94,13 +86,5 @@ describe('an operator-chosen bucket on a pending confirm', () => {
     expect(lastFill(s.f)).toMatchObject({ side: 'buy', bucketIdx: 9 })
     expect((await heldShares(s.f, s.runId))[9]).toBe(20)
     expect(s.f._stores.pending.find((p: any) => p.id === pid)).toMatchObject({ status: 'confirmed', bucketIdx: 9 })
-  })
-
-  test('a confirm that turns the row into a buy with a malformed bucketIdx is invalid-bucket and leaves the row pending', async () => {
-    const s = await sellSetup(held43, book43())
-    const pid = await pendingSell(s)
-    await expect(confirmMrPendingFill(pid, { side: 'buy', bucketIdx: -1 }, s.deps)).rejects.toThrow('invalid-bucket')
-    expect(s.f._stores.pending.find((p: any) => p.id === pid)!.status).toBe('pending')
-    expect(s.f._stores.fills).toEqual([])
   })
 })

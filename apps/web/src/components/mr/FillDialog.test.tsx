@@ -1,10 +1,13 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import { todayIso } from '../../format';
 import { restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
+import { serverToday } from '../../testing/serverToday';
 import { elementByTestId, inputByTestId } from '../../testing/dom';
 import { errorText, fillDialogHelpers, fillDto, installFillDialogStub } from '../../testing/fillDialog';
 import type { FillDialogCall } from '../../testing/fillDialog';
+import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
 
@@ -15,8 +18,11 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { MrFillDialog } = await import('./FillDialog');
+const { lookup } = await import('../../i18n/catalog');
 
 const d = React.createElement;
+// A date no machine clock can show, so a default taken from the browser fails the test.
+const TODAY = serverToday();
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -43,6 +49,7 @@ describe('MrFillDialog', () => {
     stub: () => stub,
     onCalls: (recorded) => (calls = recorded),
   });
+  const { typeKeys } = vrDialogHelpers(act);
 
   beforeEach(() => {
     calls = [];
@@ -73,8 +80,10 @@ describe('MrFillDialog', () => {
     expect((elementByTestId('manualSideSelect') as HTMLSelectElement).disabled).toBe(false);
     expect(document.querySelector('[role="dialog"]')).toBeTruthy();
 
+    expect(document.body.textContent).toContain('Commas group thousands: 1,234.50 is read as 1234.50.');
+
     await type('manualSharesInput', '3');
-    await type('manualPriceInput', '5.00');
+    await type('manualPriceInput', '1,234.50');
     await type('manualDateInput', '2026-11-06');
     await clickButton('Add fill');
 
@@ -84,7 +93,7 @@ describe('MrFillDialog', () => {
     const body = calls[0]!.body;
     expect(body.side).toBe('buy');
     expect(body.shares).toBe(3);
-    expect(body.price).toBe('5.00');
+    expect(body.price).toBe('1234.50');
     expect(body.filledOn).toBe('2026-11-06');
     expect('fee' in body).toBe(false);
     expect(saved).toBe(1);
@@ -96,8 +105,13 @@ describe('MrFillDialog', () => {
     await type('manualSharesInput', '100');
     await type('manualPriceInput', '340.23');
     expect(inputByTestId('manualFeeInput').value).toBe('1.02'); // feeCents(3402300n, 100, 30) = 102
-    await type('manualFeeInput', '5.00');
+    // A dropped key (a third decimal) does not mark the fee as typed.
+    await typeKeys('manualFeeInput', '9');
+    expect(inputByTestId('manualFeeInput').value).toBe('1.02');
     await type('manualPriceInput', '680.46');
+    expect(inputByTestId('manualFeeInput').value).toBe('2.04');
+    await type('manualFeeInput', '5.00');
+    await type('manualPriceInput', '700.00');
     expect(inputByTestId('manualFeeInput').value).toBe('5.00');
     await type('manualFeeInput', '');
     await type('manualPriceInput', '340.23');
@@ -105,13 +119,13 @@ describe('MrFillDialog', () => {
   });
 
   it('modify mode: side locked, date editable, fields prefilled, PUTs recomputed auto-fee', async () => {
-    await render({ costPpm: 30, fill: fillDto(), deletable: true });
+    await render({ costPpm: 30, fill: fillDto(), deletable: true, today: TODAY });
     expect((elementByTestId('manualSideSelect') as HTMLSelectElement).disabled).toBe(true);
     expect(inputByTestId('manualDateInput').disabled).toBe(false);
     expect(inputByTestId('manualSharesInput').value).toBe('10');
     expect(inputByTestId('manualPriceInput').value).toBe('340.2300');
     expect(inputByTestId('manualFeeInput').value).toBe('1.02');
-    expect(inputByTestId('manualDateInput').value).toBe('2026-11-06');
+    expect(inputByTestId('manualDateInput').value).toBe('2026-11-06'); // its own date, not today's
 
     await type('manualSharesInput', '20');
     await type('manualPriceInput', '680.46');
@@ -150,23 +164,48 @@ describe('MrFillDialog', () => {
     expect(closed).toBe(1);
   });
 
-  it.each([[''], ['2026-11-6']])(
-    'modify mode: an emptied or non-padded date value %p shows the date error and sends no PUT',
-    async (value) => {
-      await render({ fill: fillDto() });
-      // setInputValue (via type) is the only way to get a type=date input empty.
-      await type('manualDateInput', value);
-      // The DOM blocks a submit-button click while the required date input is
-      // invalid, so fire the submit event directly — what a browser without a
-      // native date control does — and let the dialog's own guard run.
-      await submitForm();
-      expect(errorText()).toBe('Enter a date as YYYY-MM-DD.');
-      expect(calls.filter((c) => c.method === 'PUT').length).toBe(0);
-      expect(saved).toBe(0);
-      expect(closed).toBe(0);
-      expect(document.querySelector('[role="dialog"]')).toBeTruthy();
-    },
-  );
+  it('modify mode: an emptied date shows the date error and sends no PUT', async () => {
+    await render({ fill: fillDto() });
+    // setInputValue (via type) is the only way to get a type=date input empty.
+    await type('manualDateInput', '');
+    // The DOM blocks a submit-button click while the required date input is
+    // invalid, so fire the submit event directly — what a browser without a
+    // native date control does — and let the dialog's own guard run.
+    await submitForm();
+    expect(errorText()).toBe('Enter a date as YYYY-MM-DD.');
+    expect(calls.filter((c) => c.method === 'PUT').length).toBe(0);
+    expect(saved).toBe(0);
+    expect(closed).toBe(0);
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+  });
+
+  it('modify mode reads a grouped price as cents', async () => {
+    await render({ fill: fillDto() });
+    await type('manualPriceInput', '1,234.50');
+    await clickButton('Save');
+    expect(errorText()).toBeNull();
+    expect(calls.length).toBe(1);
+    expect(calls[0]!.method).toBe('PUT');
+    expect(calls[0]!.body.priceCents).toBe(123450);
+  });
+
+  it.each(['add', 'modify'])('%s mode refuses a malformed grouping', async (mode) => {
+    await render(mode === 'modify' ? { fill: fillDto() } : {});
+    if (mode === 'add') await type('manualSharesInput', '10');
+    await type('manualPriceInput', '1,23.40');
+    await clickButton(mode === 'add' ? 'Add fill' : 'Save');
+    expect(errorText()).toBe(lookup('en', 'manualInvalidPrice'));
+    expect(calls.length).toBe(0);
+  });
+
+  it.each([
+    ["the server's date", { today: TODAY }, () => TODAY],
+    ["the browser's date without a server date", {}, todayIso],
+    ["the browser's date for an empty server date", { today: '' }, todayIso],
+  ] as const)('a new fill defaults to %s', async (_name, props, expected) => {
+    await render(props);
+    expect(inputByTestId('manualDateInput').value).toBe(expected());
+  });
 
   it('modify mode: a typed fee survives a shares edit and is sent as feeCents', async () => {
     await render({ costPpm: 30, fill: fillDto(), deletable: true });

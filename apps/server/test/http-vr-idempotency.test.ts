@@ -90,15 +90,15 @@ describe('Idempotency-Key on POST fills and cash', () => {
     expect(s.f.vr.idempotency).toHaveLength(0)
   })
 
-  for (const key of ['', 'a b', 'a_b', 'a'.repeat(65), 'key!']) {
-    test(`a malformed key is 400 invalid-idempotency-key: ${JSON.stringify(key.slice(0, 8))}`, async () => {
-      const s = await withRun()
+  test('a malformed key is 400 invalid-idempotency-key on both routes and books nothing', async () => {
+    const s = await withRun()
+    for (const key of ['', 'a b', 'a_b', 'a'.repeat(65), 'key!']) {
       for (const route of ['fills', 'cash'] as const) {
-        expect(await s.post(route, route === 'fills' ? BUY : DEPOSIT, key)).toEqual({ status: 400, body: { error: 'invalid-idempotency-key' } })
+        expect([key, await s.post(route, route === 'fills' ? BUY : DEPOSIT, key)]).toEqual([key, { status: 400, body: { error: 'invalid-idempotency-key' } }])
       }
-      expect(s.f.vr.fills).toHaveLength(0)
-    })
-  }
+      expect([key, s.f.vr.fills.length]).toEqual([key, 0])
+    }
+  })
 
   test('a key of 64 characters with a hyphen is accepted', async () => {
     const s = await withRun()

@@ -46,34 +46,23 @@ describe('http trigger', () => {
     return { f, app, auth, runId }
   }
 
-  test('cancel order: happy path stores reason, notifies each allowed chat', async () => {
-    const { f, app, auth, runId } = await setup()
-    await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 2, limitPrice: 3500000n, shares: 1, status: 'open' }])
-    const id = f.orders[f.orders.length - 1].id
-    const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, {
-      method: 'POST', headers: auth, body: JSON.stringify({ reason: 'stale-price' }),
-    })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true })
-    const row = f.orders.find((o) => o.id === id)!
-    expect(row.status).toBe('cancelled')
-    expect(row.cancelReason).toBe('stale-price')
-    expect(f.notifications.filter((n) => n.runId === runId)).toHaveLength(1)
-    expect(f.notifications.find((n) => n.runId === runId)!.text).toBe('🚫 Cancelled: sell_loc bucket 3 — price no longer valid (350.00)')
-    expect(f.sent).toEqual([{ chatId: '42', text: f.notifications.find((n) => n.runId === runId)!.text }])
-  })
-  test('cancel order: each of the four reasons words its notice', async () => {
+  test('cancel order: each of the four reasons is stored, words its notice and notifies each allowed chat', async () => {
+    expect(CANCEL_REASONS.length).toBe(4)
     const words = { 'broker-filled': 'filled elsewhere at broker', 'strategy-change': 'strategy change', 'stale-price': 'price no longer valid', other: 'other' }
     const { f, app, auth, runId } = await setup()
     for (const reason of CANCEL_REASONS) {
       await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 2, limitPrice: 3500000n, shares: 1, status: 'open' }])
       const id = f.orders[f.orders.length - 1].id
       const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason }) })
-      expect(res.status).toBe(200)
-      expect(f.notifications.filter((n) => n.runId === runId).at(-1)?.text).toBe(`🚫 Cancelled: sell_loc bucket 3 — ${words[reason]} (350.00)`)
+      expect([reason, res.status, await res.json()]).toEqual([reason, 200, { ok: true }])
+      expect(f.orders.find((o) => o.id === id)).toMatchObject({ status: 'cancelled', cancelReason: reason })
+      const text = `🚫 Cancelled: sell_loc bucket 3 — ${words[reason]} (350.00)`
+      expect(f.notifications.at(-1)).toMatchObject({ runId, chatId: '42', text })
+      expect(f.sent.at(-1)).toEqual({ chatId: '42', text })
     }
+    expect([f.notifications.length, f.sent.length]).toEqual([4, 4])
   })
-  test('cancel order: 400 invalid-reason, 404 unknown order, 409 not open', async () => {
+  test('cancel order: 400 invalid-reason, 404 unknown order, 409 not open, 422 for an unmapped booking error', async () => {
     const { f, app, auth, runId } = await setup()
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'buy_loc', bucketIdx: 0, limitPrice: 1000000n, shares: 1, status: 'open' }])
     const id = f.orders[f.orders.length - 1].id
@@ -94,25 +83,10 @@ describe('http trigger', () => {
     expect(f.orders[1].status).toBe('filled')
     expect(f.notifications).toHaveLength(0)
     expect(f.sent).toHaveLength(0)
-  })
-  test('cancel order with no allowed chats: 200, one web row, no sends', async () => {
-    const f = makeFakes()
-    const deps = makeDeps(f)
-    deps.allowedChatIds = []
-    const app = createApp(deps)
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
-    const { id: runId } = await cr.json()
-    await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 0, limitPrice: 2000000n, shares: 1, status: 'open' }])
-    const id = f.orders[f.orders.length - 1].id
-    const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'strategy-change' }) })
-    expect(res.status).toBe(200)
-    expect(f.orders[0].status).toBe('cancelled')
-    expect(f.notifications.filter((n) => n.runId === runId).map((n) => n.chatId)).toEqual(['web'])
-    expect(f.notifications[0]!.text).toContain('Cancelled')
-    expect(f.sent).toHaveLength(0)
+    f.repos.orderRepo.setStatus = async () => { throw new Error('db-exploded') }
+    const boom = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
+    expect(boom.status).toBe(422)
+    expect(await boom.json()).toEqual({ error: 'db-exploded' })
   })
   test('cancel order: a failing Telegram send still answers ok and keeps the row', async () => {
     const { f, app, auth, runId } = await setup((deps) => { deps.send = async () => { throw new Error('telegram-down') } })
@@ -148,17 +122,5 @@ describe('http trigger', () => {
     } finally {
       errors.mockRestore()
     }
-  })
-  test('cancel order: unmapped booking error surfaces as 422', async () => {
-    expect(CANCEL_REASONS.length).toBe(4)
-    const { f, app, auth, runId } = await setup()
-    await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'buy_loc', bucketIdx: 0, limitPrice: 1000000n, shares: 1, status: 'open' }])
-    const id = f.orders[f.orders.length - 1].id
-    const orig = f.repos.orderRepo.setStatus
-    f.repos.orderRepo.setStatus = async () => { throw new Error('db-exploded') }
-    const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
-    f.repos.orderRepo.setStatus = orig
-    expect(res.status).toBe(422)
-    expect(await res.json()).toEqual({ error: 'db-exploded' })
   })
 })

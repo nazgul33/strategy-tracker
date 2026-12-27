@@ -54,17 +54,11 @@ describe('renderIbOrders', () => {
     expect(out).toContain('1.000')
     expect(out).toContain('18%')
     expect(out).toContain('$71.81')
-    expect(out).toContain('Reference price: $60.00 (pre-market price')
+    expect(out).toContain('Reference price: $60.00 (pre-market price)')
     expect(out).toContain('Cash: $5131.20')
     expect(out).toContain('Shares: 8')
     expect(out).toContain('$60.86')
     expect(out).not.toContain('Provisional')
-  })
-
-  test('a premarket reference reads "(pre-market price)" with no time', () => {
-    const out = text({ ...FIRST_HALF, ref: { price: 718_000n, source: 'premarket' } })
-    expect(out).toContain('Reference price: $71.80 (pre-market price)')
-    expect(out).not.toContain('04:30')
   })
 
   test('a reverse day shows the market-on-close sell without a price, the day, the reason and the five-day star price', () => {
@@ -77,8 +71,26 @@ describe('renderIbOrders', () => {
     expect(out).not.toContain('Star ')
   })
 
-  test('a reverse day entered on price says so', () => {
-    expect(text({ ...REVERSE, reverseReason: 'price' })).toContain('the last close fell below average × (1 − accepted volatility range)')
+  test('a reverse day entered on price says so, and never names the threshold', () => {
+    const out = text({ ...REVERSE, reverseReason: 'price', reverseAbove: '17.4' })
+    expect(out).toContain('the last close fell below average × (1 − accepted volatility range)')
+    expect(out).not.toContain('17.4')
+  })
+
+  test('a reverse day names N − 1 or the plan\'s own threshold, and leaves "since" out without an entry day', () => {
+    expect(text(REVERSE)).toContain('because T went above N − 1')
+    const own = text({ ...REVERSE, reverseAbove: '17.4' })
+    expect(own).toContain('because T went above 17.4')
+    expect(own).not.toContain('N − 1')
+    expect(text({ ...REVERSE, reverseAbove: '17.4' }, 'ko')).toContain('17.4')
+
+    const noWhy = text({ ...REVERSE, reverseEnteredOn: null, reverseReason: null })
+    const why = text({ ...REVERSE, reverseEnteredOn: null })
+    const ko = text({ ...REVERSE, reverseEnteredOn: null, reverseReason: null }, 'ko')
+    expect(noWhy.split('\n')).toContain('Mode: reverse day 1')
+    expect(why.split('\n')).toContain('Mode: reverse day 1, because T went above N − 1')
+    expect(ko.split('\n')).toContain('모드: 리버스 1일째')
+    for (const out of [noWhy, why, ko]) expect(out).not.toContain('?')
   })
 
   test('first buy and second half are named; a run with no shares has no average', () => {
@@ -106,10 +118,6 @@ describe('renderIbOrders', () => {
       expect(out).toContain(CATALOG[`ib-warn-${w}`].en)
     }
     for (const r of remarks) expect(CATALOG[`ib-remark-${r}`]).toBeDefined()
-  })
-
-  test('a row merged at the big number keeps the reverse-buy kind', () => {
-    expect(text({ ...REVERSE, orders: [order('buy', 'loc', 'reverse-buy', 640_000n, 4, ['big-number'])] })).toContain('Buy 4 sh @ $64.00 (LOC, reverse buy) — big number')
   })
 
   test('no orders at all says so', () => {

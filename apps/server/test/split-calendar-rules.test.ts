@@ -23,33 +23,23 @@ describe('gone and open', () => {
 })
 
 describe('tradingDaysBetween and addTradingDays', () => {
-  test('the same day is 0; neighbours are 1 apart', () => {
-    expect(tradingDaysBetween('2026-12-10', '2026-12-10')).toBe(0)
-    expect(tradingDaysBetween('2026-12-10', '2026-12-11')).toBe(1)
-  })
-
-  test('across a weekend (Friday 2026-12-11 to Monday 2026-12-14) it is 1', () => {
-    expect(tradingDaysBetween('2026-12-11', '2026-12-14')).toBe(1)
-    expect(tradingDaysBetween('2026-12-10', '2026-12-15')).toBe(3)
-  })
-
-  test('across a holiday (Thursday 2026-11-26 Thanksgiving, 2027-01-01) it is skipped', () => {
-    expect(tradingDaysBetween('2026-11-25', '2026-11-27')).toBe(1)
-    expect(tradingDaysBetween('2026-12-31', '2027-01-04')).toBe(1)
-  })
-
-  test('backwards it is negative', () => {
-    expect(tradingDaysBetween('2026-12-14', '2026-12-11')).toBe(-1)
-    expect(tradingDaysBetween('2026-12-15', '2026-12-10')).toBe(-3)
-  })
-
-  test('a day that is not a trading day counts from the next trading day on or after it', () => {
-    // two days of one weekend are 0 apart; a Saturday is 0 from the Monday after it
-    expect(tradingDaysBetween('2026-12-12', '2026-12-13')).toBe(0)
-    expect(tradingDaysBetween('2026-12-12', '2026-12-14')).toBe(0)
-    expect(tradingDaysBetween('2026-12-14', '2026-12-12')).toBe(0)
-    expect(tradingDaysBetween('2026-12-11', '2026-12-12')).toBe(1)
-    expect(tradingDaysBetween('2026-12-12', '2026-12-15')).toBe(1)
+  test.each([
+    ['the same day', '2026-12-10', '2026-12-10', 0],
+    ['neighbours', '2026-12-10', '2026-12-11', 1],
+    ['across a weekend', '2026-12-11', '2026-12-14', 1],
+    ['three days across a weekend', '2026-12-10', '2026-12-15', 3],
+    ['across Thanksgiving', '2026-11-25', '2026-11-27', 1],
+    ['across 2027-01-01', '2026-12-31', '2027-01-04', 1],
+    ['backwards over a weekend', '2026-12-14', '2026-12-11', -1],
+    ['three days backwards', '2026-12-15', '2026-12-10', -3],
+    // a day that is not a trading day counts from the next trading day on or after it
+    ['two days of one weekend', '2026-12-12', '2026-12-13', 0],
+    ['a Saturday to the Monday after it', '2026-12-12', '2026-12-14', 0],
+    ['a Monday to the Saturday before it', '2026-12-14', '2026-12-12', 0],
+    ['a Friday to the Saturday', '2026-12-11', '2026-12-12', 1],
+    ['a Saturday to the Tuesday', '2026-12-12', '2026-12-15', 1],
+  ])('%s: from %s to %s is %i', (_, from, to, days) => {
+    expect(tradingDaysBetween(from, to)).toBe(days)
   })
 
   test('addTradingDays steps over weekends and holidays, both ways; 0 stays', () => {
@@ -63,54 +53,37 @@ describe('tradingDaysBetween and addTradingDays', () => {
 })
 
 describe('near', () => {
-  test('3 trading days either way is near, 4 is not', () => {
-    expect(near('2026-12-10', '2026-12-10')).toBe(true)
-    expect(near('2026-12-10', '2026-12-15')).toBe(true)
-    expect(near('2026-12-15', '2026-12-10')).toBe(true)
-    expect(near('2026-12-10', '2026-12-16')).toBe(false)
-    expect(near('2026-12-16', '2026-12-10')).toBe(false)
-  })
-})
-
-describe('rows far away', () => {
-  test('a row years or more than 10 calendar days away is not near; one 4 or 5 calendar days away across a weekend still is', () => {
-    expect(near('2026-12-10', '2020-01-02')).toBe(false)
-    expect(near('2026-12-10', '2026-12-21')).toBe(false)
-    // Thursday to Monday: 4 calendar days, 2 trading days; Wednesday to Monday: 5 and 3
-    expect(near('2026-12-10', '2026-12-14')).toBe(true)
-    expect(near('2026-12-09', '2026-12-14')).toBe(true)
-    expect(near('2026-12-14', '2026-12-09')).toBe(true)
-  })
-
-  test('recordedBy and answeredBy skip an old row and still find the near one', () => {
-    const old = split('2020-01-02', 'provider')
-    const oldOwner = split('2020-01-02', 'owner')
-    const monday = split('2026-12-14', 'provider')
-    expect(recordedBy(entry(), [old, oldOwner])).toBeNull()
-    expect(answeredBy(entry(), [old, oldOwner])).toBeNull()
-    expect(recordedBy(entry(), [old, monday])).toBe(monday)
-    expect(answeredBy(entry(), [oldOwner, monday])).toBe(monday)
+  test.each([
+    ['2026-12-10', '2026-12-10', true], ['2026-12-10', '2026-12-15', true], ['2026-12-15', '2026-12-10', true],
+    ['2026-12-10', '2026-12-16', false], ['2026-12-16', '2026-12-10', false],
+    // years or more than 10 calendar days away
+    ['2026-12-10', '2020-01-02', false], ['2026-12-10', '2026-12-21', false],
+    // across a weekend: Thursday to Monday is 4 calendar days and 2 trading days, Wednesday to Monday 5 and 3
+    ['2026-12-10', '2026-12-14', true], ['2026-12-09', '2026-12-14', true], ['2026-12-14', '2026-12-09', true],
+  ])('%s and %s: within three trading days either way is %p', (a, b, expected) => {
+    expect(near(a, b)).toBe(expected)
   })
 })
 
 describe('recordedBy and answeredBy', () => {
-  test('recordedBy takes a provider row within three trading days, either way, and ignores an owner row and a row 4 days off', () => {
+  test('recordedBy takes a provider row within three trading days, either way, and ignores an owner row, a row 4 days off and an old one', () => {
     const owner = split('2026-12-10', 'owner')
     const far = split('2026-12-16', 'provider')
+    const old = split('2020-01-02', 'provider')
     const after = split('2026-12-15', 'provider')
     const before = split('2026-12-07', 'provider')
-    expect(recordedBy(entry(), [owner, far])).toBeNull()
-    expect(recordedBy(entry(), [owner, far, after])).toBe(after)
+    expect(recordedBy(entry(), [old, owner, far])).toBeNull()
+    expect(recordedBy(entry(), [old, owner, far, after])).toBe(after)
     expect(recordedBy(entry(), [before])).toBe(before)
     expect(recordedBy(entry(), [])).toBeNull()
   })
 
-  test('answeredBy takes the owner\'s row as well', () => {
+  test('answeredBy takes the owner\'s row as well, and skips an old one', () => {
     const owner = split('2026-12-10', 'owner')
     expect(answeredBy(entry(), [owner])).toBe(owner)
-    expect(answeredBy(entry(), [split('2026-12-16', 'owner')])).toBeNull()
+    expect(answeredBy(entry(), [split('2020-01-02', 'owner'), split('2026-12-16', 'owner')])).toBeNull()
     const provider = split('2026-12-11', 'provider')
-    expect(answeredBy(entry(), [provider])).toBe(provider)
+    expect(answeredBy(entry(), [split('2020-01-02', 'owner'), provider])).toBe(provider)
   })
 })
 

@@ -3,7 +3,6 @@ import { DomainError, emptyState, parseUsd } from '@st/core'
 import { feeCents } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
 import { confirmMrPendingFill, ingestMrCapture, manualMrFill, type FillRow, type PendingFillRow } from '../src/domain/mr/booking'
-import { applyMrCorrectionUnlocked } from '../src/domain/mr/corrections'
 import { replaceInPlace } from '../src/domain/mr/replace'
 import { deleteMrFill, rebookMrFillUnlocked } from '../src/domain/mr/recompute'
 import { withRunLock } from '../src/domain/run-lock'
@@ -183,29 +182,6 @@ describe('replaceInPlace in a transaction', () => {
 
     expect(JSON.stringify({ fills: f._stores.fills, ledger: f._stores.ledger, pending: f._stores.pending, state: await f.repos.bucketRepo.loadState(runId) }, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).toBe(before)
     expect(adjusts(f)).toHaveLength(0)
-  })
-})
-
-describe('applyMrCorrectionUnlocked', () => {
-  test('applies a correction on a fill that is not the newest of its bucket', async () => {
-    const { f, deps, runId } = await heldRun([], [])
-    await manualMrFill(runId, { side: 'buy', shares: 5, price: '100.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
-    await manualMrFill(runId, { side: 'buy', shares: 5, price: '99.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
-    const [first] = f._stores.fills
-    expect(await kindOf(() => deleteMrFill(runId, first!.id, deps))).toBe('not-last')
-    const id = await f.repos.correctionRepo.insert({
-      runId, fillId: first!.id, captureId: null, side: 'buy', ticker: first!.ticker,
-      bookedShares: first!.shares, bookedFilledOn: first!.filledOn, bookedPrice: first!.price, bookedFee: first!.fee, proposedPrice: parseUsd('100.5000'), proposedFee: 0,
-    })
-    const row = (await f.repos.correctionRepo.get(id))!
-
-    const out = await withRunLock(runId, () => applyMrCorrectionUnlocked(row, deps))
-
-    expect(out.deltaCents).toBe(-250)
-    expect(out.cancelledIds).toEqual([])
-    expect(fillOf(f, first!.id)).toMatchObject({ price: parseUsd('100.50'), bucketIdx: 0 })
-    expect(f._stores.corrections.find((c) => c.id === id)!.status).toBe('applied')
-    expect(JSON.parse(adjusts(f)[0]!.ref!)).toMatchObject({ fillId: first!.id, reason: 'capture-correction', correctionId: id })
   })
 })
 

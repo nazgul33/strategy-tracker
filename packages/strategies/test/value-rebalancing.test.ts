@@ -11,26 +11,18 @@ describe('next V and band', () => {
     expect(nextV({ vCents: 900_000, poolCents: 100_000, evalCents: 0, settings: s })).toEqual({ vCents: 935_000, kept: false })
     expect(vrBand(935_000, 150_000)).toEqual({ minCents: 794_750, maxCents: 1_075_250 })
   })
-  test('skill formula: exact root', () => {
-    const s = { ...DEFAULT_VR_SETTINGS, cycleDepositCents: 13_000 }
-    expect(nextV({ vCents: 1_483_755, poolCents: 50, evalCents: 1_587_105, settings: s })).toEqual({ vCents: 1_513_101, kept: false })
-  })
-  test('skill formula: a negative E - V term lowers V', () => {
-    expect(nextV({ vCents: 1_587_105, poolCents: 0, evalCents: 1_483_755, settings: DEFAULT_VR_SETTINGS })).toEqual({ vCents: 1_570_764, kept: false })
-  })
-  test('skill formula: a term just below a half cent rounds down in magnitude', () => {
-    const s = { ...DEFAULT_VR_SETTINGS, g: 2 }
-    // true term is -344,410.4999...
-    expect(nextV({ vCents: 2_000_000_000, poolCents: 0, evalCents: 2_000_000_000 - 974_140, settings: s })).toEqual({ vCents: 2_000_000_000 - 344_410, kept: false })
-  })
-  test('skill formula: exact halves round away from zero', () => {
-    const s = { ...DEFAULT_VR_SETTINGS, g: 1 }
-    expect(nextV({ vCents: 1_000, poolCents: 0, evalCents: 1, settings: s })).toEqual({ vCents: 500, kept: false })
-    expect(nextV({ vCents: 1_000, poolCents: 0, evalCents: 1_003, settings: s })).toEqual({ vCents: 1_002, kept: false })
-  })
-  test('a withdrawal larger than everything else keeps the input V', () => {
-    const s = { ...DEFAULT_VR_SETTINGS, cycleDepositCents: -200_000 }
-    expect(nextV({ vCents: 100_000, poolCents: 0, evalCents: 0, settings: s })).toEqual({ vCents: 100_000, kept: true })
+  test('skill formula: the exact root, a negative E - V term, rounding at the half cent, and a withdrawal that keeps the input V', () => {
+    const next = (vCents: number, poolCents: number, evalCents: number, over: Partial<typeof DEFAULT_VR_SETTINGS> = {}) =>
+      nextV({ vCents, poolCents, evalCents, settings: { ...DEFAULT_VR_SETTINGS, ...over } })
+    expect(next(1_483_755, 50, 1_587_105, { cycleDepositCents: 13_000 })).toEqual({ vCents: 1_513_101, kept: false })
+    expect(next(1_587_105, 0, 1_483_755)).toEqual({ vCents: 1_570_764, kept: false })
+    // the true term is -344,410.4999...: just below a half cent, it rounds down in magnitude
+    expect(next(2_000_000_000, 0, 2_000_000_000 - 974_140, { g: 2 })).toEqual({ vCents: 2_000_000_000 - 344_410, kept: false })
+    // exact halves round away from zero
+    expect(next(1_000, 0, 1, { g: 1 })).toEqual({ vCents: 500, kept: false })
+    expect(next(1_000, 0, 1_003, { g: 1 })).toEqual({ vCents: 1_002, kept: false })
+    // a withdrawal larger than everything else
+    expect(next(100_000, 0, 0, { cycleDepositCents: -200_000 })).toEqual({ vCents: 100_000, kept: true })
   })
   test('a non-positive g is rejected', () => {
     expect(() => nextV({ vCents: 100_000, poolCents: 0, evalCents: 0, settings: { ...DEFAULT_VR_SETTINGS, g: 0 } })).toThrow(RangeError)

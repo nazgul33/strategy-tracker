@@ -48,58 +48,30 @@ test('a token revoked twice is a login error after exactly two token requests an
   expect(mf.calls.filter((c) => c.method === 'GET')).toHaveLength(2)
 })
 
-test('a thrown TypeError is unreachable: network', async () => {
-  const mf = meritzFetch([TOKEN, { match: '/ping', body: null, throws: new TypeError('fetch failed') }])
-  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
-  expect(err).toMatchObject({ kind: 'unreachable', code: 'network' })
-})
-
-test('a TimeoutError is unreachable: timeout', async () => {
-  const mf = meritzFetch([TOKEN, { match: '/ping', body: null, throws: new DOMException('t', 'TimeoutError') }])
-  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
-  expect(err).toMatchObject({ kind: 'unreachable', code: 'timeout' })
-})
-
-test('a body that is not JSON is unreachable: http-<status>', async () => {
-  const mf = meritzFetch([TOKEN, { match: '/ping', status: 502, body: null, text: '<html>Bad gateway</html>' }])
-  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
-  expect(err).toMatchObject({ kind: 'unreachable', code: 'http-502' })
-})
-
-test('a refused read carries the answer code', async () => {
-  const mf = meritzFetch([TOKEN, { match: '/ping', status: 500, body: fixture('error-igw50024') }])
-  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
-  expect(err).toMatchObject({ kind: 'refused', code: 'IGW50024' })
-})
-
-test('a non-2xx answer without a code is refused: http-<status>', async () => {
-  const mf = meritzFetch([TOKEN, { match: '/ping', status: 400, body: { rsp_msg: 'nope' } }])
-  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
-  expect(err).toMatchObject({ kind: 'refused', code: 'http-400' })
+test('a read that fails is unreachable or refused, with its code', async () => {
+  const cases: [Omit<MeritzRoute, 'match'>, string, string][] = [
+    [{ body: null, throws: new TypeError('fetch failed') }, 'unreachable', 'network'],
+    [{ body: null, throws: new DOMException('t', 'TimeoutError') }, 'unreachable', 'timeout'],
+    [{ status: 502, body: null, text: '<html>Bad gateway</html>' }, 'unreachable', 'http-502'],
+    [{ status: 500, body: fixture('error-igw50024') }, 'refused', 'IGW50024'],
+    [{ status: 400, body: { rsp_msg: 'nope' } }, 'refused', 'http-400'],
+    // NUL bytes are stripped, a number is a code, a long code is cut to 32 characters
+    [{ status: 500, body: { rsp_cd: ' IGW\u000050024 ' } }, 'refused', 'IGW50024'],
+    [{ status: 500, body: { rsp_cd: 50024 } }, 'refused', '50024'],
+    [{ status: 500, body: { rsp_cd: 'E'.repeat(80), rsp_msg: 'no' } }, 'refused', 'E'.repeat(32)],
+  ]
+  for (const [route, kind, code] of cases) {
+    const mf = meritzFetch([TOKEN, { match: '/ping', ...route }])
+    const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
+    expect([code, err]).toMatchObject([code, { kind, code }])
+  }
+  expect([clean(5762), clean(null), clean({})]).toEqual(['5762', '', ''])
 })
 
 test('NUL bytes in rsp_cd do not fail a 200', async () => {
   const mf = meritzFetch([TOKEN, { match: '/ping', body: { rsp_cd: '00\u000000', data: { x: 1 } } }])
   const body = await makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {})
   expect(body.data).toEqual({ x: 1 })
-})
-
-test('NUL bytes in the rsp_cd of an error are stripped from its code', async () => {
-  const mf = meritzFetch([TOKEN, { match: '/ping', status: 500, body: { rsp_cd: ' IGW\u000050024 ' } }])
-  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
-  expect(err).toMatchObject({ kind: 'refused', code: 'IGW50024' })
-})
-
-test('a number is a code too, and a long code is cut to 32 characters', async () => {
-  expect(clean(5762)).toBe('5762')
-  expect(clean(null)).toBe('')
-  expect(clean({})).toBe('')
-  const long = 'E'.repeat(80)
-  const mf = meritzFetch([TOKEN, { match: '/ping', status: 500, body: { rsp_cd: long, rsp_msg: 'no' } }])
-  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
-  expect(err).toMatchObject({ kind: 'refused', code: 'E'.repeat(32) })
-  const num = meritzFetch([TOKEN, { match: '/ping', status: 500, body: { rsp_cd: 50024 } }])
-  expect(await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: num.fetch })).get('/ping', {}))).toMatchObject({ kind: 'refused', code: '50024' })
 })
 
 test('error details and log lines are masked', async () => {

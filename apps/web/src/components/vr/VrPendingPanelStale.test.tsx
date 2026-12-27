@@ -84,22 +84,14 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     expect(changed).toBe(1);
   });
 
-  it('a Reject answered 500 shows the panel message, reads again and reports the change', async () => {
-    reject.status = 500;
-    reject.json = { error: 'boom' };
-    const before = view.gets;
-    await h.clickId('vrPendingReject-31');
-    await h.click(DONT_KEEP);
-    expect(panelError()).toBe(SERVER_ERROR);
-    expect(view.gets).toBe(before + 1);
-    expect(changed).toBe(1);
-  });
-
-  it('a Reject that never got an answer shows the panel message, reads again and reports the change', async () => {
-    goOffline('POST', '/reject');
+  it.each([
+    ['answered 500', () => { reject.status = 500; reject.json = { error: 'boom' }; }, SERVER_ERROR],
+    ['that never got an answer', () => goOffline('POST', '/reject'), OFFLINE],
+  ] as const)('a Reject %s shows the panel message, reads again and reports the change', async (_, fail, message) => {
+    fail();
     const before = view.gets;
     await h.clickId('vrPendingReject-33');
-    expect(panelError()).toBe(OFFLINE);
+    expect(panelError()).toBe(message);
     expect(view.gets).toBe(before + 1);
     expect(changed).toBe(1);
   });
@@ -178,24 +170,22 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     expect(lines().length).toBeGreaterThan(0);
   });
 
-  it('a press answered 500 says some of it may have been booked, reads the view again and reports the change', async () => {
+  const booked31 = () => {
     press.status = 500;
     press.json = { error: 'boom' };
     view.body = vrViewOf(VR_PENDING.filter((r) => r.id !== 31));
-    const before = view.gets;
-    await h.confirmChecked();
-    expect(byId('confirmCheckedRunError-5')!.textContent).toBe(`${SERVER_ERROR} ${MAYBE}`);
-    expect(view.gets).toBe(before + 1);
-    expect(lines()).toEqual(['L32', 'L33', 'L34']);
-    expect(changed).toBe(1);
-  });
+  };
 
-  it('a press that never got an answer says the same', async () => {
-    goOffline('POST', '/pending/confirm-checked');
+  it.each([
+    ['answered 500', booked31, SERVER_ERROR, ['L32', 'L33', 'L34']],
+    ['that never got an answer', () => goOffline('POST', '/pending/confirm-checked'), OFFLINE, ['L31', 'L32', 'L33', 'L34']],
+  ] as const)('a press %s says some of it may have been booked, reads the view again and reports the change', async (_, fail, message, left) => {
+    fail();
     const before = view.gets;
     await h.confirmChecked();
-    expect(byId('confirmCheckedRunError-5')!.textContent).toBe(`${OFFLINE} ${MAYBE}`);
+    expect(byId('confirmCheckedRunError-5')!.textContent).toBe(`${message} ${MAYBE}`);
     expect(view.gets).toBe(before + 1);
+    expect(lines()).toEqual([...left]);
     expect(changed).toBe(1);
   });
 

@@ -83,16 +83,11 @@ describe('App IB routes', () => {
     expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
   });
 
-  it('#/ib/1 opens the IB run page with the IB nav item active', async () => {
-    await open('#/ib/1');
-    expect(document.querySelector('[data-testid="ib-run-page"]')?.getAttribute('data-run-id')).toBe('1');
-    expect(nav('#/ib').classList.contains('bg-muted')).toBe(true);
-  });
-
   it('navigating from #/ib/1 to #/ib/2 remounts the page', async () => {
     await open('#/ib/1');
     const first = document.querySelector('[data-testid="ib-run-page"]')!;
     expect(first.getAttribute('data-run-id')).toBe('1');
+    expect(nav('#/ib').classList.contains('bg-muted')).toBe(true);
     await act(async () => {
       window.location.hash = '#/ib/2';
       window.dispatchEvent(new window.Event('hashchange'));
@@ -104,8 +99,15 @@ describe('App IB routes', () => {
     expect(second.getAttribute('data-run-id')).toBe('2');
   });
 
-  it('#/ib/vision-review opens the Vision review page with IB and Vision review highlighted', async () => {
+  it('#/ib/vision-review opens the Vision review page with IB and Vision review highlighted, read from the IB routes only', async () => {
+    const requested: string[] = [];
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      requested.push(String(input));
+      return stubbed(input, init);
+    }) as typeof fetch;
     await open('#/ib/vision-review');
+    expect(requested.filter((u) => u.startsWith('/api/vision-reviews')).sort()).toEqual(['/api/vision-reviews/summary?strategy=ib&days=30', '/api/vision-reviews?strategy=ib']);
     expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
     expect(document.querySelector('h1')?.textContent).toBe('Vision review');
     expect(document.body.textContent).toContain('SOXL');

@@ -110,6 +110,8 @@ describe('POST /api/ib/sims', () => {
       [{ splits: 25 }, 'invalid splits'],
       [{ poolCents: undefined }, 'invalid poolCents'],
       [{ costPpm: 7 }, 'invalid costPpm'],
+      [{ reverseAboveTenths: 300 }, 'invalid reverseAboveTenths'],
+      [{ reverseOnPrice: 'yes' }, 'invalid reverseOnPrice'],
     ]
     for (const [over, error] of cases) {
       const res = await s.req('POST', '/api/ib/sims', s.form(over))
@@ -125,6 +127,21 @@ describe('POST /api/ib/sims', () => {
     const { costPpm: _c, ...body } = s.form()
     expect((await s.req('POST', '/api/ib/sims', body)).status).toBe(200)
     expect(s.f.ibSim.sims[0]!.costPpm).toBe(700)
+  })
+
+  test('reverseAboveTenths and reverseOnPrice are stored and answered as sent, false included; without them the settings have no key', async () => {
+    const s = await simHttp()
+    expect((await s.req('POST', '/api/ib/sims', s.form({ reverseAboveTenths: 174, reverseOnPrice: true }))).body).toEqual({ id: 1 })
+    expect((await s.req('POST', '/api/ib/sims', s.form())).body).toEqual({ id: 2 })
+    expect((await s.req('POST', '/api/ib/sims', s.form({ reverseOnPrice: false }))).body).toEqual({ id: 3 })
+
+    const settings = async (id: number) => [s.f.ibSim.sims[id - 1]!.settings, (await s.req('GET', `/api/ib/sims/${id}`)).body.settings]
+    for (const got of await settings(1)) expect(got).toMatchObject({ reverseAboveTenths: 174, reverseOnPrice: true })
+    for (const got of await settings(2)) {
+      expect('reverseAboveTenths' in got).toBe(false)
+      expect('reverseOnPrice' in got).toBe(false)
+    }
+    for (const got of await settings(3)) expect(got.reverseOnPrice).toBe(false)
   })
 
   test('no session: 401', async () => {

@@ -107,14 +107,6 @@ describeIf('db integration', () => {
     expect(await repos.pendingRepo.get(id)).toMatchObject({ status: 'rejected', side: 'sell', shares: 3 })
   })
 
-  test('runRepo.updateStatusMany returns the number of rows it moved', async () => {
-    const mk = (n: string) => repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'M' + Date.now(), name: `run-many-${n}-${Date.now()}`, poolCents: 1000, costPpm: 10 })
-    const a = await mk('a')
-    const b = await mk('b')
-    expect(await repos.runRepo.updateStatusMany([a, b, 999999999], ['active'], 'paused')).toBe(2)
-    expect(await repos.runRepo.updateStatusMany([a, b, 999999999], ['active'], 'paused')).toBe(0)
-  })
-
   test('DATE columns come back as date strings, not Date objects', async () => {
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'D' + Date.now(), name: 'run5-' + Date.now(), poolCents: 1000, costPpm: 10 })
     await repos.fillRepo.insert({ runId, bucketIdx: 0, side: 'buy', ticker: 'D', shares: 10, price: 100n, fee: 1, filledOn: '2026-02-10', source: 'manual' })

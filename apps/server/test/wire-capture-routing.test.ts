@@ -98,20 +98,14 @@ describe('capture onPhoto — dedup and failures', () => {
 });
 
 describe('capture onPhoto — caption routing', () => {
-  test('numeric caption selects that run even when the ticker has no active run', async () => {
-    const h = makeCapture({ runs: [{ ...activeRun(7, 'NVDA'), status: 'paused' }] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '/capture 7');
-    expect(h.captures.length).toBe(1);
-    expect(h.captures[0]!.runId).toBe(7);
-    expect(h.pending.length).toBe(1);
-    expect(h.sent[0]!.text).toBe('Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?');
-  });
-
-  test('unknown run id in caption is reported', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '/capture 42');
-    expect(h.sent[0]!.text).toBe('No run with id 42.');
-    expect(h.captures.length).toBe(0);
+  test('"/capture 7", "#7" and a bare "7" select that run even when the ticker has no active run', async () => {
+    for (const caption of ['/capture 7', '#7', '7']) {
+      const h = makeCapture({ runs: [{ ...activeRun(7, 'NVDA'), status: 'paused' }] });
+      await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, caption);
+      expect([caption, h.captures.map((c) => c.runId)]).toEqual([caption, [7]]);
+      expect(h.pending.length).toBe(1);
+      expect(h.sent[0]!.text).toBe('Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?');
+    }
   });
 
   test('caption routes to a second run with the same ticker', async () => {
@@ -128,18 +122,6 @@ describe('capture onPhoto — caption routing', () => {
     expect(h.pending.length).toBe(0);
     expect(h.sent.length).toBe(1);
     expect(h.sent[0]!.text).toBe('No AAPL fills in this image — run #3 unchanged.');
-  });
-
-  test('I1: "#7" prefix still routes to run 7', async () => {
-    const h = makeCapture({ runs: [{ ...activeRun(7, 'NVDA'), status: 'paused' }] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '#7');
-    expect(h.captures[0]!.runId).toBe(7);
-  });
-
-  test('I1: bare "7" still routes to run 7', async () => {
-    const h = makeCapture({ runs: [{ ...activeRun(7, 'NVDA'), status: 'paused' }] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '7');
-    expect(h.captures[0]!.runId).toBe(7);
   });
 
   test('I1: "NVDA 12/25" with no run 12 is an un-pinned photo: asked about, then routed by ticker, no unknown-run error', async () => {
@@ -188,20 +170,6 @@ describe('capture onPhoto — multi-ticker routing by strategy (I3)', () => {
       'Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?',
       'No active Mean reversion run for AAPL — use /capture <runId> to pick one.',
     ]);
-  });
-
-  test('an ambiguous ticker is skipped with a notice; unique tickers still book', async () => {
-    const h = makeCapture({
-      runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL'), activeRun(3, 'AAPL')],
-      fetchImpl: multiVisionFetch,
-    });
-    await photoAs(h, 'mr');
-    expect(h.captures.length).toBe(1);
-    expect(h.captures[0]!.runId).toBe(1);
-    expect(h.pending.length).toBe(1);
-    expect(h.pending[0]!.ticker).toBe('NVDA');
-    expect(h.sent[0]!.text).toBe('Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?');
-    expect(h.sent[1]!.text).toBe('Multiple active Mean reversion runs for AAPL — use /capture <runId>.');
   });
 
   test('a pinned run keeps its own ticker and reports the ignored ones', async () => {

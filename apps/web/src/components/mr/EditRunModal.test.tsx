@@ -162,6 +162,7 @@ describe('MrEditRunModal cut-loss', () => {
     expect(w).not.toBeNull();
     expect(w!.textContent).toContain('1 held bucket');
     expect(w!.textContent).toContain('$92.00');
+    expect(unknownClose()).toBeNull();
     expect(saveButton().disabled).toBe(false);
 
     await save();
@@ -170,30 +171,25 @@ describe('MrEditRunModal cut-loss', () => {
     expect(saved).toBe(1);
   });
 
-  it('counts both buckets when both triggers are at or above the close', async () => {
-    await render({ latestClose: '850000' });
-    await type('cutLossInput', '0.5'); // 99.50 / 89.50, both above an 85.00 close
-    expect(warning()!.textContent).toContain('2 held bucket');
-  });
-
-  it('drops the warning when the new trigger sits below the close', async () => {
+  it('drops the warning when the new trigger sits below the close, or the cut-loss is blank', async () => {
     await render({ latestClose: '850000' });
     await type('cutLossInput', '0.5');
     expect(warning()).not.toBeNull();
     await type('cutLossInput', '20'); // 80.00 / 72.00, both below 85.00
     expect(warning()).toBeNull();
-  });
-
-  it('shows no warning when cut-loss is blank', async () => {
-    await render();
-    await type('cutLossInput', '3');
-    expect(warning()).not.toBeNull();
+    await type('cutLossInput', '0.5');
     await type('cutLossInput', '');
     expect(warning()).toBeNull();
   });
 
-  it('says the check could not run when the latest close is unknown, and still saves', async () => {
+  it('says the check could not run when the latest close is unknown, only for a cut-loss that is on and valid, and still saves', async () => {
     await render({ latestClose: null });
+    expect(unknownClose()).toBeNull();
+    await type('cutLossInput', '3.55');
+    expect(unknownClose()).toBeNull();
+    await type('cutLossInput', '3');
+    expect(unknownClose()).not.toBeNull();
+    await type('cutLossInput', '');
     expect(unknownClose()).toBeNull();
     await type('cutLossInput', '3');
     expect(warning()).toBeNull();
@@ -204,23 +200,6 @@ describe('MrEditRunModal cut-loss', () => {
     const gaps = calls.find((c) => c.url.includes('/gaps'));
     expect((gaps!.body as Record<string, unknown>).cutLossPpm).toBe(30_000);
     expect(saved).toBe(1);
-  });
-
-  it('does not claim an unchecked stop when cut-loss is off or invalid', async () => {
-    await render({ latestClose: null, initialCutLossPpm: 0 });
-    expect(unknownClose()).toBeNull();
-    await type('cutLossInput', '3.55');
-    expect(unknownClose()).toBeNull();
-    await type('cutLossInput', '3');
-    expect(unknownClose()).not.toBeNull();
-    await type('cutLossInput', '');
-    expect(unknownClose()).toBeNull();
-  });
-
-  it('does not show the unknown-close line when the close is known', async () => {
-    await render();
-    await type('cutLossInput', '3');
-    expect(unknownClose()).toBeNull();
   });
 
   it('focus starts on the pool top-up input and returns to the opener', async () => {
@@ -263,22 +242,18 @@ describe('MrEditRunModal cut-loss', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('a refused save names the gap update and keeps the code', async () => {
-    restoreFetch();
-    calls = installFetchStub([{ method: 'POST', url: '', status: 422, json: { error: 'invalid-body' } }]);
+  it.each([
+    ['a refused save names the gap update and keeps the code', () => {
+      restoreFetch();
+      calls = installFetchStub([{ method: 'POST', url: '', status: 422, json: { error: 'invalid-body' } }]);
+    }, 'gap update failed (invalid-body)'],
+    ['a save with the server unreachable is worded', () => goOffline('POST'), 'Could not reach the server. Check the connection and try again.'],
+  ])('%s', async (_name, fail, text) => {
     await render();
     await type('gapBuyInput', '3');
+    fail();
     await save();
-    expect(alertText()).toBe('gap update failed (invalid-body)');
-    expect(saved).toBe(0);
-  });
-
-  it('a save with the server unreachable is worded', async () => {
-    await render();
-    await type('gapBuyInput', '3');
-    goOffline('POST');
-    await save();
-    expect(alertText()).toBe('Could not reach the server. Check the connection and try again.');
+    expect(alertText()).toBe(text);
     expect(saved).toBe(0);
   });
 });

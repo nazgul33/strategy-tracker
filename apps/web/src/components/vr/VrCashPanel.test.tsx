@@ -109,19 +109,13 @@ describe('VrCashPanel', () => {
     restoreFetch();
   });
 
-  it('lists the movements with kind, signed amount, note and cycle number', () => {
+  it('lists the movements with date, kind, signed amount, note and cycle number, and marks a date before the current cycle', () => {
     expect(elementByTestId('vrCashPanel')).not.toBeNull();
     expect(cells(2)).toEqual(['Deposit', 'Withdrawal', 'Opening cash']);
     expect(cells(3)).toEqual(['+$250.00', '-$50.00', '+$10,000.00']);
     expect(cells(4)).toEqual(['', 'fees', '']);
     expect(cells(5)).toEqual(['Cycle 2', '', '']);
-  });
-
-  it('marks movements dated before the current cycle', () => {
-    const first = cells(1);
-    expect(first[0]).toBe('2026-11-23');
-    expect(first[1]).toBe('2026-12-01 earlier cycle');
-    expect(first[2]).toBe('2026-11-05 earlier cycle');
+    expect(cells(1)).toEqual(['2026-11-23', '2026-12-01 earlier cycle', '2026-11-05 earlier cycle']);
   });
 
   it('gives the opening row an Edit but no Delete, and the others both', () => {

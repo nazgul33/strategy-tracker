@@ -10,26 +10,16 @@ describe('telegram catalog', () => {
     expect(bucketNo(9)).toBe(10)
   })
 
-  test('t takes only catalog keys, and still answers an unknown code with itself at run time', () => {
+  test('only an own key of the catalog is a message key, and t answers any other name with itself', () => {
+    expect(isMsgKey('header')).toBe(true)
+    expect(isMsgKey('reason-split')).toBe(true)
+    for (const name of ['sell-capped', 'no-such-key', 'toString', 'constructor', '']) expect([name, isMsgKey(name)]).toEqual([name, false])
     // @ts-expect-error 'sell-capped' is not a catalog key any more
     expect(t('sell-capped', 'en')).toBe('sell-capped')
-  })
-
-  test('t answers a name the catalog object inherits with itself too', () => {
     // @ts-expect-error 'toString' is an inherited name, not a catalog key
     expect(t('toString', 'ko')).toBe('toString')
     // @ts-expect-error 'constructor' is an inherited name, not a catalog key
     expect(t('constructor', 'en', { n: 1 })).toBe('constructor')
-  })
-
-  test('isMsgKey answers true only for an own key of the catalog', () => {
-    expect(isMsgKey('header')).toBe(true)
-    expect(isMsgKey('reason-split')).toBe(true)
-    expect(isMsgKey('sell-capped')).toBe(false)
-    expect(isMsgKey('no-such-key')).toBe(false)
-    expect(isMsgKey('toString')).toBe(false)
-    expect(isMsgKey('constructor')).toBe(false)
-    expect(isMsgKey('')).toBe(false)
   })
 
   test('every area catalog is in the shared one, and no key is in two of them', async () => {
@@ -53,5 +43,9 @@ describe('telegram catalog', () => {
       .filter(([, e]) => JSON.stringify(placeholders(e.en)) !== JSON.stringify(placeholders(e.ko)))
       .map(([key, e]) => `${key}: en ${JSON.stringify(placeholders(e.en))} vs ko ${JSON.stringify(placeholders(e.ko))}`)
     expect(drift).toEqual([])
+  })
+
+  test('the button named in the refusal of "Filled as assumed" is the button under the orders message', () => {
+    for (const lang of ['en', 'ko'] as const) expect(t('ib-settled-with-later', lang, { name: 'Tq', ticker: 'TQQQ' })).toContain(`"${t('ib-btn-filled-assumed', lang)}"`)
   })
 })

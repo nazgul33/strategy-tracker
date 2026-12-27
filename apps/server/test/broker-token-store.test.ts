@@ -37,21 +37,17 @@ describe('token store', () => {
     expect(await store.get()).toBeNull()
   })
 
-  test('a token sealed under another key reads as null and logs token unreadable', async () => {
+  test('a token sealed under another key or for another purpose reads as null and logs token unreadable', async () => {
     const { repo, id, lines, log } = await setup()
+    const store = makeTokenStore({ repo, box, accountId: id, log })
     await makeTokenStore({ repo, box: otherBox, accountId: id, log }).put({ token: TOKEN, expiresAt: 5 })
-    expect(await makeTokenStore({ repo, box, accountId: id, log }).get()).toBeNull()
-    expect(lines).toContain('token unreadable')
-  })
-
-  test('a token sealed for another purpose reads as null', async () => {
-    const { repo, id, lines, log } = await setup()
+    expect(await store.get()).toBeNull()
     await repo.putToken(id, await box.seal(TOKEN, 'broker-secrets'), 5)
-    expect(await makeTokenStore({ repo, box, accountId: id, log }).get()).toBeNull()
-    expect(lines).toContain('token unreadable')
+    expect(await store.get()).toBeNull()
+    expect(lines).toEqual(['token unreadable', 'token unreadable'])
   })
 
-  test('a repository error is rethrown without its message, which can carry the token', async () => {
+  test('a repository or box error is rethrown without its message, which can carry the token', async () => {
     const { repo, id, lines, log } = await setup()
     const leak = new Error(`insert into broker_accounts (token_enc) values ('${TOKEN}')`)
     const bad: BrokerAccountRepo = {
@@ -72,14 +68,7 @@ describe('token store', () => {
     ])
     expect(messages.join()).not.toContain(TOKEN)
     expect(lines.join()).not.toContain(TOKEN)
-  })
-
-  test('a box error on put is rethrown without its message', async () => {
-    const { repo, id, log } = await setup()
     const failing = { seal: async () => { throw new Error(`seal failed for ${TOKEN}`) }, open: box.open }
-    const store = makeTokenStore({ repo, box: failing, accountId: id, log })
-    let message = ''
-    try { await store.put({ token: TOKEN, expiresAt: 5 }) } catch (e) { message = (e as Error).message }
-    expect(message).toBe(`token store put failed for account ${id}`)
+    await expect(makeTokenStore({ repo, box: failing, accountId: id, log }).put({ token: TOKEN, expiresAt: 5 })).rejects.toThrow(new Error(`token store put failed for account ${id}`))
   })
 })

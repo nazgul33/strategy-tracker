@@ -41,7 +41,6 @@ describe('BrokerPanel', () => {
     answer = { method: 'POST', url: '/api/runs/7/broker/asks/', json: { answered: 'now', route: 'run', runId: 7 } };
     calls = installFetchStub([answer]);
     changed = 0;
-    localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -51,7 +50,6 @@ describe('BrokerPanel', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
-    localStorage.removeItem('st-lang');
   });
 
   const render = async (broker: RunBrokerDto) => {
@@ -102,6 +100,9 @@ describe('BrokerPanel', () => {
     // An order that ended with nothing filled is dimmed.
     expect(byId('brokerOrder-41')!.hasAttribute('data-over')).toBe(false);
     expect(byId('brokerOrder-43')!.hasAttribute('data-over')).toBe(true);
+    // No order waits for an answer: no question.
+    expect(byId('brokerAsks')).toBeNull();
+    expect(byId('brokerPanel')!.textContent).not.toContain('Which run?');
   });
 
   it('marks an order and a reservation that no run owns yet', async () => {
@@ -110,20 +111,7 @@ describe('BrokerPanel', () => {
     expect(lines('brokerReservations')).toEqual(['Buy 5 sh LOC $19.50 · 2026-12-14 to 2026-12-24 · filled 2 · not assigned to a run yet']);
   });
 
-  it('marks an unrouted order and reservation in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await render(runBroker({ orders: [brokerOrder({ unrouted: true })], reservations: [brokerReservation({ unrouted: true })] }));
-    expect(lines('brokerOrders')[0]).toEndWith(' · 아직 런에 배정되지 않음');
-    expect(lines('brokerReservations')[0]).toEndWith(' · 아직 런에 배정되지 않음');
-  });
-
-  it('says so when there is no order today', async () => {
-    await render(runBroker());
-    expect(byId('brokerOrders')!.textContent).toBe("Today's ordersNo broker orders today.");
-    expect(byId('brokerOrders')!.querySelector('li')).toBeNull();
-  });
-
-  it('lists reservations when there are some, and says none otherwise', async () => {
+  it('lists reservations when there are some, and says none otherwise, with no order today too', async () => {
     await render(runBroker({ reservations: [brokerReservation(), brokerReservation({ id: 52, side: 'sell', type: 'limit', price: '250000', filledShares: 0, startsOn: '2026-12-21', endsOn: '2026-12-31' })] }));
     expect(byId('brokerReservations')!.querySelector('h3')!.textContent).toBe('Reservations');
     expect(lines('brokerReservations')).toEqual(['Buy 5 sh LOC $19.50 · 2026-12-14 to 2026-12-24 · filled 2', 'Sell 5 sh Limit $25.00 · 2026-12-21 to 2026-12-31 · filled 0']);
@@ -131,12 +119,8 @@ describe('BrokerPanel', () => {
 
     await render(runBroker());
     expect(byId('brokerReservations')!.textContent).toBe('ReservationsNo reservations.');
-  });
-
-  it('shows no question when no order waits for an answer', async () => {
-    await render(runBroker({ orders: [brokerOrder()] }));
-    expect(byId('brokerAsks')).toBeNull();
-    expect(byId('brokerPanel')!.textContent).not.toContain('Which run?');
+    expect(byId('brokerOrders')!.textContent).toBe("Today's ordersNo broker orders today.");
+    expect(byId('brokerOrders')!.querySelector('li')).toBeNull();
   });
 
   it('an ask has This run and Personal; pressing This run posts and reloads', async () => {
@@ -226,18 +210,5 @@ describe('BrokerPanel', () => {
     answer.json = { answered: 'now', route: 'personal', runId: null };
     await click('brokerAskPersonal-44');
     expect(alertTextOrNull()).toBeNull();
-  });
-
-  it('is worded in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await render(runBroker({ live: 'up', orders: [brokerOrder()], asks: [brokerAsk()] }));
-    expect(byId('brokerPanel')!.querySelector('h2')!.textContent).toBe('증권사');
-    expect(text('brokerPanelAccount')).toBe('계좌Main US · 메리츠증권 · ****7801');
-    expect(text('brokerPanelLevel')).toBe('자동화 단계수동');
-    expect(text('brokerPanelLive')).toBe('실시간 연결연결됨');
-    expect(lines('brokerOrders')).toEqual(['매수 3주 LOC $20.00 · 체결 3주 · 체결 · 직접']);
-    expect(byId('brokerReservations')!.textContent).toBe('예약 주문예약 주문이 없습니다.');
-    expect(byId('brokerAsks')!.querySelector('h3')!.textContent).toBe('어느 런의 주문인가요?');
-    expect([...byId('brokerAsk-42')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['이 런', '개인']);
   });
 });

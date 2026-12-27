@@ -20,7 +20,7 @@ async function noFunds() {
 }
 
 describe('no-funds is told once per cycle end', () => {
-  test('the second trading day writes its skipped row and sends nothing', async () => {
+  test('the second trading day writes its skipped row and sends nothing; a retry pass of that day and a third day send nothing either', async () => {
     const restore = silence()
     try {
       const s = await noFunds()
@@ -30,17 +30,6 @@ describe('no-funds is told once per cycle end', () => {
       expect(s.sent).toEqual([NO_FUNDS(IB_TODAY)])
       expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY], ['skipped', NEXT]])
       expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ blocked: 'no-funds', cycleSeq: 1 })
-    } finally {
-      restore()
-    }
-  })
-
-  test('a third day, and a retry pass of the day, send nothing either', async () => {
-    const restore = silence()
-    try {
-      const s = await noFunds()
-      await runIbMorning(s.deps, { kind: 'early' })
-      await runIbMorning(dayTwo(s), { kind: 'early' })
       expect(await runIbMorning(dayTwo(s), { kind: 'retry' })).toBe('idle')
       expect(await runIbMorning({ ...s.deps, today: () => '2026-12-10' }, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
       expect(s.sent).toHaveLength(1)

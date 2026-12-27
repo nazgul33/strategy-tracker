@@ -46,7 +46,7 @@ const manualPlatform = (broker: ReturnType<typeof makeFakeBroker>, streams: Manu
   }
 }
 
-async function setup(opts: { webSocket?: boolean; silent?: boolean; manual?: ManualStream[] } = {}) {
+async function setup(opts: { silent?: boolean; manual?: ManualStream[] } = {}) {
   const runBrokerRepo = fakeRunBrokerRepo([run(1, 'SOXL', 'value-rebalancing')])
   const pending = fakePendingRepos()
   const repos: BrokerWiringRepos = {
@@ -62,7 +62,7 @@ async function setup(opts: { webSocket?: boolean; silent?: boolean; manual?: Man
     registry: makeRegistry([opts.manual ? manualPlatform(broker, opts.manual) : opts.silent ? silentPlatform(broker) : fakePlatform(broker), mpopPlatform]),
     fetch: (async () => { throw new Error('no network in tests') }) as unknown as typeof fetch, now: () => SWEEP, sleep: async () => {},
     log: (l) => logs.push(l),
-    ...(opts.webSocket === false ? {} : { WebSocket: class {} as unknown as WebSocketCtor }),
+    WebSocket: class {} as unknown as WebSocketCtor,
   })
   const added = await wiring.accounts.add(addBody())
   expect(added.id).toBe(1)
@@ -91,23 +91,12 @@ test('the panel reports the live state', async () => {
   expect(await liveOf(wiring)).toBe('off')
 })
 
-test('the panel reports off without a WebSocket', async () => {
-  const { wiring, broker } = await setup({ webSocket: false })
-  expect(await liveOf(wiring)).toBe('off')
-  expect(broker.streams).toHaveLength(0)
-})
-
-test('a sweep ends by opening the streams of the accounts runs name, and start does it without waiting for the sweep', async () => {
+test('start opens the streams of the accounts runs name without waiting for the sweep', async () => {
   const { wiring, broker } = await setup()
-  await wiring.jobs!.sweep('close')
+  wiring.start()
+  await tick()
   expect(broker.streams).toHaveLength(1)
   await wiring.stop()
-
-  const second = await setup()
-  second.wiring.start()
-  await tick()
-  expect(second.broker.streams).toHaveLength(1)
-  await second.wiring.stop()
 })
 
 test('a notice reads the account through the sweeps and stop closes the stream', async () => {

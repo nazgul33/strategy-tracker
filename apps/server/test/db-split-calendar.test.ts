@@ -88,21 +88,7 @@ describeIf('split calendar repository (db)', () => {
       expect(await bars().tickers.get(ticker())).toBeNull()
     })
 
-    test('release clears it', async () => {
-      const t = await heldTicker()
-      await bars().tickers.markAsked(t)
-      await bars().tickers.release(t)
-      expect((await row(t)).askedAt).toBeNull()
-    })
-
-    test('restart clears it', async () => {
-      const t = await heldTicker()
-      await bars().tickers.markAsked(t)
-      expect(await bars().restart(t, '2026-12-16')).toBe('restarted')
-      expect((await row(t)).askedAt).toBeNull()
-    })
-
-    test('a hold on a ticker that is not held clears an old asked_at; a hold on a held ticker leaves it', async () => {
+    test('release clears it; a hold on a ticker that is not held clears an old asked_at, a hold on a held ticker leaves it', async () => {
       const t = await heldTicker()
       await bars().tickers.markAsked(t)
       const at = (await row(t)).askedAt
@@ -111,6 +97,7 @@ describeIf('split calendar repository (db)', () => {
       expect((await row(t)).askedAt).toBe(at)
       // an old stamp on a ticker that is not held (the row as it is when the stamp was never cleared)
       await bars().tickers.release(t)
+      expect((await row(t)).askedAt).toBeNull()
       await scratch!.update(s.priceBarTickers).set({ askedAt: '2026-01-02 03:04:05' }).where(eq(s.priceBarTickers.ticker, t))
       expect((await row(t)).askedAt).not.toBeNull()
       await bars().tickers.hold(t, evidence)
@@ -118,11 +105,13 @@ describeIf('split calendar repository (db)', () => {
       expect((await row(t)).held).toBe(true)
     })
 
-    test('status and get answer restartedOn, null until a restart', async () => {
+    test('restart clears it, and status and get answer restartedOn, null until a restart', async () => {
       const t = await heldTicker()
+      await bars().tickers.markAsked(t)
       expect((await row(t)).restartedOn).toBeNull()
       expect((await bars().tickers.get(t))!.restartedOn).toBeNull()
-      await bars().restart(t, '2026-12-16')
+      expect(await bars().restart(t, '2026-12-16')).toBe('restarted')
+      expect((await row(t)).askedAt).toBeNull()
       expect((await row(t)).restartedOn).toBe('2026-12-16')
       expect((await bars().tickers.get(t))!.restartedOn).toBe('2026-12-16')
     })

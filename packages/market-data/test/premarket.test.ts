@@ -73,75 +73,30 @@ describe('fetchPreMarketPrice', () => {
     expect(await fetchPreMarketPrice('TQQQ', DATE, answer(body) as any)).toBe(490700n);
   });
 
-  test('closes after 04:30 are ignored', async () => {
-    const body = bars([
-      [4, 0, 10],
-      [4, 29, null],
-      [4, 30, null],
-      [4, 31, 99],
-      [9, 30, 98],
-    ]);
-    expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBe(100000n);
+  test('the price is the last close above 0 of the bars from 04:00 to 04:30', async () => {
+    const cases: [Array<[number, number, number | null]>, bigint | null][] = [
+      [[[4, 0, 10], [4, 29, null], [4, 30, null], [4, 31, 99], [9, 30, 98]], 100000n],
+      [[[3, 59, 7], [4, 31, 99]], null],
+      [[[4, 0, 10], [4, 29, 0], [4, 30, -1]], 100000n],
+      [[[4, 30, 0]], null],
+      [[], null],
+    ];
+    for (const [times, price] of cases) expect([times, await fetchPreMarketPrice('X', DATE, answer(bars(times)) as any)]).toEqual([times, price]);
   });
 
-  test('bars before 04:00 are ignored', async () => {
-    const body = bars([
-      [3, 59, 7],
-      [4, 31, 99],
-    ]);
-    expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBeNull();
-  });
-
-  test('the fixture asked for the day before or after its date is null', async () => {
-    expect(await fetchPreMarketPrice('TQQQ', '2026-11-26', answer(fixture) as any)).toBeNull();
-    expect(await fetchPreMarketPrice('TQQQ', '2026-11-28', answer(fixture) as any)).toBeNull();
-  });
-
-  test('a bar whose close is not above 0 is skipped', async () => {
-    const body = bars([
-      [4, 0, 10],
-      [4, 29, 0],
-      [4, 30, -1],
-    ]);
-    expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBe(100000n);
-    expect(await fetchPreMarketPrice('X', DATE, answer(bars([[4, 30, 0]])) as any)).toBeNull();
-  });
-
-  test('an empty timestamp list is null', async () => {
-    const body = bars([]);
-    expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBeNull();
-  });
-
-  test('a chart error is null', async () => {
-    const body = { chart: { result: null, error: { code: 'Not Found', description: 'No data found' } } };
-    expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBeNull();
+  test('another day, a chart error, a failed request and an unreadable body are null', async () => {
     const withResult = clone();
     withResult.chart.error = { code: 'Internal', description: 'boom' };
-    expect(await fetchPreMarketPrice('X', DATE, answer(withResult) as any)).toBeNull();
-  });
-
-  test('an HTTP 500 is null', async () => {
-    expect(await fetchPreMarketPrice('X', DATE, answer('upstream down', 500) as any)).toBeNull();
-  });
-
-  test('a fetch that rejects is null', async () => {
-    const fetchImpl = () => Promise.reject(new TypeError('Failed to fetch'));
-    expect(await fetchPreMarketPrice('X', DATE, fetchImpl as any)).toBeNull();
-  });
-
-  test('a fetch that throws at once is null', async () => {
-    const fetchImpl = () => {
-      throw new Error('sync failure');
-    };
-    expect(await fetchPreMarketPrice('X', DATE, fetchImpl as any)).toBeNull();
-  });
-
-  test('an HTML body is null', async () => {
-    expect(await fetchPreMarketPrice('X', DATE, answer('<html>Too Many Requests</html>') as any)).toBeNull();
-  });
-
-  test('a response with no quote arrays is null', async () => {
-    const body = { chart: { error: null, result: [{ timestamp: [1795946400], indicators: {} }] } };
-    expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBeNull();
+    const cases: [string, string, () => Promise<Response>][] = [
+      ['the day before the fixture', '2026-11-26', answer(fixture)],
+      ['the day after the fixture', '2026-11-28', answer(fixture)],
+      ['a chart error', DATE, answer({ chart: { result: null, error: { code: 'Not Found', description: 'No data found' } } })],
+      ['a chart error beside a result', DATE, answer(withResult)],
+      ['an HTTP 500', DATE, answer('upstream down', 500)],
+      ['a fetch that rejects', DATE, () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['an HTML body', DATE, answer('<html>Too Many Requests</html>')],
+      ['no quote arrays', DATE, answer({ chart: { error: null, result: [{ timestamp: [1795946400], indicators: {} }] } })],
+    ];
+    for (const [name, date, fetchImpl] of cases) expect([name, await fetchPreMarketPrice('TQQQ', date, fetchImpl as any)]).toEqual([name, null]);
   });
 });

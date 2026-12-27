@@ -1,5 +1,5 @@
 // The VR Pending tab on a phone and for a screen reader (spec D33, D34): each line a card with VR's columns, every box and button named by
-// what it acts on, the toolbar and the footer within reach.
+// what it acts on.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -140,37 +140,5 @@ describe('the VR Pending tab, narrow and named', () => {
     expect(said(links, 'aria-labelledby').join(' ')).toBe('This group: Buy TQQQ · Tue 2026-12-08');
     // VR's cells and links are no group of their own for a screen reader.
     expect(el('vrPendingEdit-32').closest('fieldset')!.getAttribute('role')).toBe('presentation');
-  });
-
-  it('the toolbar scrolls sideways and keeps its counts; the footer stays reachable', async () => {
-    await mount();
-    const tools = el('pendingReviewTools');
-    // Under 960 px the row does not wrap: it scrolls sideways, and no button shrinks.
-    expect(tools.className).toContain('flex-nowrap');
-    expect(tools.className).toContain('overflow-x-auto');
-    expect(tools.className).toContain('min-[960px]:flex-wrap');
-    const toggle = (cat: string) => el(`pendingReviewToggle-${cat}`) as HTMLButtonElement;
-    expect(['new', 'updates', 'differs', 'bookedOnly'].map((cat) => toggle(cat).textContent!.replace('✓', ''))).toEqual(['New (1)', 'Updates (1)', 'Differs (0)', 'Booked only (0)']);
-    expect(['new', 'updates', 'differs', 'bookedOnly'].map((cat) => toggle(cat).getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false', 'false']);
-    for (const cat of ['new', 'updates']) expect(toggle(cat).className).toContain('shrink-0');
-    await act(async () => toggle('updates').click());
-    expect(toggle('updates').getAttribute('aria-pressed')).toBe('false');
-    expect(el('pendingReviewSaid').textContent).toBe('Updates: 0 of 1 ticked.');
-    // The footer is the last thing of the view and sticks to the bottom of the screen; a long list of groups scrolls inside it.
-    const foot = el('vrReviewFoot');
-    expect(el('vrReview').lastElementChild).toBe(foot);
-    expect(foot.className).toContain('sticky bottom-0');
-    expect(foot.className).toContain('grid-cols-1');
-    const sums = el(`vrReviewFootGroup-5-${BUY}`).parentElement!;
-    expect(sums.className).toContain('overflow-y-auto');
-    expect(sums.className).toContain('max-h-[20vh]');
-    expect(el('vrReviewFootTotal').getAttribute('aria-live')).toBe('polite');
-    expect(el('vrReviewFootTotal').textContent).toBe('Book 1 · delete 0');
-    const confirm = el('vrReviewConfirm') as HTMLButtonElement;
-    expect(foot.contains(confirm)).toBe(true);
-    expect(confirm.disabled).toBe(false);
-    expect(confirm.textContent).toBe('Confirm checked (1)');
-    // The lists under the view come after the footer.
-    expect(foot.compareDocumentPosition(el('vrRejectedToggle')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

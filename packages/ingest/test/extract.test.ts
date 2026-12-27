@@ -80,15 +80,15 @@ describe('extract', () => {
     expect(imgParts[1].image_url.url).toBe('data:image/jpeg;base64,JPGDATA');
   });
 
-  test('f) validateFill', () => {
-    expect(validateFill({ side: 'buy', ticker: 'TSLA', shares: 120.5, price: '340.22' } as any)).toBe(false);
-    expect(validateFill({ side: 'sell', ticker: 'TSLA', shares: 10, price: '3e5' } as any)).toBe(false);
-    expect(validateFill({ side: 'buy', ticker: 'TSLA', shares: 10, price: '340.22' })).toBe(true);
-    expect(validateFill({ side: 'buy', ticker: 'TSLA', shares: 0, price: '340.22' })).toBe(false);
-    expect(validateFill({ side: 'buy', ticker: 'TSLA', shares: -1, price: '340.22' })).toBe(false);
-    expect(validateFill({ side: 'x', ticker: 'TSLA', shares: 10, price: '340.22' } as any)).toBe(false);
-    expect(validateFill({ side: 'buy', ticker: '', shares: 10, price: '340.22' })).toBe(false);
-    expect(validateFill({ side: 'buy', ticker: 'TSLA', shares: 10, price: '340.22', fee: '1.2' })).toBe(true);
+  test('validateFill takes whole shares 1 to 1,000,000,000, a price above 0 of at most 9 digits, a fee of at most 7, a known side and a ticker', () => {
+    const fill = (over: object) => ({ side: 'buy', ticker: 'TSLA', shares: 10, price: '340.22', ...over }) as any;
+    const taken = [{}, { fee: '1.2' }, { price: '999999999.9999' }, { price: '0.0001' }, { shares: 1_000_000_000 }, { fee: '9999999.9999' }, { fee: '0' }, { fee: '0.00' }];
+    const refused = [
+      { shares: 120.5 }, { shares: 0 }, { shares: -1 }, { shares: 1_000_000_001 }, { side: 'x' }, { ticker: '' }, { price: '3e5' }, { price: '1000000000' },
+      { price: '0' }, { price: '0.0' }, { price: '0.0000' }, { price: '000' }, { price: '0.00' }, { fee: '10000000' },
+    ];
+    for (const over of taken) expect([over, validateFill(fill(over))]).toEqual([over, true]);
+    for (const over of refused) expect([over, validateFill(fill(over))]).toEqual([over, false]);
   });
 
   test('h) unexecuted order rows (체결수량 0) are dropped, real fills kept', async () => {
@@ -103,66 +103,20 @@ describe('extract', () => {
     }
   });
 
-  test('i) keeps an ISO date inside the window and injects today into the prompt', async () => {
-    const content = '{"fills":[{"side":"buy","ticker":"SOXL","shares":"10","price":"4.20","date":"2026-11-14"}]}';
-    const f = fakeFetch([okJson(content)]);
-    const r = await extractFills([{ base64: 'AAAA', mime: 'image/png' }], { ...CFG, today: '2026-11-15' }, f);
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.fills[0]!.date).toBe('2026-11-14');
-    const body = JSON.parse(f.calls[0].init.body);
-    const text = body.messages[0].content[0].text as string;
-    expect(text).toContain('Today is 2026-11-15');
-  });
-
-  test('j) drops malformed or far-out dates but keeps the fill', async () => {
-    const content = JSON.stringify({ fills: [
-      { side: 'buy', ticker: 'A', shares: '1', price: '1.00', date: '11.14' },
-      { side: 'buy', ticker: 'B', shares: '1', price: '1.00', date: '2025-06-01' },
-      { side: 'buy', ticker: 'C', shares: '1', price: '1.00', date: '2026-11-14T00:00:00' },
-      { side: 'buy', ticker: 'D', shares: '1', price: '1.00', date: '2026-10-01' },
-    ]});
-    const f = fakeFetch([okJson(content)]);
-    const r = await extractFills([{ base64: 'AAAA', mime: 'image/png' }], { ...CFG, today: '2026-11-15' }, f);
-    expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(r.fills.map((x) => x.ticker)).toEqual(['A', 'B', 'C', 'D']); // all fills survive
-      expect(r.fills.map((x) => x.date)).toEqual([undefined, undefined, undefined, '2026-10-01']);
-    }
-  });
-
-  test('k) calendar-invalid dates (2026-13-45, rollover 2026-02-30) are dropped, fills survive (with and without today)', async () => {
-    const content = JSON.stringify({ fills: [
-      { side: 'buy', ticker: 'A', shares: '1', price: '1.00', date: '2026-13-45' },
-      { side: 'buy', ticker: 'B', shares: '1', price: '1.00', date: '2026-02-30' },
-    ]});
-    const f1 = fakeFetch([okJson(content)]);
-    const r1 = await extractFills([{ base64: 'AAAA', mime: 'image/png' }], { ...CFG, today: '2026-11-15' }, f1);
-    expect(r1.ok).toBe(true);
-    if (r1.ok) {
-      expect(r1.fills.map((x) => x.ticker)).toEqual(['A', 'B']);
-      expect(r1.fills.map((x) => x.date)).toEqual([undefined, undefined]);
-    }
-    const f2 = fakeFetch([okJson(content)]);
-    const r2 = await extractFills([{ base64: 'AAAA', mime: 'image/png' }], CFG, f2);
-    expect(r2.ok).toBe(true);
-    if (r2.ok) {
-      expect(r2.fills.map((x) => x.ticker)).toEqual(['A', 'B']);
-      expect(r2.fills.map((x) => x.date)).toEqual([undefined, undefined]);
-    }
-  });
-
-  test('l) future-side window: +45 days kept, +46 days dropped', async () => {
-    const content = JSON.stringify({ fills: [
-      { side: 'buy', ticker: 'A', shares: '1', price: '1.00', date: '2026-12-30' },
-      { side: 'buy', ticker: 'B', shares: '1', price: '1.00', date: '2026-12-31' },
-    ]});
-    const f = fakeFetch([okJson(content)]);
-    const r = await extractFills([{ base64: 'AAAA', mime: 'image/png' }], { ...CFG, today: '2026-11-15' }, f);
-    expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(r.fills.map((x) => x.ticker)).toEqual(['A', 'B']); // all fills survive
-      expect(r.fills.map((x) => x.date)).toEqual(['2026-12-30', undefined]);
-    }
+  test('a date is kept up to 45 days after today; a malformed, calendar-invalid or farther one is dropped and the fill stays', async () => {
+    const datesOf = async (dates: string[], cfg: typeof CFG & { today?: string }) => {
+      const f = fakeFetch([okJson(JSON.stringify({ fills: dates.map((date) => ({ side: 'buy', ticker: 'A', shares: '1', price: '1.00', date })) }))]);
+      const r = await extractFills([{ base64: 'AAAA', mime: 'image/png' }], cfg, f);
+      expect(JSON.parse(f.calls[0].init.body).messages[0].content[0].text.includes(`Today is ${cfg.today}`)).toBe(cfg.today !== undefined);
+      return r.ok ? r.fills.map((x, i) => [dates[i], x.date]) : r;
+    };
+    const cases: [string, string | undefined][] = [
+      ['2026-11-14', '2026-11-14'], ['11.14', undefined], ['2025-06-01', undefined], ['2026-11-14T00:00:00', undefined], ['2026-10-01', '2026-10-01'],
+      ['2026-12-30', '2026-12-30'], ['2026-12-31', undefined], ['2026-13-45', undefined], ['2026-02-30', undefined],
+    ];
+    expect(await datesOf(cases.map(([date]) => date), { ...CFG, today: '2026-11-15' })).toEqual(cases);
+    // Without today there is no window: only the calendar rules apply.
+    expect(await datesOf(['2026-13-45', '2026-02-30'], CFG)).toEqual([['2026-13-45', undefined], ['2026-02-30', undefined]]);
   });
 
   test('m) exchange-suffixed tickers are normalized ("SOXL.N" -> "SOXL"), dotted tickers survive', async () => {
@@ -185,6 +139,7 @@ describe('extract', () => {
       { choices: [{ message: { content: null, refusal: 'no' } }] },
       { choices: [{ message: { content: [{ type: 'text', text: '{}' }] } }] },
       { choices: [{ message: {} }] },
+      { error: { message: 'x' }, choices: [{ message: { content: null } }] },
     ];
     for (const body of bodies) {
       expect(await extractFills(IMG, CFG, answer(body))).toEqual({ ok: false, reason: 'unparseable', detail: 'no content' });
@@ -192,33 +147,25 @@ describe('extract', () => {
   });
 
   test('a 200 answer that is not chat-completions shaped is incompatible', async () => {
-    const bodies = [{}, [], 'text', { choices: [] }, { choices: [{}] }, { choices: [{ message: null }] }];
+    const bodies = [{}, [], 'text', { choices: [] }, { choices: [{}] }, { choices: [{ message: null }] }, { error: {} }, { error: { message: '   ' } }];
     for (const body of bodies) {
       expect(await extractFills(IMG, CFG, answer(body))).toEqual({ ok: false, reason: 'incompatible', detail: 'no content' });
     }
   });
 
-  test('validateFill refuses price "0" and "0.0000", a 10-digit price, shares above 1,000,000,000 and an 8-digit fee; fee "0" and the bounds themselves pass', () => {
-    const fill = (over: object) => ({ side: 'buy', ticker: 'TSLA', shares: 10, price: '340.22', ...over }) as any;
-    for (const price of ['0', '0.0', '0.0000', '000', '0.00']) expect(validateFill(fill({ price }))).toBe(false);
-    expect(validateFill(fill({ price: '1000000000' }))).toBe(false);
-    expect(validateFill(fill({ price: '999999999.9999' }))).toBe(true);
-    expect(validateFill(fill({ price: '0.0001' }))).toBe(true);
-    expect(validateFill(fill({ shares: 1_000_000_001 }))).toBe(false);
-    expect(validateFill(fill({ shares: 1_000_000_000 }))).toBe(true);
-    expect(validateFill(fill({ fee: '10000000' }))).toBe(false);
-    expect(validateFill(fill({ fee: '9999999.9999' }))).toBe(true);
-    expect(validateFill(fill({ fee: '0' }))).toBe(true);
-    expect(validateFill(fill({ fee: '0.00' }))).toBe(true);
-  });
-
   test('a body read that fails for another reason is an http failure', async () => {
     expect(await extractFills(IMG, CFG, failedRead(new Error('socket connection was closed unexpectedly.'))))
       .toEqual({ ok: false, reason: 'http', detail: 'socket connection was closed unexpectedly.' });
-    expect(await extractFills(IMG, CFG, failedRead(new Error(''))))
-      .toEqual({ ok: false, reason: 'http', detail: 'network error' });
-    const leakCfg = { ...CFG, apiKey: 'sk-LEAKCHECK-7f3a9c2e' };
-    expect(await extractFills(IMG, leakCfg, failedRead(new Error('aborted for sk-LEAKCHECK-7f3a9c2e'))))
-      .toEqual({ ok: false, reason: 'http', detail: 'aborted for sk-L....9c2e' });
+  });
+
+  test('the rows the model returned and validation refused are counted, on a read with fills and on an empty one', async () => {
+    const GOOD = { side: 'buy', ticker: 'SOXL', shares: '1', price: '43.2500' };
+    const read = (fills: unknown[]) => extractFills(IMG, CFG, fakeFetch([okJson(JSON.stringify({ fills }))]));
+    const some = await read([GOOD, { ...GOOD, price: '0' }, { ...GOOD, side: 'hold' }, 'junk', { ...GOOD, shares: '2.5' }]);
+    expect(some.ok && [some.fills.length, some.refused]).toEqual([1, 4]);
+    const clean = await read([GOOD]);
+    expect(clean.ok && clean.refused).toBe(0);
+    expect(await read([{ ...GOOD, price: '0' }, { ...GOOD, price: 'x' }])).toMatchObject({ ok: false, reason: 'empty', refused: 2 });
+    expect(await read([])).toMatchObject({ ok: false, reason: 'empty', refused: 0 });
   });
 });

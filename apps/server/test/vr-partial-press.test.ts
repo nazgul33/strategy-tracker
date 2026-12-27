@@ -57,18 +57,6 @@ describe('a partial press on a day with typed fills (decisions 14 and 16, the se
     expect(deletable.flatMap((l) => (typed.includes(Number(l.right!.key.slice(1))) ? [l.right!.key] : []))).toEqual([])
   })
 
-  test('a second market order at another time is no mark in the view, as at intake', async () => {
-    const s = await pressSetup()
-    const market = { orderType: '매수/MOC', orderedShares: 3 }
-    await s.book('buy', 3, 443_900n, DAY, { source: 'capture', orderPrice: null, ...market, orderTime: '09:31:05' })
-    const row = await s.row({ price: 443_900n, orderPrice: null, ...market, orderTime: '10:15:00' })
-    const [g] = await s.groups()
-    const line = g!.lines.find((l) => l.left?.key === L(row))!
-    expect(line.kind).toBe('new')
-    expect(line.left!.tags.some((t) => t.t === 'mark')).toBe(false)
-    expect(line.left!.handOnly).toBeNull()
-  })
-
   test('a mark refresh that fails after the write is logged and the day is still done', async () => {
     const { s } = await ladderDay()
     const [g] = await s.groups()

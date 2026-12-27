@@ -26,13 +26,17 @@ async function setup(opts: { env?: { visionBaseUrl?: string; visionModel?: strin
 }
 
 describe('POST /api/settings/vision-test', () => {
-  test('with no URL or model after merging: not-configured, and no call', async () => {
-    const { post, calls } = await setup()
+  test("with no URL or model after merging, also after an explicit '' over a stored one: not-configured, and no call", async () => {
+    const { f, post, calls } = await setup()
     const res = await post({})
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: false, reason: 'not-configured' })
     expect((await (await post({ visionBaseUrl: 'http://h/v1' })).json())).toEqual({ ok: false, reason: 'not-configured' })
     expect((await (await post({ visionModel: 'm' })).json())).toEqual({ ok: false, reason: 'not-configured' })
+    f.settings.visionBaseUrl = 'http://db/v1'
+    f.settings.visionModel = 'db-model'
+    expect(await (await post({ visionModel: '' })).json()).toEqual({ ok: false, reason: 'not-configured' })
+    expect(await (await post({ visionBaseUrl: '' })).json()).toEqual({ ok: false, reason: 'not-configured' })
     expect(calls).toEqual([])
   })
 
@@ -81,22 +85,15 @@ describe('POST /api/settings/vision-test', () => {
     ])
   })
 
-  test("an explicit '' with no environment value is not-configured, and no call is made", async () => {
-    const { f, post, calls } = await setup()
-    f.settings.visionBaseUrl = 'http://db/v1'
-    f.settings.visionModel = 'db-model'
-    expect(await (await post({ visionModel: '' })).json()).toEqual({ ok: false, reason: 'not-configured' })
-    expect(await (await post({ visionBaseUrl: '' })).json()).toEqual({ ok: false, reason: 'not-configured' })
-    expect(calls).toEqual([])
-  })
-
-  test('a stored or environment key is masked in the detail too', async () => {
+  test('a refusal is http with the masked one-line detail, status 200, for a typed, stored or environment key', async () => {
     const key = 'sk-LONGSECRETKEY-9c2e'
     const reply = () => new Response(JSON.stringify({ error: { message: `invalid key ${key}` } }), { status: 401 })
-    for (const kind of ['env', 'stored'] as const) {
-      const { f, post } = await setup({ env: { visionBaseUrl: 'http://env/v1', visionModel: 'm', ...(kind === 'env' ? { visionApiKey: key } : {}) }, reply })
+    for (const kind of ['typed', 'env', 'stored'] as const) {
+      const { f, post, calls } = await setup({ env: { visionBaseUrl: 'http://env/v1', visionModel: 'm', ...(kind === 'env' ? { visionApiKey: key } : {}) }, reply })
       if (kind === 'stored') f.settings.visionApiKey = key
-      const text = await (await post({})).text()
+      const res = await post(kind === 'typed' ? { visionApiKey: key } : {})
+      expect([kind, res.status, calls[0]!.auth]).toEqual([kind, 200, `Bearer ${key}`])
+      const text = await res.text()
       expect(JSON.parse(text)).toEqual({ ok: false, reason: 'http', detail: 'http 401: invalid key sk-L....9c2e' })
       expect(text).not.toContain(key)
     }
@@ -112,18 +109,6 @@ describe('POST /api/settings/vision-test', () => {
     expect(saved).toEqual([])
     await post({})
     expect(calls[1]!.auth).toBeNull()
-  })
-
-  test('a refusal is http with the masked one-line detail, status 200', async () => {
-    const key = 'sk-LONGSECRETKEY-9c2e'
-    const { post } = await setup({
-      env: { visionBaseUrl: 'http://env/v1', visionModel: 'm' },
-      reply: () => new Response(JSON.stringify({ error: { message: `invalid key ${key}` } }), { status: 401 }),
-    })
-    const res = await post({ visionApiKey: key })
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body).toEqual({ ok: false, reason: 'http', detail: 'http 401: invalid key sk-L....9c2e' })
   })
 
   test('a 200 that is not JSON is incompatible', async () => {

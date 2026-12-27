@@ -43,49 +43,29 @@ describe('Modal focus behaviour', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('closes only the last dialog in document order on Escape when two are mounted', async () => {
-    const closed: string[] = [];
-    await act(async () =>
-      root.render(
-        d(
-          'div',
-          null,
-          d(Modal, { title: 'First', onClose: () => closed.push('first'), children: d('button', null, 'a') }),
-          d(Modal, { title: 'Second', onClose: () => closed.push('second'), children: d('button', null, 'b') }),
-        ),
-      ),
-    );
-    expect(dialogCount()).toBe(2);
-    const [firstDialog, secondDialog] = Array.from(document.querySelectorAll('[role=dialog]'));
-    expect(firstDialog!.closest('[inert]')).not.toBeNull();
-    expect(secondDialog!.closest('[inert]')).toBeNull();
-
-    press(document.body, 'Escape');
-
-    expect(closed).toEqual(['second']);
-  });
-
   // A result popup can arrive (after a request) while another dialog is open, and
   // sit earlier in the document: the one that opened last is the one in use.
-  it('a dialog that opens later but earlier in the document owns Escape and stays reachable', async () => {
+  it.each([
+    ['closes only the last dialog in document order on Escape when two are mounted', [true], 'Second'],
+    ['a dialog that opens later but earlier in the document owns Escape and stays reachable', [false, true], 'First'],
+  ])('%s', async (_name, renders, owner) => {
     const closed: string[] = [];
     const tree = (withFirst: boolean) =>
       d(
         'div',
         null,
-        withFirst && d(Modal, { key: 'first', title: 'First', onClose: () => closed.push('first'), children: d('button', null, 'a') }),
-        d(Modal, { key: 'second', title: 'Second', onClose: () => closed.push('second'), children: d('button', null, 'b') }),
+        withFirst && d(Modal, { key: 'first', title: 'First', onClose: () => closed.push('First'), children: d('button', null, 'a') }),
+        d(Modal, { key: 'second', title: 'Second', onClose: () => closed.push('Second'), children: d('button', null, 'b') }),
       );
-    await act(async () => root.render(tree(false)));
-    await act(async () => root.render(tree(true)));
-    const [firstDialog, secondDialog] = Array.from(document.querySelectorAll('[role=dialog]'));
-    expect(firstDialog!.getAttribute('aria-label')).toBe('First');
-    expect(firstDialog!.closest('[inert]')).toBeNull();
-    expect(secondDialog!.closest('[inert]')).not.toBeNull();
+    for (const withFirst of renders) await act(async () => root.render(tree(withFirst)));
+    expect(dialogCount()).toBe(2);
+    const dialogs = Array.from(document.querySelectorAll('[role=dialog]'));
+    expect(dialogs.map((el) => el.getAttribute('aria-label'))).toEqual(['First', 'Second']);
+    expect(dialogs.map((el) => el.closest('[inert]') === null)).toEqual([owner === 'First', owner === 'Second']);
 
     press(document.body, 'Escape');
 
-    expect(closed).toEqual(['first']);
+    expect(closed).toEqual([owner]);
   });
 
   // StrictMode (main.tsx) simulates an unmount and re-mount on mount; the
@@ -162,11 +142,15 @@ describe('Modal focus behaviour', () => {
     }
   });
 
-  it('an inner dialog makes the rest of the outer one inert, and gives it back on close', async () => {
+  it('an inner dialog makes the rest of the outer one inert, and gives it and its focus back on close', async () => {
     await show();
     const openInner = Array.from(topPanel().querySelectorAll('button')).find((b) => b.textContent === 'Open inner')!;
+    // A keyboard user would have tabbed to the control before opening the
+    // inner dialog; focus() is what the trigger looks like at that point.
     await focus(openInner);
     await click(openInner);
+    expect(dialogCount()).toBe(2);
+    expect(document.activeElement).toBe(byTestId('inner'));
     expect(inertOutside(byTestId('first'))).toBe(true);
     expect(inertOutside(openInner)).toBe(true);
     expect(inertOutside(byTestId('inner'))).toBe(false);
@@ -174,6 +158,7 @@ describe('Modal focus behaviour', () => {
 
     press(document.body, 'Escape');
     expect(dialogCount()).toBe(1);
+    expect(document.activeElement).toBe(openInner);
     expect(inertOutside(byTestId('first'))).toBe(false);
     expect(inertOutside(byId('opener'))).toBe(true);
 
@@ -207,15 +192,6 @@ describe('Modal focus behaviour', () => {
       window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     });
     expect(calls).toBe(1);
-  });
-
-  it('keeps the header close button in the tab order', async () => {
-    await show();
-    const close = headerClose(topPanel());
-    // Shift-Tab backwards from the body's first control lands on the ✕.
-    await focus(byTestId('first'));
-    press(byTestId('first'), 'Tab', true);
-    expect(document.activeElement).toBe(close);
   });
 });
 

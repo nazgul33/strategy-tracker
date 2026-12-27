@@ -74,17 +74,13 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
       await mount();
     };
 
-    it('shows the price and the order price in full and a fee of $0.00 instead of auto', async () => {
-      await mountFine();
+    it("shows the price, the order price and a possible duplicate's price in full, and a fee of $0.00 instead of auto", async () => {
+      await mountFine({ ...VR_PENDING_FINE, dupPrice: '443912' });
       const figures = [...elementByTestId(`vrReviewSide-${BUY}#L35`).querySelectorAll('[data-fig]')].map((el) => el.textContent);
       expect(figures).toEqual(['$44.3912', '3', '$44.3912', '$0.00']);
+      expect(byId('vrPendingDup-35')!.textContent).toBe('possible duplicate of a fill at $44.3912 (booked, waiting or rejected)');
       await h.clickId('vrPendingEdit-35');
       expect(h.value('vrPendingOrderPriceInput')).toBe('44.3912');
-    });
-
-    it("shows a possible duplicate's price in full", async () => {
-      await mountFine({ ...VR_PENDING_FINE, dupPrice: '443912' });
-      expect(byId('vrPendingDup-35')!.textContent).toBe('possible duplicate of a fill at $44.3912 (booked, waiting or rejected)');
     });
 
     it("an impossible price cites the row's own order price, not the one of the mark", async () => {
@@ -136,15 +132,6 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
       expect(changed).toBe(1);
     });
 
-    it('an edited group reads differently, so it opens again with New on', async () => {
-      await act(async () => box(BUY, 'L32').click());
-      expect(box(BUY, 'L32').checked).toBe(true);
-      view.body = vrViewOf(VR_PENDING.map((r) => (r.id === 31 ? { ...r, shares: 4, edited: true } : r)));
-      await h.clickId('vrPendingEdit-31');
-      await h.submit();
-      expect(box(BUY, 'L31').checked).toBe(true);
-      expect(box(BUY, 'L32').checked).toBe(false);
-    });
   });
 
   describe('a dialog whose row was decided elsewhere', () => {
@@ -162,12 +149,21 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
       expect(lines()).toEqual(['L32', 'L33', 'L34']);
     });
 
-    it('a save answered 500 keeps the dialog open, and closing it reads the view again and reports the change', async () => {
-      put.status = 500;
-      put.json = { error: 'boom' };
+    it.each([
+      [
+        'answered 500',
+        SERVER_ERROR,
+        () => {
+          put.status = 500;
+          put.json = { error: 'boom' };
+        },
+      ],
+      ['that never got an answer', OFFLINE, () => goOffline('PUT', '/pending/')],
+    ])('a save %s keeps the dialog open, and closing it reads the view again and reports the change', async (_name, text, fail) => {
       await h.clickId('vrPendingEdit-31');
+      fail();
       await h.submit();
-      expect(h.errorText()).toBe(SERVER_ERROR);
+      expect(h.errorText()).toBe(text);
       expect(h.dialogOpen()).toBe(true);
       expect(changed).toBe(0);
       const before = view.gets;
@@ -175,29 +171,6 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
       expect(h.dialogOpen()).toBe(false);
       expect(view.gets).toBe(before + 1);
       expect(changed).toBe(1);
-    });
-
-    it('a save that never got an answer does the same', async () => {
-      await h.clickId('vrPendingEdit-31');
-      goOffline('PUT', '/pending/');
-      await h.submit();
-      expect(h.errorText()).toBe(OFFLINE);
-      expect(h.dialogOpen()).toBe(true);
-      const before = view.gets;
-      await h.click('Cancel');
-      expect(view.gets).toBe(before + 1);
-      expect(changed).toBe(1);
-    });
-
-    it('does not read again when the dialog is closed after another kind of error', async () => {
-      put.status = 422;
-      put.json = { error: 'invalid-price' };
-      await h.clickId('vrPendingEdit-31');
-      await h.submit();
-      const before = view.gets;
-      await h.click('Cancel');
-      expect(view.gets).toBe(before);
-      expect(changed).toBe(0);
     });
   });
 });

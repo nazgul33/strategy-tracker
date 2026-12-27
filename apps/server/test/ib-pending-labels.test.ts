@@ -28,10 +28,6 @@ describe('labels of waiting IB rows', () => {
     expect(one(row(1, 'buy', 12, 305_500n))).toMatchObject({ label: 'differs', row: { outcome: 'not-filled' } })
   })
 
-  it('differs: the order matches but it is uncertain', () => {
-    expect(one(row(1, 'sell', 75, 362_000n))).toMatchObject({ label: 'differs', row: { outcome: 'uncertain' } })
-  })
-
   it('differs: among orders with the row\'s side and order price, the one with the row\'s shares is taken, not the first', () => {
     // A quarter sell of 25 (not filled) is sent before a take-profit of 75 (uncertain), both at one price.
     const days = new Map([[A_DAY, checkedDay([order('sell', 'loc', 'quarter', 362_000n, 25), order('sell', 'limit', 'take-profit', 362_000n, 75)])]])

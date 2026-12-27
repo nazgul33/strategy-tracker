@@ -21,16 +21,10 @@ describe('POST /api/vr/runs', () => {
     expect(s.f.vr.runs[0]).toMatchObject({ g: 20, formula: 'basic', bandPpm: 100_000, spendLimitPpm: 0, cycleDepositCents: -5_000, costPpm: 0, initialVCents: 300_000 })
   })
 
-  test('a name of 128 characters and a ticker of 16 are accepted', async () => {
+  test('a name of 128 characters, a ticker of 16 and cash 1 without initial stock are accepted', async () => {
     const s = await vrSetup()
-    expect((await s.req('POST', '/api/vr/runs', { ...BASE, name: 'n'.repeat(128), ticker: 'T'.repeat(16) })).status).toBe(201)
-    expect(s.f.vr.runs[0]).toMatchObject({ name: 'n'.repeat(128), ticker: 'T'.repeat(16) })
-  })
-
-  test('cash 1 without initial stock creates the run', async () => {
-    const s = await vrSetup()
-    expect((await s.req('POST', '/api/vr/runs', { ...BASE, cashCents: 1 })).status).toBe(201)
-    expect(s.f.vr.runs[0]).toMatchObject({ initialVCents: 0 })
+    expect((await s.req('POST', '/api/vr/runs', { name: 'n'.repeat(128), ticker: 'T'.repeat(16), cashCents: 1 })).status).toBe(201)
+    expect(s.f.vr.runs[0]).toMatchObject({ name: 'n'.repeat(128), ticker: 'T'.repeat(16), initialVCents: 0 })
   })
 
   test('a ticker \' tqqq\' is stored as \'TQQQ\', and a blank one is invalid', async () => {
@@ -51,13 +45,13 @@ describe('POST /api/vr/runs', () => {
     ['cashCents', { cashCents: 2_147_483_648 }], ['name', { name: 'x'.repeat(129) }], ['ticker', { ticker: 'x'.repeat(17) }],
     ['costPpm', { costPpm: 5 }], ['costPpm', { costPpm: 1_000_010 }],
   ]
-  for (const [field, patch] of bad) {
-    test(`rejects a bad ${field}: ${JSON.stringify(patch)}`, async () => {
-      const s = await vrSetup()
-      expect(await s.req('POST', '/api/vr/runs', { ...BASE, ...patch })).toEqual({ status: 400, body: { error: `invalid ${field}` } })
-      expect(s.f.vr.runs).toHaveLength(0)
-    })
-  }
+  test('a bad field is a 400 that names it, and no run is stored', async () => {
+    const s = await vrSetup()
+    for (const [field, patch] of bad) {
+      expect([patch, await s.req('POST', '/api/vr/runs', { ...BASE, ...patch })]).toEqual([patch, { status: 400, body: { error: `invalid ${field}` } }])
+      expect([patch, s.f.vr.runs.length]).toEqual([patch, 0])
+    }
+  })
 
   test('a name held by an MR run or another VR run is a 409', async () => {
     const s = await vrSetup()
@@ -187,14 +181,18 @@ describe('POST /api/vr/runs/:id/settings', () => {
     expect(s.f.vr.runs[0]).toMatchObject({ g: 10, formula: 'skill' })
   })
 
-  for (const [field, patch] of [['g', { g: 0 }], ['formula', { formula: 'x' }], ['bandPpm', { bandPpm: 0 }], ['spendLimitPpm', { spendLimitPpm: -1 }], ['cycleDepositCents', { cycleDepositCents: 0.5 }]] as const) {
-    test(`a bad ${field} is a 400 and changes nothing`, async () => {
-      const s = await vrSetup()
-      const id = await newVrRun(s)
-      expect(await s.req('POST', `/api/vr/runs/${id}/settings`, { ...full, ...patch })).toEqual({ status: 400, body: { error: `invalid ${field}` } })
-      expect(s.f.vr.runs[0]).toMatchObject({ g: 10, formula: 'skill' })
-    })
-  }
+  test('a bad field, or a body with none of the settings, is a 400 and changes nothing', async () => {
+    const s = await vrSetup()
+    const id = await newVrRun(s)
+    const bodies: [string, Record<string, unknown>][] = [
+      ['g', { ...full, g: 0 }], ['formula', { ...full, formula: 'x' }], ['bandPpm', { ...full, bandPpm: 0 }],
+      ['spendLimitPpm', { ...full, spendLimitPpm: -1 }], ['cycleDepositCents', { ...full, cycleDepositCents: 0.5 }], ['settings', {}],
+    ]
+    for (const [field, body] of bodies) {
+      expect(await s.req('POST', `/api/vr/runs/${id}/settings`, body)).toEqual({ status: 400, body: { error: `invalid ${field}` } })
+      expect([field, s.f.vr.runs[0]!.g, s.f.vr.runs[0]!.formula]).toEqual([field, 10, 'skill'])
+    }
+  })
 
   test('a field the body leaves out keeps the stored value, even one another save changed since the form was read', async () => {
     const s = await vrSetup()
@@ -202,13 +200,6 @@ describe('POST /api/vr/runs/:id/settings', () => {
     expect(await s.req('POST', `/api/vr/runs/${id}/settings`, { cycleDepositCents: 7_000 })).toEqual({ status: 204, body: null })
     expect(await s.req('POST', `/api/vr/runs/${id}/settings`, { g: 20 })).toEqual({ status: 204, body: null })
     expect(s.f.vr.runs[0]).toMatchObject({ g: 20, formula: 'skill', bandPpm: 150_000, spendLimitPpm: 500_000, cycleDepositCents: 7_000 })
-  })
-
-  test('a body with none of the settings is a 400 and changes nothing', async () => {
-    const s = await vrSetup()
-    const id = await newVrRun(s)
-    expect(await s.req('POST', `/api/vr/runs/${id}/settings`, {})).toEqual({ status: 400, body: { error: 'invalid settings' } })
-    expect(s.f.vr.runs[0]).toMatchObject({ g: 10, formula: 'skill' })
   })
 })
 

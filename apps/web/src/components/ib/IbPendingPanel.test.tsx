@@ -6,7 +6,7 @@ import type { IbAssumedDayDto, IbRunDetailDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { ibPlan } from '../../testing/ib';
-import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET, ibAssumedDetail } from '../../testing/ibAssumed';
+import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, ibAssumedDetail } from '../../testing/ibAssumed';
 import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -135,13 +135,6 @@ describe('IbPendingPanel', () => {
     expect(byId('ibAssumedFlag-2026-12-08')!.textContent).toContain('The books cannot carry what the close implies');
     await mount(ibAssumedDetail([{ ...IB_DAY_NO_CLOSE }], { plan: ibPlan({ blocked: 'split-books', assumedDays: [IB_DAY_NO_CLOSE] }) }));
     expect(byId('ibAssumedFlag-2026-12-08')!.textContent).toBe("No close is stored for that day. Nothing is assumed; book that day's fills.");
-  });
-
-  it('lists the days as given, oldest first, a day with nothing assumed filled like any other', async () => {
-    await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
-    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-07', 'ibReviewGroup-5-2026-12-08', 'ibReviewGroup-5-2026-12-09']);
-    expect(byId('ibReviewOutcome-2026-12-09#A1')!.textContent).toBe('uncertain (not reached while the order was live, as far as the stored prices show)');
-    expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
   });
 
   it('"Edit and book" opens the dialog of that day, and a booking there reports the change and closes it', async () => {

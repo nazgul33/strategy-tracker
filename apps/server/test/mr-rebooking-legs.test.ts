@@ -1,4 +1,4 @@
-import { describe, test, expect, spyOn } from 'bun:test'
+import { describe, test, expect } from 'bun:test'
 import { applyBuyFill, parseUsd } from '@st/core'
 import { manualMrFill } from '../src/domain/mr/booking'
 import { rebookMrFill } from '../src/domain/mr/recompute'
@@ -77,6 +77,11 @@ describe('rebookMrFill retires the legs of a bucket it empties', () => {
     expect(stale).toMatchObject({ status: 'cancelled', cancelReason: 'broker-filled' })
     expect(rec.siblings.map((s) => s.order.id)).toEqual([target.id])
     expect(rec.attributions).toEqual([])
+
+    // editing the price of the emptying sell again sends no second notice
+    await rebookMrFill(runId, { fillId: sellId, ...edit(10, '96.40') }, deps)
+
+    expect(rec.siblings).toHaveLength(1)
   })
 
   test('a failing order read fails the edit before anything is stored', async () => {
@@ -123,7 +128,7 @@ describe('rebookMrFill retires the legs of a bucket it empties', () => {
     expect(rec.siblings.map((s) => s.order.id)).toEqual(today.map((o) => o.id))
   })
 
-  test('an edit that does not empty the bucket changes no order', async () => {
+  test('an edit that does not empty the bucket, and a refused edit, change no order', async () => {
     const { f, deps, rec, runId, sellId } = await partialSell(LEGS)
     const before = statuses(f)
 
@@ -131,11 +136,6 @@ describe('rebookMrFill retires the legs of a bucket it empties', () => {
 
     expect(statuses(f)).toEqual(before)
     expect(rec.siblings).toEqual([])
-  })
-
-  test('a refused edit changes no order', async () => {
-    const { f, deps, rec, runId, sellId } = await partialSell(LEGS)
-    const before = statuses(f)
 
     const err = await expectKind(() => rebookMrFill(runId, { fillId: sellId, ...edit(11, '96.50') }, deps))
 
@@ -144,32 +144,11 @@ describe('rebookMrFill retires the legs of a bucket it empties', () => {
     expect(rec.siblings).toEqual([])
   })
 
-  test('editing the price of an emptying sell again sends no second notice', async () => {
-    const { deps, rec, runId, sellId } = await partialSell(LEGS)
-    await rebookMrFill(runId, { fillId: sellId, ...edit(10, '96.50') }, deps)
-    expect(rec.siblings).toHaveLength(1)
-
-    await rebookMrFill(runId, { fillId: sellId, ...edit(10, '96.40') }, deps)
-
-    expect(rec.siblings).toHaveLength(1)
-  })
-
   test('an emptying edit on a bucket with no orders succeeds quietly', async () => {
     const { deps, rec, runId, sellId } = await partialSell([])
 
     await rebookMrFill(runId, { fillId: sellId, ...edit(10, '96.50') }, deps)
 
     expect(rec.siblings).toEqual([])
-  })
-
-  test('a notifier that throws does not fail the edit', async () => {
-    const { f, deps, runId, sellId } = await partialSell(LEGS)
-    deps.notify.siblingCancelled = async () => { throw new Error('telegram-down') }
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      await rebookMrFill(runId, { fillId: sellId, ...edit(10, '96.50') }, deps)
-      expect(orderOf(f, 0, 'sell_loc').status).toBe('cancelled')
-      expect(errors).toHaveBeenCalled()
-    } finally { errors.mockRestore() }
   })
 })

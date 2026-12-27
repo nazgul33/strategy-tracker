@@ -1,4 +1,5 @@
-// IbFillsPanel: the badge of a fill's source, and the days a typed fill would settle handed on to the add dialog.
+// IbFillsPanel: the badge of a fill's source, and the days a typed fill would settle handed on to the dialogs. The badges of a cycle day are in
+// IbRunDayDetail.test.tsx.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -42,7 +43,7 @@ describe('IbFillsPanel source and settle warning', () => {
   const badge = (id: number) => document.querySelector(`[data-testid="ibFillSource-${id}"]`);
 
   beforeEach(() => {
-    fills = [fill(31, 'assumed'), fill(32, 'capture'), fill(33, 'manual')];
+    fills = [fill(31, 'assumed'), fill(32, 'capture'), fill(33, 'manual'), fill(34, 'broker')];
     installFetchStub([
       { url: '/cycles', json: IB_CYCLES },
       {
@@ -63,12 +64,14 @@ describe('IbFillsPanel source and settle warning', () => {
     restoreFetch();
   });
 
-  it('marks an assumed fill and a screenshot fill next to the fill, and a typed fill not at all', async () => {
+  it('marks an assumed fill, a screenshot fill and a broker fill next to the fill, and a typed fill not at all', async () => {
     await mount();
     expect(badge(31)!.textContent).toBe('assumed');
     expect(badge(32)!.textContent).toBe('screenshot');
     expect(badge(33)).toBeNull();
-    expect(document.querySelectorAll('[data-testid^="ibFillSource-"]')).toHaveLength(2);
+    expect(badge(34)!.textContent).toBe('broker');
+    expect(badge(34)!.querySelector('span')!.className).toBe(badge(32)!.querySelector('span')!.className);
+    expect(document.querySelectorAll('[data-testid^="ibFillSource-"]')).toHaveLength(3);
     expect(badge(31)!.closest('tr')!.textContent).toContain('2026-12-08');
   });
 
@@ -82,25 +85,22 @@ describe('IbFillsPanel source and settle warning', () => {
       await h.flush();
       expect(badge(31)!.textContent).toBe('가정');
       expect(badge(32)!.textContent).toBe('스크린샷');
+      expect(badge(34)!.textContent).toBe('증권사');
     } finally {
       localStorage.removeItem('st-lang');
     }
   });
 
-  it('hands the days to settle to the add dialog', async () => {
+  it('hands the days to settle to the add and the edit dialogs: a fill moved to a day with assumed fills warns', async () => {
+    const warning = () => document.querySelector('[data-testid="ibFillSettleWarning"]');
     await mount({ warnDays: [{ date: '2026-12-09', assumedFills: 2 }] });
     await h.clickId('ibAddFill');
-    expect(document.querySelector('[data-testid="ibFillSettleWarning"]')!.textContent).toBe(
-      'Booking this settles 2026-12-09: its 2 assumed fills stop counting. To keep them, use Edit and book on the Pending tab.',
-    );
-  });
-
-  it('hands the days to the edit dialog too: a fill moved to a day with assumed fills warns', async () => {
-    await mount({ warnDays: [{ date: '2026-12-09', assumedFills: null }] });
+    expect(warning()!.textContent).toBe('Booking this settles 2026-12-09: its 2 assumed fills stop counting. To keep them, use Edit and book on the Pending tab.');
+    await h.click('Cancel');
     await h.clickId('ibFillEdit-33');
-    expect(document.querySelector('[data-testid="ibFillSettleWarning"]')).toBeNull();
+    expect(warning()).toBeNull();
     await h.type('ibFillDateInput', '2026-12-09');
-    expect(document.querySelector('[data-testid="ibFillSettleWarning"]')!.textContent).toContain('Booking this settles 2026-12-09: nothing will be assumed');
+    expect(warning()!.textContent).toContain('Booking this settles 2026-12-09: its 2 assumed fills stop counting.');
   });
 
   it('hands the settled-by-fills days to the edit and the delete dialogs', async () => {
@@ -117,11 +117,5 @@ describe('IbFillsPanel source and settle warning', () => {
     await h.type('ibFillSharesInput', '2');
     await h.choose('ibFillKindSelect', 'take-profit');
     expect(document.querySelector('[data-testid="ibFillSettleWarning"]')!.textContent).toContain('the take-profit order is not assumed filled');
-  });
-
-  it('shows no warning without days', async () => {
-    await mount();
-    await h.clickId('ibAddFill');
-    expect(document.querySelector('[data-testid="ibFillSettleWarning"]')).toBeNull();
   });
 });

@@ -1,8 +1,10 @@
 // Where focus goes as MrFillDialog moves between its steps, opened — as in the
-// app — from a focused page button (the fills table's Edit).
+// app — from a focused page button (the fills table's Edit). The form and the
+// delete step both ignore Escape, since their buttons carry the meaning.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
 
@@ -14,6 +16,7 @@ const { act } = await import('react');
 const { MrFillDialog } = await import('./FillDialog');
 
 const d = React.createElement;
+const h = vrDialogHelpers(act);
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -125,21 +128,21 @@ describe('MrFillDialog focus', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('the delete step opens with focus on Cancel, not the danger button', async () => {
+  it('opens the delete step with focus on Cancel, and returns focus to the page button after Cancel, then ✕', async () => {
     await openFromEdit();
+    expect(editButton().closest('[inert]')).not.toBeNull();
     await press(button('Delete'));
     expect(focused()).toBe('Cancel');
     expect(document.activeElement).toBe(button('Cancel'));
-  });
-
-  it('returns focus to the page button after Delete, Cancel, then ✕', async () => {
-    await openFromEdit();
-    await press(button('Delete'));
+    expect(editButton().closest('[inert]')).not.toBeNull();
+    expect(button('Cancel').closest('[inert]')).toBeNull();
     await press(button('Cancel'));
     expect(button('Delete')).toBeTruthy(); // back on the form step
+    expect(editButton().closest('[inert]')).not.toBeNull();
     await press(closeX());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(focused()).toBe('Edit');
+    expect(document.querySelector('[inert]')).toBeNull();
   });
 
   it('returns focus to the page button when the delete step is closed with ✕', async () => {
@@ -160,15 +163,15 @@ describe('MrFillDialog focus', () => {
     expect(focused()).toBe('Edit');
   });
 
-  it('leaves nothing inert after the form, the delete step and back again', async () => {
+  it('ignores Escape on the form, keeping the typed value, and on the delete step', async () => {
     await openFromEdit();
-    expect(editButton().closest('[inert]')).not.toBeNull();
+    await h.type('manualSharesInput', '5');
+    await h.pressEscape();
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(h.value('manualSharesInput')).toBe('5');
     await press(button('Delete'));
-    expect(editButton().closest('[inert]')).not.toBeNull();
-    expect(button('Cancel').closest('[inert]')).toBeNull();
-    await press(button('Cancel'));
-    expect(editButton().closest('[inert]')).not.toBeNull();
-    await press(closeX());
-    expect(document.querySelector('[inert]')).toBeNull();
+    await h.pressEscape();
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(button('Delete for real')).toBeTruthy();
   });
 });

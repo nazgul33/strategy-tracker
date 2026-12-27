@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
+import { lookup } from './i18n/catalog';
 import { t, VISION, outcome, view } from './testing/uploadlines';
-import { captureEventLines } from './uploadlines';
+import { captureEventLines, uploadItemLines, uploadRetryable } from './uploadlines';
+
+const ko = (k: string, p?: Record<string, string | number>) => lookup('ko', k, p);
 
 describe('captureEventLines', () => {
   const emptyLine = {
@@ -18,11 +21,8 @@ describe('captureEventLines', () => {
     ]);
   });
 
-  test('rejected', () => {
+  test('a rejected read and an empty one say no fills were found', () => {
     expect(view(captureEventLines(outcome('rejected'), t))).toEqual([emptyLine]);
-  });
-
-  test('bad-extract empty', () => {
     expect(view(captureEventLines({ type: 'bad-extract', reason: 'empty', detail: 'no fills recognized' }, t))).toEqual([emptyLine]);
   });
 
@@ -95,5 +95,22 @@ describe('captureEventLines', () => {
     expect(view(captureEventLines({ type: 'pin-skipped', runId: 1, tickers: ['AAPL', 'TSLA'] }, t))).toEqual([
       { tone: 'info', depth: 0, text: 'Ignored AAPL, TSLA — not the ticker of run #1.', href: undefined },
     ]);
+  });
+
+  test('a screenshot pinned to a closed run is one refusal line naming the run, with no link', () => {
+    expect(view(captureEventLines({ type: 'run-closed', runId: 4, ticker: 'NVDA' }, t))).toEqual([
+      { tone: 'error', depth: 0, text: 'Run #4 NVDA is closed: this screenshot was not read and nothing was added.', href: undefined },
+    ]);
+  });
+
+  test("a screenshot that could not be checked for personal data is one refusal line, the upload item's result, and may be retried", () => {
+    const event = { type: 'not-checked' } as const;
+    expect(view(captureEventLines(event, t))).toEqual([
+      { tone: 'error', depth: 0, text: 'The screenshot could not be checked for personal data, so it was not kept and nothing was added. Upload it again.', href: undefined },
+    ]);
+    expect(view(captureEventLines(event, ko))[0]!.text).toMatch(/개인정보/);
+    expect(uploadItemLines({ events: [event] }, t)).toHaveLength(1);
+    // a second read can answer
+    expect(uploadRetryable({ events: [event] })).toBe(true);
   });
 });

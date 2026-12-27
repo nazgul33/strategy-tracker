@@ -25,11 +25,13 @@ async function setup(opts: { env?: { visionBaseUrl?: string; visionApiKey?: stri
 }
 
 describe('POST /api/settings/vision-models', () => {
-  test('with no URL anywhere: not-configured, and no call', async () => {
-    const { post, calls } = await setup()
+  test("with no URL anywhere, also after an explicit '' over the stored one: not-configured, and no call", async () => {
+    const { f, post, calls } = await setup()
     const res = await post({})
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: false, reason: 'not-configured' })
+    f.settings.visionBaseUrl = 'http://db/v1'
+    expect(await (await post({ visionBaseUrl: '' })).json()).toEqual({ ok: false, reason: 'not-configured' })
     expect(calls).toEqual([])
   })
 
@@ -42,28 +44,17 @@ describe('POST /api/settings/vision-models', () => {
     expect(calls).toEqual([{ url: 'http://db/v1/models', auth: 'Bearer env-key' }])
   })
 
-  test("typed values override after the save's trimming; an empty key keeps the one in effect", async () => {
-    const { post, calls } = await setup({ env: { visionBaseUrl: 'http://env/v1', visionApiKey: 'env-key' } })
+  test("typed values override after the save's trimming; an empty key keeps the one in effect; an explicit '' URL falls to the environment", async () => {
+    const { f, post, calls } = await setup({ env: { visionBaseUrl: 'http://env/v1', visionApiKey: 'env-key' } })
     await post({ visionBaseUrl: '  http://typed/v1//  ', visionApiKey: ' typed-key ' })
     await post({ visionApiKey: '' })
+    f.settings.visionBaseUrl = 'http://db/v1'
+    await post({ visionBaseUrl: '' })
     expect(calls).toEqual([
       { url: 'http://typed/v1/models', auth: 'Bearer typed-key' },
       { url: 'http://env/v1/models', auth: 'Bearer env-key' },
+      { url: 'http://env/v1/models', auth: 'Bearer env-key' },
     ])
-  })
-
-  test("an explicit '' URL falls to the environment", async () => {
-    const { f, post, calls } = await setup({ env: { visionBaseUrl: 'http://env/v1' } })
-    f.settings.visionBaseUrl = 'http://db/v1'
-    await post({ visionBaseUrl: '' })
-    expect(calls.map((c) => c.url)).toEqual(['http://env/v1/models'])
-  })
-
-  test("an explicit '' URL with no environment value is not-configured", async () => {
-    const { f, post, calls } = await setup()
-    f.settings.visionBaseUrl = 'http://db/v1'
-    expect(await (await post({ visionBaseUrl: '' })).json()).toEqual({ ok: false, reason: 'not-configured' })
-    expect(calls).toEqual([])
   })
 
   test('a typed, stored or environment key never appears in the answer', async () => {

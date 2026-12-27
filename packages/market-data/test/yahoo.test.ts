@@ -71,58 +71,33 @@ describe('market-data yahoo', () => {
     expect(r.high).toBe(1_228_700n);
   });
 
-  test('no-data error', async () => {
-    const body = { chart: { error: { code: 'Not Found Data' } } };
-    const fetchImpl = () => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-    await expect(fetchDailyBars('X', '2026-02-01', '2026-02-05', fetchImpl as any)).rejects.toBeInstanceOf(MarketDataError);
-    try {
-      await fetchDailyBars('X', '2026-02-01', '2026-02-05', fetchImpl as any);
-    } catch (e: any) {
-      expect(e.kind).toBe('no-data');
+  test('a failed answer is no-data only when it speaks of the symbol or the range, else http', async () => {
+    const error = (code: string, description?: string) => JSON.stringify({ chart: { result: null, error: { code, ...(description ? { description } : {}) } } });
+    const notFound = error('Not Found', 'No data found, symbol may be delisted');
+    const noRange = error('Bad Request', "Data doesn't exist for startDate = 1420070400, endDate = 1451606400");
+    const daily = (f: typeof fetch) => fetchDailyBars('X', '2026-02-01', '2026-02-05', f);
+    const last = (f: typeof fetch) => fetchLastClose('X', f);
+    const cases: [fetcher: typeof daily | typeof last, status: number, body: string, kind: 'no-data' | 'http'][] = [
+      [daily, 200, error('Not Found Data'), 'no-data'],
+      [last, 200, '{"chart":{"result":[]}}', 'no-data'],
+      [daily, 400, noRange, 'no-data'],
+      // fetchLastClose asks for the last 10 days, so a "the range predates listing" 400 is a real failure there
+      [last, 400, noRange, 'http'],
+      [daily, 404, notFound, 'no-data'],
+      [last, 404, notFound, 'no-data'],
+      // the "Not Found" body is only an answer about the symbol on a 404
+      [daily, 500, notFound, 'http'],
+      [last, 500, notFound, 'http'],
+      [daily, 400, error('Bad Request', 'Invalid input - interval=1d is not supported'), 'http'],
+      [daily, 404, '<html>Not Found</html>', 'http'],
+      [daily, 500, 'err', 'http'],
+      [last, 500, 'err', 'http'],
+    ];
+    for (const [fetcher, status, body, kind] of cases) {
+      const e = await fetcher((() => Promise.resolve(new Response(body, { status }))) as any).then(() => null, (x) => x);
+      expect(e).toBeInstanceOf(MarketDataError);
+      expect([status, body, e.kind]).toEqual([status, body, kind]);
     }
-    // empty result
-    const body2 = { chart: { result: [] } };
-    const fetchImpl2 = () => Promise.resolve(new Response(JSON.stringify(body2), { status: 200 }));
-    await expect(fetchLastClose('X', fetchImpl2 as any)).rejects.toMatchObject({ kind: 'no-data' });
-  });
-
-  test('http error', async () => {
-    const fetchImpl = () => Promise.resolve(new Response('err', { status: 500 }));
-    await expect(fetchDailyBars('X', '2026-02-01', '2026-02-05', fetchImpl as any)).rejects.toMatchObject({ kind: 'http' });
-    await expect(fetchLastClose('X', fetchImpl as any)).rejects.toMatchObject({ kind: 'http' });
-  });
-
-  test('a 400 whose error says the data does not exist for the range is no-data', async () => {
-    const body = `{"chart":{"result":null,"error":{"code":"Bad Request","description":"Data doesn't exist for startDate = 1420070400, endDate = 1451606400"}}}`;
-    const fetchImpl = () => Promise.resolve(new Response(body, { status: 400 }));
-    await expect(fetchDailyBars('ABNB', '2015-01-01', '2015-12-31', fetchImpl as any)).rejects.toMatchObject({ kind: 'no-data' });
-  });
-
-  test('any other non-OK response is still an http error', async () => {
-    const respond = (body: string, status: number) => () => Promise.resolve(new Response(body, { status }));
-    const badInterval = `{"chart":{"result":null,"error":{"code":"Bad Request","description":"Invalid input - interval=1d is not supported"}}}`;
-    await expect(fetchDailyBars('X', '2026-02-01', '2026-02-05', respond(badInterval, 400) as any)).rejects.toMatchObject({ kind: 'http' });
-    await expect(fetchDailyBars('X', '2026-02-01', '2026-02-05', respond('upstream down', 500) as any)).rejects.toMatchObject({ kind: 'http' });
-    await expect(fetchDailyBars('X', '2026-02-01', '2026-02-05', respond('<html>Not Found</html>', 404) as any)).rejects.toMatchObject({ kind: 'http' });
-  });
-
-  test("Yahoo's 404 for an unknown or delisted symbol is no-data, for bars and for the last close", async () => {
-    const notFound = `{"chart":{"result":null,"error":{"code":"Not Found","description":"No data found, symbol may be delisted"}}}`;
-    const fetchImpl = () => Promise.resolve(new Response(notFound, { status: 404 }));
-    await expect(fetchDailyBars('ZZZZQ', '2026-02-01', '2026-02-05', fetchImpl as any)).rejects.toMatchObject({ kind: 'no-data' });
-    await expect(fetchLastClose('ZZZZQ', fetchImpl as any)).rejects.toMatchObject({ kind: 'no-data' });
-  });
-
-  test('the no-data exemptions stay narrow: last close keeps a 400 as http, and "Not Found" only rescues a 404', async () => {
-    // fetchLastClose asks for the last 10 days, so a "the range predates listing" 400 is a real failure there
-    const notListed = `{"chart":{"result":null,"error":{"code":"Bad Request","description":"Data doesn't exist for startDate = 1420070400, endDate = 1451606400"}}}`;
-    const lastCloseFetch = () => Promise.resolve(new Response(notListed, { status: 400 }));
-    await expect(fetchLastClose('ABNB', lastCloseFetch as any)).rejects.toMatchObject({ kind: 'http' });
-    // the "Not Found" body is only an answer about the symbol on a 404, not on a server error
-    const notFound = `{"chart":{"result":null,"error":{"code":"Not Found","description":"No data found, symbol may be delisted"}}}`;
-    const serve500 = () => Promise.resolve(new Response(notFound, { status: 500 }));
-    await expect(fetchLastClose('X', serve500 as any)).rejects.toMatchObject({ kind: 'http' });
-    await expect(fetchDailyBars('X', '2026-02-01', '2026-02-05', serve500 as any)).rejects.toMatchObject({ kind: 'http' });
   });
 
   test('a provider that cannot be reached is an http error carrying the cause', async () => {

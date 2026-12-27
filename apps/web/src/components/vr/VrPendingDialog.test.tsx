@@ -1,4 +1,5 @@
-// VrPendingDialog: prefill, client checks, the PUT body, focus and worded server errors.
+// VrPendingDialog: prefill, client checks, the PUT body and worded server errors. In the Order price field, absent keeps the stored price,
+// an empty field or 0 clears it.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -6,7 +7,6 @@ import { lookup } from '../../i18n/catalog';
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING } from '../../testing/vr';
 
@@ -71,40 +71,29 @@ describe('VrPendingDialog', () => {
     restoreFetch();
   });
 
-  it('prefills the fields from the row', async () => {
+  it("prefills the fields from the row, a sell's side and price too, and focuses the side select first", async () => {
     await mount();
+    expect(document.activeElement).toBe(elementByTestId('vrPendingSideSelect'));
     expect((elementByTestId('vrPendingSideSelect') as HTMLSelectElement).value).toBe('buy');
     expect(h.value('vrPendingSharesInput')).toBe('3');
     expect(h.value('vrPendingPriceInput')).toBe('44.4000');
     expect(h.value('vrPendingFeeInput')).toBe('0.09');
     expect(h.value('vrPendingDateInput')).toBe('2026-12-08');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Edit waiting fill');
-  });
 
-  it('leaves the fee empty for an automatic fee and shows what it would be as the placeholder', async () => {
-    await mount(VR_PENDING[0]);
-    expect(h.value('vrPendingFeeInput')).toBe('');
-    expect(placeholder('vrPendingFeeInput')).toBe('auto $0.09');
-  });
-
-  it('prefills the side of a sell', async () => {
+    await act(async () => root.render(null));
     await mount(VR_PENDING[2]);
     expect((elementByTestId('vrPendingSideSelect') as HTMLSelectElement).value).toBe('sell');
     expect(h.value('vrPendingPriceInput')).toBe('61.1000');
   });
 
-  it('focuses the side select first', async () => {
-    await mount();
-    expect(document.activeElement).toBe(elementByTestId('vrPendingSideSelect'));
-  });
-
-  it('ignores Escape and keeps the typed values', async () => {
-    await mount();
-    await h.type('vrPendingSharesInput', '7');
-    await h.pressEscape();
-    expect(h.dialogOpen()).toBe(true);
-    expect(h.value('vrPendingSharesInput')).toBe('7');
-    expect(saved).toEqual([]);
+  it('shows an automatic fee as the placeholder of an empty field, and saves the unchanged row without a fee key', async () => {
+    await mount(VR_PENDING[0]);
+    expect(h.value('vrPendingFeeInput')).toBe('');
+    expect(placeholder('vrPendingFeeInput')).toBe('auto $0.09');
+    await h.submit();
+    expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '44.3900', filledOn: '2026-12-08' });
+    expect('fee' in (calls[0]!.body as object)).toBe(false);
   });
 
   it('blocks the request for an unreadable price', async () => {
@@ -138,13 +127,7 @@ describe('VrPendingDialog', () => {
     expect(calls[0]!.body).toEqual({ side: 'sell', shares: 5, price: '1234.50', fee: '0.25', filledOn: '2026-12-07' });
   });
 
-  it('calls onSaved and then onClose, once each, on success', async () => {
-    await mount();
-    await h.submit();
-    expect(saved).toEqual(['saved', 'close']);
-  });
-
-  it('words a server 422 invalid-price, stays open and keeps the typed values', async () => {
+  it('words a server 422 invalid-price, stays open with the typed values, and can retry', async () => {
     put.status = 422;
     put.json = { error: 'invalid-price' };
     await mount();
@@ -154,6 +137,12 @@ describe('VrPendingDialog', () => {
     expect(h.dialogOpen()).toBe(true);
     expect(h.value('vrPendingSharesInput')).toBe('8');
     expect(saved).toEqual([]);
+
+    put.status = 204;
+    put.json = undefined;
+    await h.submit();
+    expect(saved).toEqual(['saved', 'close']);
+    expect(h.errorText()).toBeNull();
   });
 
   it('words a 409 split-held as a refusal: stays open and closing does not report a stale row', async () => {
@@ -165,35 +154,7 @@ describe('VrPendingDialog', () => {
     expect(h.dialogOpen()).toBe(true);
     await h.click('Cancel');
     expect(saved).toEqual(['close']);
-  });
-
-  it('a save that never got an answer shows the message, stays open, and closing it reports a stale row', async () => {
-    await mount();
-    goOffline('PUT', '/pending/');
-    await h.submit();
-    expect(h.errorText()).toBe('Could not reach the server. Check the connection and try again.');
-    expect(h.dialogOpen()).toBe(true);
-    expect(saved).toEqual([]);
-    await h.click('Cancel');
-    expect(saved).toEqual(['stale', 'close']);
-  });
-
-  it('a 404 closes as stale too', async () => {
-    put.status = 404;
-    put.json = { error: 'vr-pending-not-found' };
-    await mount();
-    await h.submit();
-    await h.click('Cancel');
-    expect(saved).toEqual(['stale', 'close']);
-  });
-
-  it('closing after another kind of error does not report a stale row', async () => {
-    put.status = 422;
-    put.json = { error: 'invalid-price' };
-    await mount();
-    await h.submit();
-    await h.click('Cancel');
-    expect(saved).toEqual(['close']);
+    expect(calls).toHaveLength(1);
   });
 
   it('shows a price finer than a cent in full and saves it unchanged', async () => {
@@ -204,30 +165,24 @@ describe('VrPendingDialog', () => {
     expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '44.3912', fee: '0.00', filledOn: '2026-12-08' });
   });
 
-  it('saves a row with no fee unchanged without a fee key', async () => {
+  it('the edit dialog sets, keeps and clears the order price', async () => {
     await mount(VR_PENDING[0]);
-    await h.submit();
-    expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '44.3900', filledOn: '2026-12-08' });
-    expect('fee' in (calls[0]!.body as object)).toBe(false);
-  });
+    expect(h.value('vrPendingOrderPriceInput')).toBe('44.3900');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Order price (optional)');
 
-  it('can retry after an error', async () => {
-    put.status = 422;
-    put.json = { error: 'invalid-price' };
-    await mount();
+    await h.type('vrPendingSharesInput', '4');
     await h.submit();
-    put.status = 204;
-    put.json = undefined;
-    await h.submit();
-    expect(saved).toEqual(['saved', 'close']);
-    expect(h.errorText()).toBeNull();
-  });
+    expect('orderPrice' in (calls[0]!.body as object)).toBe(false);
 
-  it('Cancel closes without a request', async () => {
-    await mount();
-    await h.click('Cancel');
-    expect(calls).toHaveLength(0);
-    expect(saved).toEqual(['close']);
+    calls.reset();
+    await h.type('vrPendingOrderPriceInput', '44.5');
+    await h.submit();
+    expect(calls[0]!.body).toMatchObject({ orderPrice: '44.5' });
+
+    calls.reset();
+    await h.type('vrPendingOrderPriceInput', '');
+    await h.submit();
+    expect(calls[0]!.body).toMatchObject({ orderPrice: '' });
   });
 
   it('a row whose date was not read says that saving confirms the date; a dated row says nothing', async () => {

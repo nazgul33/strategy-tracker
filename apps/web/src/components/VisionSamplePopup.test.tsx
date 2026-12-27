@@ -56,15 +56,13 @@ describe('VisionSamplePopup', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
-    localStorage.removeItem('st-lang');
   });
   afterAll(() => {
     GlobalRegistrator.unregister();
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  async function open(data: VisionSampleReadsDto = READS, lang?: 'ko') {
-    if (lang) localStorage.setItem('st-lang', lang);
+  async function open(data: VisionSampleReadsDto = READS) {
     calls = installFetchStub([
       { url: '/api/vision-reviews/3/sample-reads', json: data },
       { method: 'POST', url: '/api/vision-reviews/3/sample', json: { ok: true } },
@@ -135,12 +133,6 @@ describe('VisionSamplePopup', () => {
     await click(button('Mark as sample'));
     expect(document.querySelector('[role=alert]')!.textContent).toContain('invalid-reads');
     expect([changed, closed]).toEqual([0, 0]);
-  });
-
-  it('its texts are in Korean when the language is Korean', async () => {
-    await open(READS, 'ko');
-    expect(document.querySelector('[role=dialog]')!.textContent).toContain('코드 저장소');
-    expect(button('샘플로 표시')).toBeTruthy();
   });
 
   describe('drawing black boxes', () => {
