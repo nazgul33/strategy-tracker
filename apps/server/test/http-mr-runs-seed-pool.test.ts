@@ -80,6 +80,7 @@ describe('POST /api/mr/runs with a seed: the pool is cash + holdings at cost', (
       ['invalid seed', { seed: { buckets: [] } }],
       ['invalid seed', { seed: { cashCents: 1.5, buckets: [] } }],
       ['invalid seed', { seed: { cashCents: 500, buckets: [{ ...lot, shares: 0 }] } }],
+      ['invalid seed', { seed: { cashCents: 50000, buckets: [{ ...lot, buyPrice: '-10.0000' }] } }],
       ['invalid seed', { seed: { cashCents: 500, buckets: Array.from({ length: 11 }, () => ({ ...lot, shares: 1 })) } }],
     ]
     for (const [error, over] of bad) {

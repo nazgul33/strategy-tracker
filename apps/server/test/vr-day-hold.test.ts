@@ -2,6 +2,7 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { t } from '@st/telegram/i18n'
 import { runMorningPipeline } from '../src/pipeline/day'
+import { holdCauses } from '../src/pipeline/vr-day-wait'
 import { makeQueueHandlers } from '../src/wire/capture-queue'
 import { makeInlineLane } from '../src/wire/capture-lane'
 import { BUY_HEAD, WARN_EN, buy, cycle1, openCycle, sell, setup, waitingFill } from './vr-day-fixture'
@@ -50,6 +51,18 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     expect(f.vr.cash.map((m) => m.kind)).toEqual(['open'])
     expect(sent).toEqual([HELD_QUESTION + DUE_LINE])
     expect(f.notifications).toEqual([expect.objectContaining({ runId: vrId, chatId: 'c1', text: HELD_QUESTION + DUE_LINE })])
+  })
+
+  test('an open photo that names no run is a question and not a queued read; one for another run is neither, claimed or not', async () => {
+    const { f, vrId } = await dueWithWaiting(0, AT)
+    const run = (await f.repos.vrRunRepo.get(vrId))!
+    const causes = () => holdCauses(f.repos, run, NOW)
+    const other = await question(f, 10, vrId + 1)
+    expect(await causes()).toEqual({ waiting: 0, question: false, queued: false })
+    await f.repos.captureChoiceRepo.answer(other, 'pinned', new Date('2000-01-01T00:00:00Z'))
+    expect(await causes()).toEqual({ waiting: 0, question: false, queued: false })
+    await question(f)
+    expect(await causes()).toEqual({ waiting: 0, question: true, queued: false })
   })
 
   test('claimed but not yet taken in still holds the cycle; once the take-in has finished, the next run opens it', async () => {

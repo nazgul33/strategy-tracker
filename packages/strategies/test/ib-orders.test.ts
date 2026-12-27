@@ -48,6 +48,11 @@ describe('ib orders: the author\'s tables', () => {
     const buys = buysOf(planAt(550_000n).orders)
     expect(buys[0]).toEqual({ side: 'buy', type: 'loc', kind: 'main', price: 632_500n, shares: 3, remarks: ['big-number'] })
     expect(buys.slice(1).map((o) => o.price)).toEqual([608_600n, 555_500n, 500_000n, 454_500n, 416_600n])
+
+    // at 52.92 the cap is the average price itself: that row's 5 shares join the 3 above it
+    const atCap = buysOf(planAt(529_200n).orders)
+    expect(atCap[0]).toMatchObject({ kind: 'main', price: 608_600n, shares: 8, remarks: ['big-number'] })
+    expect(atCap.slice(1).every((o) => o.kind === 'ladder' && o.price! < 608_600n)).toBe(true)
   })
   test('second half: the author\'s table (B 568.50, 141 shares, T 32.81 of 40)', () => {
     const m = morning('second-half', { shares: 141, avg: 658_800n, cashCents: 408_752 }, { num: 3281n, den: 100n })

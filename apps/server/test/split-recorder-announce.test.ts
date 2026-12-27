@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, spyOn, type Mock } from 'bun:test'
 import type { SplitEvent } from '@st/market-data'
 import type { PendingSplitRow } from '../src/domain/repo-types'
+import { recentFromDay } from '../src/market/split-group'
 import { quietly, setup, SPLIT } from './split-recorder-fixture'
 
 // today 2026-12-16: the tenth trading day before it is 2026-12-02
@@ -30,6 +31,11 @@ describe('makeSplitRecorder: which records are announced', () => {
       { effectiveOn: '2026-11-02', numerator: 1, denominator: 4 },
     ]])
     expect(s.cycles.reads).toBe(1)
+  })
+
+  it('the first recent day is the tenth trading day before today, holidays not counted', () => {
+    // 2026-11-26 is Thanksgiving, so the tenth trading day before 2026-12-04 is 11-19 and not 11-20
+    expect(recentFromDay('2026-12-04')).toBe('2026-11-19')
   })
 
   it('a joined split in an IB run\'s latest cycle is announced', async () => {

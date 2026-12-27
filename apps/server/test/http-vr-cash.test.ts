@@ -25,11 +25,12 @@ describe('POST /api/vr/runs/:id/cash', () => {
     ])
   })
 
-  test('a positive adjustment, a note of exactly 255 characters and a withdrawal that takes the Pool negative are accepted', async () => {
+  test('a positive adjustment, a move dated today, a note of exactly 255 characters and a withdrawal that takes the Pool negative are accepted', async () => {
     const s = await withRun()
     expect((await s.req('POST', s.url, { kind: 'adjust', amountCents: 7, movedOn: '2026-11-07' })).status).toBe(201)
+    expect((await s.req('POST', s.url, { ...dep, movedOn: '2026-11-10' })).status).toBe(201)
     await s.req('POST', s.url, { ...dep, note: 'x'.repeat(255) })
-    expect(s.f.vr.cash[2]!.note).toHaveLength(255)
+    expect(s.f.vr.cash[3]!.note).toHaveLength(255)
     expect((await s.req('POST', s.url, { kind: 'withdraw', amountCents: -2_000_000, movedOn: '2026-11-06' })).status).toBe(201)
   })
 

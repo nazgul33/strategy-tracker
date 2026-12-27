@@ -37,6 +37,9 @@ describe('later splits of an ended cycle', () => {
     const corrections = [answer(1, 'none', '2026-12-10'), answer(2, 'split', '2026-12-11', 3, 1)]
     expect(dates(twoCycles({ priceSplits }))[0]).toEqual(['2026-12-10', '2026-12-11', '2026-12-15'])
     expect(dates(twoCycles({ priceSplits, corrections }))[0]).toEqual(['2026-12-11', '2026-12-15'])
+    // a correction of the first cycle's own, ahead of them, does not decide whose answer 12-11 is
+    const own = [answer(3, 'none', '2026-12-08'), ...corrections]
+    expect(dates(twoCycles({ priceSplits, corrections: own }))[0]).toEqual(['2026-12-11', '2026-12-15'])
   })
 
   test('the end-morning split a cycle\'s own answer ended it on is not a later split of that cycle (#244)', () => {

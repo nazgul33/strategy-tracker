@@ -45,6 +45,13 @@ describe('makeCachedBarReader', () => {
     ])
   })
 
+  test('a day on which the coverage ends is not requested again by a read that starts on it', async () => {
+    await read('AAPL', '2026-01-05', '2026-01-09')
+    up.state.reset()
+    await read('AAPL', '2026-01-09', '2026-01-16')
+    expect(up.state.ranges).toEqual([['2026-01-12', '2026-01-16']])
+  })
+
   test('two disjoint covered ranges do not imply the middle', async () => {
     await read('AAPL', '2026-01-05', '2026-01-09')
     await read('AAPL', '2026-02-02', '2026-02-06')
