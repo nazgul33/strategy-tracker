@@ -15,7 +15,7 @@ Main code: `apps/server/src/wire/broker/secret-box.ts`, `apps/server/src/wire/de
 - Tests: `apps/server/test/broker-secret-box.test.ts`
 
 ## A lost or changed key
-Nothing re-encrypts stored values: a sealed value opens only with the key that sealed it. After the key is lost or changed, `open` throws for every stored credential and token, and the owner enters the credentials again in Settings. With no key set, accounts cannot be stored at all.
+Nothing re-encrypts stored values: a sealed value opens only with the key that sealed it. After the key is lost or changed, `open` throws for every stored credential and token, and the owner enters the credentials again in Settings. With no key set, accounts cannot be stored at all. The owner is told on Telegram in both cases: of [credentials that do not open](sweeps.md#when-the-owner-is-told-of-a-failed-read) at the first read, and of [a missing key](sweeps.md#without-a-key) at each start.
 - Code: `apps/server/src/wire/broker/secret-box.ts` (`makeSecretBox`)
 - Tests: `apps/server/test/broker-secret-box.test.ts`
 

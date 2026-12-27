@@ -8,6 +8,21 @@ export type RouteAnswer =
   | { kind: 'already-run'; orderNo: string; runId: number; name: string } | { kind: 'already-personal'; orderNo: string }
   | { kind: 'stale'; orderNo: string; ticker: string } | { kind: 'failed'; orderNo: string }
 
+export interface RunRef { id: number; ticker: string }
+
+/**
+ * What is said of the reads of an account. `account` is its label; `since` is the last good read in New York, `YYYY-MM-DD HH:MM`, null when
+ * there was none; `still` marks the reminder; `runs` are the account's runs that are not closed.
+ */
+export type ReadNotice =
+  | {
+    kind: 'failing'; account: string; platform: string; runs: readonly RunRef[]; since: string | null; still: boolean
+    failure: 'login' | 'secrets' | 'unreachable' | 'refused' | 'parse' | 'error'
+  }
+  | { kind: 'again'; account: string; from: string }
+  | { kind: 'gap'; account: string; runs: readonly RunRef[]; from: string; to: string }
+  | { kind: 'key-missing'; runs: readonly RunRef[] }
+
 /** A platform's display name; an id without a catalog entry is shown as it is. */
 export function platformName(platform: string, lang: Lang): string {
   return platform === 'meritz' ? t('broker-platform-meritz', lang) : platform
@@ -40,6 +55,28 @@ export function buildBrokerRouteKeyboard(orderId: number, runs: readonly { id: n
       ...runs.map((r) => [{ text: t('broker-route-btn-run', lang, { id: r.id, name: r.name }), callback_data: `bk:f:${orderId}:${r.id}` }]),
       [{ text: t('broker-route-btn-personal', lang), callback_data: `bk:f:${orderId}:0` }],
     ],
+  }
+}
+
+const runsText = (runs: readonly RunRef[], lang: Lang): string =>
+  t(runs.length === 1 ? 'broker-run-one' : 'broker-runs', lang, { list: runs.map((r) => `#${r.id} ${r.ticker}`).join(', ') })
+
+export function renderReadNotice(n: ReadNotice, lang: Lang): string {
+  switch (n.kind) {
+    case 'again': return t('broker-read-again', lang, { account: n.account, from: n.from })
+    case 'gap': return t('broker-read-gap', lang, { account: n.account, runs: runsText(n.runs, lang), from: n.from, to: n.to })
+    case 'key-missing': return t('broker-key-missing', lang, { runs: runsText(n.runs, lang) })
+    case 'failing': {
+      const v = { account: n.account, runs: runsText(n.runs, lang) }
+      let text: string
+      if (n.failure === 'login') text = t('broker-read-login', lang, v)
+      else if (n.failure === 'secrets') text = t('broker-read-secrets', lang, v)
+      else {
+        const reason = t(`broker-read-${n.failure}`, lang, { platform: platformName(n.platform, lang) })
+        text = n.since === null ? t('broker-read-failing-never', lang, { ...v, reason }) : t('broker-read-failing', lang, { ...v, reason, at: n.since })
+      }
+      return n.still ? t('broker-read-still', lang, { text }) : text
+    }
   }
 }
 

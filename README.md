@@ -825,9 +825,23 @@ come back to the window:
 
 ### When something is wrong
 
-A failed read sends no Telegram message. To see that the reads work, look in the server log
-(`docker compose logs app`) for `[broker] start-up sweep: 1 accounts, 0 orders final, 0 fills
-waiting, 0 asks`, and after 16:20 and 20:10 for `[jobs] broker sweep close:` and `... evening:`. A
+Telegram tells you when an account cannot be read, naming the account and the runs whose fills do not
+arrive (without an allowed chat, see **System notices** on the MR runs page):
+
+- **Login refused**, or stored credentials that `BROKER_SECRET_KEY` does not open: at the first failed
+  read.
+- **No answer, a refused read, an unexpected answer or an error in the app**: at the second failed
+  read in a row (16:20, 20:10, server start). One failure alone, or one of a read that the live
+  connection asked for, says nothing.
+- **Still failing**: a reminder with the 20:10 read, at most once a trading day.
+- **Can be read again**: after a message, with the day from which orders were read.
+- **Too old to be read**: when more than 7 days passed since the last good read, the days whose fills
+  you have to type with **Add fill**.
+- **Broker accounts are off**: at each start without `BROKER_SECRET_KEY`, while a run that is not
+  closed uses an account.
+
+The server log (`docker compose logs app`) has `[broker] start-up sweep: 1 accounts, 0 orders final,
+0 fills waiting, 0 asks`, and after 16:20 and 20:10 `[jobs] broker sweep close:` and `... evening:`. A
 failed account is counted too, so look for a `sweep failed` line before it. `off` means no key,
 `closed` a market holiday. **Test connection** does not try the order reads.
 
@@ -855,6 +869,8 @@ the server to read the last 7 days again, and else type it with **Add fill**.
 - An order counts for the New York day it was placed. One placed after 20:00, or for a later day's
   session, may be closed by the app before it fills: you get the message above and book it yourself.
 - Meritz does not always give the fee; the row then takes the run's cost rate. Check it.
+- Telegram tells only of a read that fails as a whole. An order whose fills alone cannot be read is
+  logged and read again, with no message.
 - Close a run only after its last fills are in Pending: a closed run takes in none.
 - Orders older than 7 days are not read back: type those fills.
 - **up** can be a connection gone silent. The timed reads still bring the fills.

@@ -1,4 +1,4 @@
-/** The texts of account runs: the fills-waiting line, the late-fill warning, the routing question and its answers, the photo refusal. */
+/** The texts of account runs: the fills-waiting line, the late-fill warning, the routing question and its answers, the photo refusal, the reads that fail. */
 export const BROKER_CATALOG = {
   'broker-fills-waiting-one': {
     en: 'Run #{id} {ticker}: 1 {platform} fill waits in Pending',
@@ -49,4 +49,39 @@ export const BROKER_CATALOG = {
     ko: '런 #{id}은(는) {platform}에서 체결을 받습니다.',
   },
   'broker-platform-meritz': { en: 'Meritz', ko: '메리츠증권' },
+  'broker-run-one': { en: 'run {list}', ko: '런 {list}' },
+  'broker-runs': { en: 'runs {list}', ko: '런 {list}' },
+  'broker-read-login': {
+    en: '{account} cannot be read: login refused. Fills of {runs} are not arriving. Check the app key and secret under Settings > Accounts.',
+    ko: '{account}: 읽을 수 없습니다. 로그인이 거부되었습니다. {runs}의 체결이 들어오지 않습니다. 설정 > 계좌에서 앱 키와 앱 시크릿을 확인하세요.',
+  },
+  'broker-read-secrets': {
+    en: '{account} cannot be read: its stored credentials do not open with this BROKER_SECRET_KEY. Fills of {runs} are not arriving. Put the old key back, or enter the credentials again under Settings > Accounts.',
+    ko: '{account}: 읽을 수 없습니다. 저장된 인증 정보를 이 BROKER_SECRET_KEY로 열 수 없습니다. {runs}의 체결이 들어오지 않습니다. 이전 키를 다시 설정하거나, 설정 > 계좌에서 인증 정보를 다시 입력하세요.',
+  },
+  'broker-read-failing': {
+    en: '{account} has not been read since {at} New York: {reason}. Fills of {runs} are not arriving. The app keeps trying.',
+    ko: '{account}: 뉴욕 시간 {at} 이후로 읽지 못하고 있습니다. {reason}. {runs}의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.',
+  },
+  'broker-read-failing-never': {
+    en: '{account} cannot be read: {reason}. Fills of {runs} are not arriving. The app keeps trying.',
+    ko: '{account}: 읽을 수 없습니다. {reason}. {runs}의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.',
+  },
+  'broker-read-unreachable': { en: '{platform} does not answer', ko: '{platform}에서 응답이 없습니다' },
+  'broker-read-refused': { en: '{platform} refuses the read', ko: '{platform}에서 조회를 거부합니다' },
+  'broker-read-parse': { en: '{platform} answers in an unexpected form', ko: '{platform}에서 예상하지 못한 형식으로 응답합니다' },
+  'broker-read-error': { en: 'the app failed on it (see the server log)', ko: '앱에서 오류가 났습니다(서버 로그를 확인하세요)' },
+  'broker-read-still': { en: 'Still failing: {text}', ko: '계속 실패하고 있습니다. {text}' },
+  'broker-read-again': {
+    en: '{account} can be read again. Orders since {from} were read; check Pending.',
+    ko: '{account}: 다시 읽을 수 있습니다. {from} 이후의 주문을 읽었습니다. 확인 대기 탭을 확인하세요.',
+  },
+  'broker-read-gap': {
+    en: '{account}: orders from {from} to {to} are too old to be read now. Enter the fills of {runs} from those days by hand.',
+    ko: '{account}: {from}부터 {to}까지의 주문은 너무 오래되어 지금은 읽을 수 없습니다. 그 기간의 {runs} 체결은 직접 입력하세요.',
+  },
+  'broker-key-missing': {
+    en: 'Broker accounts are off: BROKER_SECRET_KEY is not set on the server. Fills of {runs} are not arriving.',
+    ko: '증권사 계좌가 꺼져 있습니다. 서버에 BROKER_SECRET_KEY가 설정되어 있지 않습니다. {runs}의 체결이 들어오지 않습니다.',
+  },
 } as const satisfies Record<string, { en: string; ko: string }>

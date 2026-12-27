@@ -3,7 +3,6 @@
 Plan: `docs/superpowers/plans/2026-12-27-nine-faults.md`. It fixed the nine suspected faults of `docs/superpowers/followups/2026-12-26-mr-naming-followups.md`; what was noticed on the way and left alone is here. "Read" means found by reading the code and not run.
 
 ## Can cost a fill or a wrong order
-- A broker read that keeps failing (expired keys, a changed `BROKER_SECRET_KEY`) is only logged: no Telegram message and no sign on the panel (`apps/server/src/wire/broker/sweeps.ts`; read).
 - Closing a run drops its orders that are not taken in yet, with a log line only (`apps/server/src/domain/broker/intake.ts`; read).
 - A pending split that another job writes in the middle of an Infinite Buying pass is not seen by that pass (`planRun` in `apps/server/src/pipeline/ib-day-run.ts`; read).
 - The message of a pre-market jump hold takes no send turn: with two jobs at the same moment, "cancel the orders" can arrive before the orders it means (`apps/server/src/wire/ib-split-jump.ts`; read).

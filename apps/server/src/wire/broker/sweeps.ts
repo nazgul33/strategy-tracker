@@ -14,6 +14,8 @@ export interface BrokerSweeps {
   sweep(reason: BrokerSweepReason): Promise<string>
   /** One sync of one account, with its lines; never rejects (a failure is logged by its kind). */
   refresh(accountId: number): Promise<void>
+  /** The server is stopping: from now on a failed read is only logged. */
+  quiet(): void
   /** Resolves when no sweep and no account sync is running: shutdown waits for it. */
   idle(): Promise<void>
 }
@@ -25,7 +27,7 @@ export function makeBrokerSweeps(deps: {
 }): BrokerSweeps {
   const { repos, notices } = deps
   const tails = new Map<number, Promise<void>>()
-  const watched = makeReadWatch({ repos, log: deps.log })
+  const watch = makeReadWatch({ repos, notices, log: deps.log })
   let inflight: Promise<string> | null = null
   /** The refreshes that are running, from their first line: `idle` waits for them even before they join their account's chain. */
   const refreshing = new Set<Promise<void>>()
@@ -44,7 +46,7 @@ export function makeBrokerSweeps(deps: {
     const account = await repos.brokerAccountRepo.get(accountId)
     if (account === null) return null
     const nowMs = deps.now()
-    const result = await watched(accountId, nowMs, async (lastRead) => {
+    const result = await watch.watched(account, reason, nowMs, async (lastRead) => {
       const session = await deps.sessions.session(account)
       return syncAccount({ repos, log: deps.log, now: () => nowMs }, account, session, reason === 'startup' ? 'startup' : 'sweep', lastRead)
     })
@@ -104,6 +106,7 @@ export function makeBrokerSweeps(deps: {
         refreshing.delete(mine)
       }
     },
+    quiet: () => watch.quiet(),
     async idle() {
       for (;;) {
         const busy = [...(inflight === null ? [] : [inflight.catch(noop)]), ...refreshing, ...tails.values()]

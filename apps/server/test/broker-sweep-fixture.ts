@@ -67,7 +67,12 @@ export async function sweepSetup(runs: (AccountRun & { accountId: number })[], o
     log: (l) => logs.push(l),
   }
   const allowed = opts.allowed ?? [CHAT]
-  const send = async (chatId: string, text: string, extra?: Record<string, unknown>) => { sent.push({ chatId, text, ...(extra ? { extra } : {}) }) }
+  /** While `down` every send throws, as when Telegram cannot be reached; `sent` holds only what arrived. */
+  const telegram = { down: false }
+  const send = async (chatId: string, text: string, extra?: Record<string, unknown>) => {
+    if (telegram.down) throw new Error('telegram unreachable')
+    sent.push({ chatId, text, ...(extra ? { extra } : {}) })
+  }
   const notificationRepo = { insert: async (n: { runId: number | null; chatId: string; text: string }) => { notes.push(n) } }
   const notices = makeBrokerNotices({
     repos: { notificationRepo, brokerOrderRepo, brokerFillRepo, runBrokerRepo, brokerAccountRepo: accountRepo },
@@ -98,7 +103,7 @@ export async function sweepSetup(runs: (AccountRun & { accountId: number })[], o
   const actions = makeBrokerRouteActions({ panel, allowedChatIds: allowed, send, lang: () => 'en', log: (l) => logs.push(l) })
   const calls = (name: string, id = 1) => brokers.get(id)!.calls.filter((c) => c === name || c.startsWith(name + ':')).length
   return {
-    brokers, sessions, accountRepo, runBrokerRepo, brokerOrderRepo, brokerFillRepo, pending, logs, sent, notes, notices, sweeps, readRepo, restart, panel, actions, calls, opened, rows, brokerSessions,
+    brokers, sessions, accountRepo, runBrokerRepo, brokerOrderRepo, brokerFillRepo, pending, logs, sent, notes, notices, sweeps, readRepo, restart, telegram, panel, actions, calls, opened, rows, brokerSessions,
     broker: (id = 1) => brokers.get(id)!, at: (ms: number) => { now = ms },
   }
 }
