@@ -7,7 +7,7 @@ import type { BrokerSweepReason, DayDeps } from '../../pipeline/day'
 import { panelDayOf } from '../../domain/broker/account-read'
 import type { EnvConfig } from '../deps'
 import { makeBrokerAccounts, type BrokerAccounts } from './accounts'
-import { makeLiveConnections } from './live'
+import { makeLiveConnections, type LiveConnections } from './live'
 import { makeBrokerNotices } from './notices'
 import { makeBrokerPanel, type BrokerPanel, type PanelRepos } from './panel'
 import { makeBrokerRouteActions } from './route-actions'
@@ -69,6 +69,7 @@ export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
     fetch: deps.fetch ?? fetch, now: deps.now ?? Date.now, sleep: deps.sleep ?? Bun.sleep, log,
     runsUsing: runsUsingOf(repos.runBrokerRepo),
     hasRecords: (id) => repos.runBrokerRepo.accountHasRecords(id),
+    sessionDropped: (id) => { void live?.reopen(id) },
     ...(deps.WebSocket ? { WebSocket: deps.WebSocket } : {}),
   })
   const runCreate = accounts.sessions
@@ -79,7 +80,7 @@ export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
   const sweeps: BrokerSweeps | null = accounts.sessions
     ? makeBrokerSweeps({ repos, sessions: accounts.sessions, notices, now: deps.now ?? Date.now, log })
     : null
-  const live = accounts.sessions && sweeps
+  const live: LiveConnections | null = accounts.sessions && sweeps
     ? makeLiveConnections({
       accounts: async () => (await Promise.all((await repos.runBrokerRepo.liveAccountIds()).map((id) => repos.brokerAccountRepo.get(id)))).filter((a) => a !== null),
       sessions: accounts.sessions, refresh: (id) => sweeps.refresh(id), sleep: deps.sleep ?? Bun.sleep, log,
