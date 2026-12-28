@@ -21,7 +21,7 @@ test('issues a token with a form body and mac_address', async () => {
   expect(call.body).toBe('grant_type=client_credentials&client_id=APPKEY-1234567890&client_secret=SECRET-abcdefghijk&scope=login')
   expect(call.signal).not.toBeNull()
   expect(keeper.current()).toBe('TOKEN-AAAAAAAA-0001')
-  expect(deps.stored.token).toEqual({ token: 'TOKEN-AAAAAAAA-0001', expiresAt: T0 + 604_800_000 })
+  expect(deps.stored.token).toEqual({ token: 'TOKEN-AAAAAAAA-0001', expiresAt: T0 + 43_200_000 })
   expect(deps.lines).toContain('token issued')
 })
 
@@ -32,10 +32,10 @@ test('each form value goes through encodeURIComponent', async () => {
   expect(mf.calls[0]!.body).toBe('grant_type=client_credentials&client_id=a%20b%26c&client_secret=x%3Dy%2Fz&scope=login')
 })
 
-test('reuses a stored token with more than 24 h left', async () => {
+test('reuses a stored token with more than one hour left', async () => {
   const mf = meritzFetch([TOKEN, OK])
   const deps = fakeDeps({ fetch: mf.fetch })
-  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 86_400_001 }
+  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 3_600_001 }
   await makeMeritzClient(ACCOUNT, deps).get('/ping', {})
   expect(mf.calls.map((c) => c.method)).toEqual(['GET'])
   expect(mf.calls[0]!.headers.get('authorization')).toBe('Bearer OLD-TOKEN-XXXXXXXX')
@@ -43,14 +43,14 @@ test('reuses a stored token with more than 24 h left', async () => {
   expect(deps.lines.join('\n')).not.toContain('OLD-TOKEN-XXXXXXXX')
 })
 
-test('renews a token with 24 h or less left', async () => {
+test('renews a token with one hour or less left', async () => {
   const mf = meritzFetch([TOKEN, OK])
   const deps = fakeDeps({ fetch: mf.fetch })
-  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 86_400_000 }
+  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 3_600_000 }
   await makeMeritzClient(ACCOUNT, deps).get('/ping', {})
   expect(mf.calls.map((c) => c.method)).toEqual(['POST', 'GET'])
   expect(mf.calls[1]!.headers.get('authorization')).toBe('Bearer TOKEN-AAAAAAAA-0001')
-  expect(deps.stored.token!.expiresAt).toBe(T0 + 604_800_000)
+  expect(deps.stored.token!.expiresAt).toBe(T0 + 43_200_000)
 })
 
 test('the in-memory token is reused while it is fresh, and re-issued when it is not', async () => {
@@ -60,16 +60,32 @@ test('the in-memory token is reused while it is fresh, and re-issued when it is 
   await keeper.token()
   await keeper.token()
   expect(mf.calls).toHaveLength(1)
-  deps.clock.at = T0 + 604_800_000 - 86_400_000
+  deps.clock.at = T0 + 43_200_000 - 3_600_000
   await keeper.token()
   expect(mf.calls).toHaveLength(2)
 })
 
-test('expires_in as a number', async () => {
-  const mf = meritzFetch([{ match: '/oauth2/token', body: { ...fixture('token'), expires_in: 604800 } }])
+test('a 12-hour token is reused by the next call', async () => {
+  const mf = meritzFetch([TOKEN])
+  const keeper = makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL)
+  await keeper.token()
+  await keeper.token()
+  expect(mf.calls).toHaveLength(1)
+})
+
+test('two reads with a 12-hour token send one token request', async () => {
+  const mf = meritzFetch([TOKEN, OK])
+  const client = makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch }))
+  await client.get('/ping', {})
+  await client.get('/ping', {})
+  expect(mf.calls.map((c) => c.method)).toEqual(['POST', 'GET', 'GET'])
+})
+
+test('expires_in as a numeric string', async () => {
+  const mf = meritzFetch([{ match: '/oauth2/token', body: { ...fixture('token'), expires_in: '43200' } }])
   const deps = fakeDeps({ fetch: mf.fetch })
   await makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL).token()
-  expect(deps.stored.token!.expiresAt).toBe(T0 + 604_800_000)
+  expect(deps.stored.token!.expiresAt).toBe(T0 + 43_200_000)
 })
 
 test('concurrent calls share one token request', async () => {

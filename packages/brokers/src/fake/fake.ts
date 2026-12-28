@@ -19,7 +19,7 @@ export interface FakeBroker { seed: FakeSeed; calls: string[]; opened: AccountSe
 export * from './fake-cues'
 export * from './fake-stream'
 
-const TOKEN_LIFE_MS = 604_800_000
+const TOKEN_LIFE_MS = 43_200_000
 
 export function makeFakeBroker(seed: FakeSeed = {}): FakeBroker {
   return { seed, calls: [], opened: [], streams: [] }
