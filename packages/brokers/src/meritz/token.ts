@@ -2,7 +2,7 @@ import { BrokerError, type BrokerErrorKind } from '../errors'
 import type { AccountSecrets, PlatformDeps, StoredToken } from '../types'
 import { codeOf, describeBody, makeMasker, maskedMessage, request, type Answer } from './http'
 
-export const TOKEN_RENEW_BEFORE_MS = 86_400_000
+export const TOKEN_RENEW_BEFORE_MS = 3_600_000
 
 /** The `rsp_cd` of a token answer that speaks of the app key or secret. */
 const CREDENTIAL_CODES: readonly string[] = ['EGW00103', 'EGW00116']
