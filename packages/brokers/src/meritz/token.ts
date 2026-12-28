@@ -1,6 +1,7 @@
 import { BrokerError, type BrokerErrorKind } from '../errors'
 import type { AccountSecrets, PlatformDeps, StoredToken } from '../types'
 import { codeOf, describeBody, makeMasker, maskedMessage, request, type Answer } from './http'
+import { meritzInstant } from './times'
 
 export const TOKEN_RENEW_BEFORE_MS = 3_600_000
 
@@ -26,6 +27,16 @@ const WORDS: Record<BrokerErrorKind, string> = {
   refused: 'Meritz refused the token request',
   unreachable: 'Meritz did not answer the token request',
   parse: 'Meritz answered the token request without a usable token',
+}
+
+/**
+ * When a token ends. `expires_in` is the nominal life even for a token that already lives, so an earlier `expires_date` that
+ * reads as a time after now wins.
+ */
+function expiryOf(now: number, seconds: number, expiresDate: unknown): number {
+  const nominal = now + seconds * 1000
+  const end = typeof expiresDate === 'string' ? meritzInstant(expiresDate) : null
+  return end !== null && end > now ? Math.min(end, nominal) : nominal
 }
 
 export interface TokenKeeper { token(): Promise<string>; renew(): Promise<string>; current(): string | null }
@@ -56,7 +67,7 @@ export function makeTokenKeeper(secrets: AccountSecrets, deps: PlatformDeps, bas
       const said = kind === 'parse' ? WORDS.parse : `${WORDS[kind]}: ${describeBody(body) || `http-${status}`}`
       throw new BrokerError(kind, kind === 'parse' ? 'bad-token-answer' : code || `http-${status}`, maskedMessage(mask, said))
     }
-    held = { token, expiresAt: deps.now() + seconds * 1000 }
+    held = { token, expiresAt: expiryOf(deps.now(), seconds, body?.expires_date) }
     await deps.tokenStore.put(held)
     deps.log('token issued')
     return token

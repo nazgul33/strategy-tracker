@@ -178,3 +178,38 @@ test('a good answer without a usable token and without a code does not read', as
   ]
   for (const body of bodies) expect(await tokenError({ body })).toMatchObject({ kind: 'parse', code: 'bad-token-answer' })
 })
+
+/** An instant as Meritz writes `expires_date`: the Korea-time clock, `YYYY-MM-DD HH:MM:SS`. */
+const koreaText = (at: number) => new Date(at + 9 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ')
+const answerUntil = (expiresDate: unknown) => ({ match: '/oauth2/token', body: { ...fixture('token'), expires_date: expiresDate } })
+
+const storedExpiry = async (expiresDate: unknown) => {
+  const mf = meritzFetch([answerUntil(expiresDate)])
+  const deps = fakeDeps({ fetch: mf.fetch })
+  await makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL).token()
+  return deps.stored.token!.expiresAt
+}
+
+// A token that already lives comes back with `expires_in` 43200 again; only `expires_date` says when it ends.
+test('an expires_date before now + expires_in is the expiry', async () => {
+  const end = T0 + 7 * 3_600_000
+  expect(await storedExpiry(koreaText(end))).toBe(end)
+})
+
+test('an expires_date after now + expires_in keeps now + expires_in', async () => {
+  expect(await storedExpiry(koreaText(T0 + 43_200_000 + 1000))).toBe(T0 + 43_200_000)
+})
+
+test('an expires_date that is no time after now keeps now + expires_in', async () => {
+  const cases = [undefined, null, '', 'soon', 1_800_000_000, koreaText(T0), koreaText(T0 - 1000)]
+  for (const value of cases) expect([value, await storedExpiry(value)]).toEqual([value, T0 + 43_200_000])
+})
+
+test('a token whose expires_date is inside the hour margin is asked for again', async () => {
+  const mf = meritzFetch([answerUntil(koreaText(T0 + 1_800_000))])
+  const deps = fakeDeps({ fetch: mf.fetch })
+  const keeper = makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL)
+  await keeper.token()
+  await keeper.token()
+  expect(mf.calls).toHaveLength(2)
+})
