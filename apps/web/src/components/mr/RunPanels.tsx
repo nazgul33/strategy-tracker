@@ -10,7 +10,7 @@ import { MrFillDialog } from './FillDialog';
 import { MrMoveFillsDialog, type MovedFills } from './MoveFillsDialog';
 import { MrMoveFillsResult } from './MoveFillsResult';
 import { MrRecalcResultModal, type RecalcResult } from './RecalcSummary';
-import { useRereadOnKey } from './useRereadOnKey';
+import { useListReread } from './useListReread';
 import { PanelState } from '../NotificationsPanel';
 import { Button, ErrorNote, Modal, Spinner } from '../ui';
 import { useT } from '../../i18n';
@@ -39,7 +39,7 @@ export function MrFillsPanel({
 }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => api.listFills(runId), [runId]);
-  useRereadOnKey(refreshKey, reload);
+  useListReread(refreshKey, reload);
   const days = fillDays(data ?? []);
   const fold = useDayFold(days.map((d) => d.date));
   const shownDays = days.slice(0, fold.shown);
@@ -74,7 +74,8 @@ export function MrFillsPanel({
   };
 
   if (loading) return <Spinner />;
-  if (error) return <PanelState error={error} onRetry={() => void reload()} />;
+  // A failed first load has no list to keep.
+  if (error !== undefined && data === undefined) return <PanelState error={error} onRetry={() => void reload()} />;
   const fills = data ?? [];
   // One deletable fill per bucket: the newest (max id) row of that bucket —
   // the server only accepts deleting a bucket's last fill. The list from
@@ -87,6 +88,8 @@ export function MrFillsPanel({
     <>
       {/* The dialogs stay outside this box: its spacing would push their overlays down. */}
       <div className="space-y-3">
+        {/* A failed re-read keeps the list it has, below the error. */}
+        {error !== undefined && <PanelState error={error} onRetry={() => void reload()} />}
         {days.length > 0 && (
           <div className="flex justify-end gap-2">
             {canMove && (

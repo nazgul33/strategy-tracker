@@ -66,6 +66,7 @@ export function fillsStubKit(act: typeof ReactAct) {
     delDelta: 0 /* deltaCents returned by the DELETE stub */,
     fills: FILLS as readonly unknown[] /* what the list answers */,
     reads: 0 /* how often the list was read */,
+    failList: false /* the list answers 500 */,
   };
 
   function stubFetch() {
@@ -75,11 +76,15 @@ export function fillsStubKit(act: typeof ReactAct) {
     st.delDelta = 0;
     st.fills = FILLS;
     st.reads = 0;
+    st.failList = false;
     // The DELETE route reads the flags through getters, which the helper
     // re-evaluates on every request — same semantics as the old closures.
     stub = installFetchStub([
       {
         url: '/api/mr/runs/7/fills',
+        get status() {
+          return st.failList ? 500 : 200;
+        },
         get json() {
           st.reads += 1;
           return st.fills;

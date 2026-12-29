@@ -1,12 +1,12 @@
 import { useState } from 'react';
 
 import { api, ApiError } from '../../api';
-import { useAsync, useRefreshOnFocus } from '../hooks';
+import { useAsync } from '../hooks';
 import { PanelState } from '../NotificationsPanel';
 import { MrDaysAllButton, MrDaysPager, useDayFold } from './DayGroups';
 import { orderDays } from './orderDays';
 import { MrOrderTable } from './OrderTable';
-import { useRereadOnKey } from './useRereadOnKey';
+import { useListReread } from './useListReread';
 import { Button, ErrorNote, Input, Modal, Select, Spinner } from '../ui';
 import { useT } from '../../i18n';
 import { errorText } from '../../errortext';
@@ -28,9 +28,7 @@ export function MrOrdersPanel({
   // The day of a chosen date is open however the day groups are folded.
   const [dateFolded, setDateFolded] = useState(false);
   const { data, error, loading, reload } = useAsync(() => api.listOrders(runId), [runId]);
-  useRereadOnKey(refreshKey, reload);
-  // The morning job and Telegram change the orders while the page is open.
-  useRefreshOnFocus(() => void reload());
+  useListReread(refreshKey, reload);
   const days = orderDays(data ?? []);
   const fold = useDayFold(days.map((d) => d.date));
   const shownDays = date === '' ? days.slice(0, fold.shown) : days.filter((d) => d.date === date);

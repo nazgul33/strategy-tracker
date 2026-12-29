@@ -148,7 +148,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
           The scroll margin keeps a control focused from the keyboard from stopping behind the top bar and the tab bar. */}
       <div
         data-testid="mrTabPanel"
-        className={`[&_:is(a,button,input,select)]:scroll-mt-[calc(var(--topbar-h,0px)+4rem)] ${addressTab === undefined ? '' : 'min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]'}`}
+        className={`[&_:is(a,button,input,select)]:scroll-mt-[calc(var(--topbar-h,0px)+6rem)] ${addressTab === undefined ? '' : 'min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]'}`}
       >
         <Card>
           {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} refreshKey={fillsKey} />}

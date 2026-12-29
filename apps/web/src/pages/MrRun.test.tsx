@@ -262,7 +262,7 @@ describe('MrRunPage tab bar and fold cards', () => {
   it('a control focused in the panel is scrolled to below the stuck bars', async () => {
     await render();
     const panel = document.querySelector('[data-testid="mrTabPanel"]')!;
-    expect(panel.className).toContain('[&_:is(a,button,input,select)]:scroll-mt-[calc(var(--topbar-h,0px)+4rem)]');
+    expect(panel.className).toContain('[&_:is(a,button,input,select)]:scroll-mt-[calc(var(--topbar-h,0px)+6rem)]');
   });
 
   it('a dialog closed by the address change hands focus back before the page scrolls', async () => {
