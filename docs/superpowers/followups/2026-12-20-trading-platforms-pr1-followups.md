@@ -27,3 +27,5 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 
 ## Fixed later
 - The design assumed a token life of about 7 days and a renewal with under 24 hours left. The owner's account showed `expires_in` 43200 (12 hours) on 2026-12-28, so no token was ever reused and every read asked for a new one. Fixed by renewing with one hour or less left (`TOKEN_RENEW_BEFORE_MS`).
+- A read of the owner's account on 2026-12-29, with one open order, showed that today's orders answer `5820` (nothing) without `cntg_cls_code`, although the portal calls it optional, so `todayOrders()` was always empty. Fixed by sending `cntg_cls_code=0` and `seln_byov_clcd=0`.
+- The same session showed that `expires_in` is 43200 even for a token that already lives, which comes back unchanged with the same `expires_date` (Korea time), so the stored expiry could be up to 12 hours too late. Fixed by taking the earlier of `expires_date` and now + `expires_in`.

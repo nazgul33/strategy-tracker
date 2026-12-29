@@ -49,7 +49,6 @@ test('holdings group rows of one ticker and kind, sum whole parts and skip unkno
 test("today's orders map type, status, money and refs", async () => {
   const { client, mf } = open([{ match: '/trading/v1/overseas/orders/today', body: fixture('orders-today') }])
   const o = await readTodayOrders(client)
-  expect(mf.calls[1]!.url.search).toBe('')
   expect(o).toHaveLength(4)
   expect(o[0]).toMatchObject({
     ref: { orderNo: '1234', orderDate: '2026-12-21' }, originalOrderNo: null, ticker: 'AAPL', orderExchange: '0537', side: 'buy',
@@ -59,6 +58,13 @@ test("today's orders map type, status, money and refs", async () => {
   expect(o[1]).toMatchObject({ side: 'sell', type: 'limit', status: 'partly', shares: 10, filledShares: 4, price: 605_000n, avgFillPrice: 605_000n })
   expect(o[2]).toMatchObject({ status: 'refused', refusal: 'Not enough orderable amount', avgFillPrice: null, filledAmount: 0n })
   expect(o[3]).toMatchObject({ type: 'market', status: 'open', shares: 10, fraction: true, price: null, avgFillPrice: null })
+})
+
+// Meritz answers `5820` (nothing) to a today read without `cntg_cls_code`.
+test("today's orders ask for every state and both sides", async () => {
+  const { client, mf } = open([{ match: '/trading/v1/overseas/orders/today', body: fixture('orders-today') }])
+  await readTodayOrders(client)
+  expect(mf.calls[1]!.url.search).toBe('?cntg_cls_code=0&seln_byov_clcd=0')
 })
 
 test('the fee is commission plus local costs', async () => {

@@ -12,6 +12,7 @@ const history = fixture('orders-history').pages as unknown[]
 
 const ROUTES: MeritzRoute[] = [
   route('/oauth2/token', 'token'),
+  { match: '/oauth2/token', body: { ...fixture('token'), access_token: 'TOKEN-BBBBBBBB-0002' } },
   // A revoked token first, so the renewal is driven too.
   { match: '/trading/v1/overseas/orders/estimate', status: 500, body: fixture('error-egw00121') },
   route('/trading/v1/overseas/orders/estimate', 'estimate'),

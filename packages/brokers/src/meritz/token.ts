@@ -1,8 +1,7 @@
 import { BrokerError, type BrokerErrorKind } from '../errors'
 import type { AccountSecrets, PlatformDeps, StoredToken } from '../types'
 import { codeOf, describeBody, makeMasker, maskedMessage, request, type Answer } from './http'
-
-export const TOKEN_RENEW_BEFORE_MS = 3_600_000
+import { meritzInstant } from './times'
 
 /** The `rsp_cd` of a token answer that speaks of the app key or secret. */
 const CREDENTIAL_CODES: readonly string[] = ['EGW00103', 'EGW00116']
@@ -28,6 +27,17 @@ const WORDS: Record<BrokerErrorKind, string> = {
   parse: 'Meritz answered the token request without a usable token',
 }
 
+/**
+ * When a token ends. `expires_in` is the nominal life even for a token that already lives, so an earlier `expires_date` wins.
+ * Null for a token that has already ended: Meritz hands one back for a short while after its end.
+ */
+function expiryOf(now: number, seconds: number, expiresDate: unknown): number | null {
+  const nominal = now + seconds * 1000
+  const end = typeof expiresDate === 'string' ? meritzInstant(expiresDate) : null
+  if (end === null) return nominal
+  return end > now ? Math.min(end, nominal) : null
+}
+
 export interface TokenKeeper { token(): Promise<string>; renew(): Promise<string>; current(): string | null }
 
 export function makeTokenKeeper(secrets: AccountSecrets, deps: PlatformDeps, baseUrl: string): TokenKeeper {
@@ -36,7 +46,7 @@ export function makeTokenKeeper(secrets: AccountSecrets, deps: PlatformDeps, bas
   let issuing: Promise<string> | null = null
   let renewing: Promise<string> | null = null
   const mask = makeMasker(secrets, () => held?.token ?? null)
-  const fresh = (t: StoredToken) => t.expiresAt - deps.now() > TOKEN_RENEW_BEFORE_MS
+  const fresh = (t: StoredToken) => t.expiresAt > deps.now()
 
   async function issue(): Promise<string> {
     const { appKey = '', appSecret = '', macAddress = '' } = secrets.credentials
@@ -56,7 +66,11 @@ export function makeTokenKeeper(secrets: AccountSecrets, deps: PlatformDeps, bas
       const said = kind === 'parse' ? WORDS.parse : `${WORDS[kind]}: ${describeBody(body) || `http-${status}`}`
       throw new BrokerError(kind, kind === 'parse' ? 'bad-token-answer' : code || `http-${status}`, maskedMessage(mask, said))
     }
-    held = { token, expiresAt: deps.now() + seconds * 1000 }
+    const expiresAt = expiryOf(deps.now(), seconds, body?.expires_date)
+    if (expiresAt === null) {
+      throw new BrokerError('unreachable', 'token-not-ready', maskedMessage(mask, 'Meritz handed back a token that has already ended; a new one is not ready yet'))
+    }
+    held = { token, expiresAt }
     await deps.tokenStore.put(held)
     deps.log('token issued')
     return token

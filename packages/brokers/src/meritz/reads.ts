@@ -64,7 +64,7 @@ export async function readHoldings(c: MeritzClient): Promise<Holding[]> {
 }
 
 export async function readTodayOrders(c: MeritzClient): Promise<OrderState[]> {
-  return foldAmendments(rowsOf(await c.pages('/trading/v1/overseas/orders/today', {})).map(orderOf), 'today')
+  return foldAmendments(rowsOf(await c.pages('/trading/v1/overseas/orders/today', { cntg_cls_code: '0', seln_byov_clcd: '0' })).map(orderOf), 'today')
 }
 
 /** Commission (`oder_cfee`) plus local costs (`acpl_oder_cexpn`); the total is null when the row has neither. */
