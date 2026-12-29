@@ -150,12 +150,18 @@ describe('RowMenu', () => {
     expect(menu()!.style.position).toBe('fixed');
   });
 
-  it('the list opens upward from a button low on the screen', async () => {
+  it('the list opens upward from a button low on the screen, above any horizontal scrollbar', async () => {
     const top = window.innerHeight - 40;
     button().getBoundingClientRect = () => ({ top, bottom: top + 24, left: 0, right: 40 }) as DOMRect;
-    await click(button());
-    expect(menu()!.style.top).toBe('');
-    expect(menu()!.style.bottom).toBe('44px');
+    // A 15px scrollbar: the fixed list is placed from the bottom of the area above it.
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: window.innerHeight - 15 });
+    try {
+      await click(button());
+      expect(menu()!.style.top).toBe('');
+      expect(menu()!.style.bottom).toBe('29px');
+    } finally {
+      delete (document.documentElement as { clientHeight?: number }).clientHeight;
+    }
   });
 
   it('closes when a scrolling ancestor scrolls or the window is resized', async () => {
@@ -165,6 +171,52 @@ describe('RowMenu', () => {
     await click(button());
     await act(async () => window.dispatchEvent(new Event('resize')));
     expect(menu()).toBeNull();
+  });
+
+  it('closing on a scroll or a resize puts focus back on the button', async () => {
+    await click(button());
+    expect(document.activeElement).toBe(byElementId('edit'));
+    await act(async () => window.dispatchEvent(new Event('scroll')));
+    expect(document.activeElement).toBe(button());
+    await click(button());
+    await act(async () => window.dispatchEvent(new Event('resize')));
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('a scroll leaves focus alone when it is not in the list', async () => {
+    await click(button());
+    await act(async () => outside.focus());
+    await act(async () => window.dispatchEvent(new Event('scroll')));
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  const renderItems = (ids: string[], disabled = false) =>
+    act(async () => root.render(d(RowMenu, { id: 'rowMenu', label: 'Actions', items: ids.map((id) => ({ ...item(id), disabled })) })));
+
+  it('closes when its items change while it is open, and focus returns to the button', async () => {
+    await click(button());
+    await renderItems(['edit', 'delete']);
+    expect(menu()).toBeNull();
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button());
+
+    // Also when the focused item is the one that went.
+    await click(button());
+    await renderItems(['delete']);
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('stays open when the same items are read again, and opens with new ones after a change', async () => {
+    await click(button());
+    await renderItems(['edit', 'move', 'delete'], true);
+    expect(menu()).not.toBeNull();
+    await click(button());
+    await renderItems(['edit']);
+    expect(menu()).toBeNull();
+    await click(button());
+    expect([...menu()!.querySelectorAll('[role="menuitem"]')].map((el) => el.id)).toEqual(['edit']);
   });
 
   it('leaves no listener behind when unmounted while open', async () => {

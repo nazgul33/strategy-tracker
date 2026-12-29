@@ -4,7 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
-import { FILLS } from '../testing/mrFillsStub';
+import { FILLS, fillsStubKit } from '../testing/mrFillsStub';
 import { MOVE_BUCKETS } from '../testing/mrMoveFills';
 import { MR_OTHER, mrViewOf, run14 } from '../testing/mrPending';
 import { RUN_WITH_HISTORY, SUB_ROUTES, buttonByText, runDetailHelpers } from '../testing/runDetail';
@@ -34,6 +34,7 @@ const CLOSED_MESSAGE = 'This run is closed: its books can no longer be changed.'
 
 let calls: FetchCalls;
 const { flush, openEditModal } = runDetailHelpers({ act, calls: () => calls });
+const { openAllDays, menu } = fillsStubKit(act);
 
 describe('MrRunPage write controls by run status', () => {
   let container: HTMLDivElement;
@@ -70,7 +71,7 @@ describe('MrRunPage write controls by run status', () => {
     await flush();
   };
   const hasButton = (text: string) => Array.from(document.querySelectorAll('button')).some((b) => b.textContent === text);
-  const fillWrites = () => document.querySelectorAll('[id^="fillEdit-"], [id^="fillDelete-"], [id^="fillMove-"], #fillsMove');
+  const fillWrites = () => document.querySelectorAll('[id^="fillMenu-"], [id^="fillEdit-"], [id^="fillDelete-"], [id^="fillMove-"], #fillsMove');
 
   it('a closed run has no Add fill, no Upload screenshot and no pool top-up, but keeps Edit run for the gaps', async () => {
     await open('closed');
@@ -90,7 +91,9 @@ describe('MrRunPage write controls by run status', () => {
     expect(document.body.textContent).toContain('$400.00');
     expect(hasButton('Update')).toBe(false);
     await tab('Fills');
+    await openAllDays();
     expect(document.body.textContent).toContain('$7,000.00');
+    expect(document.body.textContent).toContain('$1,200.00');
     expect(fillWrites()).toHaveLength(0);
   });
 
@@ -118,7 +121,10 @@ describe('MrRunPage write controls by run status', () => {
       expect(hasButton('Edit')).toBe(true);
       expect(hasButton('Confirm checked (1)')).toBe(true);
       await tab('Fills');
+      await openAllDays();
+      await menu(1);
       expect(document.getElementById('fillEdit-1')).not.toBeNull();
+      expect(document.getElementById('fillMove-1')).not.toBeNull();
       expect(document.getElementById('fillsMove')).not.toBeNull();
     });
   }

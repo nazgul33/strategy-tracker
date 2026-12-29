@@ -1,9 +1,11 @@
 // Tab panels for the run detail page: each one owns its own fetch so tab
 // switches stay cheap and a panel-level failure never blanks the whole page.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { api, ApiError, NetworkError, type BucketDto, type FillDto } from '../../api';
 import { useAsync } from '../hooks';
+import { MrDaysAllButton, MrDaysPager, useDayFold } from './DayGroups';
+import { fillDays } from './fillDays';
 import { MrFillTable } from './FillTable';
 import { MrFillDialog } from './FillDialog';
 import { MrMoveFillsDialog, type MovedFills } from './MoveFillsDialog';
@@ -20,6 +22,7 @@ export function MrFillsPanel({
   closedIndexes = [],
   buckets = [],
   runClosed = false,
+  refreshKey,
   onMutated,
 }: {
   runId: number;
@@ -30,10 +33,29 @@ export function MrFillsPanel({
   buckets?: BucketDto[];
   /** A closed run is a record: the server refuses every fill write, so the Edit, Delete and Move actions are hidden. */
   runClosed?: boolean;
+  /** A change re-reads the list silently, keeping what is open and shown. */
+  refreshKey?: number;
   onMutated?: () => void;
 }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => api.listFills(runId), [runId]);
+  const seenKey = useRef(refreshKey);
+  useEffect(() => {
+    if (seenKey.current === refreshKey) return;
+    seenKey.current = refreshKey;
+    void reload();
+  }, [refreshKey, reload]);
+  const days = fillDays(data ?? []);
+  const fold = useDayFold(days.map((d) => d.date));
+  const shownDays = days.slice(0, fold.shown);
+  // The lines of several fills that show their pieces, by `fillLineKey`.
+  const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());
+  const toggleLine = (key: string) =>
+    setOpenLines((before) => {
+      const next = new Set(before);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const [edit, setEdit] = useState<FillDto | null>(null);
   const [confirmDel, setConfirmDel] = useState<FillDto | null>(null);
   const [busy, setBusy] = useState(false);
@@ -75,20 +97,31 @@ export function MrFillsPanel({
   const canMove = !runClosed && buckets.length > 1 && fills.length > 0;
   return (
     <>
-      {canMove && (
-        <div className="mb-3 flex justify-end">
-          <Button id="fillsMove" onClick={() => setMove({})}>
-            {t('move.open')}
-          </Button>
-        </div>
-      )}
-      <MrFillTable
-        fills={fills}
-        onEdit={runClosed ? undefined : setEdit}
-        deletableIds={deletableIds}
-        onDelete={runClosed ? undefined : (f) => setConfirmDel(f)}
-        onMove={canMove ? (f) => setMove({ bucket: f.bucketIdx, fillId: f.id }) : undefined}
-      />
+      {/* The dialogs stay outside this box: its spacing would push their overlays down. */}
+      <div className="space-y-3">
+        {days.length > 0 && (
+          <div className="flex justify-end gap-2">
+            {canMove && (
+              <Button id="fillsMove" onClick={() => setMove({})}>
+                {t('move.open')}
+              </Button>
+            )}
+            <MrDaysAllButton fold={fold} shownDates={shownDays.map((d) => d.date)} />
+          </div>
+        )}
+        <MrFillTable
+          days={shownDays}
+          isOpen={fold.isOpen}
+          onToggle={fold.toggle}
+          isLineOpen={(key) => openLines.has(key)}
+          onToggleLine={toggleLine}
+          onEdit={runClosed ? undefined : setEdit}
+          deletableIds={deletableIds}
+          onDelete={runClosed ? undefined : (f) => setConfirmDel(f)}
+          onMove={canMove ? (f) => setMove({ bucket: f.bucketIdx, fillId: f.id }) : undefined}
+        />
+        <MrDaysPager fold={fold} all={days.length} />
+      </div>
       {move && (
         <MrMoveFillsDialog
           runId={runId}

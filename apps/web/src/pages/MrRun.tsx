@@ -56,6 +56,8 @@ export function MrRunPage({
   const [uploadOpen, setUploadOpen] = useState(false);
   // Bumped when something outside the Pending tab changed what waits (an upload, a typed fill, a split answer): its view reads again in place.
   const [pendingKey, setPendingKey] = useState(0);
+  // Bumped when something outside the Fills tab may have changed the fills: its list reads again in place.
+  const [fillsKey, setFillsKey] = useState(0);
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
   const mounted = useMounted();
@@ -126,7 +128,7 @@ export function MrRunPage({
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { setPanelKey((k) => k + 1); setPendingKey((k) => k + 1); return reload(); }} />
+      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { setPanelKey((k) => k + 1); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); return reload(); }} />
 
       {broker !== null && (
         // An answered ask leaves its fills in Pending: the open tab reads its view again, in place.
@@ -158,13 +160,16 @@ export function MrRunPage({
             refreshKey={pendingKey}
             onChanged={() => {
               setPanelKey((k) => k + 1); // re-read the panelKey-keyed panels and the run
+              setFillsKey((k) => k + 1); // a press can end after the switch to Fills
               void reload();
             }}
           />
         )}
         {tab === 'fills' && (
+          // Keyed on tabKey (a tab click remounts it) but not on panelKey: a write re-reads it in place, keeping what is open.
           <MrFillsPanel
-            key={`f${panelKey}`}
+            key={`f${tabKey}`}
+            refreshKey={fillsKey}
             runId={id}
             costPpm={run.costPpm}
             closedIndexes={run.state.closed.map((c) => c.index)}
@@ -215,6 +220,7 @@ export function MrRunPage({
             addFill.close();
             setPanelKey((k) => k + 1);
             setPendingKey((k) => k + 1);
+            setFillsKey((k) => k + 1);
             void reload();
           }}
         />
@@ -231,6 +237,7 @@ export function MrRunPage({
             else {
               setPanelKey((k) => k + 1);
               setPendingKey((k) => k + 1);
+              setFillsKey((k) => k + 1);
               void reload();
             }
           }}

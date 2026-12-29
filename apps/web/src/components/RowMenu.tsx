@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 
@@ -18,7 +18,7 @@ function placeBy(button: HTMLElement): CSSProperties {
   const rect = button.getBoundingClientRect();
   const right = Math.max(GAP, document.documentElement.clientWidth - rect.right);
   return rect.top > window.innerHeight / 2
-    ? { position: 'fixed', right, bottom: window.innerHeight - rect.top + GAP }
+    ? { position: 'fixed', right, bottom: document.documentElement.clientHeight - rect.top + GAP }
     : { position: 'fixed', right, top: rect.bottom + GAP };
 }
 
@@ -36,6 +36,20 @@ export function RowMenu({ id, label, items }: { id: string; label: string; items
     buttonRef.current?.focus({ preventScroll: true });
     close();
   };
+  // For a close the user did not ask for: focus goes back only if the list had it (<body>: its focused item was taken out).
+  const dismiss = () => {
+    const at = document.activeElement;
+    if (at === document.body || listRef.current?.contains(at)) closeToButton();
+    else close();
+  };
+
+  const itemIds = items.map((item) => item.id).sort().join(' ');
+  const idsSeen = useRef(itemIds);
+  useLayoutEffect(() => {
+    if (idsSeen.current === itemIds) return;
+    idsSeen.current = itemIds;
+    if (open) dismiss();
+  }, [itemIds]);
 
   useEffect(() => {
     if (!open) return;
@@ -45,12 +59,12 @@ export function RowMenu({ id, label, items }: { id: string; label: string; items
       if (!wrapRef.current?.contains(e.target as Node)) close();
     };
     document.addEventListener('click', onClick, true);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('resize', close);
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('resize', dismiss);
     return () => {
       document.removeEventListener('click', onClick, true);
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('resize', dismiss);
     };
   }, [open]);
 

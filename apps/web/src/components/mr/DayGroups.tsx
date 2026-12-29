@@ -75,7 +75,7 @@ export function MrDayHeaderRow({
 
 export function MrDaysAllButton({ fold, shownDates }: { fold: DayFold; shownDates: readonly string[] }) {
   const t = useT();
-  const allOpen = shownDates.every((date) => fold.isOpen(date));
+  const allOpen = shownDates.length > 0 && shownDates.every((date) => fold.isOpen(date));
   return (
     <Button data-testid="mrDaysAll" onClick={() => fold.setAll(shownDates, !allOpen)}>
       {t(allOpen ? 'mrDays.foldAll' : 'mrDays.openAll')}

@@ -133,6 +133,11 @@ describe('day groups', () => {
     expect(byId('mrDaysAll')!.textContent).toBe('Open all');
   });
 
+  it('reads "Open all", not "Fold all", with no day to fold', async () => {
+    await render([]);
+    expect(byId('mrDaysAll')!.textContent).toBe('Open all');
+  });
+
   it('"Open all" opens the days shown, not the ones still to be shown', async () => {
     await render(december(12));
     await click('mrDaysAll');

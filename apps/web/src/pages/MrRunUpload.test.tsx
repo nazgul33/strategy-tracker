@@ -106,6 +106,17 @@ describe('MrRunPage upload button', () => {
     expect(document.querySelector('h1')!.textContent).toContain('After upload');
   });
 
+  it('closing after an upload re-reads the fills while the Fills tab is open', async () => {
+    await mount([DUPLICATE]);
+    await act(async () => buttonByText('Fills').click());
+    await flush();
+    const fillGets = countGets('/api/mr/runs/1/fills');
+    await upload();
+    await click('uploadClose');
+    await flush();
+    expect(fillGets()).toBe(1);
+  });
+
   it('closing without an upload does not reload', async () => {
     await mount([]);
     const run = countGets('/api/mr/runs/1');
