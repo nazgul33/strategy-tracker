@@ -806,10 +806,11 @@ created on or before the order's day:
 
 The order's day is Meritz's own trading day, which turns over at 20:00 New York: an order or a fill
 from 20:00 New York on belongs to the next trading day, and one placed between the close and 20:00 is
-dated the same day. The Pending row of a fill from 20:00 New York on cannot be booked until New York
-midnight at the start of its day (14:00 Korea time, 13:00 during US summer time); until then it is
-greyed "dated after today: edit the date first". Wait, and **do not change the row's date** to book
-it sooner: that books the fill on the wrong day.
+dated the same day. So a fill of an order placed from 20:00 New York on waits in **Pending** until
+New York midnight at the start of its day (14:00 Korea time, 13:00 during US summer time). Until then
+it is greyed and says when you can confirm it, such as "for trading day 2026-12-30: can be confirmed
+from 00:00 New York on that day". **Do not change the row's date** to book it sooner: that books the
+fill on the wrong day.
 
 If Meritz later shows more shares on an order the app has closed, you are told: "Order 1741400 TQQQ:
 Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked;

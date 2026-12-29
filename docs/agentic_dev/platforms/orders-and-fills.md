@@ -44,6 +44,8 @@ The candidates of an order are the runs of its account that are not closed, trad
 
 ## A fill's day is its order's trade date
 Every fill of an order is dated by the order's `trade_date`, never by the New York day of `filled_at`: the Pending row (`groupFills`) and the evidence of the row (`forFills`) answer that one day. `filled_at` and the clock times shown with an order or a fill stay New York clock times, so a fill made from 20:00 New York is dated the next trading day.
+
+That day can be after New York's today (an order from 20:00 New York on). Its Pending row then waits, greyed `after-today` and refused with `fill-date-in-future`, and is booked normally from 00:00 New York on the day. No booking rule makes an exception for it, and the box [says when](../shared/pending-review.md#greyed-and-hand-only-boxes) instead of asking for another date, which would book the fill a day early.
 - Code: `apps/server/src/domain/broker/pending-rows.ts` (`groupFills`), `apps/server/src/db/repos-broker-evidence.ts` (`forFills`)
 - Tests: `apps/server/test/broker-pending-rows.test.ts`, `apps/server/test/db-broker-evidence.test.ts`, `apps/server/test/broker-sync-ends.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-29-meritz-order-ends-design.md`
@@ -61,7 +63,6 @@ It skips, with one log line and the order marked taken, an order of type `other`
 
 ## Known limits
 - A final order whose stored executions fall short of its filled shares stays untaken and is read again on every sync, with one log line each, until they match ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
-- A fill made from 20:00 New York is dated the next trading day, so until that day begins in New York its Pending row is after today: greyed `after-today` and refused with `fill-date-in-future` ([followups](../../superpowers/followups/2026-12-29-meritz-order-ends-followups.md)).
 - A `Market is closed` order is final at the first read that shows it; only unfilled ones were measured, so auction fills reported after that text would get the late-fill warning and be booked by hand ([followups](../../superpowers/followups/2026-12-29-meritz-order-ends-followups.md)).
 - An order the app closed is not reopened when Meritz later shows fills: the owner gets the late-fill warning and books by hand ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
 - An order routed at first sight to a run that closes before finality is skipped (logged) even if another candidate run is still open ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).

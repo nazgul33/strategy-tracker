@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { lookup } from '../../i18n/catalog';
 import { lineWire, sideWire } from '../../testing/pendingView';
-import { handOnlyText, noteText, sourceWord } from './pendingReviewText';
+import { handOnlyText, noteText, sideReason, sourceWord } from './pendingReviewText';
 
 const t = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
 const ko = (key: string, params?: Record<string, string | number>) => lookup('ko', key, params);
@@ -50,6 +50,17 @@ describe('sourceWord for a broker row', () => {
     expect(sourceWord(ko, left, 'left')).toBe('증권사');
     expect(sourceWord(t, right, 'right')).toBe('broker');
     expect(sourceWord(ko, right, 'right')).toBe('증권사');
+  });
+});
+
+describe('sideReason for an account row dated after today', () => {
+  it('names the row\'s own date in both languages', () => {
+    const row = sideWire('L1', { source: 'broker', filledOn: '2026-12-30', disabled: 'after-today' });
+    expect(sideReason(t, row, 'left', false)).toContain('2026-12-30');
+    const korean = sideReason(ko, row, 'left', false)!;
+    expect(korean).toContain('2026-12-30');
+    expect(korean).not.toMatch(/pendingView\.off|\{date\}/);
+    expect(korean).not.toBe(sideReason(t, row, 'left', false));
   });
 });
 
