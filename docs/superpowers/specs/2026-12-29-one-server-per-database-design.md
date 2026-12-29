@@ -1,6 +1,6 @@
 # One server per database: design
 
-Status: draft, waiting for the owner's approval.
+Status: approved by the owner on 2026-12-29.
 
 ## Intent
 On 2026-12-21 the production run "28 SOXL" got its morning orders twice: `mr_orders` rows 91 to 93 and again 94 to 96, the same three orders, and the digest was sent twice.
@@ -41,7 +41,7 @@ Must not happen: the one real server refuses to start after a normal redeploy or
 - **Deploys.** A deploy must stop the old server before it starts the new one, as `prod_helpers/run_prod_container.sh` and `prod_helpers/run_staging_container.sh` do. A roll-out that starts the new one first would leave it idle.
 
 ## The three rows
-Rows 94, 95 and 96 of `mr_orders` in production are deleted by hand, once, with the owner's word, after their content is saved to a file. They are exact copies of rows 91, 92 and 93 (same run, date, kind, bucket, shares, price and status, read on 2026-12-29); the six rows are compared again just before the delete. Nothing stores an order's id: no column, no stored state, no notice and no Telegram button; a booked fill keeps what its screenshot said of the order (type, price, shares, time), not the order's id. No migration is written for this.
+Rows 94, 95 and 96 of `mr_orders` in production were deleted by hand on 2026-12-29, with the owner's word, after their content was saved to a file. They are exact copies of rows 91, 92 and 93 (same run, date, kind, bucket, shares, price and status, compared again just before the delete). Nothing stores an order's id: no column, no stored state, no notice and no Telegram button; a booked fill keeps what its screenshot said of the order (type, price, shares, time), not the order's id. No migration is written for this.
 
 ## Left to the builder
 - Where the lock code lives and how it is injected so `main` stays testable.

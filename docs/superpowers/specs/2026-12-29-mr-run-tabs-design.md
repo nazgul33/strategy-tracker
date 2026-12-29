@@ -1,6 +1,6 @@
 # MR run page, shorter tabs: design
 
-Status: draft, waiting for the owner's approval.
+Status: approved by the owner on 2026-12-29.
 
 ## Intent
 The Orders, Fills and History tabs of a mean-reversion run page list every row, and on the page the oldest comes first. On the production run "28 SOXL" (26 trading days) that is 110 order rows, 69 fills and 23 closed buckets: 5.6, 5.0 and 2.6 screens on a desktop, 8.8 on a phone. Today is at the bottom, 65 of the 110 order rows are orders that were not filled (mostly the same sell placed again each morning), and the tab bar starts one screen down, under the stats, the chart and the buckets.
