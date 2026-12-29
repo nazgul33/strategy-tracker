@@ -1,82 +1,11 @@
 import { test, expect } from 'bun:test'
-import { takeServerLock, lockNameOf, type Connect, type LockOptions } from '../src/db/server-lock'
-
-const SET = 'SET SESSION wait_timeout = 60'
-const DB = 'SELECT DATABASE() AS db'
-const GET = 'SELECT GET_LOCK(?, ?) AS got'
-const MINE = 'SELECT IS_USED_LOCK(?) = CONNECTION_ID() AS mine'
-const NAME = 'st-server:st_db_prod'
-
-interface Script {
-  got?: number | null
-  /** What the check answers, `1` when not given; an `Error` is a dead connection. */
-  mine?: number | null | Error
-  /** Holds the connect open until it resolves. */
-  gate?: Promise<void>
-}
-
-/** One script per connect, in order; an `Error` in place of a script fails that connect. */
-function fakeDb(...scripts: (Script | Error)[]) {
-  const conns: { statements: [string, unknown[]?][]; ends: number }[] = []
-  let connects = 0
-  const connect: Connect = async () => {
-    const script = scripts[connects++]
-    if (!script) throw new Error('unscripted connect')
-    if (script instanceof Error) throw script
-    await script.gate
-    const conn: (typeof conns)[number] = { statements: [], ends: 0 }
-    conns.push(conn)
-    return {
-      async query(sql, params) {
-        conn.statements.push(params ? [sql, params] : [sql])
-        if (conn.ends) throw new Error('connection is closed')
-        if (sql === DB) return [{ db: 'st_db_prod' }]
-        if (sql === GET) return [{ got: script.got === undefined ? 1 : script.got }]
-        if (sql !== MINE) return []
-        if (script.mine instanceof Error) throw script.mine
-        return [{ mine: script.mine === undefined ? 1 : script.mine }]
-      },
-      async end() {
-        conn.ends++
-      },
-    }
-  }
-  return { connect, conns, connects: () => connects }
-}
-
-const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
-
-async function take(connect: Connect, extra: Partial<LockOptions> = {}) {
-  const timer = { ms: 0, stopped: false, fn: () => {} }
-  const lost: string[] = []
-  const lines: string[] = []
-  const result = await takeServerLock(connect, {
-    onLost: (database) => lost.push(database),
-    log: (line) => lines.push(line),
-    every: (ms, fn) => {
-      Object.assign(timer, { ms, fn })
-      return { stop: () => void (timer.stopped = true) }
-    },
-    ...extra,
-  })
-  // fires even after stop, as a tick already queued would
-  const tick = async () => {
-    timer.fn()
-    await settle()
-  }
-  return { result, timer, lost, lines, tick }
-}
-
-async function held(connect: Connect) {
-  const taken = await take(connect)
-  if (!taken.result.held) throw new Error('the lock was refused')
-  return { ...taken, lock: taken.result.lock }
-}
+import { lockNameOf, LOCK_CHECK_TIMEOUT_MS } from '../src/db/server-lock'
+import { SET, DB, GET, MINE, HOLDER, NAME, OPEN, OWN_HOLDS, fakeDb, settle, take, held, until, type Script } from './server-lock-fakes'
 
 test('takes the lock: sets the session timeout, reads the database, asks with 90 seconds', async () => {
   const db = fakeDb({})
   const { lock, timer } = await held(db.connect)
-  expect(db.conns[0]!.statements).toEqual([[SET], [DB], [GET, [NAME, 90]]])
+  expect(db.conns[0]!.statements).toEqual(OPEN(90))
   expect(lock.database).toBe('st_db_prod')
   expect(db.conns[0]!.ends).toBe(0)
   expect(timer.ms).toBe(20_000)
@@ -125,7 +54,7 @@ for (const [how, mine] of [['the query throws', new Error('gone')], ['the lock i
     const { tick, lost } = await held(db.connect)
     await tick()
     expect(db.conns[0]!.ends).toBe(1)
-    expect(db.conns[1]!.statements).toEqual([[SET], [GET, [NAME, 0]]])
+    expect(db.conns[1]!.statements).toEqual(OPEN(0))
     await tick()
     expect(db.conns[1]!.statements.at(-1)).toEqual([MINE, [NAME]])
     expect(db.conns[1]!.ends).toBe(0)
@@ -134,17 +63,66 @@ for (const [how, mine] of [['the query throws', new Error('gone')], ['the lock i
   })
 }
 
-test('a lock another server took calls onLost once, and later ticks do nothing', async () => {
-  const db = fakeDb({ mine: new Error('gone') }, { got: 0 })
-  const { tick, lost, timer } = await held(db.connect)
+for (const holder of [99, null]) {
+  test(`a re-take refused by another connection id calls onLost at once, and later ticks do nothing (holder ${holder})`, async () => {
+    const db = fakeDb({ mine: new Error('gone') }, { got: 0, holder })
+    const { tick, lost, timer } = await held(db.connect)
+    await tick()
+    expect(db.conns[1]!.statements).toEqual([...OPEN(0), [HOLDER, [NAME]]])
+    expect(lost).toEqual(['st_db_prod'])
+    expect(timer.stopped).toBe(true)
+    expect(db.conns[1]!.ends).toBe(1)
+    await tick()
+    await tick()
+    expect(lost).toEqual(['st_db_prod'])
+    expect(db.connects()).toBe(2)
+  })
+}
+
+test("a re-take refused by this server's own old connection is not a loss: no onLost, one log line, held again once the old session is gone", async () => {
+  const db = fakeDb({ mine: new Error('gone') }, { got: 0, holder: 1 }, {})
+  const { tick, lost, lines, timer } = await held(db.connect)
+  await tick()
+  expect(db.conns[1]!.statements).toEqual([...OPEN(0), [HOLDER, [NAME]]])
+  expect(db.conns[1]!.ends).toBe(1)
+  expect(lost).toEqual([])
+  expect(lines).toEqual([OWN_HOLDS])
+  expect(timer.stopped).toBe(false)
+  await tick()
+  await tick()
+  expect(db.conns[2]!.statements).toEqual([...OPEN(0), [MINE, [NAME]]])
+  expect(db.conns[2]!.ends).toBe(0)
+  expect(lost).toEqual([])
+  expect(lines).toEqual([OWN_HOLDS])
+})
+
+test('the same id still holding 90 seconds after the connection was first found gone is a loss', async () => {
+  const own: Script = { got: 0, holder: 1 }
+  const db = fakeDb({ mine: new Error('gone') }, own, own, own)
+  let now = 5_000
+  const { tick, lost, timer } = await held(db.connect, { now: () => now })
+  await tick()
+  now += 90_000
+  await tick()
+  expect(lost).toEqual([])
+  now += 1
   await tick()
   expect(lost).toEqual(['st_db_prod'])
   expect(timer.stopped).toBe(true)
-  expect(db.conns[1]!.ends).toBe(1)
-  await tick()
   await tick()
   expect(lost).toEqual(['st_db_prod'])
-  expect(db.connects()).toBe(2)
+  expect(db.connects()).toBe(4)
+})
+
+test("after the lock is taken again, the replacement's id is this server's own and the next outage has its own 90 seconds", async () => {
+  const db = fakeDb({ mine: new Error('gone') }, { mine: new Error('gone') }, { got: 0, holder: 2 })
+  let now = 0
+  const { tick, lost, lines } = await held(db.connect, { now: () => now })
+  await tick()
+  now = 500_000
+  await tick()
+  expect(lost).toEqual([])
+  expect(lines).toEqual([OWN_HOLDS])
 })
 
 test('the database stays down for three ticks: three log lines, no onLost, held again on the fourth', async () => {
@@ -161,7 +139,7 @@ test('the database stays down for three ticks: three log lines, no onLost, held 
   }
   expect(lost).toEqual([])
   await tick()
-  expect(db.conns[1]!.statements).toEqual([[SET], [GET, [NAME, 0]]])
+  expect(db.conns[1]!.statements).toEqual(OPEN(0))
   await tick()
   expect(db.conns[1]!.statements.at(-1)).toEqual([MINE, [NAME]])
   expect(lines).toHaveLength(3)
@@ -175,7 +153,7 @@ test('a query error while taking it again logs one line, ends that connection an
   expect(db.conns[1]!.ends).toBe(1)
   expect(lines).toHaveLength(1)
   await tick()
-  expect(db.conns[2]!.statements).toEqual([[SET], [GET, [NAME, 0]]])
+  expect(db.conns[2]!.statements).toEqual(OPEN(0))
   expect(db.conns[2]!.ends).toBe(0)
   expect(lost).toEqual([])
 })
@@ -207,17 +185,77 @@ test('release stops the checks and ends the connection; a second release does no
   expect(db.connects()).toBe(1)
 })
 
-for (const got of [1, 0]) {
-  test(`release during a reconnect ends the new connection and reports nothing (GET_LOCK ${got})`, async () => {
-    let open = () => {}
-    const gate = new Promise<void>((resolve) => (open = resolve))
-    const db = fakeDb({ mine: new Error('gone') }, { gate, got })
-    const { lock, tick, lost } = await held(db.connect)
+test('release during a reconnect ends the late connection and reports nothing', async () => {
+  let open = () => {}
+  const gate = new Promise<void>((resolve) => (open = resolve))
+  const db = fakeDb({ mine: new Error('gone') }, { gate })
+  const { lock, tick, lost, lines } = await held(db.connect)
+  await tick()
+  await lock.release()
+  open()
+  await settle()
+  expect(db.conns[1]!.ends).toBe(1)
+  expect([lost, lines]).toEqual([[], []])
+})
+
+test('a check that never answers counts as failed after the timeout, and the replacement takes the lock', async () => {
+  expect(LOCK_CHECK_TIMEOUT_MS).toBe(10_000)
+  const db = fakeDb({ hang: MINE, endHangs: true }, {})
+  const { tick, lost, lines } = await held(db.connect, { checkTimeoutMs: 5 })
+  await tick()
+  await until(() => db.conns[1]?.statements.length === 3)
+  await settle()
+  expect(db.conns[0]!.ends).toBe(1)
+  expect(db.conns[1]!.statements).toEqual(OPEN(0))
+  await tick()
+  expect(db.conns[1]!.statements.at(-1)).toEqual([MINE, [NAME]])
+  expect(db.conns[1]!.ends).toBe(0)
+  expect([lost, lines]).toEqual([[], []])
+})
+
+test('a replacement connect that never answers is a failed check, and the next tick tries again', async () => {
+  let open = () => {}
+  const gate = new Promise<void>((resolve) => (open = resolve))
+  const db = fakeDb({ mine: new Error('gone') }, { gate }, {})
+  const { tick, lost, lines } = await held(db.connect, { checkTimeoutMs: 5 })
+  await tick()
+  await until(() => lines.length === 1)
+  await tick()
+  expect(db.conns[1]!.statements).toEqual(OPEN(0))
+  expect(lost).toEqual([])
+  // the connection that arrives after all is ended, and nothing is asked of it
+  open()
+  await settle()
+  expect(db.conns[2]).toEqual({ statements: [], ends: 1 })
+})
+
+for (const [statement, hang] of [['SET', SET], ['SELECT DATABASE', DB], ['GET_LOCK', GET], ['IS_USED_LOCK', HOLDER]] as const) {
+  test(`a replacement statement that never answers is a failed check (${statement})`, async () => {
+    const db = fakeDb({ mine: new Error('gone') }, { got: 0, hang, endHangs: true }, {})
+    const { tick, lost, lines } = await held(db.connect, { checkTimeoutMs: 5 })
     await tick()
-    await lock.release()
-    open()
-    await settle()
+    await until(() => lines.length === 1)
     expect(db.conns[1]!.ends).toBe(1)
+    await tick()
+    expect(db.conns[2]!.statements).toEqual(OPEN(0))
+    expect(db.conns[2]!.ends).toBe(0)
     expect(lost).toEqual([])
   })
 }
+
+test('release during a hung check drops the replacement at once and reports nothing', async () => {
+  const db = fakeDb({ mine: new Error('gone') }, { hang: GET })
+  const { lock, tick, lost, lines } = await held(db.connect)
+  await tick()
+  await lock.release()
+  await settle()
+  expect(db.conns[1]!.ends).toBe(1)
+  expect([lost, lines]).toEqual([[], []])
+})
+
+test('release does not wait for an end that never answers', async () => {
+  const db = fakeDb({ endHangs: true })
+  const { lock } = await held(db.connect, { checkTimeoutMs: 5 })
+  await lock.release()
+  expect(db.conns[0]!.ends).toBe(1)
+})

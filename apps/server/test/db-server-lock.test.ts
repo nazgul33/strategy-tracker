@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import { describeIf } from './db-gate'
-import { takeServerLock, mysqlConnect, lockNameOf, type LockOptions, type LockResult } from '../src/db/server-lock'
+import { takeServerLock, mysqlConnect, lockNameOf, type Connect, type LockConn, type LockOptions, type LockResult } from '../src/db/server-lock'
 
 const TIMEOUT = 30_000
 
@@ -57,6 +57,58 @@ describeIf('the server lock (db)', () => {
       expect(lost).toEqual([])
     } finally {
       await lock.release()
+      await other.end()
+    }
+  }, TIMEOUT)
+
+  test('a re-take while the old session is still alive is not a loss', async () => {
+    const real = mysqlConnect(databaseUrl())
+    let first: LockConn | undefined
+    let dead = false
+    const connect: Connect = async () => {
+      const conn = await real()
+      if (first) return conn
+      first = conn
+      return {
+        query: async (sql, params) => {
+          if (dead) throw new Error('connection lost')
+          return conn.query(sql, params)
+        },
+        // the database must not learn that the lock gave this connection up
+        end: async () => {
+          if (!dead) await conn.end()
+        },
+      }
+    }
+    let tick = () => {}
+    const lost: string[] = []
+    const lines: string[] = []
+    const lock = lockOf(await takeServerLock(connect, {
+      onLost: (database) => lost.push(database),
+      log: (line) => lines.push(line),
+      every: (_ms, fn) => {
+        tick = fn
+        return { stop: () => {} }
+      },
+    }))
+    const other = await real()
+    const holder = async () => (await other.query('SELECT IS_USED_LOCK(?) AS id', [lockNameOf(databaseName())]))[0]!.id as number | null
+    try {
+      const before = await holder()
+      dead = true
+      tick()
+      await until(async () => lines.length === 1)
+      expect(lines).toEqual(['[server-lock] the old connection still holds the lock; trying again'])
+      expect(await holder()).toBe(before)
+      await other.query('KILL ?', [before])
+      await until(async () => (await holder()) === null)
+      tick()
+      await until(async () => (await holder()) !== null)
+      expect(await holder()).not.toBe(before)
+      expect(lost).toEqual([])
+    } finally {
+      await lock.release()
+      await first!.end()
       await other.end()
     }
   }, TIMEOUT)

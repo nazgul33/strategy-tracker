@@ -3,6 +3,7 @@ import mysql from 'mysql2/promise'
 export const LOCK_WAIT_SECONDS = 90
 export const LOCK_SESSION_TIMEOUT_SECONDS = 60
 export const LOCK_CHECK_MS = 20_000
+export const LOCK_CHECK_TIMEOUT_MS = 10_000
 const LOCK_NAME_LIMIT = 64
 
 /** One connection outside the pool. `query` resolves the rows of one statement. */
@@ -24,17 +25,18 @@ export interface LockOptions {
   checkMs?: number                            // default LOCK_CHECK_MS
   every?: (ms: number, fn: () => void) => { stop(): void }   // default setInterval
   log?: (line: string) => void                // default console.error
+  now?: () => number                          // default Date.now
+  checkTimeoutMs?: number                     // default LOCK_CHECK_TIMEOUT_MS
 }
 
 export async function takeServerLock(connect: Connect, opts: LockOptions): Promise<LockResult> {
   const conn = await connect()
   let held = false
   try {
-    await setSessionTimeout(conn)
-    const database = String((await conn.query('SELECT DATABASE() AS db'))[0]!.db)
-    held = await getLock(conn, lockNameOf(database), opts.waitSeconds ?? LOCK_WAIT_SECONDS)
-    if (!held) return { held: false, database }
-    return { held: true, lock: keepLock(connect, conn, database, opts) }
+    const opened = await open(conn, opts.waitSeconds ?? LOCK_WAIT_SECONDS)
+    held = opened.held
+    if (!held) return { held: false, database: opened.database }
+    return { held: true, lock: keepLock(connect, conn, opened, opts) }
   } finally {
     if (!held) await end(conn)
   }
@@ -53,41 +55,74 @@ export function mysqlConnect(databaseUrl: string): Connect {
   }
 }
 
-function keepLock(connect: Connect, first: LockConn, database: string, opts: LockOptions): ServerLock {
+function keepLock(connect: Connect, first: LockConn, opened: Opened, opts: LockOptions): ServerLock {
+  const { database } = opened
   const name = lockNameOf(database)
   const log = opts.log ?? ((line: string) => console.error(line))
+  const now = opts.now ?? Date.now
+  const timeoutMs = opts.checkTimeoutMs ?? LOCK_CHECK_TIMEOUT_MS
   let conn = first
+  let id = opened.id
+  let goneAt: number | null = null
   let checking = false
   let stopped = false
+  let cut = () => {}
 
-  const retake = async () => {
-    await end(conn)
-    if (stopped) return
-    const next = await connect()
-    let held = false
+  const limit = <T>(answer: Promise<T>) => within(timeoutMs, answer, (give) => (cut = give))
+  const bounded = (c: LockConn): LockConn => ({ query: (sql, params) => limit(c.query(sql, params)), end: () => c.end() })
+
+  const dial = async () => {
+    const dialled = connect()
     try {
-      await setSessionTimeout(next)
-      held = await getLock(next, name, 0)
+      return await limit(dialled)
+    } catch (e) {
+      // one that arrives too late is nobody's
+      dialled.then(drop, () => {})
+      throw e
+    }
+  }
+
+  const retake = async (since: number) => {
+    drop(conn)
+    const next = await dial()
+    let taken = false
+    try {
+      const replacement = await open(bounded(next), 0)
+      if (stopped) return
+      if (replacement.held) {
+        taken = true
+        conn = next
+        id = replacement.id
+        goneAt = null
+        return
+      }
+      const rows = await bounded(next).query('SELECT IS_USED_LOCK(?) AS holder', [name])
+      if (stopped) return
+      // after a silent loss MariaDB keeps this server's old session, and its lock, until `wait_timeout`
+      if (Number(rows[0]?.holder) === id && now() - since <= LOCK_WAIT_SECONDS * 1000) {
+        log('[server-lock] the old connection still holds the lock; trying again')
+        return
+      }
+      stop()
+      opts.onLost(database)
     } finally {
-      // `release` may have run while this was connecting
-      if (!held || stopped) await end(next)
+      if (!taken) drop(next)
     }
-    if (stopped) return
-    if (held) {
-      conn = next
-      return
-    }
-    stop()
-    opts.onLost(database)
   }
 
   const check = async () => {
     if (checking || stopped) return
     checking = true
     try {
-      if (!(await stillHolds(conn, name))) await retake()
+      const mine = await stillHolds(bounded(conn), name)
+      if (stopped) return
+      if (mine) goneAt = null
+      else {
+        goneAt ??= now()
+        await retake(goneAt)
+      }
     } catch (e) {
-      log(`[lock] could not take the lock on database ${database} again, trying at the next check: ${e instanceof Error ? e.message : String(e)}`)
+      if (!stopped) log(`[server-lock] could not take the lock on database ${database} again, trying at the next check: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       checking = false
     }
@@ -104,13 +139,20 @@ function keepLock(connect: Connect, first: LockConn, database: string, opts: Loc
     async release() {
       if (stopped) return
       stop()
-      await end(conn)
+      cut()
+      await within(timeoutMs, end(conn)).catch(() => {})
     },
   }
 }
 
-async function setSessionTimeout(conn: LockConn): Promise<void> {
+type Opened = { database: string; id: number; held: boolean }
+
+/** The statements of a new connection. */
+async function open(conn: LockConn, waitSeconds: number): Promise<Opened> {
   await conn.query(`SET SESSION wait_timeout = ${LOCK_SESSION_TIMEOUT_SECONDS}`)
+  const row = (await conn.query('SELECT DATABASE() AS db, CONNECTION_ID() AS id'))[0]!
+  const database = String(row.db)
+  return { database, id: Number(row.id), held: await getLock(conn, lockNameOf(database), waitSeconds) }
 }
 
 async function getLock(conn: LockConn, name: string, waitSeconds: number): Promise<boolean> {
@@ -128,8 +170,27 @@ async function stillHolds(conn: LockConn, name: string): Promise<boolean> {
   }
 }
 
+/** `answer`, unless it has not come within `ms`; `cut` is handed a way to give up sooner. */
+async function within<T>(ms: number, answer: Promise<T>, cut?: (give: () => void) => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms)
+    cut?.(() => reject(new Error('released')))
+  })
+  try {
+    return await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function end(conn: LockConn): Promise<void> {
   await conn.end().catch(() => {})
+}
+
+// a connection that may hang: its `end` is not waited for
+function drop(conn: LockConn): void {
+  void end(conn)
 }
 
 function everyInterval(ms: number, fn: () => void): { stop(): void } {
