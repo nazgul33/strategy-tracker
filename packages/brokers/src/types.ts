@@ -73,7 +73,7 @@ export interface OrderNotice {
   shares: number; price: bigint | null
   /** This event only. */
   filledShares: number; fillPrice: bigint | null
-  refused: boolean
+  refused: boolean; expired: boolean
   /** Never logged. */
   account: { acno: string; asno: string }
 }
