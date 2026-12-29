@@ -13,15 +13,16 @@ What was measured (all orders INTC, Nasdaq):
 - **A modified order's first row also reads `ncnt_qty=0`** with no fill, no cancel and no text (#625975), so a zero unfilled count alone does not mean expired.
 
 What the app does today:
+- Meritz's trading day is the New York trading day with one difference: it begins at 20:00 New York the evening before, with the day market. The app instead uses the New York calendar day of a clock time, for an order and for a fill, so everything between 20:00 and midnight New York lands on the day before.
 - `storeOrder` (`apps/server/src/domain/broker/order-store.ts`) gives a new order the New York calendar day of its placed time as trade date. An order placed at 20:05 New York gets that evening's date, and `finalityOf` (from 20:00 on its own day) marks it `expired` on the first sync while it is live at Meritz. A final order is never reopened. Checked by running `finalityOf` on #639951.
 - The broker read has no status `expired`: #620794 reads `open` with the refusal text `Done for day`, and the app calls it expired only by the clock.
 - `noticeOf` (`packages/brokers/src/meritz/notices.ts`) sets `refused` for any text in `rfus_reas`, so a confirmed cancel and an expiry both read as refused. Nothing uses the flag yet; the order automation will.
 
 Production stores no broker order today (no run is tied to the account), so no stored row needs repair.
 
-Goal: an order's trade date and its end come from Meritz; the clock only catches what Meritz does not say.
+Goal: the day of an order and of its fills is Meritz's trading day, and an order's end comes from Meritz; the clock only catches what Meritz does not say. The owner asked for the trading day on orders and fills alike on 2026-12-29.
 
-Not goals: the days the sync reads (`readAccount`, `readFrom`), the adjacent-date guard (`sameOnAdjacentDate`), reservations, the day a fill is booked on, and anything in the web app or Telegram (the Broker panel already has the word "expired").
+Not goals: the days the sync reads (`readAccount`, `readFrom`), the adjacent-date guard (`sameOnAdjacentDate`), reservations, the clock times shown with an order or a fill (they stay New York clock times), and anything in the web app or Telegram (the Broker panel already has the word "expired").
 
 Must not happen: a live order marked expired. A final order is not reopened and later fills are only warned about, so a wrong "expired" costs the owner hand booking.
 
@@ -33,20 +34,23 @@ Must not happen: a live order marked expired. A final order is not reopened and 
 ## The rules
 **1. Trade date.** A new order's trade date is its Meritz order date (`o.ref.orderDate`), whatever its placed time. Routing (`candidatesFor`) and the reservation link (`parentOf`) use it as they do now. Consequence, accepted: an evening order placed before its ticker's run exists is routed again at finality by the trade date, as a same-day order already is.
 
-**2. The end texts.** One function in `packages/brokers/src/meritz/codes.ts` reads Meritz's end text: `Done for day` is `expired`, `Client canceled the order` is `cancelled`, anything else nothing. Trimmed, letter case ignored. The reads and the notice parser both use it, so the two texts are written once.
+**2. A fill's day is its order's trade date.** An order lives inside one trading day (Meritz ends it with `Done for day`, and a reservation makes a new order each day), and an execution is read by its order's date and number, so every fill of an order has that order's trade date. `groupFills` (`apps/server/src/domain/broker/pending-rows.ts`) makes one group per price with `filledOn` the order's trade date, and `brokerEvidenceRepo.forFills` (`apps/server/src/db/repos-broker-evidence.ts`) answers the same day; neither takes the New York calendar day of `filled_at` any more. `filled_at` itself and the clock times read from it do not change. No fill has been read from the real account yet, so this rests on the order date, not on a field of the execution row.
 
-**3. The broker read says `expired`.** `OrderStatus` (`packages/brokers/src/types.ts`) gains `expired`. `orderStatusOf` takes the row's text and runs its rules in this order: a refused state, an auto-cancel, a confirmed cancel, all filled, **expired (the text is `Done for day`)**, some filled, open. So an order that filled in part and then ended reads `expired` with its filled shares, and one that filled in full stays `filled`. Both reads use it (`orderOf` for today's list, `historyOrderOf` for the history). The unfilled count is not read: see the fifth measurement.
+**3. The end texts.** One function in `packages/brokers/src/meritz/codes.ts` reads Meritz's end text: `Done for day` is `expired`, `Client canceled the order` is `cancelled`, anything else nothing. Trimmed, letter case ignored. The reads and the notice parser both use it, so the two texts are written once.
 
-**4. Folding amendments.** In `foldAmendments` an `expired` order is no longer open: a later cancel or modify row does not turn it into `cancelled`. An `expired` modify row still ends its target, as a live one does.
+**4. The broker read says `expired`.** `OrderStatus` (`packages/brokers/src/types.ts`) gains `expired`. `orderStatusOf` takes the row's text and runs its rules in this order: a refused state, an auto-cancel, a confirmed cancel, all filled, **expired (the text is `Done for day`)**, some filled, open. So an order that filled in part and then ended reads `expired` with its filled shares, and one that filled in full stays `filled`. Both reads use it (`orderOf` for today's list, `historyOrderOf` for the history). The unfilled count is not read: see the fifth measurement.
 
-**5. The server stores it.** `patchOf` already writes a changed status, and `finalityOf` already treats a stored `expired` as final, so the next sync after Meritz ends an order marks it final with status `expired`. The text stays in `refusal_text` as Meritz's own words; nothing shows it.
+**5. Folding amendments.** In `foldAmendments` an `expired` order is no longer open: a later cancel or modify row does not turn it into `cancelled`. An `expired` modify row still ends its target, as a live one does.
 
-**6. The clock stays as it is.** `finalityOf` and `ORDER_EXPIRES_AT` (20:00 New York on the trade date, or any earlier trade date) do not change. With rule 1 the evening order of trade date D+1 is not final on the evening of D.
+**6. The server stores it.** `patchOf` already writes a changed status, and `finalityOf` already treats a stored `expired` as final, so the next sync after Meritz ends an order marks it final with status `expired`. The text stays in `refusal_text` as Meritz's own words; nothing shows it.
 
-**7. The notice.** `OrderNotice` gains `expired: boolean`: true when `svc_id` is `OVSMEM20004` or the text is `Done for day`. `refused` becomes: `aspr_rfus_reas_code` is not empty, or `rfus_reas` holds a text that is not one of the two end texts. A confirmed cancel is told by `kind` `cancel` as before. The server still only asks for a read on a notice.
+**7. The clock stays as it is.** `finalityOf` and `ORDER_EXPIRES_AT` (20:00 New York on the trade date, or any earlier trade date) do not change. With rule 1 the evening order of trade date D+1 is not final on the evening of D.
+
+**8. The notice.** `OrderNotice` gains `expired: boolean`: true when `svc_id` is `OVSMEM20004` or the text is `Done for day`. `refused` becomes: `aspr_rfus_reas_code` is not empty, or `rfus_reas` holds a text that is not one of the two end texts. A confirmed cancel is told by `kind` `cancel` as before. The server still only asks for a read on a notice.
 
 ## Docs (same change)
 - `docs/agentic_dev/platforms/orders-and-fills.md`: the trade date rule and its section title (an order's date is the trading day, not one of two Korea dates), "When an order is final" (Meritz's `expired` first, the clock as backstop), and the two "Known limits" lines about the placed time, which go.
+- `docs/agentic_dev/platforms/orders-and-fills.md` again: "The evidence of a broker row" and "The intake writes broker rows into Pending" (the fill's day), and the pending review topic if it states the day.
 - `docs/agentic_dev/platforms/meritz.md`: the measured facts above and the status rules. The file is at 24,654 of 25,600 bytes: if it goes over, the order status rules move to a topic file of their own with a row in the folder index.
 - `docs/agentic_dev/platforms/meritz-notices.md` and `docs/agentic_dev/platforms/interface-and-registry.md`: `expired`, the new `refused` rule, the four `svc_id` values, and the "Known limits" line that says no refused or cancelled notice was ever recorded.
 - `docs/agentic_dev/platforms/design-record.md`: one line for this spec and its plan.
@@ -64,14 +68,16 @@ Tests first, each seen failing:
 - `packages/brokers/test/meritz-amend.test.ts`: a cancel row after an expired order leaves it `expired`.
 - `packages/brokers/test/meritz-notices.test.ts`: the three recorded notices (new, cancel, done for day, account fields replaced): `refused` false on all three, `expired` true only on the last; a notice with a reason code is `refused`.
 - `apps/server/test/broker-order-store.test.ts`: an order placed at 20:05 New York with the next day's order date is stored with that trade date; an order placed after Korea midnight keeps its order date.
+- `apps/server/test/broker-pending-rows.test.ts` and `apps/server/test/db-broker-evidence.test.ts`: a fill at 20:30 New York of an order dated the next day is dated the next day; two fills of one order either side of New York midnight at one price are one group.
 - `apps/server/test/broker-sync.test.ts`: that evening order is not final on its first sync; an order that reads `expired` becomes final with status `expired` and keeps its filled shares; one that never reads `expired` still ends by the clock.
 - `bun test`, `TEST_DATABASE_URL=... bun test`, `bun run typecheck`, all clean.
 - After the build, read-only on the real account from the branch: the history of 2026-12-28 shows #620794 as `expired`.
 
 ## Still to measure
-- How an unfilled limit-on-close order reads after the close (test order #958511, 2026-12-29 16:00 New York). If its text differs from `Done for day`, the text joins rule 2 before the build.
+- The order date on a Sunday evening, a Friday evening and around a US holiday. The app takes Meritz's date as it comes, so nothing is computed for these; one log line names an order whose date is not a NYSE trading day (`isTradingDay`).
+- A fill: whether the execution row carries a date of its own.
+- How an unfilled limit-on-close order reads after the close (test order #958511, 2026-12-29 16:00 New York). If its text differs from `Done for day`, the text joins rule 3 before the build.
 - A real refusal (state code and notice) has never been seen on this account; `refused` keeps following the documented fields.
 
 ## Follow-ups, not in this change
-- A fill is booked on the New York calendar day of its time. A day-market fill between 20:00 and midnight New York belongs to the next trading day by Meritz's order date; the pending rows still date it by the clock.
 - Today's list, the only read with fees, empties at 20:00 New York, so the 20:10 sweep reads that day's orders from the history, without fees.
