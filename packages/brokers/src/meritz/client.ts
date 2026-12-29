@@ -61,9 +61,13 @@ export function makeMeritzClient(secrets: AccountSecrets, deps: PlatformDeps, ba
   }
 
   async function get(path: string, query: Record<string, string>): Promise<MeritzBody> {
-    const first = await once(path, query, await keeper.token())
+    const token = await keeper.token()
+    const first = await once(path, query, token)
     if (!revoked(first)) return accept(path, first)
-    const second = await once(path, query, await keeper.renew())
+    const renewed = await keeper.renew()
+    // The refused token again, not yet ended by the local clock: Meritz has no new one to give.
+    if (renewed === token) throw new BrokerError('unreachable', 'token-not-ready', maskedMessage(mask, `Meritz handed back the token it refused on GET ${path}; a new one is not ready yet`))
+    const second = await once(path, query, renewed)
     if (revoked(second)) throw new BrokerError('login', REVOKED, maskedMessage(mask, `Meritz refused a fresh token on GET ${path}: ${describeBody(second.body)}`))
     return accept(path, second)
   }

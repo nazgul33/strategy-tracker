@@ -32,10 +32,10 @@ test('each form value goes through encodeURIComponent', async () => {
   expect(mf.calls[0]!.body).toBe('grant_type=client_credentials&client_id=a%20b%26c&client_secret=x%3Dy%2Fz&scope=login')
 })
 
-test('reuses a stored token with more than one hour left', async () => {
+test('reuses a stored token with one second left', async () => {
   const mf = meritzFetch([TOKEN, OK])
   const deps = fakeDeps({ fetch: mf.fetch })
-  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 3_600_001 }
+  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 1000 }
   await makeMeritzClient(ACCOUNT, deps).get('/ping', {})
   expect(mf.calls.map((c) => c.method)).toEqual(['GET'])
   expect(mf.calls[0]!.headers.get('authorization')).toBe('Bearer OLD-TOKEN-XXXXXXXX')
@@ -43,24 +43,27 @@ test('reuses a stored token with more than one hour left', async () => {
   expect(deps.lines.join('\n')).not.toContain('OLD-TOKEN-XXXXXXXX')
 })
 
-test('renews a token with one hour or less left', async () => {
-  const mf = meritzFetch([TOKEN, OK])
-  const deps = fakeDeps({ fetch: mf.fetch })
-  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 3_600_000 }
-  await makeMeritzClient(ACCOUNT, deps).get('/ping', {})
-  expect(mf.calls.map((c) => c.method)).toEqual(['POST', 'GET'])
-  expect(mf.calls[1]!.headers.get('authorization')).toBe('Bearer TOKEN-AAAAAAAA-0001')
-  expect(deps.stored.token!.expiresAt).toBe(T0 + 43_200_000)
+test('a stored token whose end is now or past is asked for again', async () => {
+  for (const expiresAt of [T0, T0 - 1000]) {
+    const mf = meritzFetch([TOKEN, OK])
+    const deps = fakeDeps({ fetch: mf.fetch })
+    deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt }
+    await makeMeritzClient(ACCOUNT, deps).get('/ping', {})
+    expect(mf.calls.map((c) => c.method)).toEqual(['POST', 'GET'])
+    expect(mf.calls[1]!.headers.get('authorization')).toBe('Bearer TOKEN-AAAAAAAA-0001')
+    expect(deps.stored.token!.expiresAt).toBeGreaterThan(T0)
+  }
 })
 
-test('the in-memory token is reused while it is fresh, and re-issued when it is not', async () => {
+test('the in-memory token is reused until its end, then one token request is sent', async () => {
   const mf = meritzFetch([TOKEN])
   const deps = fakeDeps({ fetch: mf.fetch })
   const keeper = makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL)
   await keeper.token()
+  deps.clock.at = T0 + 43_200_000 - 1
   await keeper.token()
   expect(mf.calls).toHaveLength(1)
-  deps.clock.at = T0 + 43_200_000 - 3_600_000
+  deps.clock.at = T0 + 43_200_000
   await keeper.token()
   expect(mf.calls).toHaveLength(2)
 })
@@ -200,16 +203,28 @@ test('an expires_date after now + expires_in keeps now + expires_in', async () =
   expect(await storedExpiry(koreaText(T0 + 43_200_000 + 1000))).toBe(T0 + 43_200_000)
 })
 
-test('an expires_date that is no time after now keeps now + expires_in', async () => {
-  const cases = [undefined, null, '', 'soon', 1_800_000_000, koreaText(T0), koreaText(T0 - 1000)]
+test('an unreadable or missing expires_date keeps now + expires_in', async () => {
+  const cases = [undefined, null, '', 'soon', 1_800_000_000]
   for (const value of cases) expect([value, await storedExpiry(value)]).toEqual([value, T0 + 43_200_000])
 })
 
-test('a token whose expires_date is inside the hour margin is asked for again', async () => {
-  const mf = meritzFetch([answerUntil(koreaText(T0 + 1_800_000))])
-  const deps = fakeDeps({ fetch: mf.fetch })
-  const keeper = makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL)
-  await keeper.token()
-  await keeper.token()
-  expect(mf.calls).toHaveLength(2)
+test('a token whose expires_date is past or now is not taken, and the next call asks again', async () => {
+  for (const end of [T0 - 35_000, T0]) {
+    const mf = meritzFetch([answerUntil(koreaText(end))])
+    const deps = fakeDeps({ fetch: mf.fetch })
+    const keeper = makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL)
+    await expect(keeper.token()).rejects.toMatchObject({ kind: 'unreachable', code: 'token-not-ready' })
+    expect(deps.stored.token).toBeNull()
+    expect(keeper.current()).toBeNull()
+    expect(deps.lines).not.toContain('token issued')
+    await expect(keeper.token()).rejects.toMatchObject({ kind: 'unreachable', code: 'token-not-ready' })
+    expect(mf.calls).toHaveLength(2)
+  }
+})
+
+test('the message of a token that has already ended holds no token or key', async () => {
+  const mf = meritzFetch([answerUntil(koreaText(T0 - 35_000))])
+  const err = (await makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)) as Error
+  expect(err.message).toBe('Meritz handed back a token that has already ended; a new one is not ready yet')
+  for (const secret of ['TOKEN-AAAAAAAA-0001', 'APPKEY-1234567890', 'SECRET-abcdefghijk']) expect(err.message).not.toContain(secret)
 })

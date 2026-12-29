@@ -48,6 +48,23 @@ test('a token revoked twice is a login error after exactly two token requests an
   expect(mf.calls.filter((c) => c.method === 'GET')).toHaveLength(2)
 })
 
+test('a renewal that hands back the refused token is not ready, and the read is not sent again', async () => {
+  const mf = meritzFetch([TOKEN, { match: '/ping', status: 500, body: fixture('error-egw00121') }])
+  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
+  expect(err).toMatchObject({ kind: 'unreachable', code: 'token-not-ready' })
+  expect(err.message).not.toContain('TOKEN-AAAAAAAA-0001')
+  expect(mf.calls.filter((c) => c.method === 'POST')).toHaveLength(2)
+  expect(mf.calls.filter((c) => c.method === 'GET')).toHaveLength(1)
+})
+
+test('a renewal answered with a token that has already ended is not ready', async () => {
+  const ended: MeritzRoute = { match: '/oauth2/token', body: { ...fixture('token'), expires_date: '2000-01-01 00:00:00' } }
+  const mf = meritzFetch([TOKEN, ended, { match: '/ping', status: 500, body: fixture('error-egw00121') }])
+  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
+  expect(err).toMatchObject({ kind: 'unreachable', code: 'token-not-ready' })
+  expect(mf.calls.filter((c) => c.method === 'GET')).toHaveLength(1)
+})
+
 test('a read that fails is unreachable or refused, with its code', async () => {
   const cases: [Omit<MeritzRoute, 'match'>, string, string][] = [
     [{ body: null, throws: new TypeError('fetch failed') }, 'unreachable', 'network'],
