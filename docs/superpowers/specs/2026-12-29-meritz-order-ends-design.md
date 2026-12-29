@@ -8,6 +8,8 @@ The app decides by its own clock which trading day a Meritz order belongs to and
 What was measured (all orders INTC, Nasdaq):
 - **The order date is the trading day.** `oder_date` does not follow the Korea calendar or the New York clock. Order #620794, placed 2026-12-28 17:47 New York (after-market), carries `20261228`. Orders placed from 20:05 New York the same evening (the day market, 10:00 to 18:00 Korea time) carry `20261229`, and so do the orders placed at 04:05, 07:30, 09:35 and 12:00 New York on 12-29 (the last is 02:00 Korea time on 12-30). The date steps forward when the day market opens at 20:00 New York, and today's list empties at the same moment.
 - **Meritz ends an unfilled day order itself.** #620794 ended at 19:50:24 New York, when the after-market session closed. Its row in today's list then read `ncnt_qty=0`, `cntg_qty=0`, `cncl_cnfr_qty=0`, `ovrs_stck_oder_stat_cls_code=0` and `ovrs_stck_rfus_reas=Done for day` (before: `ncnt_qty=1`, the text empty). The history row reads state `0` and the same text; it has no unfilled count.
+- **An unfilled limit-on-close order ends with another text.** Orders #1166710 and #958511 (limit-on-close, not filled at the close of 2026-12-29) read from 16:01 New York `ncnt_qty=0`, no fill, no cancel, state `0` and `ovrs_stck_rfus_reas=Market is closed`.
+- **A refusal by the exchange comes after Meritz's acceptance.** Limit-on-close orders placed at 15:55 and 15:58 New York were answered `0001` (accepted) and then read state `1`, `ncnt_qty=0` and the text `Broker Rejected: The current time does not support this order type.` A cancel sent at 15:50 was answered `0001` too, and its cancel row (#1167688) reads state `1`, `cncl_cnfr_qty=0` and the same text, while its target stayed open until the close.
 - **The end is sent on the stream.** One notice with `svc_id` `OVSMEM20004`, `rctf_cncl_cls_code` `1`, `rfus_reas` `Done for day`, `aspr_rfus_reas_code` empty. (`OVSMEM20001`, `20002`, `20003` are new, modify, cancel.)
 - **A confirmed cancel carries a text in the same field.** Notice `OVSMEM20003`, `rfus_reas` `Client canceled the order`, `aspr_rfus_reas_code` empty.
 - **A modified order's first row also reads `ncnt_qty=0`** with no fill, no cancel and no text (#625975), so a zero unfilled count alone does not mean expired.
@@ -36,9 +38,9 @@ Must not happen: a live order marked expired. A final order is not reopened and 
 
 **2. A fill's day is its order's trade date.** An order lives inside one trading day (Meritz ends it with `Done for day`, and a reservation makes a new order each day), and an execution is read by its order's date and number, so every fill of an order has that order's trade date. `groupFills` (`apps/server/src/domain/broker/pending-rows.ts`) makes one group per price with `filledOn` the order's trade date, and `brokerEvidenceRepo.forFills` (`apps/server/src/db/repos-broker-evidence.ts`) answers the same day; neither takes the New York calendar day of `filled_at` any more. `filled_at` itself and the clock times read from it do not change. No fill has been read from the real account yet, so this rests on the order date, not on a field of the execution row.
 
-**3. The end texts.** One function in `packages/brokers/src/meritz/codes.ts` reads Meritz's end text: `Done for day` is `expired`, `Client canceled the order` is `cancelled`, anything else nothing. Trimmed, letter case ignored. The reads and the notice parser both use it, so the two texts are written once.
+**3. The end texts.** One function in `packages/brokers/src/meritz/codes.ts` reads Meritz's end text: `Done for day` and `Market is closed` are `expired`, `Client canceled the order` is `cancelled`, anything else nothing. Trimmed, letter case ignored. The reads and the notice parser both use it, so the two texts are written once.
 
-**4. The broker read says `expired`.** `OrderStatus` (`packages/brokers/src/types.ts`) gains `expired`. `orderStatusOf` takes the row's text and runs its rules in this order: a refused state, an auto-cancel, a confirmed cancel, all filled, **expired (the text is `Done for day`)**, some filled, open. So an order that filled in part and then ended reads `expired` with its filled shares, and one that filled in full stays `filled`. Both reads use it (`orderOf` for today's list, `historyOrderOf` for the history). The unfilled count is not read: see the fifth measurement.
+**4. The broker read says `expired`.** `OrderStatus` (`packages/brokers/src/types.ts`) gains `expired`. `orderStatusOf` takes the row's text and runs its rules in this order: a refused state, an auto-cancel, a confirmed cancel, all filled, **expired (the text is `Done for day` or `Market is closed`)**, some filled, open. So an order that filled in part and then ended reads `expired` with its filled shares, and one that filled in full stays `filled`. Both reads use it (`orderOf` for today's list, `historyOrderOf` for the history). The unfilled count is not read: see the fifth measurement.
 
 **5. Folding amendments.** In `foldAmendments` an `expired` order is no longer open: a later cancel or modify row does not turn it into `cancelled`. An `expired` modify row still ends its target, as a live one does.
 
@@ -46,7 +48,7 @@ Must not happen: a live order marked expired. A final order is not reopened and 
 
 **7. The clock stays as it is.** `finalityOf` and `ORDER_EXPIRES_AT` (20:00 New York on the trade date, or any earlier trade date) do not change. With rule 1 the evening order of trade date D+1 is not final on the evening of D.
 
-**8. The notice.** `OrderNotice` gains `expired: boolean`: true when `svc_id` is `OVSMEM20004` or the text is `Done for day`. `refused` becomes: `aspr_rfus_reas_code` is not empty, or `rfus_reas` holds a text that is not one of the two end texts. A confirmed cancel is told by `kind` `cancel` as before. The server still only asks for a read on a notice.
+**8. The notice.** `OrderNotice` gains `expired: boolean`: true when `svc_id` is `OVSMEM20004` or the text is one of the two `expired` texts. `refused` becomes: `aspr_rfus_reas_code` is not empty, or `rfus_reas` holds a text that is not one of the three end texts. A confirmed cancel is told by `kind` `cancel` as before. The server still only asks for a read on a notice.
 
 ## Docs (same change)
 - `docs/agentic_dev/platforms/orders-and-fills.md`: the trade date rule and its section title (an order's date is the trading day, not one of two Korea dates), "When an order is final" (Meritz's `expired` first, the clock as backstop), and the two "Known limits" lines about the placed time, which go.
@@ -76,8 +78,8 @@ Tests first, each seen failing:
 ## Still to measure
 - The order date on a Sunday evening, a Friday evening and around a US holiday. The app takes Meritz's date as it comes, so nothing is computed for these; one log line names an order whose date is not a NYSE trading day (`isTradingDay`).
 - A fill: whether the execution row carries a date of its own.
-- How an unfilled limit-on-close order reads after the close (test order #958511, 2026-12-29 16:00 New York). If its text differs from `Done for day`, the text joins rule 3 before the build.
-- A real refusal (state code and notice) has never been seen on this account; `refused` keeps following the documented fields.
+- The notice of a refusal and of `Market is closed`: the stream sent nothing after 10:05 Korea time on 2026-12-29, so neither was seen; `refused` on a notice keeps following the documented fields.
+- Other end texts may exist (an early close, a halted stock). An order whose text the app does not know stays open until the clock rule ends it.
 
 ## Follow-ups, not in this change
 - Today's list, the only read with fees, empties at 20:00 New York, so the 20:10 sweep reads that day's orders from the history, without fees.

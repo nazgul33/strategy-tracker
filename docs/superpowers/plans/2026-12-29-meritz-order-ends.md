@@ -16,7 +16,7 @@
 - Test first: every new test is seen failing before the code that passes it.
 - Never call the real Meritz API, never read or print a `.env*` file, never start a server.
 - `packages/*` never import `apps/*`. No source file over about 300 lines.
-- The two end texts are exactly `Done for day` and `Client canceled the order`, compared trimmed and with letter case ignored. The notice service id of an expiry is exactly `OVSMEM20004`.
+- The end texts are exactly `Done for day` and `Market is closed` (both `expired`) and `Client canceled the order` (`cancelled`), compared trimmed and with letter case ignored. The notice service id of an expiry is exactly `OVSMEM20004`.
 - `finalityOf`, `ORDER_EXPIRES_AT`, `readAccount`, `readFrom`, `sameOnAdjacentDate` and everything about reservations stay as they are. Nothing changes in `apps/web/` or `packages/telegram/`.
 - Docs follow the fact format and the size caps of `AGENTS.md` (topic file 25,600 bytes, index 8,192). A behaviour change and its topic file go in the same commit. `bun test` runs the docs checker; it must pass.
 - Commit style `fix:` / `docs:` / `test:`. One commit per task. Do not push; the directing session opens the pull request.
@@ -48,12 +48,14 @@ Each line has its test in the task named.
 - [ ] **Step 1: Write the failing tests for the code maps** in `meritz-codes.test.ts`:
 
 ```ts
-test('endOf reads the two end texts, trimmed and in any letter case', () => {
+test('endOf reads the end texts, trimmed and in any letter case', () => {
   expect(endOf('Done for day')).toBe('expired')
+  expect(endOf('Market is closed')).toBe('expired')
+  expect(endOf(' market IS closed ')).toBe('expired')
   expect(endOf(' DONE FOR DAY ')).toBe('expired')
   expect(endOf('Client canceled the order')).toBe('cancelled')
   expect(endOf('client canceled the order')).toBe('cancelled')
-  for (const other of ['', 'Not enough orderable amount', 'Done', 'Done for day.']) expect(endOf(other)).toBeNull()
+  for (const other of ['', 'Not enough orderable amount', 'Done', 'Done for day.', 'Broker Rejected: The current time does not support this order type.']) expect(endOf(other)).toBeNull()
 })
 ```
 
@@ -63,6 +65,8 @@ Extend the table of the existing `orderStatusOf` test with a `reason` column: ev
 ['0', 10, 0, 0, 'Done for day', 'expired'], ['0', 10, 4, 0, 'Done for day', 'expired'], ['0', 10, 10, 0, 'Done for day', 'filled'],
 ['1', 10, 0, 0, 'Done for day', 'refused'], ['3', 10, 0, 0, 'Done for day', 'cancelled'], ['0', 10, 4, 6, 'Done for day', 'cancelled'],
 ['0', 10, 0, 0, 'Client canceled the order', 'open'], ['0', 10, 0, 0, 'Not enough orderable amount', 'open'],
+['0', 10, 0, 0, 'Market is closed', 'expired'], ['0', 10, 10, 0, 'Market is closed', 'filled'],
+['1', 10, 0, 0, 'Broker Rejected: The current time does not support this order type.', 'refused'],
 ```
 
 - [ ] **Step 2: Run** `bun test packages/brokers/test/meritz-codes.test.ts`. Expected: FAIL (`endOf` is not exported; the new cases read `open` or `partly`).
@@ -81,6 +85,16 @@ Today's list (`odqt: 1`, `cntg_qty: 0`):
 | 620794 | 0 | `55.00000000` | 0 | 0 | 0 | `0` | `2026-12-29 07:47:25` | `Done for day` |
 
 In `meritz-reads.test.ts`, test `"an order Meritz ended reads expired, and a modified order still reads cancelled"`: `readTodayOrders` over these four rows answers three orders, `626029` `cancelled`, `625975` `cancelled`, `620794` `{ status: 'expired', refusal: 'Done for day', filledShares: 0, cancelledShares: 0, ref: { orderNo: '620794', orderDate: '2026-12-28' } }`. A second assertion: the same `620794` row as it read before the end (`ncnt_qty: 1`, the text empty) is `open`.
+
+Also in `meritz-reads.test.ts`, test `"an unfilled limit-on-close order reads expired after the close, and a refused cancel row changes nothing"`, from the rows of 2026-12-29 (`oder_date: '20261229'`, `aspr_type_code: '5'`, `oder_cond_cls_code: '7'`, price `30.00000000`, `odqt: 1`, no fill):
+
+| `oder_no` | `orgl_oder_no` | `ncnt_qty` | `cncl_cnfr_qty` | `oder_rctf_cncl_cls_code` | state | `ovrs_stck_rfus_reas` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1170065 | 0 | 0 | 0 | `0` | `1` | `Broker Rejected: The current time does not support this order type.` |
+| 1167688 | 1166710 | 0 | 0 | `2` | `1` | the same text |
+| 1166710 | 0 | 0 | 0 | `0` | `0` | `Market is closed` |
+
+`readTodayOrders` answers `1170065` `refused` with that text as `refusal`, the cancel row `1167688` still in the list with `kind: 'cancel'` and status `refused`, and `1166710` `{ status: 'expired', type: 'loc', refusal: 'Market is closed', cancelledShares: 0 }`. With `1166710` as it read before the close (`ncnt_qty: 1`, the text empty) it is `open`.
 
 In `meritz-history.test.ts`, test `'a history row with Done for day reads expired'`: the same four orders as history rows (`oder_dqty: '1.0000000000'`, `cntg_dqty: '0.0000000000'`, the same numbers, kinds, times and texts; the history has no `ncnt_qty`, `cncl_cnfr_qty` or `rctf_cnfr_qty` to set) read through `readOrderHistory(client, '2026-12-28', '2026-12-28')` as three orders with the same three statuses.
 
@@ -110,7 +124,7 @@ test('an expired order is not ended by a later modify row, and an expired modify
 
 - [ ] **Step 8: Docs.** `docs/agentic_dev/platforms/meritz.md` is at 24,654 of 25,600 bytes, so the order reads get their own topic file:
   - Create `docs/agentic_dev/platforms/meritz-orders.md` (header in the fact format: `# Platforms: Meritz order reads`, `Scope:`, `Read with:`, `Main code:`) and move into it the sections "Today's orders and executions", "The order history read" and "Modify and cancel rows are folded" (and "The rows of a read" if it reads better there), with the "Known limits" lines that belong to them. Add its row to `docs/agentic_dev/platforms/README.md` and fix every link the checker reports.
-  - Add to it one section "The order date is the trading day" and one "Meritz ends an unfilled order with Done for day", stating the first, second and fifth measurements of the spec's Intent as facts about Meritz, then the status rule order and `endOf`, each with its `- Code:` and `- Tests:` lines.
+  - Add to it one section "The order date is the trading day" and one "Meritz ends an unfilled order with Done for day", stating the measurements of the spec's Intent about the order date, the two `expired` texts, the refusal that follows an acceptance and the modified order's zero count as facts about Meritz, then the status rule order and `endOf`, each with its `- Code:` and `- Tests:` lines.
   - In `meritz.md`, the section on the code maps names `endOf` and the new rule order of `orderStatusOf`.
 
 - [ ] **Step 9: Run** `bun test packages/brokers` (all pass), `bun test scripts/agentic-docs.test.ts` (pass), `bun run typecheck` (clean; a `switch` or map over `OrderStatus` that it reports gets its `expired` case).
@@ -149,6 +163,8 @@ test('expired follows the service id or the text; refused follows the reason cod
   expect(notice(frame({ ...DONE_BODY, svc_id: 'OVSMEM20001', rfus_reas: ' done for day ' }))).toMatchObject({ expired: true, refused: false })
   expect(notice(frame({ ...DONE_BODY, aspr_rfus_reas_code: '0123' }))).toMatchObject({ expired: true, refused: true })
   expect(notice(frame({ ...NEW_BODY, rfus_reas: 'no funds' }))).toMatchObject({ expired: false, refused: true })
+  expect(notice(frame({ ...NEW_BODY, rfus_reas: 'Market is closed' }))).toMatchObject({ expired: true, refused: false })
+  expect(notice(frame({ ...NEW_BODY, rfus_reas: 'Broker Rejected: The current time does not support this order type.' }))).toMatchObject({ expired: false, refused: true })
   const { svc_id: _gone, ...noService } = NEW_BODY
   expect(notice(frame(noService))).toMatchObject({ expired: false, refused: false })
 })
