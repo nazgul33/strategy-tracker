@@ -1,8 +1,7 @@
 import { useT } from '../../i18n';
+import type { MrRunTab } from '../../routes';
 
-export type RunTab = 'orders' | 'pending' | 'fills' | 'history' | 'notifications';
-
-const TABS: { id: RunTab; labelKey: string }[] = [
+const TABS: { id: MrRunTab; labelKey: string }[] = [
   { id: 'orders', labelKey: 'tabOrders' },
   { id: 'pending', labelKey: 'tabPending' },
   { id: 'fills', labelKey: 'tabFills' },
@@ -10,7 +9,7 @@ const TABS: { id: RunTab; labelKey: string }[] = [
   { id: 'notifications', labelKey: 'tabNotifications' },
 ];
 
-export function MrRunTabBar({ tab, onSelect }: { tab: RunTab; onSelect: (next: RunTab) => void }) {
+export function MrRunTabBar({ tab, onSelect }: { tab: MrRunTab; onSelect: (next: MrRunTab) => void }) {
   const t = useT();
   return (
     <div className="flex flex-wrap gap-1">

@@ -6,6 +6,7 @@ import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { MR_BUYS, mrViewOf, run12 } from '../testing/mrPending';
+import { MrRunHost } from '../testing/mrRunHost';
 import { RUN, buttonByText, runDetailHelpers, runDetailRoutes } from '../testing/runDetail';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
@@ -69,7 +70,7 @@ describe('MrRunPage upload button', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(d(MrRunPage, { id: 1 })));
+    await act(async () => root.render(d(MrRunHost, { page: MrRunPage, id: 1 })));
     await flush();
   }
 
@@ -131,20 +132,40 @@ describe('MrRunPage upload button', () => {
   it('Go to pending selects the Pending tab', async () => {
     await mount([OUTCOME]);
     await upload();
+    const viewGets = countGets('/api/mr/pending/view');
     await click('uploadGoToPending');
     await flush();
     expect(buttonByText('Pending').className).toContain('bg-primary');
+    expect(window.location.hash).toBe('#/mr/1?tab=pending');
+    expect(viewGets()).toBe(1);
   });
 
-  it('the result link to the address the page already has selects the Pending tab and closes the dialog', async () => {
+  it('the result link to the address the page already has keeps the Pending tab, reads it again and closes the dialog', async () => {
     await mount([OUTCOME]);
+    await openPendingTab();
+    const viewGets = countGets('/api/mr/pending/view');
     await upload();
-    window.location.hash = '#/mr/1?tab=pending';
+    expect(window.location.hash).toBe('#/mr/1?tab=pending');
     await act(async () => (document.querySelector('[data-upload-result] a') as HTMLAnchorElement).click());
     await flush();
     expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
     expect(document.querySelector('[data-upload-result]')).toBeNull();
     expect(buttonByText('Pending').className).toContain('bg-primary');
+    expect(viewGets()).toBe(1);
+  });
+
+  it('a change of the address behind the dialog closes it and shows that tab, read once', async () => {
+    await mount([OUTCOME]);
+    await upload();
+    const viewGets = countGets('/api/mr/pending/view');
+    await act(async () => {
+      window.location.hash = '#/mr/1?tab=pending';
+      window.dispatchEvent(new window.Event('hashchange'));
+    });
+    await flush();
+    expect(document.querySelector('[data-upload-result]')).toBeNull();
+    expect(buttonByText('Pending').className).toContain('bg-primary');
+    expect(viewGets()).toBe(1);
   });
 
   async function openPendingTab() {

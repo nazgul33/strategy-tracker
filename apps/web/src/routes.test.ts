@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { parseHash } from './routes';
+import { mrRunHash, parseHash } from './routes';
 
 describe('parseHash', () => {
   it('parses the dashboard and the landing hashes', () => {
@@ -35,6 +35,19 @@ describe('parseHash', () => {
     for (const n of ['abc', '0', '-1', '1e3', '1.5', '']) {
       expect(parseHash(`#/mr/3?tab=notifications&notice=${n}`)).toStrictEqual({ page: 'mrRun', id: 3, tab: 'notifications' });
     }
+  });
+
+  it('keeps each of the run tabs, and no other value', () => {
+    for (const tab of ['orders', 'fills', 'history'] as const) {
+      expect(parseHash(`#/mr/3?tab=${tab}`)).toStrictEqual({ page: 'mrRun', id: 3, tab });
+    }
+    for (const q of ['tab=bogus', 'tab=Fills']) expect(parseHash(`#/mr/3?${q}`)).toStrictEqual({ page: 'mrRun', id: 3 });
+    expect(parseHash('#/mr/3?tab=fills&notice=5')).toStrictEqual({ page: 'mrRun', id: 3, tab: 'fills' });
+  });
+
+  it('writes the address of a run page, with and without a tab', () => {
+    expect(mrRunHash(3)).toBe('#/mr/3');
+    expect(mrRunHash(3, 'orders')).toBe('#/mr/3?tab=orders');
   });
 
   it('other mr pages ignore the query', () => {

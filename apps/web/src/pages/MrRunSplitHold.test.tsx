@@ -6,6 +6,7 @@ import { buttonByText, byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
+import { MrRunHost } from '../testing/mrRunHost';
 import { RUN, runDetailRoutes } from '../testing/runDetail';
 import { SPLIT_DAY, SPLIT_HELD, splitAnswer, splitRoute } from '../testing/runSplits';
 import { countGets } from '../testing/upload';
@@ -44,7 +45,7 @@ describe('MrRunPage split hold', () => {
         return RUN;
       }),
     ]);
-    await act(async () => root.render(d(MrRunPage, { id: 1 })));
+    await act(async () => root.render(d(MrRunHost, { page: MrRunPage, id: 1 })));
     await flush();
   };
 
@@ -59,6 +60,7 @@ describe('MrRunPage split hold', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
+    window.location.hash = '';
   });
 
   it('shows the banner of a held run between the actions and the stats, with the run page still there', async () => {

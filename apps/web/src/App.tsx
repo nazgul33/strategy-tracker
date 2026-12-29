@@ -1,4 +1,4 @@
-// Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id, #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
+// Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id[?tab=orders|pending|fills|history|notifications, the last with &notice=:n], #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
 // #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/vr/vision-review, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/ib/sim, #/ib/sim?again=:id, #/ib/sim/:id, #/settings (also #/settings/vision, /telegram, /market, /accounts), #/login. An address that
 // is not a page, the old flat ones (#/runs, ...) included, is replaced by #/dashboard (see
 // useHashRoute). Auth = a token in sessionStorage; without one every page (except login) redirects
@@ -46,12 +46,8 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
     case 'mrRun':
       return {
         node: (
-          <MrRunPage
-            key={`${route.id}:${route.tab ?? ''}:${route.notice ?? ''}`}
-            id={route.id}
-            initialTab={route.tab}
-            highlightNoticeId={route.notice}
-          />
+          // Keyed by the run alone: a change of tab or notice must not remount the page.
+          <MrRunPage key={route.id} id={route.id} tab={route.tab} highlightNoticeId={route.notice} />
         ),
         nav: 'mr',
         section: 'runs',

@@ -6,6 +6,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { FILLS } from '../testing/mrFillsStub';
 import { MR_OTHER, mrViewOf, run14 } from '../testing/mrPending';
+import { MrRunHost } from '../testing/mrRunHost';
 import { RUN, buttonByText, runDetailHelpers, runDetailRoutes } from '../testing/runDetail';
 
 GlobalRegistrator.register();
@@ -53,7 +54,7 @@ describe('MrRunPage with the Fills tab open', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(d(MrRunPage, { id: 1 })));
+    await act(async () => root.render(d(MrRunHost, { page: MrRunPage, id: 1 })));
     await flush();
   });
 
@@ -61,6 +62,7 @@ describe('MrRunPage with the Fills tab open', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
+    window.location.hash = '';
   });
 
   const press = async (el: HTMLElement | null) => {
@@ -86,6 +88,17 @@ describe('MrRunPage with the Fills tab open', () => {
 
     expect(reads).toBe(before + 1);
     expect(openDates()).toEqual(['2026-11-13', '2026-11-12', '2026-11-10']);
+  });
+
+  it('pressing the Fills tab while it is shown reads the fills again and starts the tab over', async () => {
+    await press(buttonByText('Fills'));
+    await press(byId('mrDay-2026-11-10'));
+    const before = reads;
+
+    await press(buttonByText('Fills'));
+
+    expect(reads).toBe(before + 1);
+    expect(openDates()).toEqual(['2026-11-12']);
   });
 
   it('a Pending action that ends after the switch to Fills is read into the list', async () => {

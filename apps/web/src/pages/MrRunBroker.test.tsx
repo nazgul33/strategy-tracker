@@ -39,7 +39,7 @@ describe('MrRunPage broker', () => {
   let brokerRoute: Route;
   let runReads = 0;
 
-  async function mount(broker: RunBrokerDto | null, first: Route[] = [], initialTab?: 'pending') {
+  async function mount(broker: RunBrokerDto | null, first: Route[] = [], tab?: 'pending') {
     brokerRoute = runBrokerRoute(1, broker);
     calls = installFetchStub([
       { method: 'POST', url: '/api/runs/1/broker/asks/', json: { answered: 'now', route: 'run', runId: 1 } },
@@ -58,7 +58,7 @@ describe('MrRunPage broker', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(d(MrRunPage, { id: 1, initialTab })));
+    await act(async () => root.render(d(MrRunPage, { id: 1, tab })));
     await flush();
   }
 

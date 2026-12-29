@@ -178,6 +178,14 @@ export function useHashRoute(): PageRoute {
   return route;
 }
 
+/** Replaces the address without a history entry and tells `useHashRoute` (it dispatches `hashchange`). */
+export function replaceHash(hash: string): void {
+  if (window.location.hash === hash) return;
+  window.history.replaceState(null, '', hash);
+  // replaceState fires no event of its own.
+  window.dispatchEvent(new Event('hashchange'));
+}
+
 /** hash of the page we should send the user to when their token dies */
 export function requireAuth(route: Route): boolean {
   return route.page !== 'login' && getToken() === null;

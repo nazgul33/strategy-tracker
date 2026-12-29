@@ -3,10 +3,13 @@
 export const SETTINGS_SECTIONS = ['vision', 'telegram', 'market', 'accounts'] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
+export const MR_RUN_TABS = ['orders', 'pending', 'fills', 'history', 'notifications'] as const;
+export type MrRunTab = (typeof MR_RUN_TABS)[number];
+
 export type Route =
   | { page: 'dashboard' }
   | { page: 'mrRuns' }
-  | { page: 'mrRun'; id: number; tab?: 'notifications' | 'pending'; notice?: number }
+  | { page: 'mrRun'; id: number; tab?: MrRunTab; notice?: number }
   | { page: 'mrPending' }
   | { page: 'visionReview'; strategy: 'mr' | 'vr' | 'ib' }
   | { page: 'mrSim' }
@@ -46,6 +49,11 @@ function positiveId(part: string | undefined): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** `#/mr/<id>` without a tab, else `#/mr/<id>?tab=<tab>`. */
+export function mrRunHash(id: number, tab?: MrRunTab): string {
+  return tab === undefined ? `#/mr/${id}` : `#/mr/${id}?tab=${tab}`;
+}
+
 function mrRoute(parts: string[], query: URLSearchParams, hash: string): Route {
   const notFound: Route = { page: 'notFound', hash };
   if (parts.length === 1) return { page: 'mrRuns' };
@@ -58,12 +66,13 @@ function mrRoute(parts: string[], query: URLSearchParams, hash: string): Route {
   }
   const id = parts.length === 2 ? positiveId(parts[1]) : null;
   if (id === null) return notFound;
-  if (query.get('tab') === 'pending') return { page: 'mrRun', id, tab: 'pending' };
-  if (query.get('tab') !== 'notifications') return { page: 'mrRun', id };
+  const tab = MR_RUN_TABS.find((known) => known === query.get('tab'));
+  if (tab === undefined) return { page: 'mrRun', id };
+  if (tab !== 'notifications') return { page: 'mrRun', id, tab };
   const notice = query.get('notice') ?? '';
   return /^[1-9]\d*$/.test(notice)
-    ? { page: 'mrRun', id, tab: 'notifications', notice: Number(notice) }
-    : { page: 'mrRun', id, tab: 'notifications' };
+    ? { page: 'mrRun', id, tab, notice: Number(notice) }
+    : { page: 'mrRun', id, tab };
 }
 
 function ibSimRoute(parts: string[], query: URLSearchParams, hash: string): Route {

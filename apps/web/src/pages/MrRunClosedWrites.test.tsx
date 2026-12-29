@@ -7,6 +7,7 @@ import type { FetchCalls, Route } from '../testing/fetchStub';
 import { FILLS, fillsStubKit } from '../testing/mrFillsStub';
 import { MOVE_BUCKETS } from '../testing/mrMoveFills';
 import { MR_OTHER, mrViewOf, run14 } from '../testing/mrPending';
+import { MrRunHost } from '../testing/mrRunHost';
 import { RUN_WITH_HISTORY, SUB_ROUTES, buttonByText, runDetailHelpers } from '../testing/runDetail';
 
 GlobalRegistrator.register();
@@ -50,6 +51,7 @@ describe('MrRunPage write controls by run status', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
+    window.location.hash = '';
   });
 
   async function open(status: string, extra: Route[] = []) {
@@ -63,7 +65,7 @@ describe('MrRunPage write controls by run status', () => {
       ...SUB_ROUTES.filter((r) => r.url !== '/orders'),
       { url: '/api/mr/runs/1', json: body },
     ]);
-    await act(async () => root.render(d(MrRunPage, { id: 1 })));
+    await act(async () => root.render(d(MrRunHost, { page: MrRunPage, id: 1 })));
     await flush();
   }
   const tab = async (name: string) => {

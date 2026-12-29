@@ -1,14 +1,14 @@
 // Run detail: header + progress stats, price-history chart, bucket board,
 // lifecycle actions, the Edit-run modal (extracted to mr/EditRunModal),
 // and the tabbed panels (orders / pending / fills / history / notifications).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { api } from '../api';
 import type { RunStatus } from '../api';
 import { BrokerPanel } from '../components/broker/BrokerPanel';
 import { useRunBroker } from '../components/broker/useRunBroker';
 import { MrBucketBoard } from '../components/mr/BucketBoard';
-import { useAsync, useMounted, useRefreshOnFocus } from '../components/hooks';
+import { replaceHash, useAsync, useMounted, useRefreshOnFocus } from '../components/hooks';
 import { MrPriceChart } from '../components/mr/PriceChart';
 import { MrRecalcResultModal, type RecalcResult } from '../components/mr/RecalcSummary';
 import { MrEditRunModal } from '../components/mr/EditRunModal';
@@ -22,21 +22,14 @@ import { MrOrdersPanel } from '../components/mr/OrdersPanel';
 import { MrFillsPanel } from '../components/mr/RunPanels';
 import { MrRunHistory } from '../components/mr/RunHistory';
 import { MrRunStats } from '../components/mr/RunStats';
-import { MrRunTabBar, type RunTab } from '../components/mr/RunTabs';
+import { MrRunTabBar } from '../components/mr/RunTabs';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
 import { Button, Card, ErrorNote, SectionTitle, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
+import { mrRunHash, type MrRunTab } from '../routes';
 
-export function MrRunPage({
-  id,
-  initialTab,
-  highlightNoticeId: deepLinkNoticeId,
-}: {
-  id: number;
-  initialTab?: 'notifications' | 'pending';
-  highlightNoticeId?: number;
-}) {
+export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: number; tab?: MrRunTab; highlightNoticeId?: number }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => api.getRun(id), [id]);
   // A pool, gap or fill changed in another tab shows when this one is looked at again.
@@ -44,9 +37,7 @@ export function MrRunPage({
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
 
-  const [tab, setTab] = useState<RunTab>(initialTab ?? 'orders');
-  // Only the deep-linked visit highlights; the first tab switch drops it for good.
-  const [highlightNoticeId, setHighlightNoticeId] = useState(deepLinkNoticeId);
+  const tab = addressTab ?? 'orders';
   const [panelKey, setPanelKey] = useState(0);
   const [tabKey, setTabKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
@@ -63,12 +54,34 @@ export function MrRunPage({
   const mounted = useMounted();
   const addFill = useMrAddFill(reload);
 
-  const selectTab = (next: RunTab) => {
-    setTab(next);
-    setHighlightNoticeId(undefined);
+  const startPanelsOver = () => {
     setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
     setTabKey((k) => k + 1);
+  };
+
+  // The address picks the tab and the notice. A change starts the panels over during this render, not in an effect, so that a
+  // newly shown panel mounts (and reads) once; the run is read again after it.
+  const address = `${tab}:${highlightNoticeId ?? ''}`;
+  const [drawnAddress, setDrawnAddress] = useState(address);
+  if (drawnAddress !== address) {
+    setDrawnAddress(address);
+    startPanelsOver();
+    setUploadOpen(false); // a result link in the dialog leads here
+  }
+  const readAddress = useRef(address);
+  useEffect(() => {
+    if (readAddress.current === address) return;
+    readAddress.current = address;
     void reload();
+  }, [address, reload]);
+
+  const selectTab = (next: MrRunTab) => {
+    // A click that leaves tab and notice as they are changes no prop, so it starts over here.
+    if (next === tab && highlightNoticeId === undefined) {
+      startPanelsOver();
+      void reload();
+    }
+    replaceHash(mrRunHash(id, next));
   };
 
   const setStatus = async (status: RunStatus) => {

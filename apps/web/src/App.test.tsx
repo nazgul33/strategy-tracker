@@ -117,7 +117,7 @@ describe('App run route', () => {
     expect(document.querySelector('[data-testid="mrPendingReview"]')).toBeNull();
   });
 
-  it('going from #/mr/1 to #/mr/1?tab=pending remounts the run on its Pending tab', async () => {
+  it('going from #/mr/1 to #/mr/1?tab=pending switches the run to its Pending tab', async () => {
     expect(document.querySelector('[data-testid="mrPendingReview"]')).toBeNull();
     await act(async () => {
       window.location.hash = '#/mr/1?tab=pending';

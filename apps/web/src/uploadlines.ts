@@ -3,6 +3,7 @@ import { ApiError, NetworkError } from './api';
 import type { CaptureConflictDto, CaptureEventDto, CaptureStrategyDto, CaptureOutcomeDto, CapturePendingRowDto, UploadTarget, VisionInUseDto, VrDroppedFillDto } from './api';
 import type { IbPendingLabel } from './api.ib.pending.types';
 import { errorText, type Translate } from './errortext';
+import { mrRunHash } from './routes';
 
 export type UploadLineTone = 'ok' | 'info' | 'warn' | 'error';
 export interface UploadLine { tone: UploadLineTone; depth: 0 | 1 | 2; text: string; href?: string }
@@ -86,7 +87,7 @@ function outcomeLines(runId: number, ticker: string, o: Outcome, t: Translate): 
   for (const c of conflicts) lines.push(conflictLine(c, t));
   if (o.bookedEarlier && pending.length > 0) lines.push(line('warn', 0, t('upload.bookedEarlier')));
   if (pending.length > 0) {
-    lines.push(line('ok', 0, t('upload.pendingHead', { ticker, id: runId, count: pending.length }), `#/mr/${runId}?tab=pending`));
+    lines.push(line('ok', 0, t('upload.pendingHead', { ticker, id: runId, count: pending.length }), mrRunHash(runId, 'pending')));
     for (const r of pending) lines.push(...rowLines(r, t));
   }
   return lines;
