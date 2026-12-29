@@ -4,8 +4,10 @@ import { runIdle, sendPlain, stopForLostLock, type IdleDeps } from '../src/wire/
 
 const TOKEN = '123:secret-token'
 const tg = { token: TOKEN, allowedChatIds: [11, '-22'] }
-const IDLE_EN = 'Another server is already running on database st_db_prod. One database takes one server. This server is idle; stop the other one and restart this one.'
-const LOST_EN = 'This server stopped: another server took database st_db_prod.'
+const HOST = '0f3c9a1b2d4e'
+const IDLE_EN = `Another server is already running on database st_db_prod. One database takes one server. This server (${HOST}) is idle. If it should not use this database, stop it and give it a database of its own. If it is the right one, stop the other server, then restart this one.`
+const LOST_EN = `This server (${HOST}) stopped: another server took database st_db_prod.`
+const BODY = 'This server is idle: another server is already running on its database. See the server log.'
 
 function recordingFetch(answer: () => Promise<Response> = async () => new Response('{"ok":true}')) {
   const calls: { url: string; method?: string; body: unknown }[] = []
@@ -22,7 +24,7 @@ function idle(over: Partial<IdleDeps> = {}) {
   let stops = 0
   const net = recordingFetch()
   const deps: IdleDeps = {
-    database: 'st_db_prod', port: 8080, lang: 'en', telegram: tg, fetch: net.fetchFn,
+    database: 'st_db_prod', host: HOST, port: 8080, lang: 'en', telegram: tg, fetch: net.fetchFn,
     serve: (o) => {
       served.push(o)
       return { stop: () => void stops++ }
@@ -38,7 +40,7 @@ function lost(answer?: () => Promise<Response>) {
   const events: string[] = []
   const timers: { ms: number; fn: () => void; stopped: boolean }[] = []
   const deps: Parameters<typeof stopForLostLock>[0] = {
-    database: 'st_db_prod', lang: 'en', telegram: tg,
+    database: 'st_db_prod', host: HOST, lang: 'en', telegram: tg,
     fetch: ((input: string, init?: RequestInit) => {
       events.push('send')
       return net.fetchFn(input, init)
@@ -92,21 +94,22 @@ describe('runIdle', () => {
     const { deps, logged, served, calls, stops } = idle({ lang: 'ko' })
     const server = await runIdle(deps)
     expect(logged).toEqual([IDLE_EN])
-    const ko = t('server-second-idle', 'ko', { name: 'st_db_prod' })
+    const ko = t('server-second-idle', 'ko', { name: 'st_db_prod', host: HOST })
+    expect(ko).toContain(`(${HOST})`)
     expect(calls.map((c) => c.body)).toEqual([{ chat_id: 11, text: ko }, { chat_id: '-22', text: ko }])
     expect(served.map((s) => s.port)).toEqual([8080])
     server.stop()
     expect(stops()).toBe(1)
   })
 
-  test('the idle server answers 503 with the line on /, /api/health and /api/mr/runs', async () => {
+  test('the idle server answers 503 on /, /api/health and /api/mr/runs, naming neither the database nor the host', async () => {
     const { deps, served } = idle({ lang: 'ko' })
     await runIdle(deps)
     for (const [path, method] of [['/', 'GET'], ['/api/health', 'GET'], ['/api/mr/runs', 'POST']] as const) {
       const res = served[0]!.fetch(new Request(`http://localhost${path}`, { method }))
       expect(res.status).toBe(503)
       expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8')
-      expect(await res.text()).toBe(IDLE_EN)
+      expect(await res.text()).toBe(BODY)
     }
   })
 
@@ -126,7 +129,7 @@ describe('runIdle', () => {
 })
 
 describe('stopForLostLock', () => {
-  test('stopForLostLock sends "This server stopped: another server took database st_db_prod." and exits with 1', async () => {
+  test('stopForLostLock sends "This server (<host>) stopped: another server took database st_db_prod." and exits with 1', async () => {
     const { deps, events, timers, calls } = lost()
     await stopForLostLock(deps)
     expect(calls.map((c) => c.body)).toEqual([{ chat_id: 11, text: LOST_EN }, { chat_id: '-22', text: LOST_EN }])
@@ -138,7 +141,7 @@ describe('stopForLostLock', () => {
     const { deps, events, calls } = lost()
     await stopForLostLock({ ...deps, lang: 'ko' })
     expect(events[0]).toBe(`log ${LOST_EN}`)
-    expect(calls[0]!.body).toEqual({ chat_id: 11, text: t('server-lock-lost', 'ko', { name: 'st_db_prod' }) })
+    expect(calls[0]!.body).toEqual({ chat_id: 11, text: t('server-lock-lost', 'ko', { name: 'st_db_prod', host: HOST }) })
   })
 
   test('it exits with 1 when the send fails', async () => {
@@ -169,11 +172,13 @@ describe('stopForLostLock', () => {
 })
 
 describe('the server lines', () => {
-  test('the catalog has both keys in en and ko, and the name is filled', () => {
+  test('the catalog has both keys in en and ko, and the name and the host are filled', () => {
     for (const key of ['server-second-idle', 'server-lock-lost'] as const) {
       expect(CATALOG[key].en).toContain('{name}')
       expect(CATALOG[key].ko).toContain('{name}')
+      expect(CATALOG[key].en).toContain('({host})')
+      expect(CATALOG[key].ko).toContain('({host})')
     }
-    expect(t('server-lock-lost', 'en', { name: 'x' })).toBe('This server stopped: another server took database x.')
+    expect(t('server-lock-lost', 'en', { name: 'x', host: 'h' })).toBe('This server (h) stopped: another server took database x.')
   })
 })

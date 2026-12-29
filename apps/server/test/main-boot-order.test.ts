@@ -125,11 +125,27 @@ test('a refused server goes idle before anything else starts', async () => {
   expect(src.slice(idle, at('getDb(env'))).toMatch(/\n    return\n  \}/)
 })
 
-test('a refused server handles the signals before it waits for its Telegram line', async () => {
+test('a stop signal works from before the lock step, whose wait is long, with one listener per signal', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
-  const refused = src.slice(at('if (!claim.held)'), at('await runIdle('))
-  for (const signal of ['SIGTERM', 'SIGINT']) expect(refused).toContain(`process.on('${signal}', () => process.exit(0))`)
+  const take = at('takeServerLock(')
+  expect(at('let stop = (): void => process.exit(0)')).toBeLessThan(take)
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    // a second listener that exits would cut the drain short
+    expect(src.split(`'${signal}'`), signal).toHaveLength(2)
+    expect(at(`process.on('${signal}', () => stop())`)).toBeLessThan(take)
+  }
+  expect(at('stop = () => void shutdown()')).toBeGreaterThan(at('const shutdown = async'))
+})
+
+test('a running server that loses the lock is stopped with the real exit, and both server lines name the host', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const take = src.slice(at('takeServerLock('), at('if (!claim.held)'))
+  expect(take).toMatch(/onLost: \(database\) => void stopForLostLock\(\{[^\n]*\bexit: process\.exit\b/)
+  expect(take).toContain('host: hostname()')
+  expect(src.slice(at('await runIdle('), at('getDb(env'))).toContain('host: hostname()')
+  expect(src).toContain("import { hostname } from 'node:os'")
 })
 
 test('shutdown lets the lock go after the database closes', async () => {

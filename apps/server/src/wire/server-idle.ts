@@ -1,6 +1,8 @@
 import { t, type Lang } from '@st/telegram/i18n'
 
 const LOST_SEND_WAIT_MS = 5000
+// anyone who reaches the port reads it, so it names neither the database nor the host
+const IDLE_BODY = 'This server is idle: another server is already running on its database. See the server log.'
 
 export interface PlainTelegram { token: string; allowedChatIds: readonly (string | number)[] }
 
@@ -24,23 +26,23 @@ export async function sendPlain(tg: PlainTelegram | null, text: string, fetchFn:
 }
 
 export interface IdleDeps {
-  database: string; port: number; lang: Lang
+  database: string; host: string; port: number; lang: Lang
   telegram: PlainTelegram | null
   fetch: typeof fetch
   serve: (o: { port: number; fetch: (req: Request) => Response }) => { stop(): void }
   log?: (line: string) => void
 }
 
-/** Logs the English line, sends the line in `lang` once, serves 503 with the English line as plain text on every path. Returns the server; it sets no timer and takes no lock. */
+/** Logs the English line, sends the line in `lang` once, serves 503 with a fixed English text on every path. Returns the server; it sets no timer and takes no lock. */
 export async function runIdle(deps: IdleDeps): Promise<{ stop(): void }> {
   const log = deps.log ?? logError
-  const line = t('server-second-idle', 'en', { name: deps.database })
-  log(line)
-  const sent = sendPlain(deps.telegram, t('server-second-idle', deps.lang, { name: deps.database }), deps.fetch, log)
+  const names = { name: deps.database, host: deps.host }
+  log(t('server-second-idle', 'en', names))
+  const sent = sendPlain(deps.telegram, t('server-second-idle', deps.lang, names), deps.fetch, log)
   // not after the send: a Telegram that does not answer must not hold the 503 back
   const server = deps.serve({
     port: deps.port,
-    fetch: () => new Response(line, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } }),
+    fetch: () => new Response(IDLE_BODY, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } }),
   })
   await sent
   return server
@@ -48,7 +50,7 @@ export async function runIdle(deps: IdleDeps): Promise<{ stop(): void }> {
 
 /** The stop of a running server that lost its lock: logs and sends `server-lock-lost`, then `exit(1)`. Waits at most 5 seconds for the send. */
 export async function stopForLostLock(deps: {
-  database: string; lang: Lang; telegram: PlainTelegram | null; fetch: typeof fetch
+  database: string; host: string; lang: Lang; telegram: PlainTelegram | null; fetch: typeof fetch
   exit: (code: number) => void
   log?: (line: string) => void
   after?: (ms: number, fn: () => void) => { stop(): void }   // default setTimeout
@@ -56,9 +58,10 @@ export async function stopForLostLock(deps: {
   const log = deps.log ?? logError
   let timer: { stop(): void } | undefined
   try {
-    log(t('server-lock-lost', 'en', { name: deps.database }))
+    const names = { name: deps.database, host: deps.host }
+    log(t('server-lock-lost', 'en', names))
     const late = new Promise<void>((done) => (timer = (deps.after ?? afterTimeout)(LOST_SEND_WAIT_MS, done)))
-    await Promise.race([sendPlain(deps.telegram, t('server-lock-lost', deps.lang, { name: deps.database }), deps.fetch, log), late])
+    await Promise.race([sendPlain(deps.telegram, t('server-lock-lost', deps.lang, names), deps.fetch, log), late])
   } finally {
     // whatever failed, this server must not go on writing
     timer?.stop()

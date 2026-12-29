@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { resolve } from 'node:path'
 import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
@@ -45,15 +46,17 @@ import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
   const env = parseEnv(process.env)
+  // The server is PID 1 in its container, where a signal nothing listens to is ignored, and the lock may be waited for 90 seconds.
+  // One listener per signal for good: a second one that exits would cut the shutdown's drain short. An idle server keeps this exit.
+  let stop = (): void => process.exit(0)
+  process.on('SIGTERM', () => stop())
+  process.on('SIGINT', () => stop())
   // One database takes one server. The language is the environment's: a server without the lock does not read the settings.
   const claim = await takeServerLock(mysqlConnect(env.databaseUrl), {
-    onLost: (database) => void stopForLostLock({ database, lang: env.digestLang, telegram: env.telegram, fetch, exit: process.exit }),
+    onLost: (database) => void stopForLostLock({ database, host: hostname(), lang: env.digestLang, telegram: env.telegram, fetch, exit: process.exit }),
   })
   if (!claim.held) {
-    // Before the await, which lasts as long as the Telegram send; the exit closes the idle server's port.
-    process.on('SIGTERM', () => process.exit(0))
-    process.on('SIGINT', () => process.exit(0))
-    await runIdle({ database: claim.database, port: env.port, lang: env.digestLang, telegram: env.telegram, fetch, serve: Bun.serve })
+    await runIdle({ database: claim.database, host: hostname(), port: env.port, lang: env.digestLang, telegram: env.telegram, fetch, serve: Bun.serve })
     return
   }
   const db = await getDb(env.databaseUrl)
@@ -283,8 +286,7 @@ async function main(): Promise<void> {
     await claim.lock.release()
     process.exit(0)
   }
-  process.on('SIGTERM', () => void shutdown())
-  process.on('SIGINT', () => void shutdown())
+  stop = () => void shutdown()
 }
 
 main().catch((e) => {
