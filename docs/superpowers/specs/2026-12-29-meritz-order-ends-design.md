@@ -1,6 +1,6 @@
 # Meritz order ends and trade dates: design
 
-Status: draft, waiting for the owner's approval. Built after pull request #328 is merged.
+Status: approved by the owner on 2026-12-29. Built on main after pull request #328 (merged the same day).
 
 ## Intent
 The app decides by its own clock which trading day a Meritz order belongs to and when it has expired. Reads of the owner's real account on 2026-12-28 and 2026-12-29 show both rules are wrong, and that Meritz says these things itself.
