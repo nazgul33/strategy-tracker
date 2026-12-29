@@ -10,84 +10,9 @@ import { MrMoveFillsDialog, type MovedFills } from './MoveFillsDialog';
 import { MrMoveFillsResult } from './MoveFillsResult';
 import { MrRecalcResultModal, type RecalcResult } from './RecalcSummary';
 import { PanelState } from '../NotificationsPanel';
-import { MrOrderTable } from './OrderTable';
-import { Button, ErrorNote, Input, Modal, Select, Spinner } from '../ui';
+import { Button, ErrorNote, Modal, Spinner } from '../ui';
 import { useT } from '../../i18n';
 import { errorText } from '../../errortext';
-import { CANCEL_REASONS, enumLabelKey } from '../../viewmodels';
-
-/** A closed run is a record: the server refuses an order cancel, so no Cancel action is offered. */
-export function MrOrdersPanel({ runId, runClosed = false }: { runId: number; runClosed?: boolean }) {
-  const t = useT();
-  const [date, setDate] = useState('');
-  const { data, error, loading, reload } = useAsync(() => api.listOrders(runId, date || undefined), [runId, date]);
-  const [cancelId, setCancelId] = useState<number | null>(null);
-  const [reason, setReason] = useState<string>(CANCEL_REASONS[0]);
-  const [busy, setBusy] = useState(false);
-  const [cancelError, setCancelError] = useState<string | null>(null);
-
-  const submitCancel = async () => {
-    if (cancelId === null) return;
-    setBusy(true);
-    setCancelError(null);
-    try {
-      await api.cancelOrder(runId, cancelId, reason);
-      setCancelId(null);
-      await reload();
-    } catch (err) {
-      // the run closed since the page was read: worded as the closed run, not as a failed cancel
-      setCancelError(err instanceof ApiError && err.code === 'run-closed' ? errorText(err, t) : t('cancelFailed'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          {t('orderFilterDate')}
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        {date !== '' && (
-          <Button onClick={() => setDate('')}>{t('all')}</Button>
-        )}
-      </div>
-      {loading ? (
-        <Spinner />
-      ) : error ? (
-        <PanelState error={error} onRetry={() => void reload()} />
-      ) : (
-        <MrOrderTable orders={data ?? []} onCancel={runClosed ? undefined : setCancelId} />
-      )}
-      {cancelId !== null && (
-        <Modal title={t('cancelOrder')} onClose={() => setCancelId(null)} closeOnEscape={false}>
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            {t('orderColReason')}
-            <Select value={reason} onChange={(e) => setReason(e.target.value)}>
-              {CANCEL_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {t(enumLabelKey('cancelReason', r))}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {cancelError !== null && (
-            <div className="mt-3">
-              <ErrorNote message={cancelError} />
-            </div>
-          )}
-          <div className="mt-4 flex justify-end gap-2">
-            <Button onClick={() => setCancelId(null)}>{t('close')}</Button>
-            <Button variant="danger" busy={busy} onClick={() => void submitCancel()}>
-              {t('cancelOrder')}
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}
 
 export function MrFillsPanel({
   runId,

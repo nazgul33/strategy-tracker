@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import type { SimDayDto, SimEvent, SimRunDto } from '../../../api';
-import { enumLabelKey, pnlBadgeTone, reasonKey, toneFor, type BadgeTone } from '../../../viewmodels';
+import { enumLabelKey, orderPriceText, pnlBadgeTone, reasonKey, toneFor, type BadgeTone } from '../../../viewmodels';
 import { morningAge, simEventGroup, skipReasons, type SimGroup } from './simview';
 import { centsUsd, priceUsd, isoDate, signedCentsUsd } from '../../../format';
 import { useT } from '../../../i18n';
@@ -134,7 +134,7 @@ export function MrSimReplay({ run, days }: { run: SimRunDto; days: SimDayDto[] }
                       <span className="ml-1 text-xs text-muted-foreground">· {t('simOrderAge', { n: o.ageDays })}</span>
                     )}
                   </Td>
-                  <Td className="text-right tabular-nums">{priceUsd(o.limitPrice)}</Td>
+                  <Td className="text-right tabular-nums">{orderPriceText(o)}</Td>
                   <Td className="text-right tabular-nums">{o.shares}</Td>
                 </tr>
               ))}
@@ -152,7 +152,7 @@ export function MrSimReplay({ run, days }: { run: SimRunDto; days: SimDayDto[] }
                       <span className="ml-1 text-xs text-muted-foreground">· {t('simOrderAge', { n: o.ageDays })}</span>
                     )}
                   </Td>
-                  <Td className="text-right tabular-nums">{priceUsd(o.limitPrice)}</Td>
+                  <Td className="text-right tabular-nums">{orderPriceText(o)}</Td>
                   <Td className="text-right tabular-nums">{o.shares}</Td>
                 </tr>
               ))}
