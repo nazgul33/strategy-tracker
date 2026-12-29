@@ -150,6 +150,17 @@ describe('MrRunHistory', () => {
     expect(container.querySelectorAll('tbody tr')).toHaveLength(26);
   });
 
+  it('a new mount shows 20 again', async () => {
+    const closed = Array.from({ length: 25 }, (_, i) => closedDto({ shares: i + 1 }));
+    await render(d(MrRunHistory, { closed }));
+    await click(container.querySelector('[data-testid="historyMore"]')!);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(25);
+
+    await act(() => root.unmount());
+    await render(d(MrRunHistory, { closed }));
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(20);
+  });
+
   it('20 rows show no pager', async () => {
     await render(d(MrRunHistory, { closed: Array.from({ length: 20 }, (_, i) => closedDto({ shares: i + 1 })) }));
     expect(container.querySelectorAll('tbody tr')).toHaveLength(20);
@@ -170,9 +181,9 @@ describe('MrRunHistory', () => {
     expect(texts('tbody button')).toEqual(['Update', '…']);
 
     // the run is read again while the button is busy: new objects, another order
-    await rerender(d(MrRunHistory, { closed: [closedDto({ shares: 3, closedOn: '2026-01-02' }), newer(), older()], onRecalc }));
-    expect(texts('tbody tr td:nth-child(4)')).toEqual(['2', '1', '3']);
-    expect(texts('tbody button')).toEqual(['Update', '…', 'Update']);
+    await rerender(d(MrRunHistory, { closed: [closedDto({ shares: 3, closedOn: '2026-02-01' }), newer(), older()], onRecalc }));
+    expect(texts('tbody tr td:nth-child(4)')).toEqual(['3', '2', '1']);
+    expect(texts('tbody button')).toEqual(['Update', 'Update', '…']);
 
     await act(async () => {
       resolve();

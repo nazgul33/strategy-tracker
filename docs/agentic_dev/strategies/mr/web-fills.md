@@ -14,7 +14,7 @@ The day groups open, fold and page as on [the Orders tab](web-orders.md#the-orde
 - Tests: `apps/web/src/components/mr/RunPanels.test.tsx`, `apps/web/src/components/mr/DayGroups.test.tsx`, `apps/web/src/pages/MrRunFillsReread.test.tsx`, `apps/web/src/pages/MrRunSplitHold.test.tsx`, `apps/web/src/pages/MrRunUpload.test.tsx`
 
 ## The actions menu of a fill
-Each plain row and each piece ends in a "..." button ("Actions for this fill") that opens a menu: Edit, Move… (only when the run has at least two buckets and a fill, [moving fills](#moving-fills)) and Delete. Delete is in every menu, and on only for its bucket's newest fill (the highest id of the bucket in the server's id order, whatever the dates on screen; [deleting a fill](edits.md#deleting-a-fill)); off, it says "Only the last fill of a bucket can be deleted.". A closed run has no menu ([the Fills tab](#the-fills-tab-and-the-fill-dialog)).
+Each plain row and each piece ends in a "..." button ("Actions for this fill") that opens a menu: Edit, Move… (only when the run has at least two buckets and a fill, [moving fills](#moving-fills)) and Delete. Delete is in every menu, and on only for its bucket's newest fill (the highest id of the bucket in the server's id order, whatever the dates on screen; [deleting a fill](edits.md#deleting-a-fill)); off, it says "Only the last fill of a bucket can be deleted.". What a closed run offers: [the Fills tab](#the-fills-tab-and-the-fill-dialog).
 - Code: `apps/web/src/components/mr/FillTable.tsx` (`MrFillTable`), `apps/web/src/components/mr/RunPanels.tsx` (`MrFillsPanel`, `deletableIds`)
 - Tests: `apps/web/src/components/mr/FillTable.test.tsx`, `apps/web/src/components/mr/RunPanels.test.tsx`
 
