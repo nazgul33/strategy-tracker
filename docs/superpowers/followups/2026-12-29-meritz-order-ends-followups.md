@@ -21,6 +21,8 @@ Spec: `docs/superpowers/specs/2026-12-29-meritz-order-ends-design.md`. Plan: `do
 - An Infinite Buying fill made in the evening and dated the next trading day is not in that day's 04:30 plan (the books count fills dated before the order day), and once booked it settles that day, so the app stops assuming fills for that day's orders. The same as a pre-market fill today.
 - In Value Rebalancing an unconfirmed evening row holds a cycle that is due, so it can delay the next morning's new cycle.
 - `apps/server/test/broker-pending-rows.test.ts` has no case of interleaved prices (A, B, A).
+- In Infinite Buying `after-today` takes precedence over `run-closed`: if a run is closed while an evening row dated the next day waits, the row says it can be confirmed from 00:00 New York and turns `run-closed` at midnight. Not traced whether closing a run with a waiting row is otherwise blocked.
+- The Pending views re-read on a return to the window, with no timer. The VR Pending page with no run listed does not re-read then, unlike MR's page.
 
 ## At deploy
 

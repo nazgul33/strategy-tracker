@@ -2,13 +2,14 @@
 // checked", with Edit and Reject on every row; under the view, each run's collapsible Rejected and Set aside lists. `VrPendingReview` is the
 // view of one run or of several (the VR Pending page); `VrPendingPanel` is the Pending tab of a run, which reads its own view.
 // A first read of a run's view that fails keeps the lists: the run's block says so with Retry over them.
-// A reject asks first whether to keep the screenshot (`useKeepAsk`). A re-read of the view, whatever started it, rests every box and button,
+// The view is read again when the window is looked at again. A reject asks first whether to keep the screenshot (`useKeepAsk`). A re-read of the view, whatever started it, rests every box and button,
 // and a press of "Confirm checked" rests the lists too until it is over.
 import { useState, type ReactNode } from 'react';
 import { vrApi } from '../../api.vr';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { KeepImagePrompt } from '../forms/KeepImagePrompt';
+import { useRefreshOnFocus } from '../hooks';
 import { PendingReview } from '../pending/PendingReview';
 import type { ViewGroupWire } from '../pending/pendingViewTypes';
 import { useKeepAsk } from '../pending/useKeepAsk';
@@ -60,6 +61,10 @@ export function VrPendingReview({ runs, error, read, reading, reads, onChanged, 
   const { busy, acting, panelError, clearNotes, reject, restore, bringBack, settle } = useVrPendingActions(read, onChanged);
   const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk<VrReviewRow>(acting, (row, _action, keepImage) => reject(row, keepImage));
   const runOf = (runId: number) => runs.find((run) => run.runId === runId);
+  // Looked at again, the view is read again, as MR's is: a row dated after today can be ticked once New York midnight has passed.
+  useRefreshOnFocus(() => {
+    if (!pressing && !acting.current) void read();
+  });
 
   const adapter = vrReviewAdapter({
     t,
