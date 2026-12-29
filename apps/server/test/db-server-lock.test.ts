@@ -78,6 +78,9 @@ describeIf('the server lock (db)', () => {
         end: async () => {
           if (!dead) await conn.end()
         },
+        destroy: () => {
+          if (!dead) conn.destroy()
+        },
       }
     }
     let tick = () => {}
@@ -98,7 +101,7 @@ describeIf('the server lock (db)', () => {
       dead = true
       tick()
       await until(async () => lines.length === 1)
-      expect(lines).toEqual(['[server-lock] the old connection still holds the lock; trying again'])
+      expect(lines).toEqual([`[server-lock] the old connection still holds the lock (connection ${before}); trying again`])
       expect(await holder()).toBe(before)
       await other.query('KILL ?', [before])
       await until(async () => (await holder()) === null)
@@ -109,6 +112,7 @@ describeIf('the server lock (db)', () => {
     } finally {
       await lock.release()
       await first!.end()
+      first!.destroy()
       await other.end()
     }
   }, TIMEOUT)

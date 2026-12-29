@@ -7,7 +7,8 @@ export const MINE = 'SELECT IS_USED_LOCK(?) = CONNECTION_ID() AS mine'
 export const HOLDER = 'SELECT IS_USED_LOCK(?) AS holder'
 export const NAME = 'st-server:st_db_prod'
 export const OPEN = (wait: number): [string, unknown[]?][] => [[SET], [DB], [GET, [NAME, wait]]]
-export const OWN_HOLDS = '[server-lock] the old connection still holds the lock; trying again'
+export const OWN_HOLDS = (id: number) => `[server-lock] the old connection still holds the lock (connection ${id}); trying again`
+export const FREE = '[server-lock] the lock is free again; taking it at the next check'
 
 export interface Script {
   got?: number | null
@@ -26,7 +27,8 @@ const never = new Promise<never>(() => {})
 
 /** One script per connect, in order; an `Error` in place of a script fails that connect. The nth connect has connection id n. */
 export function fakeDb(...scripts: (Script | Error)[]) {
-  const conns: { statements: [string, unknown[]?][]; ends: number }[] = []
+  // `ends` are goodbyes, `destroys` forced closes
+  const conns: { statements: [string, unknown[]?][]; ends: number; destroys: number }[] = []
   let connects = 0
   const connect: Connect = async () => {
     const script = scripts[connects++]
@@ -34,12 +36,12 @@ export function fakeDb(...scripts: (Script | Error)[]) {
     if (!script) throw new Error('unscripted connect')
     if (script instanceof Error) throw script
     await script.gate
-    const conn: (typeof conns)[number] = { statements: [], ends: 0 }
+    const conn: (typeof conns)[number] = { statements: [], ends: 0, destroys: 0 }
     conns.push(conn)
     return {
       async query(sql, params) {
         conn.statements.push(params ? [sql, params] : [sql])
-        if (conn.ends) throw new Error('connection is closed')
+        if (conn.ends || conn.destroys) throw new Error('connection is closed')
         if (sql === script.hang) return never
         if (sql === DB) return [{ db: 'st_db_prod', id }]
         if (sql === HOLDER) return [{ holder: script.holder ?? null }]
@@ -51,6 +53,9 @@ export function fakeDb(...scripts: (Script | Error)[]) {
       async end() {
         conn.ends++
         if (script.endHangs) await never
+      },
+      destroy() {
+        conn.destroys++
       },
     }
   }
