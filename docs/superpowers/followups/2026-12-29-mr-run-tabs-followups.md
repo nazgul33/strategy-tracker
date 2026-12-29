@@ -4,6 +4,8 @@ Plan: `docs/superpowers/plans/2026-12-29-mr-run-tabs.md`. Left after the final r
 
 ## Code and tests
 - One full `bun test` run in 30 printed a React `act` warning about `App` (`apps/web/src/App.tsx`, whose only state is the route). The test file is not known and it did not recur, so left.
+- Closing the cancel dialog does not clear its error, so the next order's dialog opens with the old failure text: `apps/web/src/components/mr/OrdersPanel.tsx`. So before this branch.
+- After a 409 `order-not-open` on a cancel the order list is not read again, so a stale "open" row stays until the next re-read: `apps/web/src/components/mr/OrdersPanel.tsx`, `submitCancel`. So before this branch.
 - `apps/web/src/components/mr/RunPanels.tsx` holds only `MrFillsPanel`: rename the file to match. A rename would have blurred the fix commit.
 - A run address with a notice is written by hand: `apps/web/src/components/SystemNotices.tsx`; give `mrRunHash` an optional notice. It parses as it should, so left.
 - `?? 0` would hide a bad price as a value of $0.00: `apps/web/src/components/mr/fillDays.ts`, `fillValueCents`. The server sends no such price.
@@ -19,3 +21,5 @@ Plan: `docs/superpowers/plans/2026-12-29-mr-run-tabs.md`. Left after the final r
 - An account run's Broker panel or a split hold banner that loads after the opening scroll pushes the tab bar down where the browser does not anchor the scroll: `apps/web/src/pages/MrRun.tsx`. Not seen in Chrome.
 - On a phone (390 wide) the wrapped top bar (194px) and the tab bar keep about a third of an 844px screen fixed: `apps/web/src/components/Layout.tsx`, `apps/web/src/pages/MrRun.tsx`. A layout choice.
 - On a phone the Fills and Orders tables scroll sideways, so the row menu button or the start of the day line is out of view: `apps/web/src/components/mr/FillTable.tsx`, `apps/web/src/components/mr/OrderTable.tsx`. Cards for a phone are #339.
+- A row menu opened while the fill list is being read again (the press that returns to the window does it) can, where the browser does not anchor the scroll, sit beside another row; it still acts on its own fill: `apps/web/src/components/RowMenu.tsx`, `apps/web/src/components/mr/RunPanels.tsx`. A narrow race; closing the menu when its list is read again, or holding the focus re-read while a menu is open, would end it.
+- A dialog that closes returns focus with a plain `focus()`, so with the panel's scroll margin a row button just under the bars can move the page slightly: `apps/web/src/components/Modal.tsx`. Not yet looked at in a browser; `preventScroll` on that focus would end it.
