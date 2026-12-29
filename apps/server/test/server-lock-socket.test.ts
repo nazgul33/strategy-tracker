@@ -2,7 +2,7 @@ import { test, expect, afterEach, spyOn } from 'bun:test'
 import { createServer, type Server, type Socket } from 'node:net'
 import mysql from 'mysql2/promise'
 import { takeServerLock, mysqlConnect, type Connect, type ServerLock } from '../src/db/server-lock'
-import { DB, GET, settle } from './server-lock-fakes'
+import { DB, GET, GONE, settle } from './server-lock-fakes'
 
 const packet = (sequence: number, body: Buffer) => Buffer.concat([Buffer.from([body.length, 0, 0, sequence]), body])
 // MySQL protocol 10: enough of a greeting and an OK for the driver to connect
@@ -96,13 +96,21 @@ async function until(done: () => boolean): Promise<void> {
   }
 }
 
+test('a first take on a server that answers no statement throws and leaves no socket open', async () => {
+  const server = await silentServer()
+  // not `expect().rejects`, which waits past the test timeout
+  const taking = takeServerLock(mysqlConnect(server.url), { onLost: () => {}, checkTimeoutMs: 100 })
+  expect(await taking.then(() => 'taken', (e: Error) => e.message)).toBe('no answer within 100 ms')
+  expect(await server.stillOpen()).toBe(0)
+})
+
 test('checks that time out leave no socket open, however many there are', async () => {
   const server = await silentServer()
   const { link, tick, lines, lost } = await lockOn(server.url, 100)
   link.mode = 'silent'
   for (let check = 1; check <= 3; check++) {
     await tick()
-    await until(() => lines.length === check)
+    await until(() => lines.length === 1 + check)
     expect(await server.stillOpen()).toBe(0)
     expect(server.state.accepted).toBe(1 + check)
   }
@@ -115,7 +123,7 @@ test('a connection that arrives after its connect timed out is closed', async ()
   server.state.greetAfterMs = 150
   link.mode = 'dead'
   await tick()
-  await until(() => lines.length === 1)
+  await until(() => lines.length === 2)
   // probing before the greeting would garble it
   await Bun.sleep(150)
   expect(server.state.accepted).toBe(2)
@@ -133,7 +141,8 @@ for (const [where, mode] of [['the lock connection', 'silent'], ['a replacement'
     await lock.release()
     expect(Date.now() - started).toBeLessThan(500)
     expect(await server.stillOpen()).toBe(0)
-    expect(lines).toEqual([])
+    // only a check that got past the lock connection has said that the lock is gone
+    expect(lines).toEqual(mode === 'dead' ? [GONE] : [])
   })
 }
 

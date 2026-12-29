@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import { LOCK_CHECK_TIMEOUT_MS } from '../src/db/server-lock'
-import { SET, DB, GET, MINE, HOLDER, NAME, OPEN, fakeDb, settle, held, until } from './server-lock-fakes'
+import { SET, DB, GET, MINE, HOLDER, NAME, OPEN, GONE, AGAIN, fakeDb, settle, held, until } from './server-lock-fakes'
 
 test('release stops the checks and ends the connection; a second release does nothing', async () => {
   const db = fakeDb({})
@@ -24,7 +24,7 @@ test('release during a reconnect ends the late connection and reports nothing', 
   open()
   await settle()
   expect(db.conns[1]).toMatchObject({ ends: 0, destroys: 1 })
-  expect([lost, lines]).toEqual([[], []])
+  expect([lost, lines]).toEqual([[], [GONE]])
 })
 
 test('a check that never answers counts as failed after the timeout, and the replacement takes the lock', async () => {
@@ -39,7 +39,7 @@ test('a check that never answers counts as failed after the timeout, and the rep
   await tick()
   expect(db.conns[1]!.statements.at(-1)).toEqual([MINE, [NAME]])
   expect(db.conns[1]!.ends).toBe(0)
-  expect([lost, lines]).toEqual([[], []])
+  expect([lost, lines]).toEqual([[], [GONE, AGAIN]])
 })
 
 test('a replacement connect that never answers is a failed check, and the next tick tries again', async () => {
@@ -48,7 +48,7 @@ test('a replacement connect that never answers is a failed check, and the next t
   const db = fakeDb({ mine: new Error('gone') }, { gate }, {})
   const { tick, lost, lines } = await held(db.connect, { checkTimeoutMs: 5 })
   await tick()
-  await until(() => lines.length === 1)
+  await until(() => lines.length === 2)
   await tick()
   expect(db.conns[1]!.statements).toEqual(OPEN(0))
   expect(lost).toEqual([])
@@ -63,7 +63,7 @@ for (const [statement, hang] of [['SET', SET], ['SELECT DATABASE', DB], ['GET_LO
     const db = fakeDb({ mine: new Error('gone') }, { got: 0, hang, endHangs: true }, {})
     const { tick, lost, lines } = await held(db.connect, { checkTimeoutMs: 5 })
     await tick()
-    await until(() => lines.length === 1)
+    await until(() => lines.length === 2)
     expect(db.conns[1]).toMatchObject({ ends: 0, destroys: 1 })
     await tick()
     expect(db.conns[2]!.statements).toEqual(OPEN(0))
@@ -78,7 +78,7 @@ test('release during a hung check destroys the replacement before it returns, an
   await tick()
   await lock.release()
   expect(db.conns[1]).toMatchObject({ ends: 0, destroys: 1 })
-  expect([lost, lines]).toEqual([[], []])
+  expect([lost, lines]).toEqual([[], [GONE]])
 })
 
 test('release during a check waiting on the lock connection destroys it and says no goodbye', async () => {

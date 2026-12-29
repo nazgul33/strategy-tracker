@@ -7,6 +7,9 @@ const TIMEOUT = 30_000
 const databaseUrl = () => process.env.TEST_DATABASE_URL!
 const databaseName = () => new URL(databaseUrl()).pathname.slice(1)
 
+const gone = () => `[server-lock] no longer holds the lock on database ${databaseName()}; taking it again`
+const again = () => `[server-lock] holds the lock on database ${databaseName()} again`
+
 const take = (opts: Partial<LockOptions> = {}) => takeServerLock(mysqlConnect(databaseUrl()), { onLost: () => {}, ...opts })
 
 function lockOf(result: LockResult) {
@@ -26,7 +29,9 @@ describeIf('the server lock (db)', () => {
   test('the second taker is refused while the first holds, and succeeds after the first lets go', async () => {
     const first = lockOf(await take())
     try {
-      expect(await take({ waitSeconds: 1 })).toEqual({ held: false, database: databaseName() })
+      const lines: string[] = []
+      expect(await take({ waitSeconds: 1, log: (line) => lines.push(line) })).toEqual({ held: false, database: databaseName() })
+      expect(lines).toEqual([`[server-lock] another session holds the lock on database ${databaseName()}; waiting up to 1 seconds`])
     } finally {
       await first.release()
     }
@@ -37,8 +42,10 @@ describeIf('the server lock (db)', () => {
   test('a holder whose connection is killed is replaced', async () => {
     let tick = () => {}
     const lost: string[] = []
+    const lines: string[] = []
     const lock = lockOf(await take({
       onLost: (database) => lost.push(database),
+      log: (line) => lines.push(line),
       every: (_ms, fn) => {
         tick = fn
         return { stop: () => {} }
@@ -55,6 +62,8 @@ describeIf('the server lock (db)', () => {
       await until(async () => (await holder()) !== null)
       expect(await holder()).not.toBe(before)
       expect(lost).toEqual([])
+      await until(async () => lines.length === 2)
+      expect(lines).toEqual([gone(), again()])
     } finally {
       await lock.release()
       await other.end()
@@ -100,8 +109,9 @@ describeIf('the server lock (db)', () => {
       const before = await holder()
       dead = true
       tick()
-      await until(async () => lines.length === 1)
-      expect(lines).toEqual([`[server-lock] the old connection still holds the lock (connection ${before}); trying again`])
+      await until(async () => lines.length === 2)
+      const refused = `[server-lock] the old connection still holds the lock (connection ${before}); trying again`
+      expect(lines).toEqual([gone(), refused])
       expect(await holder()).toBe(before)
       await other.query('KILL ?', [before])
       await until(async () => (await holder()) === null)
@@ -109,6 +119,8 @@ describeIf('the server lock (db)', () => {
       await until(async () => (await holder()) !== null)
       expect(await holder()).not.toBe(before)
       expect(lost).toEqual([])
+      await until(async () => lines.length === 3)
+      expect(lines).toEqual([gone(), refused, again()])
     } finally {
       await lock.release()
       await first!.end()

@@ -9,6 +9,9 @@ export const NAME = 'st-server:st_db_prod'
 export const OPEN = (wait: number): [string, unknown[]?][] => [[SET], [DB], [GET, [NAME, wait]]]
 export const OWN_HOLDS = (id: number) => `[server-lock] the old connection still holds the lock (connection ${id}); trying again`
 export const FREE = '[server-lock] the lock is free again; taking it at the next check'
+export const GONE = '[server-lock] no longer holds the lock on database st_db_prod; taking it again'
+export const AGAIN = '[server-lock] holds the lock on database st_db_prod again'
+export const WAITING = (seconds: number) => `[server-lock] another session holds the lock on database st_db_prod; waiting up to ${seconds} seconds`
 
 export interface Script {
   got?: number | null
@@ -20,6 +23,10 @@ export interface Script {
   holder?: number | null
   /** A statement that never answers. */
   hang?: string
+  /** What a `GET_LOCK` that waits answers, `got` when not given. */
+  waited?: number | null
+  hangWaited?: boolean
+  waitedAfterMs?: number
   endHangs?: boolean
 }
 
@@ -45,7 +52,13 @@ export function fakeDb(...scripts: (Script | Error)[]) {
         if (sql === script.hang) return never
         if (sql === DB) return [{ db: 'st_db_prod', id }]
         if (sql === HOLDER) return [{ holder: script.holder ?? null }]
-        if (sql === GET) return [{ got: script.got === undefined ? 1 : script.got }]
+        if (sql === GET) {
+          const waits = params![1] !== 0
+          if (waits && script.hangWaited) return never
+          if (waits && script.waitedAfterMs) await Bun.sleep(script.waitedAfterMs)
+          const got = waits && script.waited !== undefined ? script.waited : script.got
+          return [{ got: got === undefined ? 1 : got }]
+        }
         if (sql !== MINE) return []
         if (script.mine instanceof Error) throw script.mine
         return [{ mine: script.mine === undefined ? 1 : script.mine }]

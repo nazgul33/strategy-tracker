@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import mysql from 'mysql2/promise'
 
 export const LOCK_WAIT_SECONDS = 90
@@ -11,9 +12,12 @@ export interface LockConn { query(sql: string, params?: unknown[]): Promise<Reco
 type Ask = Pick<LockConn, 'query'>
 export type Connect = () => Promise<LockConn>
 
-/** `st-server:<database>`, cut to 64 characters. */
+/** `st-server:<database>`; one over 64 characters is cut and ends with `:` and 8 hex characters of the database name's SHA-256. */
 export function lockNameOf(database: string): string {
-  return `st-server:${database}`.slice(0, LOCK_NAME_LIMIT)
+  const name = `st-server:${database}`
+  if (name.length <= LOCK_NAME_LIMIT) return name
+  const mark = `:${createHash('sha256').update(database).digest('hex').slice(0, 8)}`
+  return name.slice(0, LOCK_NAME_LIMIT - mark.length) + mark
 }
 
 export interface ServerLock { database: string; release(): Promise<void> }
@@ -26,17 +30,27 @@ export interface LockOptions {
   checkMs?: number                            // default LOCK_CHECK_MS
   every?: (ms: number, fn: () => void) => { stop(): void }   // default setInterval
   log?: (line: string) => void                // default console.error
-  now?: () => number                          // default Date.now
+  now?: () => number                          // milliseconds that never jump; default performance.now
   checkTimeoutMs?: number                     // default LOCK_CHECK_TIMEOUT_MS
 }
 
 export async function takeServerLock(connect: Connect, opts: LockOptions): Promise<LockResult> {
+  const timeoutMs = opts.checkTimeoutMs ?? LOCK_CHECK_TIMEOUT_MS
+  const waitSeconds = opts.waitSeconds ?? LOCK_WAIT_SECONDS
   const conn = await connect()
+  // a database that goes silent must not leave the start waiting for ever, with no port and no line
+  const bounded = (ms: number): Ask => ({ query: (sql, params) => within(ms, conn.query(sql, params)) })
   try {
-    const { database, id } = await open(conn)
-    if (await getLock(conn, lockNameOf(database), opts.waitSeconds ?? LOCK_WAIT_SECONDS)) {
-      return { held: true, lock: keepLock(connect, conn, database, id, opts) }
+    const { database, id } = await open(bounded(timeoutMs))
+    const name = lockNameOf(database)
+    // asked without a wait first, so that a start which has to wait says so at once
+    let got = await getLock(bounded(timeoutMs), name, 0)
+    if (!got) {
+      const log = opts.log ?? logError
+      log(`[server-lock] another session holds the lock on database ${database}; waiting up to ${waitSeconds} seconds`)
+      got = await getLock(bounded(waitSeconds * 1000 + timeoutMs), name, waitSeconds)
     }
+    if (got) return { held: true, lock: keepLock(connect, conn, database, id, opts) }
     await end(conn)
     return { held: false, database }
   } catch (e) {
@@ -73,14 +87,17 @@ function forceClose(conn: mysql.Connection): void {
 
 function keepLock(connect: Connect, first: LockConn, database: string, firstId: number, opts: LockOptions): ServerLock {
   const name = lockNameOf(database)
-  const log = opts.log ?? ((line: string) => console.error(line))
-  const now = opts.now ?? Date.now
+  const log = opts.log ?? logError
+  // not the wall clock, whose jump must not read as a long outage
+  const now = opts.now ?? (() => performance.now())
   const timeoutMs = opts.checkTimeoutMs ?? LOCK_CHECK_TIMEOUT_MS
   let conn = first
   let id = firstId
   // ids of this server's sessions that may hold the lock: an outage adds every replacement's
   const own = new Set([id])
   let goneAt: number | null = null
+  // the own session a re-take was last refused by, and when it was first seen holding
+  let refused: { holder: number; at: number } | null = null
   let running: Promise<void> | null = null
   let stopped = false
   let cut = () => {}
@@ -100,12 +117,14 @@ function keepLock(connect: Connect, first: LockConn, database: string, firstId: 
   }
 
   const holds = () => {
-    goneAt = null
     own.clear()
     own.add(id)
+    refused = null
+    if (goneAt !== null) log(`[server-lock] holds the lock on database ${database} again`)
+    goneAt = null
   }
 
-  const retake = async (since: number) => {
+  const retake = async () => {
     conn.destroy()
     const next = await dial()
     // closed by force unless it answered all it was asked
@@ -128,13 +147,19 @@ function keepLock(connect: Connect, first: LockConn, database: string, firstId: 
       if (stopped) return
       leave = () => void end(next)
       if (holder === null || holder === undefined) {
+        refused = null
         log('[server-lock] the lock is free again; taking it at the next check')
         return
       }
       // after a silent loss MariaDB keeps this server's old session, and its lock, until `wait_timeout`
-      if (own.has(Number(holder)) && now() - since <= LOCK_WAIT_SECONDS * 1000) {
-        log(`[server-lock] the old connection still holds the lock (connection ${Number(holder)}); trying again`)
-        return
+      const session = Number(holder)
+      if (own.has(session)) {
+        if (refused?.holder !== session) refused = { holder: session, at: now() }
+        // not for ever: connection ids start again when MariaDB restarts
+        if (now() - refused.at <= LOCK_WAIT_SECONDS * 1000) {
+          log(`[server-lock] the old connection still holds the lock (connection ${session}); trying again`)
+          return
+        }
       }
       stop()
       // no check follows, so a failing `onLost` must not go unseen
@@ -154,8 +179,11 @@ function keepLock(connect: Connect, first: LockConn, database: string, firstId: 
       if (stopped) return
       if (mine) holds()
       else {
-        goneAt ??= now()
-        await retake(goneAt)
+        if (goneAt === null) {
+          goneAt = now()
+          log(`[server-lock] no longer holds the lock on database ${database}; taking it again`)
+        }
+        await retake()
       }
     } catch (e) {
       if (!stopped) log(`[server-lock] could not take the lock on database ${database} again, trying at the next check: ${messageOf(e)}`)
@@ -231,6 +259,10 @@ async function end(conn: LockConn): Promise<void> {
 
 function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
+}
+
+function logError(line: string): void {
+  console.error(line)
 }
 
 function everyInterval(ms: number, fn: () => void): { stop(): void } {
