@@ -788,11 +788,11 @@ is later, 7 days at most, so what was missed while reads failed or the server wa
 the first read that works.
 
 Every order on the account counts, whoever placed it. An order is taken in once it is over: filled,
-cancelled, refused, or ended. One still unfinished at 20:00 New York on its day the app closes itself,
-and Meritz may end it sooner: as seen so far, with orders that had nothing filled on ordinary trading
-days, a limit-on-close ended just after 16:00 New York and another day order about 19:50. So the
-filled part of a partly filled order usually arrives by the 20:10 read. An order's filled shares wait
-in **Pending** as rows marked **broker**, one per price, dated by the order's day, and Telegram says
+cancelled, refused, or ended. The app itself closes any order still unfinished at 20:00 New York on
+its day, and Meritz may end it sooner: as seen so far, with orders that had nothing filled on ordinary
+trading days, a limit-on-close ended just after 16:00 New York and another day order about 19:50. So
+the filled part of a partly filled order usually arrives by the 20:10 read. An order's filled shares
+wait in **Pending** as rows marked **broker**, one per price, dated by the order's day, and Telegram says
 `Run #7 SOXL: 3 Meritz fills wait in Pending` (for one: `1 Meritz fill waits in Pending`). There are
 no Yes / No buttons: tick the rows on the web and press **Confirm checked** (see "The Pending tab").
 Which run gets an order depends on the runs of that account and ticker that are not closed and were
@@ -832,9 +832,11 @@ come back to the window:
   such as `Buy 3 sh LOC $20.00 · filled 3 · filled · by you`. **not assigned to a run yet** marks an
   order of the ticker that no run owns.
 
-The panel shows the day's orders and those already placed for the next trading day, such as one you
-placed from 20:00 New York on. An order for another trading day shows its day beside its time, such
-as `for 2026-12-30`.
+The panel's day is the latest New York trading day, and it moves on at 04:00 New York. The panel
+shows that day's orders and those already placed for the next trading day, such as one you placed
+from 20:00 New York on. An order for another trading day shows its day beside the time it was placed,
+such as `for 2026-12-30`. So between midnight and 04:00 New York, an order for the new day still
+shows its day.
 
 ### When something is wrong
 
