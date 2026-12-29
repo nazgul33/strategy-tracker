@@ -248,6 +248,17 @@ describe('MrRunPage tab bar and fold cards', () => {
     expect(scrolls).toHaveLength(2);
   });
 
+  it('the panel is given room below only while the address names a tab', async () => {
+    const room = () => document.querySelector('[data-testid="mrTabPanel"]')!.className.includes('min-h-[calc(100vh');
+    await render();
+    expect(room()).toBe(false);
+    const panel = document.querySelector('[data-testid="mrTabPanel"]')!.firstElementChild;
+    await render({ tab: 'orders' });
+    expect(room()).toBe(true);
+    // Only the class changes: the panel is not remounted.
+    expect(document.querySelector('[data-testid="mrTabPanel"]')!.firstElementChild).toBe(panel);
+  });
+
   it('a dialog closed by the address change hands focus back before the page scrolls', async () => {
     await render();
     const opener = buttonByText('Upload screenshot');

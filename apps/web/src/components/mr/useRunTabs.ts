@@ -57,15 +57,17 @@ export function useMrRunTabs({
 
   const scrollToBar = () => markRef.current?.scrollIntoView({ block: 'start' });
 
-  // The tab the scroll rules have dealt with; null until the run is first shown.
+  // The tab the scroll rules have dealt with. null: a scroll is owed if the address names a tab (before the run is first shown, and after `goToTab`).
   const settledTab = useRef<MrRunTab | null>(null);
+  // Bumped by `goToTab`, which may leave the tab as it is.
+  const [sent, setSent] = useState(0);
   // Not a layout effect: a dialog the same change closes hands focus back in its cleanup, which scrolls to its button.
   useEffect(() => {
     if (!shown) return;
     const scroll = settledTab.current === null ? addressTab !== undefined : settledTab.current !== tab;
     settledTab.current = tab;
     if (scroll) scrollToBar();
-  }, [shown, tab]);
+  }, [shown, tab, sent]);
 
   const selectTab = (next: MrRunTab) => {
     // A click is decided here, on where the bar is now; the address it writes is then no change from outside.
@@ -79,5 +81,12 @@ export function useMrRunTabs({
     replaceHash(mrRunHash(id, next));
   };
 
-  return { tab, panelKey, tabKey, rereadPanels, selectTab, barRef, markRef };
+  /** A move to a tab from outside the tab bar: it scrolls to the bar as a change of the address does, stuck or not. */
+  const goToTab = (next: MrRunTab) => {
+    settledTab.current = null;
+    setSent((n) => n + 1);
+    if (next !== tab) replaceHash(mrRunHash(id, next));
+  };
+
+  return { tab, panelKey, tabKey, rereadPanels, selectTab, goToTab, barRef, markRef };
 }

@@ -41,7 +41,7 @@ export function MrFoldCard({ id, title, children }: { id: 'chart' | 'buckets'; t
           data-testid={`mrFold-${id}`}
           aria-expanded={!folded}
           onClick={toggle}
-          className="w-full text-left uppercase tracking-wide"
+          className="-my-1 block w-full py-1 text-left uppercase tracking-wide"
         >
           <span aria-hidden="true" className="mr-1.5">
             {folded ? '▸' : '▾'}

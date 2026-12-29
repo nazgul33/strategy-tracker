@@ -1,7 +1,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after*
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
@@ -188,6 +188,45 @@ describe('MrRunPage upload button', () => {
     await flush();
     expect(picker().value).toBe('4');
     expect(viewGets()).toBe(1);
+  });
+
+  it('the upload dialog\'s "Go to pending" scrolls to the tab bar once', async () => {
+    const order: string[] = [];
+    const spy = spyOn(window.Element.prototype, 'scrollIntoView').mockImplementation(() => void order.push('scroll'));
+    try {
+      await mount([OUTCOME, OUTCOME]);
+      const gets: string[] = [];
+      const inner = globalThis.fetch;
+      globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        if ((init?.method ?? 'GET').toUpperCase() === 'GET') gets.push(String(input).split('?')[0]!);
+        return inner(input, init);
+      }) as typeof fetch;
+      const barAt = (top: number) => {
+        document.querySelector<HTMLElement>('[data-testid="mrTabBar"]')!.getBoundingClientRect = () => ({ top }) as DOMRect;
+      };
+      /** Uploads, presses the button, and says what was scrolled and read; the dialog's opener is the focused button. */
+      const goToPending = async () => {
+        const opener = elementByTestId('uploadScreenshot') as HTMLButtonElement;
+        delete (opener as { focus?: unknown }).focus;
+        opener.focus();
+        await upload();
+        opener.focus = () => void order.push('focus'); // a real focus() scrolls its button into view
+        order.length = 0;
+        gets.length = 0;
+        await click('uploadGoToPending');
+        await flush();
+        const reads = ['/api/mr/runs/1', '/api/mr/pending/view', '/api/mr/runs/1/price-history'].map((path) => gets.filter((url) => url === path).length);
+        return { order: [...order], reads };
+      };
+      // From another tab, the bar not stuck: once, after the focus is back; the run and the view read once, the page not remounted.
+      barAt(400);
+      expect(await goToPending()).toEqual({ order: ['focus', 'scroll'], reads: [1, 1, 0] });
+      // Already on Pending, the bar stuck: still once, not once more for being stuck.
+      barAt(0);
+      expect(await goToPending()).toEqual({ order: ['focus', 'scroll'], reads: [1, 1, 0] });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('closing after an upload re-reads the view while the Pending tab is open', async () => {

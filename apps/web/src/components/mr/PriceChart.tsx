@@ -11,7 +11,7 @@
 // trading day's close. The window starts one trading day before the first buy
 // and ends at the previous trading day — see priceHistory.ts — and the server
 // backfills (and caches) those bars.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { api } from '../../api';
 import { priceUsd, todayIso } from '../../format';
@@ -25,6 +25,15 @@ const W = 640;
 const H = 180;
 const PAD = 10;
 const DOT = 'pointer-events-none absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary';
+
+/** As high as the drawn chart (the h-44 plot, then mt-1 and the close line) in every state, so what is below does not move when it loads. */
+function ChartBox({ children }: { children: ReactNode }) {
+  return (
+    <div data-testid="priceChartBox" className="min-h-[12.25rem]">
+      {children}
+    </div>
+  );
+}
 
 /** Myriadths (API decimal string) → dollars as a float, for pixel math only. */
 function closeDollars(close: string): number {
@@ -62,15 +71,29 @@ export function MrPriceChart({
     onLatestClose?.(latestClose);
   }, [latestClose, onLatestClose]);
 
-  if (state.loading && !state.data) return <Spinner />;
-  if (state.error !== undefined) return <ErrorNote message={state.error} />;
+  if (state.loading && !state.data) {
+    return (
+      <ChartBox>
+        <Spinner />
+      </ChartBox>
+    );
+  }
+  if (state.error !== undefined) {
+    return (
+      <ChartBox>
+        <ErrorNote message={state.error} />
+      </ChartBox>
+    );
+  }
 
   const bars = state.data?.bars ?? [];
   if (bars.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground" data-testid="priceChartEmpty">
-        {t('runDetail.priceHistoryEmpty')}
-      </p>
+      <ChartBox>
+        <p className="text-sm text-muted-foreground" data-testid="priceChartEmpty">
+          {t('runDetail.priceHistoryEmpty')}
+        </p>
+      </ChartBox>
     );
   }
 
@@ -100,7 +123,7 @@ export function MrPriceChart({
   const yLevel = (dollars: number) => PAD + (1 - (dollars - min) / span) * (H - 2 * PAD);
 
   return (
-    <div>
+    <ChartBox>
       {/* The plot box: every left/top percentage is of it, and its right margin is the label gutter. */}
       <div className="relative mr-14 [container-type:inline-size]">
         <svg
@@ -180,6 +203,6 @@ export function MrPriceChart({
           {t('runDetail.currentPrice', { price: priceUsd(bars[last].close), date: bars[last].tradeDate })}
         </span>
       </div>
-    </div>
+    </ChartBox>
   );
 }

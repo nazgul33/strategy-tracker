@@ -53,7 +53,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
   const mounted = useMounted();
   const addFill = useMrAddFill(reload);
 
-  const { tab, panelKey, tabKey, rereadPanels, selectTab, barRef, markRef } = useMrRunTabs({
+  const { tab, panelKey, tabKey, rereadPanels, selectTab, goToTab, barRef, markRef } = useMrRunTabs({
     id,
     addressTab,
     highlightNoticeId,
@@ -142,8 +142,9 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
         <MrRunTabBar tab={tab} onSelect={selectTab} />
       </div>
 
-      {/* Room to bring the bar to the top while the panel is short or still loading. */}
-      <div className="min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]">
+      {/* With a tab in the address, room to bring the bar to the top while the panel is short or still loading. 8rem: a little less
+          than what else is below the bar's top (the bar and its gap, then `main`'s padding and the footer of Layout.tsx). */}
+      <div data-testid="mrTabPanel" className={addressTab === undefined ? undefined : 'min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]'}>
         <Card>
           {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} />}
           {tab === 'pending' && (
@@ -229,8 +230,9 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
             setUploadOpen(false);
             if (!uploaded) return;
             // Already on Pending: re-read in place, since a tab switch remounts the view and drops its ticks and picks.
-            if (goToPending && tab !== 'pending') selectTab('pending');
-            else {
+            const inPlace = !goToPending || tab === 'pending';
+            if (goToPending) goToTab('pending');
+            if (inPlace) {
               rereadPanels();
               setPendingKey((k) => k + 1);
               setFillsKey((k) => k + 1);
