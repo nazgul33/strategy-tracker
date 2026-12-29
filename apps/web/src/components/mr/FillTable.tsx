@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { FillDto } from '../../api';
 import { fillSourceTone } from '../../viewmodels';
@@ -23,6 +23,29 @@ interface FillActions {
 }
 
 export const fillLineKey = (date: string, l: Pick<FillLine, 'bucketIdx' | 'side'>): string => `${date}:${l.bucketIdx}:${l.side}`;
+
+/** Which lines of several fills show their pieces, by `fillLineKey`. They start folded, but a plain row that gains a piece opens, so that its row stays. */
+export function useLineFold(days: readonly FillDay[]) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const lines = days.flatMap((day) => day.lines.map((line) => ({ key: fillLineKey(day.date, line), plain: line.fills.length === 1 })));
+  const plain = lines.filter((l) => l.plain).map((l) => l.key).join(' ');
+  const [seen, setSeen] = useState(plain);
+  // Set while rendering, not in an effect: a row that leaves the DOM in between loses its focus and its menu.
+  if (seen !== plain) {
+    const before = new Set(seen.split(' '));
+    setOpen(new Set([...open, ...lines.filter((l) => !l.plain && before.has(l.key)).map((l) => l.key)]));
+    setSeen(plain);
+  }
+  return {
+    isLineOpen: (key: string) => open.has(key),
+    toggleLine: (key: string) =>
+      setOpen((now) => {
+        const next = new Set(now);
+        if (!next.delete(key)) next.add(key);
+        return next;
+      }),
+  };
+}
 
 export function MrFillTable({
   days,
@@ -77,10 +100,11 @@ export function MrFillTable({
             colSpan={hasActions ? 8 : 7}
             summary={summaryText(day, t)}
           />
+          {/* One flat keyed list, so a fill's row stays the same element when its line gains or loses a piece. */}
           {isOpen(day.date) &&
-            day.lines.map((line) => {
+            day.lines.flatMap((line) => {
+              if (line.fills.length === 1) return [fillRow(line.fills[0]!)];
               const key = fillLineKey(day.date, line);
-              if (line.fills.length === 1) return <Fragment key={key}>{fillRow(line.fills[0]!)}</Fragment>;
               const open = isLineOpen(key);
               const toggle = (
                 <button
@@ -88,7 +112,7 @@ export function MrFillTable({
                   data-testid={`fillLine-${key}`}
                   aria-expanded={open}
                   onClick={() => onToggleLine(key)}
-                  className="ml-2 whitespace-nowrap text-xs text-muted-foreground hover:text-foreground"
+                  className="-my-1 ml-2 whitespace-nowrap py-1 text-xs text-muted-foreground hover:text-foreground"
                 >
                   <span aria-hidden="true" className="mr-1">
                     {open ? '▾' : '▸'}
@@ -96,18 +120,17 @@ export function MrFillTable({
                   {t('mrFills.count', { n: line.fills.length })}
                 </button>
               );
-              return (
-                <Fragment key={key}>
-                  <Row
-                    {...line}
-                    price={t('mrFills.avg', { price: priceUsd(line.avgPrice) })}
-                    // A closed run has no actions cell: the line still has to open.
-                    inSource={hasActions ? undefined : toggle}
-                    actions={hasActions ? toggle : undefined}
-                  />
-                  {open && line.fills.map((f) => fillRow(f, true))}
-                </Fragment>
+              const summary = (
+                <Row
+                  key={key}
+                  {...line}
+                  price={t('mrFills.avg', { price: priceUsd(line.avgPrice) })}
+                  // A closed run has no actions cell: the line still has to open.
+                  inSource={hasActions ? undefined : toggle}
+                  actions={hasActions ? toggle : undefined}
+                />
               );
+              return open ? [summary, ...line.fills.map((f) => fillRow(f, true))] : [summary];
             })}
         </tbody>
       ))}

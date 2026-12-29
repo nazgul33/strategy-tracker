@@ -101,6 +101,38 @@ describe('MrRunPage with the Fills tab open', () => {
     expect(openDates()).toEqual(['2026-11-12']);
   });
 
+  it('a re-read that adds a piece to a plain line keeps the fill\'s row, its focus and its open menu', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/reject')) await gate;
+      return stubbed(input, init);
+    }) as typeof fetch;
+
+    await press(buttonByText('Pending'));
+    await press(buttonByText('Reject'));
+    await press(buttonByText('Fills'));
+    await press(byId('mrDay-2026-11-11'));
+    await press(document.getElementById('fillMenu-2'));
+    const row = document.getElementById('fillMenu-2')!.closest('tr');
+    const focused = document.activeElement;
+    expect(focused).toBe(document.getElementById('fillEdit-2'));
+
+    // A second buy of bucket 1 on the day of fill 2: its plain row is now one of two pieces.
+    fills = [...FILLS, { ...FILLS[1]!, id: 4 }];
+    await act(async () => release());
+    await flush();
+
+    expect(byId('fillLine-2026-11-11:0:buy')!.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById('fillMenu-4')).not.toBeNull();
+    expect(document.getElementById('fillMenu-2')!.closest('tr')).toBe(row);
+    expect(document.activeElement).toBe(focused);
+    // The line can still be folded.
+    await press(byId('fillLine-2026-11-11:0:buy'));
+    expect(document.getElementById('fillMenu-2')).toBeNull();
+  });
+
   it('a Pending action that ends after the switch to Fills is read into the list', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));

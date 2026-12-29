@@ -25,7 +25,7 @@ A run on a broker account shows [the Broker panel](../../platforms/web.md#the-br
 - Tests: `apps/web/src/pages/MrRun.test.tsx`, `apps/web/src/pages/MrRunUpload.test.tsx`, `apps/web/src/pages/MrRunFillsReread.test.tsx`, `apps/web/src/App.mrTabs.test.tsx`, `apps/web/src/components/mr/CloseRunModal.test.tsx`
 
 ## The tab bar and the fold cards
-The tab bar sticks under the top bar (`top: var(--topbar-h)`, [the top bar's height](../../shared/web-shell.md#the-top-bars-height)) with the page background, at `z-index` 30, under the top bar and a row's menu (40). While the address names a tab, the panel's area is at least about a screen high, so the bar can be brought to the top over a short or loading panel. "Scroll to the bar" brings the bar's natural place (an empty element just before it, `scroll-margin-top` the top bar's height) to just under the top bar, at once, and happens:
+The tab bar sticks under the top bar (`top: var(--topbar-h)`, [the top bar's height](../../shared/web-shell.md#the-top-bars-height)) with the page background, at `z-index` 30, under the top bar and a row's menu (40). While the address names a tab, the panel's area is at least about a screen high, so the bar can be brought to the top over a short or loading panel. A focused link, button, input or select of the panel keeps the top bar's height and 4rem above it (`scroll-margin-top`), clear of the top bar and a one-row tab bar. "Scroll to the bar" brings the bar's natural place (an empty element just before it, `scroll-margin-top` the top bar's height) to just under the top bar, at once, and happens:
 - once per page mount, when the run is first shown, if the address then names a `tab`;
 - when the address changes from outside to another tab (not for a change of the notice alone);
 - on a tab click, the tab already shown too, while the bar is stuck (its top at the top bar's bottom edge, or above it); the address the click writes scrolls nothing more;
@@ -64,7 +64,7 @@ A server code is worded by `fillErr.<code>` in the fill dialog, the New run dial
 - Tests: `apps/web/src/components/mr/FillDialogErrors.test.tsx`, `apps/web/src/errortext.test.ts`
 
 ## Known limits
-- Where the browser does not anchor the scroll, an account run's Broker panel or a split hold banner that loads after the opening scroll pushes the tab bar down.
+- Where the browser does not anchor the scroll, an account run's Broker panel or a split hold banner that loads after the opening scroll pushes the tab bar down ([followups](../../../superpowers/followups/2026-12-29-mr-run-tabs-followups.md)).
 - The Edit run dialog sends all three of buy gap, sell gap and cut-loss when any one changed, the others as loaded when it opened; a change another tab made to an unedited one meanwhile is reversed by that save (the pool alone is a compare-and-set: [the Edit run dialog](#the-edit-run-dialog)).
 
 ## Removed or legacy

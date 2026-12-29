@@ -18,7 +18,8 @@ function placeBy(button: HTMLElement): CSSProperties {
   const rect = button.getBoundingClientRect();
   const right = Math.max(GAP, document.documentElement.clientWidth - rect.right);
   return rect.top > window.innerHeight / 2
-    ? { position: 'fixed', right, bottom: document.documentElement.clientHeight - rect.top + GAP }
+    ? // Upward by its own height: a `bottom` would need the height fixed elements are placed in, which a phone's address bar changes.
+      { position: 'fixed', right, top: rect.top - GAP, transform: 'translateY(-100%)' }
     : { position: 'fixed', right, top: rect.bottom + GAP };
 }
 

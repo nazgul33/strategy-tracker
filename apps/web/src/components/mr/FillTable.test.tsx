@@ -148,6 +148,9 @@ describe('MrFillTable', () => {
     expect(toggle.textContent).toContain('2 fills');
     expect(toggle.closest('td')).toBe(rows()[0]!.querySelectorAll('td')[7]!);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    // A taller tap target that takes no more room: the margin gives the padding back.
+    expect(toggle.className).toContain('-my-1 ');
+    expect(toggle.className).toContain(' py-1 ');
     expect(element('fillMenu-83')).toBeNull();
 
     await click(toggle);

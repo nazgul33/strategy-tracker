@@ -184,7 +184,7 @@ describe('App MR run tabs', () => {
     expect(marked()).toEqual([]);
   });
 
-  it('under StrictMode, as main.tsx mounts it, a deep link scrolls once and a tab click reads the run once more', async () => {
+  it('under StrictMode, as main.tsx mounts it, a deep link scrolls once and a tab click reads the run once and mounts the panel once', async () => {
     const spy = spyOn(window.Element.prototype, 'scrollIntoView').mockImplementation(() => {});
     try {
       window.location.hash = '#/mr/1?tab=history';
@@ -193,7 +193,8 @@ describe('App MR run tabs', () => {
       expect(spy).toHaveBeenCalledTimes(1);
       const before = counts();
       await click('Pending');
-      expect(counts().run - before.run).toBe(1);
+      // One mount of the panel: StrictMode runs a mount's effects twice, so its one read is asked twice. A remount would make it four.
+      expect(since(before)).toEqual({ run: 1, pending: 2 });
     } finally {
       spy.mockRestore();
     }

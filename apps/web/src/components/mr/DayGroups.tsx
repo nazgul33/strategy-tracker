@@ -60,8 +60,8 @@ export function MrDayHeaderRow({
 }) {
   return (
     <tr>
-      <th scope="rowgroup" colSpan={colSpan} className="border-b border-border py-1.5 pr-3 font-medium">
-        <button type="button" data-testid={`mrDay-${date}`} aria-expanded={open} onClick={onToggle} className="w-full text-left">
+      <th scope="rowgroup" colSpan={colSpan} className="border-b border-border py-0 pr-3 font-medium">
+        <button type="button" data-testid={`mrDay-${date}`} aria-expanded={open} onClick={onToggle} className="w-full py-1.5 text-left">
           <span aria-hidden="true" className="mr-1.5 text-muted-foreground">
             {open ? '▾' : '▸'}
           </span>

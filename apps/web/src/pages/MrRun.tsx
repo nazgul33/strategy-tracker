@@ -144,8 +144,12 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
       </div>
 
       {/* With a tab in the address, room to bring the bar to the top while the panel is short or still loading. 8rem: a little less
-          than what else is below the bar's top (the bar and its gap, then `main`'s padding and the footer of Layout.tsx). */}
-      <div data-testid="mrTabPanel" className={addressTab === undefined ? undefined : 'min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]'}>
+          than what else is below the bar's top (the bar and its gap, then `main`'s padding and the footer of Layout.tsx).
+          The scroll margin keeps a control focused from the keyboard from stopping behind the top bar and the tab bar. */}
+      <div
+        data-testid="mrTabPanel"
+        className={`[&_:is(a,button,input,select)]:scroll-mt-[calc(var(--topbar-h,0px)+4rem)] ${addressTab === undefined ? '' : 'min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]'}`}
+      >
         <Card>
           {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} refreshKey={fillsKey} />}
           {tab === 'pending' && (

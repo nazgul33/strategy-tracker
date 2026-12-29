@@ -52,6 +52,11 @@ describe('Modal focus behaviour', () => {
     expect(document.activeElement).toBe(byId('opener'));
   });
 
+  it('its overlay takes no margin from a box that spaces its children', async () => {
+    await show();
+    expect(document.querySelector('[role="dialog"]')!.className.split(' ')).toContain('!m-0');
+  });
+
   it('leaves focus alone when the opener is gone', async () => {
     await show({ dropOpenerWhenOpen: true });
     expect(document.getElementById('opener')).toBeNull();

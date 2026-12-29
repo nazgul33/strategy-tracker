@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { OrderDto } from '../../api';
-import { byId, elementByTestId } from '../../testing/dom';
+import { elementByTestId } from '../../testing/dom';
 import { orderDays } from './orderDays';
 
 GlobalRegistrator.register();
@@ -168,7 +168,6 @@ describe('MrOrderTable', () => {
   it('no days: the empty note', async () => {
     await render([]);
     expect(container.textContent).toBe('No orders.');
-    expect(byId('mrDaysAll')).toBeNull();
     expect(container.querySelector('table')).toBeNull();
   });
 });

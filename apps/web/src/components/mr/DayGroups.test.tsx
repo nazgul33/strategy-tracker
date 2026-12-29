@@ -81,6 +81,14 @@ describe('day groups', () => {
     expect(line.closest('th')!.getAttribute('scope')).toBe('rowgroup');
   });
 
+  it("the day line's button takes the line's whole height", async () => {
+    await render(['2026-12-28']);
+    const line = elementByTestId('mrDay-2026-12-28');
+    expect(line.className.split(' ')).toContain('py-1.5');
+    // py-0, not just no padding class: the browser's own 1px on a cell would make the line taller.
+    expect(line.closest('th')!.className.split(' ').filter((c) => c.startsWith('py-'))).toEqual(['py-0']);
+  });
+
   it('opens the newest day on arrival', async () => {
     await render([]);
     await render(['2026-12-28', '2026-12-24']);

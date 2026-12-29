@@ -7,6 +7,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { RowMenu } = await import('./RowMenu');
+const { Modal } = await import('./Modal');
 
 const d = React.createElement;
 
@@ -145,20 +146,24 @@ describe('RowMenu', () => {
     expect(menu()).toBeNull();
   });
 
-  it('the list is position: fixed', async () => {
+  it('the list is position: fixed, below a button high on the screen', async () => {
+    button().getBoundingClientRect = () => ({ top: 10, bottom: 34, left: 0, right: 40 }) as DOMRect;
     await click(button());
     expect(menu()!.style.position).toBe('fixed');
+    expect(menu()!.style.top).toBe('38px');
+    expect(menu()!.style.transform).toBe('');
   });
 
-  it('the list opens upward from a button low on the screen, above any horizontal scrollbar', async () => {
+  it('the list opens upward from a button low on the screen, ending just above it', async () => {
     const top = window.innerHeight - 40;
     button().getBoundingClientRect = () => ({ top, bottom: top + 24, left: 0, right: 40 }) as DOMRect;
-    // A 15px scrollbar: the fixed list is placed from the bottom of the area above it.
-    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: window.innerHeight - 15 });
+    // A phone with its address bar collapsed: the document's height is not the one fixed elements are placed in.
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: window.innerHeight - 100 });
     try {
       await click(button());
-      expect(menu()!.style.top).toBe('');
-      expect(menu()!.style.bottom).toBe('29px');
+      expect(menu()!.style.bottom).toBe('');
+      expect(menu()!.style.top).toBe(`${top - 4}px`);
+      expect(menu()!.style.transform).toBe('translateY(-100%)');
     } finally {
       delete (document.documentElement as { clientHeight?: number }).clientHeight;
     }
@@ -217,6 +222,36 @@ describe('RowMenu', () => {
     expect(menu()).toBeNull();
     await click(button());
     expect([...menu()!.querySelectorAll('[role="menuitem"]')].map((el) => el.id)).toEqual(['edit']);
+  });
+
+  it('with the first item off, focus goes to the first one that is on', async () => {
+    await act(async () => root.render(d(RowMenu, { id: 'rowMenu', label: 'Actions', items: [{ ...item('edit'), disabled: true }, item('delete')] })));
+    await click(button());
+    expect(document.activeElement).toBe(byElementId('delete'));
+  });
+
+  it('with every item off, focus goes to the first, the arrows stay and Escape closes', async () => {
+    await renderItems(['edit', 'delete'], true);
+    await click(button());
+    expect(document.activeElement).toBe(byElementId('edit'));
+    await press('ArrowDown');
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(byElementId('edit'));
+    await press('Escape');
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('Escape inside a dialog closes the menu and leaves the dialog open', async () => {
+    let closed = 0;
+    const onClose = () => (closed += 1);
+    await act(async () => root.render(d(Modal, { title: 'Around', onClose, children: d(RowMenu, { id: 'rowMenu', label: 'Actions', items: [item('edit')] }) })));
+    await click(button());
+    await press('Escape');
+    expect(menu()).toBeNull();
+    expect(closed).toBe(0);
+    await press('Escape');
+    expect(closed).toBe(1);
   });
 
   it('leaves no listener behind when unmounted while open', async () => {

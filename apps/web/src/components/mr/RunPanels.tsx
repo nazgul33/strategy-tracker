@@ -1,12 +1,11 @@
-// Tab panels for the run detail page: each one owns its own fetch so tab
-// switches stay cheap and a panel-level failure never blanks the whole page.
+// The run page's Fills tab: its own fetch (a failure never blanks the whole page), what is open in the day groups, and the fill dialogs.
 import { useState } from 'react';
 
 import { api, ApiError, NetworkError, type BucketDto, type FillDto } from '../../api';
 import { useAsync } from '../hooks';
 import { MrDaysAllButton, MrDaysPager, useDayFold } from './DayGroups';
 import { fillDays } from './fillDays';
-import { MrFillTable } from './FillTable';
+import { MrFillTable, useLineFold } from './FillTable';
 import { MrFillDialog } from './FillDialog';
 import { MrMoveFillsDialog, type MovedFills } from './MoveFillsDialog';
 import { MrMoveFillsResult } from './MoveFillsResult';
@@ -44,14 +43,7 @@ export function MrFillsPanel({
   const days = fillDays(data ?? []);
   const fold = useDayFold(days.map((d) => d.date));
   const shownDays = days.slice(0, fold.shown);
-  // The lines of several fills that show their pieces, by `fillLineKey`.
-  const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());
-  const toggleLine = (key: string) =>
-    setOpenLines((before) => {
-      const next = new Set(before);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+  const lines = useLineFold(days);
   const [edit, setEdit] = useState<FillDto | null>(null);
   const [confirmDel, setConfirmDel] = useState<FillDto | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,8 +101,8 @@ export function MrFillsPanel({
           days={shownDays}
           isOpen={fold.isOpen}
           onToggle={fold.toggle}
-          isLineOpen={(key) => openLines.has(key)}
-          onToggleLine={toggleLine}
+          isLineOpen={lines.isLineOpen}
+          onToggleLine={lines.toggleLine}
           onEdit={runClosed ? undefined : setEdit}
           deletableIds={deletableIds}
           onDelete={runClosed ? undefined : (f) => setConfirmDel(f)}

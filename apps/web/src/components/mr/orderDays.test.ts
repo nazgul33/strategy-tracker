@@ -97,6 +97,28 @@ describe('orderDays', () => {
     ]);
   });
 
+  test('a chain ends in the filled order that repeats a stale one', () => {
+    const days = view([sell(1, '2026-12-14', 'stale'), sell(2, '2026-12-15', 'filled')]);
+    expect(days.map((d) => d.chains)).toEqual([
+      [{ role: 'last', since: '2026-12-14', days: 2 }],
+      [{ role: 'earlier', next: '2026-12-15' }],
+    ]);
+    expect(days.map((d) => d.counts)).toEqual([
+      { ...none, filled: 1 },
+      { ...none, placedAgain: 1 },
+    ]);
+  });
+
+  test('of a filled order and an unfilled twin on one day, only the twin is placed again', () => {
+    const days = view([sell(1, '2026-12-14', 'filled'), sell(2, '2026-12-14', 'stale'), sell(3, '2026-12-15', 'open')]);
+    expect(days.map((d) => d.ids)).toEqual([[3], [1, 2]]);
+    expect(days.map((d) => d.chains)).toEqual([
+      [{ role: 'last', since: '2026-12-14', days: 2 }],
+      [null, { role: 'earlier', next: '2026-12-15' }],
+    ]);
+    expect(days[1].counts).toEqual({ ...none, filled: 1, placedAgain: 1 });
+  });
+
   test('a changed price is a new order', () => {
     const days = view([sell(1, '2026-12-14', 'stale'), sell(2, '2026-12-15', 'open', '590000')]);
     expect(days.map((d) => d.chains)).toEqual([[null], [null]]);

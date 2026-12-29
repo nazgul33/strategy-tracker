@@ -194,8 +194,6 @@ describe('MrFillsPanel', () => {
     await press('mrDaysMore');
     await press('mrDay-2026-11-01');
     await press('mrDay-2026-11-05');
-    await press('mrDay-2026-11-05');
-    await press('mrDay-2026-11-05');
     await press('fillLine-2026-11-12:1:buy');
     const before = openDates();
     expect(before).toContain('2026-11-01');

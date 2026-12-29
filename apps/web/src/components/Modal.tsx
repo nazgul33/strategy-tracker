@@ -185,7 +185,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-background/70 p-4 pt-16 backdrop-blur-sm"
+      className="fixed inset-0 z-50 !m-0 flex items-start justify-center overflow-y-auto bg-background/70 p-4 pt-16 backdrop-blur-sm"
       onClick={dismissible && !alert ? onClose : undefined}
       role={alert ? 'alertdialog' : 'dialog'}
       aria-modal="true"
