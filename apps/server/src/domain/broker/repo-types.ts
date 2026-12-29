@@ -140,10 +140,10 @@ export interface BrokerOrderRepo {
   /** Guarded on route 'asked': true when this call answered. */
   answer(id: number, to: { route: 'run'; runId: number } | { route: 'personal' }): Promise<boolean>
   get(id: number): Promise<BrokerOrderRow | null>
-  /** That day's orders of the run, plus any of its orders that are not final. */
-  forRun(runId: number, tradeDate: string): Promise<BrokerOrderRow[]>
-  /** The account's rows on the ticker that no run owns yet (`run_id` null, route `wait` or `none`; never `personal` or `asked`), dated that day or not final. */
-  unroutedFor(accountId: number, ticker: string, tradeDate: string): Promise<BrokerOrderRow[]>
+  /** The run's orders dated `fromDate` or later, plus any of its orders that are not final. */
+  forRun(runId: number, fromDate: string): Promise<BrokerOrderRow[]>
+  /** The account's rows on the ticker that no run owns yet (`run_id` null, route `wait` or `none`; never `personal` or `asked`), dated `fromDate` or later, or not final. */
+  unroutedFor(accountId: number, ticker: string, fromDate: string): Promise<BrokerOrderRow[]>
   /** Route 'asked'. */
   asksFor(accountId: number, ticker: string): Promise<BrokerOrderRow[]>
   liveReservations(accountId: number, day: string): Promise<BrokerOrderRow[]>

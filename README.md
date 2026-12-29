@@ -788,11 +788,11 @@ is later, 7 days at most, so what was missed while reads failed or the server wa
 the first read that works.
 
 Every order on the account counts, whoever placed it. An order is taken in once it is over: filled,
-cancelled, refused, or ended. Meritz ends what has not filled when the order's session closes (just
-after 16:00 New York for a limit-on-close, about 19:50 for another day order); if it does not, the
-app closes the order at 20:00 on the order's day. So the filled part of a partly filled order usually
-arrives with the 16:20 or the 20:10 read. Its filled shares wait in **Pending** as rows marked
-**broker**, one per price, dated by the order's day, and Telegram says
+cancelled, refused, or ended. One still unfinished at 20:00 New York on its day the app closes itself,
+and Meritz may end it sooner: as seen so far, with orders that had nothing filled on ordinary trading
+days, a limit-on-close ended just after 16:00 New York and another day order about 19:50. So the
+filled part of a partly filled order usually arrives by the 20:10 read. An order's filled shares wait
+in **Pending** as rows marked **broker**, one per price, dated by the order's day, and Telegram says
 `Run #7 SOXL: 3 Meritz fills wait in Pending` (for one: `1 Meritz fill waits in Pending`). There are
 no Yes / No buttons: tick the rows on the web and press **Confirm checked** (see "The Pending tab").
 Which run gets an order depends on the runs of that account and ticker that are not closed and were
@@ -805,10 +805,11 @@ created on or before the order's day:
 - **None**: the order is booked nowhere.
 
 The order's day is Meritz's own trading day, which turns over at 20:00 New York: an order or a fill
-from 20:00 on belongs to the next trading day. The Pending row of such a fill cannot be booked until
-New York midnight at the start of that day (14:00 Korea time, 13:00 during US summer time); until then
-it is greyed "dated after today: edit the date first". Wait, and **do not change the row's date** to
-book it sooner: that books the fill on the wrong day.
+from 20:00 New York on belongs to the next trading day, and one placed between the close and 20:00 is
+dated the same day. The Pending row of a fill from 20:00 New York on cannot be booked until New York
+midnight at the start of its day (14:00 Korea time, 13:00 during US summer time); until then it is
+greyed "dated after today: edit the date first". Wait, and **do not change the row's date** to book
+it sooner: that books the fill on the wrong day.
 
 If Meritz later shows more shares on an order the app has closed, you are told: "Order 1741400 TQQQ:
 Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked;
@@ -831,8 +832,8 @@ come back to the window:
   line each, such as `Buy 3 sh LOC $20.00 · filled 3 · filled · by you`. **not assigned to a run
   yet** marks an order of the ticker that no run owns.
 
-An order from the New York evening that is already over shows here only from 04:00 New York of its
-day; its fills reach **Pending** as usual.
+The panel shows the day's orders and those already placed for the next trading day, such as one you
+placed from 20:00 New York on.
 
 ### When something is wrong
 

@@ -134,7 +134,7 @@ test('an order and a reservation that no run owns yet are listed on every candid
   expect(closed.reservations).toEqual([])
 })
 
-test('an unrouted order is listed only on the runs that are candidates by the link day, and only for the panel day or while open', async () => {
+test('an unrouted order is listed only on the runs that are candidates by the link day, and only for the panel day or later, or while open', async () => {
   const s = await sweepSetup([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion'), run(3, 'TQQQ', 'mean-reversion', { createdAt: T('2026-12-19T15:00:00Z') })])
   fakeOwnerOrder(s.broker(), tqqq)
   await s.sweeps.sweep('close')

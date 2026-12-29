@@ -24,7 +24,7 @@ async function setup(nowMs: number) {
   await wiring.accounts.add(addBody())
   const id = await brokerOrderRepo.insert(newOrder({ runId: 1, status: 'filled', filledShares: 10 }))
   await brokerOrderRepo.update(id, { final: true })
-  return { wiring }
+  return { wiring, brokerOrderRepo }
 }
 
 test("the panel lists the latest session's orders on a Saturday and from 04:00 New York on Monday, not before", async () => {
@@ -32,4 +32,17 @@ test("the panel lists the latest session's orders on a Saturday and from 04:00 N
   expect(await listed('2026-12-19T17:00:00Z')).toEqual(['1741400'])
   expect(await listed('2026-12-21T08:59:00Z')).toEqual(['1741400'])
   expect(await listed('2026-12-21T09:00:00Z')).toEqual([])
+})
+
+test('an order for the next trading day that is final in the evening is in the panel before 04:00 New York', async () => {
+  // 20:30 New York on Thursday 12-17; the order of `setup` is dated Friday 12-18.
+  const { wiring, brokerOrderRepo } = await setup(T('2026-12-18T01:30:00Z'))
+  for (const over of [
+    { brokerOrderNo: '1741300', tradeDate: '2026-12-17', runId: 1 },
+    { brokerOrderNo: '1741500', tradeDate: '2026-12-18', runId: null, route: 'none' as const },
+  ]) await brokerOrderRepo.update(await brokerOrderRepo.insert(newOrder({ status: 'filled', ...over })), { final: true })
+  const { orders } = (await wiring.panel!.panel(1))!.broker!
+  expect(orders.map((o) => [o.brokerOrderNo, o.tradeDate, o.unrouted])).toEqual([
+    ['1741400', '2026-12-18', false], ['1741300', '2026-12-17', false], ['1741500', '2026-12-18', true],
+  ])
 })
