@@ -52,4 +52,5 @@ Meritz lists a modify or a cancel as a row of its own, and a modify takes a new 
 ## Known limits
 - The history has no fee, no execution number and no average fill price; only today's read gives a fee, and the history's cancel confirmation is a rule, not a quantity.
 - The order date is not measured for a Sunday evening, a Friday evening or around a US holiday ([followups](../../superpowers/followups/2026-12-29-meritz-order-ends-followups.md)).
+- A modify Meritz accepts and the exchange then refuses can leave its still live target stored as final `cancelled`, so a later fill of it gives only the late-fill warning ([followups](../../superpowers/followups/2026-12-29-meritz-order-ends-followups.md)).
 - Other end texts may exist (an early close, a halted stock): an order with an unknown one keeps the status its state and shares give ([followups](../../superpowers/followups/2026-12-29-meritz-order-ends-followups.md)).

@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { fakeFill, fakeOwnerOrder } from '@st/brokers/fake'
+import { fakeFill, fakeOwnerOrder, fakeRollDay } from '@st/brokers/fake'
 import type { OrderStatus } from '@st/brokers'
 import { accountRun, syncSetup, T } from './broker-domain-fakes'
 
@@ -35,6 +35,22 @@ test('an order Meritz ended is final at once with status expired and its filled 
   expect(await s.sync(BEFORE_CLOCK)).toMatchObject({ final: 1, waiting: [{ runId: 1, ticker: 'SOXL', n: 1 }] })
   expect(s.brokerOrderRepo.rows[0]).toMatchObject({ status: 'expired', filledShares: 2 })
   expect(s.brokerOrderRepo.rows[0]!.finalAt).not.toBeNull()
+  expect(s.pending.vr).toMatchObject([{ shares: 2, filledOn: '2026-12-18' }])
+})
+
+test('an order read open and then ended by Meritz becomes final once, with one Pending entry', async () => {
+  const s = syncSetup([accountRun(1, 'SOXL', 'value-rebalancing')])
+  const order = fakeOwnerOrder(s.broker, evening)
+  expect((await s.sync(T('2026-12-18T01:06:00Z'))).final).toBe(0)
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ status: 'open', finalAt: null })
+  fakeFill(s.broker, evening.orderNo, [{ execNo: '1', shares: 2, price: 199_800n, filledAt: '2026-12-18 10:06:00' }])
+  order.status = 'expired'
+  expect(await s.sync(BEFORE_CLOCK)).toMatchObject({ final: 1, waiting: [{ runId: 1, ticker: 'SOXL', n: 1 }] })
+  const { finalAt } = s.brokerOrderRepo.rows[0]!
+  fakeRollDay(s.broker)
+  expect(await s.sync(BY_CLOCK)).toMatchObject({ final: 0, waiting: [], late: [] })
+  expect(s.brokerOrderRepo.rows).toMatchObject([{ status: 'expired', filledShares: 2, finalAt }])
+  expect(finalAt).not.toBeNull()
   expect(s.pending.vr).toMatchObject([{ shares: 2, filledOn: '2026-12-18' }])
 })
 

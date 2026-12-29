@@ -788,18 +788,27 @@ is later, 7 days at most, so what was missed while reads failed or the server wa
 the first read that works.
 
 Every order on the account counts, whoever placed it. An order is taken in once it is over: filled,
-cancelled, refused, or still unfinished at 20:00 New York (so a partly filled one usually arrives with
-the 20:10 read). Its filled shares wait in **Pending** as rows marked **broker**, one per price and
-day, and Telegram says `Run #7 SOXL: 3 Meritz fills wait in Pending` (for one: `1 Meritz fill waits
-in Pending`). There are no Yes / No buttons: tick the rows on the web and press **Confirm checked**
-(see "The Pending tab"). Which run gets an order depends on the runs of that account and ticker that
-are not closed and were created on or before the order's day:
+cancelled, refused, or ended. Meritz ends what has not filled when the order's session closes (just
+after 16:00 New York for a limit-on-close, about 19:50 for another day order); if it does not, the
+app closes the order at 20:00 on the order's day. So the filled part of a partly filled order usually
+arrives with the 16:20 or the 20:10 read. Its filled shares wait in **Pending** as rows marked
+**broker**, one per price, dated by the order's day, and Telegram says
+`Run #7 SOXL: 3 Meritz fills wait in Pending` (for one: `1 Meritz fill waits in Pending`). There are
+no Yes / No buttons: tick the rows on the web and press **Confirm checked** (see "The Pending tab").
+Which run gets an order depends on the runs of that account and ticker that are not closed and were
+created on or before the order's day:
 
 - **One**: the order goes to it by itself, your personal trades in that ticker too. **Reject** those.
 - **Several**: Telegram asks once, for example "… sold 10 sh TQQQ @ $60.00, order 1741400. Several
   runs trade TQQQ: which run are these fills for? Personal books them to no run." Answer there or on
   the run's panel. Until you do, the order is not in Pending. The first answer wins and stays.
 - **None**: the order is booked nowhere.
+
+The order's day is Meritz's own trading day, which turns over at 20:00 New York: an order or a fill
+from 20:00 on belongs to the next trading day. The Pending row of such a fill cannot be booked until
+New York midnight at the start of that day (14:00 Korea time, 13:00 during US summer time); until then
+it is greyed "dated after today: edit the date first". Wait, and **do not change the row's date** to
+book it sooner: that books the fill on the wrong day.
 
 If Meritz later shows more shares on an order the app has closed, you are told: "Order 1741400 TQQQ:
 Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked;
@@ -821,6 +830,9 @@ come back to the window:
 - **Today's orders** (or "No broker orders today.") and **Reservations** (or "No reservations."), one
   line each, such as `Buy 3 sh LOC $20.00 · filled 3 · filled · by you`. **not assigned to a run
   yet** marks an order of the ticker that no run owns.
+
+An order from the New York evening that is already over shows here only from 04:00 New York of its
+day; its fills reach **Pending** as usual.
 
 ### When something is wrong
 
@@ -867,8 +879,8 @@ the server to read the last 7 days again, and else type it with **Add fill**.
 - Orders with a fraction of a share, and VWAP or TWAP orders, are not taken in. Type them.
 - A broker row you reject on a mean-reversion or Infinite Buying run never comes back; type the fill
   if that was a mistake. Value Rebalancing has **Back to waiting** in its **Rejected** list.
-- An order counts for the New York day it was placed. One placed after 20:00, or for a later day's
-  session, may be closed by the app before it fills: you get the message above and book it yourself.
+- A fill from 20:00 New York on cannot be booked until New York midnight at the start of the next
+  trading day, and its date must not be changed to book it sooner (see "How fills arrive").
 - Meritz does not always give the fee; the row then takes the run's cost rate. Check it.
 - Telegram tells only of a read that fails as a whole. An order whose fills alone cannot be read is
   logged and read again, with no message.

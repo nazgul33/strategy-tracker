@@ -4,10 +4,16 @@ import type { BrokerOrderRow } from './repo-types'
 
 export type Finality = { final: false } | { final: true; status: 'filled' | 'cancelled' | 'refused' | 'expired' }
 
-/** Every unfinished order ends at this New York time on its trade date, whatever its type: the 20:10 sweep still reads an at-the-close order. */
+/**
+ * The clock's backstop for an order Meritz shows no end for: it ends at this New York time on its trade date, whatever its type, so the
+ * 20:10 sweep still reads an at-the-close order.
+ */
 export const ORDER_EXPIRES_AT = '20:00'
 
-/** Final when filled, cancelled or refused at Meritz, or expired: dated before New York today, or from `ORDER_EXPIRES_AT` on its own day. */
+/**
+ * Meritz's word comes first: final when it shows the order filled, cancelled, refused or ended (`expired`). Else the clock: expired when
+ * dated before New York today, or from `ORDER_EXPIRES_AT` on its own day.
+ */
 export function finalityOf(o: Pick<BrokerOrderRow, 'status' | 'shares' | 'filledShares' | 'type' | 'tradeDate'>, nowMs: number): Finality {
   if (o.status === 'filled' || (o.shares > 0 && o.filledShares >= o.shares)) return { final: true, status: 'filled' }
   if (o.status === 'cancelled' || o.status === 'refused' || o.status === 'expired') return { final: true, status: o.status }

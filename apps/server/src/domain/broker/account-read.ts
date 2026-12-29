@@ -11,8 +11,9 @@ export const MAX_READ_BACK_DAYS = 7
 const RESERVATION_BACK_DAYS = 14
 
 /**
- * A US session spans two Korean dates, so a sync reads today's list and the history from `from` to the day after `day`;
- * one row is kept per order date and number, today's row first (only it carries the fee).
+ * Meritz's order date is its trading day, which moves on to the next one at 20:00 New York. Today's list takes no dates, so it has the
+ * running trading day's orders even when that day is past the history read (as on a Friday evening); the history from `from` to the day
+ * after `day` has the rest. One row is kept per order date and number, today's row first (only it carries the fee).
  */
 export async function readAccount(
   session: Pick<PlatformSession, 'todayOrders' | 'ordersBetween' | 'reservations'>, day: ISODate, from: ISODate,
