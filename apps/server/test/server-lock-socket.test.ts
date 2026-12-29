@@ -1,5 +1,6 @@
-import { test, expect, afterEach } from 'bun:test'
+import { test, expect, afterEach, spyOn } from 'bun:test'
 import { createServer, type Server, type Socket } from 'node:net'
+import mysql from 'mysql2/promise'
 import { takeServerLock, mysqlConnect, type Connect, type ServerLock } from '../src/db/server-lock'
 import { DB, GET, settle } from './server-lock-fakes'
 
@@ -141,4 +142,34 @@ test('release of an idle lock whose server has gone silent leaves no socket open
   const { lock } = await lockOn(server.url)
   await lock.release()
   expect(await server.stillOpen()).toBe(0)
+})
+
+/** `mysqlConnect` over a stand-in for the driver's connection, whose inside is `inner`. */
+async function connOver(inner: unknown, destroy: () => void) {
+  const driver = { on: () => {}, connection: inner, destroy }
+  const made = spyOn(mysql, 'createConnection').mockResolvedValue(driver as unknown as mysql.Connection)
+  cleanups.push(() => made.mockRestore())
+  return mysqlConnect('mysql://u:p@127.0.0.1:1/st_db_prod')()
+}
+
+test('a forced close without the driver\'s socket falls back to the driver\'s destroy', async () => {
+  for (const inner of [undefined, {}, { stream: {} }]) {
+    let destroyed = 0
+    const conn = await connOver(inner, () => void destroyed++)
+    conn.destroy()
+    expect(destroyed).toBe(1)
+  }
+})
+
+test('a forced close never throws', async () => {
+  const fail = () => {
+    throw new Error('already gone')
+  }
+  const logged = spyOn(console, 'error').mockImplementation(() => {})
+  cleanups.push(() => logged.mockRestore())
+  for (const inner of [{}, { stream: { destroy: fail } }]) {
+    const conn = await connOver(inner, fail)
+    expect(() => conn.destroy()).not.toThrow()
+  }
+  expect(logged).toHaveBeenCalledTimes(2)
 })

@@ -51,13 +51,23 @@ export function mysqlConnect(databaseUrl: string): Connect {
     const conn = await mysql.createConnection({ uri: databaseUrl })
     // An `error` event nobody listens to ends the process; the check finds a dead connection by its query.
     conn.on('error', () => {})
-    const { connection } = conn as unknown as { connection: { stream: { destroy(): void } } }
     return {
       query: async (sql, params) => (await conn.query(sql, params))[0] as Record<string, unknown>[],
       end: () => conn.end(),
-      // mysql2's own `end` and `destroy` leave the socket for the server to close, which a silent one never does
-      destroy: () => connection.stream.destroy(),
+      destroy: () => forceClose(conn),
     }
+  }
+}
+
+/** Closes the socket at once: mysql2's own `end` and `destroy` leave it for the server to close, which a silent one never does. Never throws. */
+function forceClose(conn: mysql.Connection): void {
+  try {
+    // the driver's untyped inside; without it, its own `destroy` is what is left
+    const stream = (conn as unknown as { connection?: { stream?: { destroy?: () => void } } }).connection?.stream
+    if (typeof stream?.destroy === 'function') stream.destroy()
+    else conn.destroy()
+  } catch (e) {
+    console.error(`[server-lock] could not close a database connection: ${messageOf(e)}`)
   }
 }
 

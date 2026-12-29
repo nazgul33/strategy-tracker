@@ -157,6 +157,15 @@ describe('stopForLostLock', () => {
     await done
     expect(events.filter((e) => e.startsWith('exit'))).toEqual(['exit 1'])
   })
+
+  test('it exits with 1 when the log throws', async () => {
+    const { deps, events } = lost()
+    const log = () => {
+      throw new Error('stderr is closed')
+    }
+    await stopForLostLock({ ...deps, log }).catch(() => {})
+    expect(events.filter((e) => e.startsWith('exit'))).toEqual(['exit 1'])
+  })
 })
 
 describe('the server lines', () => {

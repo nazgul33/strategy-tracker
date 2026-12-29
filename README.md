@@ -106,6 +106,16 @@ is not a number, counts as the default. A read that runs out of time takes nothi
 
 ## Deployment
 
+**One database takes one server.** A staging or test server needs a database of its own, and so does
+a dev server started while another one runs. A server that finds another on its database waits 90
+seconds, then stays idle: it changes nothing, says "Another server is already running on database
+..." in its log and once on Telegram (in the `DIGEST_LANG` language), and answers every web request,
+the health check too, with that line and status 503. To recover, stop the other server, then restart
+this one: an idle server never takes over by itself. Stop the old server before you start a new one
+when you redeploy. If a running server finds that another one has taken its database, it says "This
+server stopped: another server took database ..." and exits; if a container restarts it, it comes
+up idle.
+
 ### With Docker (recommended)
 
 Put a root `.env` file with at least these (docker compose interpolates them):

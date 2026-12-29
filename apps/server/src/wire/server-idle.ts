@@ -54,12 +54,16 @@ export async function stopForLostLock(deps: {
   after?: (ms: number, fn: () => void) => { stop(): void }   // default setTimeout
 }): Promise<void> {
   const log = deps.log ?? logError
-  log(t('server-lock-lost', 'en', { name: deps.database }))
   let timer: { stop(): void } | undefined
-  const late = new Promise<void>((done) => (timer = (deps.after ?? afterTimeout)(LOST_SEND_WAIT_MS, done)))
-  await Promise.race([sendPlain(deps.telegram, t('server-lock-lost', deps.lang, { name: deps.database }), deps.fetch, log), late])
-  timer?.stop()
-  deps.exit(1)
+  try {
+    log(t('server-lock-lost', 'en', { name: deps.database }))
+    const late = new Promise<void>((done) => (timer = (deps.after ?? afterTimeout)(LOST_SEND_WAIT_MS, done)))
+    await Promise.race([sendPlain(deps.telegram, t('server-lock-lost', deps.lang, { name: deps.database }), deps.fetch, log), late])
+  } finally {
+    // whatever failed, this server must not go on writing
+    timer?.stop()
+    deps.exit(1)
+  }
 }
 
 function logError(line: string): void {

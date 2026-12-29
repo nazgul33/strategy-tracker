@@ -107,3 +107,35 @@ test('main hands the morning job the ask-only retry of the unasked strategy ques
   expect(src).toContain('requeueStranded: handlers.requeueStranded')
   expect(src).toContain('takeInPinned: handlers.takeInPinnedFronts')
 })
+
+test('main takes the server lock before it reaches the database pool or migrates', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const take = at('takeServerLock(mysqlConnect(env.databaseUrl)')
+  expect(take).toBeLessThan(at('getDb(env'))
+  expect(take).toBeLessThan(at('await applyMigrations(db)'))
+})
+
+test('a refused server goes idle before anything else starts', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const idle = at('await runIdle(')
+  for (const later of ['getDb(env', 'createBot({', 'startJobs(dayDeps', 'Bun.serve({']) expect(idle).toBeLessThan(at(later))
+  // nothing below it runs for a refused server
+  expect(src.slice(idle, at('getDb(env'))).toMatch(/\n    return\n  \}/)
+})
+
+test('a refused server handles the signals before it waits for its Telegram line', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const refused = src.slice(at('if (!claim.held)'), at('await runIdle('))
+  for (const signal of ['SIGTERM', 'SIGINT']) expect(refused).toContain(`process.on('${signal}', () => process.exit(0))`)
+})
+
+test('shutdown lets the lock go after the database closes', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const shutdown = src.slice(src.indexOf('const shutdown = async'))
+  const at = (needle: string) => { const i = shutdown.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  expect(at('await closeDb()')).toBeLessThan(at('await claim.lock.release()'))
+  expect(at('await claim.lock.release()')).toBeLessThan(at('process.exit(0)'))
+})
