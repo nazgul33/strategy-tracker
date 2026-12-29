@@ -1,7 +1,7 @@
 // The MR run page's tab in the address, and what a change of it reads from the server.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
 import { buttonByText } from './testing/dom';
 import { flush } from './testing/flush';
@@ -182,6 +182,21 @@ describe('App MR run tabs', () => {
     await click('Alerts');
     expect(window.location.hash).toBe('#/mr/1?tab=notifications');
     expect(marked()).toEqual([]);
+  });
+
+  it('under StrictMode, as main.tsx mounts it, a deep link scrolls once and a tab click reads the run once more', async () => {
+    const spy = spyOn(window.Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    try {
+      window.location.hash = '#/mr/1?tab=history';
+      await act(async () => root.render(d(React.StrictMode, null, d(App))));
+      await flush();
+      expect(spy).toHaveBeenCalledTimes(1);
+      const before = counts();
+      await click('Pending');
+      expect(counts().run - before.run).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('#/mr/1?tab=notifications&notice=2 then notice=1 highlights notice 1', async () => {

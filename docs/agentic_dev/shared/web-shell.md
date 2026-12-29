@@ -19,6 +19,11 @@ The first row is Dashboard, MR, VR, IB, Settings, with the app name (a link to `
 - Code: `apps/web/src/components/Layout.tsx` (`Layout`, `NAV`, `SECTIONS`)
 - Tests: `apps/web/src/AppMenu.test.tsx`, `apps/web/src/AppVr.test.tsx`, `apps/web/src/AppIb.test.tsx`
 
+## The top bar's height
+The top bar sticks to the top of the window and its rows wrap, so its height is not fixed: `Layout` writes it, in px, to `--topbar-h` on `<html>` when it mounts and whenever the bar changes size (`ResizeObserver`; without one, on a window `resize` only), and removes it when it unmounts. What sticks or scrolls to just under the bar reads it, 0 when unset ([the MR tab bar](../strategies/mr/web.md#the-tab-bar-and-the-fold-cards)).
+- Code: `apps/web/src/components/Layout.tsx` (`Layout`, `useTopbarHeight`)
+- Tests: `apps/web/src/components/Layout.test.tsx`
+
 ## "Not available yet" pages
 A screen a strategy does not have shows a page saying so ("{screen} is not available for {strategy} yet.", `unavailable.body`), under that strategy's menu: `#/vr/sim` (the only one left: `#/vr/vision-review` is [the shared Vision review page](vision-review.md#one-page-given-a-strategys-source), like MR's and IB's). It is a page, not an address that is no page. Mean reversion and Infinite Buying have every screen.
 - Code: `apps/web/src/routes.ts` (`sectionRoute`), `apps/web/src/pages/NotAvailable.tsx` (`NotAvailablePage`)

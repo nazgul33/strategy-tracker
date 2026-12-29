@@ -1,14 +1,14 @@
 // Run detail: header + progress stats, price-history chart, bucket board,
 // lifecycle actions, the Edit-run modal (extracted to mr/EditRunModal),
 // and the tabbed panels (orders / pending / fills / history / notifications).
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { api } from '../api';
 import type { RunStatus } from '../api';
 import { BrokerPanel } from '../components/broker/BrokerPanel';
 import { useRunBroker } from '../components/broker/useRunBroker';
 import { MrBucketBoard } from '../components/mr/BucketBoard';
-import { replaceHash, useAsync, useMounted, useRefreshOnFocus } from '../components/hooks';
+import { useAsync, useMounted, useRefreshOnFocus } from '../components/hooks';
 import { MrPriceChart } from '../components/mr/PriceChart';
 import { MrRecalcResultModal, type RecalcResult } from '../components/mr/RecalcSummary';
 import { MrEditRunModal } from '../components/mr/EditRunModal';
@@ -23,11 +23,13 @@ import { MrFillsPanel } from '../components/mr/RunPanels';
 import { MrRunHistory } from '../components/mr/RunHistory';
 import { MrRunStats } from '../components/mr/RunStats';
 import { MrRunTabBar } from '../components/mr/RunTabs';
+import { useMrRunTabs } from '../components/mr/useRunTabs';
+import { MrFoldCard } from '../components/mr/FoldCard';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
-import { Button, Card, ErrorNote, SectionTitle, Spinner } from '../components/ui';
+import { Button, Card, ErrorNote, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
-import { mrRunHash, type MrRunTab } from '../routes';
+import type { MrRunTab } from '../routes';
 
 export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: number; tab?: MrRunTab; highlightNoticeId?: number }) {
   const t = useT();
@@ -37,9 +39,6 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
 
-  const tab = addressTab ?? 'orders';
-  const [panelKey, setPanelKey] = useState(0);
-  const [tabKey, setTabKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showClose, setShowClose] = useState(false);
@@ -54,35 +53,14 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
   const mounted = useMounted();
   const addFill = useMrAddFill(reload);
 
-  const startPanelsOver = () => {
-    setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
-    setTabKey((k) => k + 1);
-  };
-
-  // The address picks the tab and the notice. A change starts the panels over during this render, not in an effect, so that a
-  // newly shown panel mounts (and reads) once; the run is read again after it.
-  const address = `${tab}:${highlightNoticeId ?? ''}`;
-  const [drawnAddress, setDrawnAddress] = useState(address);
-  if (drawnAddress !== address) {
-    setDrawnAddress(address);
-    startPanelsOver();
-    setUploadOpen(false); // a result link in the dialog leads here
-  }
-  const readAddress = useRef(address);
-  useEffect(() => {
-    if (readAddress.current === address) return;
-    readAddress.current = address;
-    void reload();
-  }, [address, reload]);
-
-  const selectTab = (next: MrRunTab) => {
-    // A click that leaves tab and notice as they are changes no prop, so it starts over here.
-    if (next === tab && highlightNoticeId === undefined) {
-      startPanelsOver();
-      void reload();
-    }
-    replaceHash(mrRunHash(id, next));
-  };
+  const { tab, panelKey, tabKey, rereadPanels, selectTab, barRef, markRef } = useMrRunTabs({
+    id,
+    addressTab,
+    highlightNoticeId,
+    shown: data !== undefined,
+    reload,
+    onAddressChange: () => setUploadOpen(false), // a result link in the dialog leads here
+  });
 
   const setStatus = async (status: RunStatus) => {
     setBusyStatus(status);
@@ -141,7 +119,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { setPanelKey((k) => k + 1); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); return reload(); }} />
+      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { rereadPanels(); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); return reload(); }} />
 
       {broker !== null && (
         // An answered ask leaves its fills in Pending: the open tab reads its view again, in place.
@@ -150,53 +128,58 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
 
       <MrRunStats run={run} />
 
-      <Card>
-        <SectionTitle>{t('runDetail.priceHistoryTitle')}</SectionTitle>
+      <MrFoldCard id="chart" title={t('runDetail.priceHistoryTitle')}>
         <MrPriceChart runId={run.id} today={run.today} onLatestClose={setLatestClose} />
-      </Card>
+      </MrFoldCard>
 
-      <Card>
-        <SectionTitle>{t('bucketBoard')}</SectionTitle>
+      <MrFoldCard id="buckets" title={t('bucketBoard')}>
         <MrBucketBoard buckets={run.state.buckets} ages={run.state.ages} />
-      </Card>
+      </MrFoldCard>
 
-      <MrRunTabBar tab={tab} onSelect={selectTab} />
+      <div ref={markRef} aria-hidden="true" style={{ scrollMarginTop: 'var(--topbar-h, 0px)' }} />
+      {/* z-30: under the top bar and a row's menu (40). */}
+      <div ref={barRef} data-testid="mrTabBar" className="sticky top-[var(--topbar-h,0px)] z-30 bg-background py-2">
+        <MrRunTabBar tab={tab} onSelect={selectTab} />
+      </div>
 
-      <Card>
-        {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} />}
-        {tab === 'pending' && (
-          // Keyed on tabKey (a tab click remounts it) but not on panelKey: it reads itself again after each of its actions.
-          <MrPendingReview
-            key={`p${tabKey}`}
-            runId={id}
-            costPpm={run.costPpm}
-            refreshKey={pendingKey}
-            onChanged={() => {
-              setPanelKey((k) => k + 1); // re-read the panelKey-keyed panels and the run
-              setFillsKey((k) => k + 1); // a press can end after the switch to Fills
-              void reload();
-            }}
-          />
-        )}
-        {tab === 'fills' && (
-          // Keyed on tabKey (a tab click remounts it) but not on panelKey: a write re-reads it in place, keeping what is open.
-          <MrFillsPanel
-            key={`f${tabKey}`}
-            refreshKey={fillsKey}
-            runId={id}
-            costPpm={run.costPpm}
-            closedIndexes={run.state.closed.map((c) => c.index)}
-            buckets={run.state.buckets}
-            runClosed={runClosed}
-            onMutated={() => {
-              setPanelKey((k) => k + 1);
-              void reload();
-            }}
-          />
-        )}
-        {tab === 'history' && <MrRunHistory closed={run.state.closed} onRecalc={runClosed ? undefined : recalc} />}
-        {tab === 'notifications' && <NotificationsPanel key={`n${panelKey}`} runId={id} highlightId={highlightNoticeId} />}
-      </Card>
+      {/* Room to bring the bar to the top while the panel is short or still loading. */}
+      <div className="min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]">
+        <Card>
+          {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} />}
+          {tab === 'pending' && (
+            // Keyed on tabKey (a tab click, or a tab or notice change from the address, remounts it) but not on panelKey: it reads itself again after each of its actions.
+            <MrPendingReview
+              key={`p${tabKey}`}
+              runId={id}
+              costPpm={run.costPpm}
+              refreshKey={pendingKey}
+              onChanged={() => {
+                rereadPanels(); // re-read the panelKey-keyed panels and the run
+                setFillsKey((k) => k + 1); // a press can end after the switch to Fills
+                void reload();
+              }}
+            />
+          )}
+          {tab === 'fills' && (
+            // Keyed on tabKey (a tab click, or a tab or notice change from the address, remounts it) but not on panelKey: a write re-reads it in place, keeping what is open.
+            <MrFillsPanel
+              key={`f${tabKey}`}
+              refreshKey={fillsKey}
+              runId={id}
+              costPpm={run.costPpm}
+              closedIndexes={run.state.closed.map((c) => c.index)}
+              buckets={run.state.buckets}
+              runClosed={runClosed}
+              onMutated={() => {
+                rereadPanels();
+                void reload();
+              }}
+            />
+          )}
+          {tab === 'history' && <MrRunHistory closed={run.state.closed} onRecalc={runClosed ? undefined : recalc} />}
+          {tab === 'notifications' && <NotificationsPanel key={`n${panelKey}`} runId={id} highlightId={highlightNoticeId} />}
+        </Card>
+      </div>
 
       {showClose && (
         <MrCloseRunModal
@@ -231,7 +214,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
           onStale={() => void reload()}
           onSaved={() => {
             addFill.close();
-            setPanelKey((k) => k + 1);
+            rereadPanels();
             setPendingKey((k) => k + 1);
             setFillsKey((k) => k + 1);
             void reload();
@@ -248,7 +231,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
             // Already on Pending: re-read in place, since a tab switch remounts the view and drops its ticks and picks.
             if (goToPending && tab !== 'pending') selectTab('pending');
             else {
-              setPanelKey((k) => k + 1);
+              rereadPanels();
               setPendingKey((k) => k + 1);
               setFillsKey((k) => k + 1);
               void reload();
