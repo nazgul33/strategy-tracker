@@ -46,7 +46,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
   const [uploadOpen, setUploadOpen] = useState(false);
   // Bumped when something outside the Pending tab changed what waits (an upload, a typed fill, a split answer): its view reads again in place.
   const [pendingKey, setPendingKey] = useState(0);
-  // Bumped when something outside the Fills tab may have changed the fills: its list reads again in place.
+  // Bumped when something outside the Orders and Fills tabs may have changed the fills or the orders: the shown list reads again in place.
   const [fillsKey, setFillsKey] = useState(0);
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
@@ -67,6 +67,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
     setActionError(null);
     try {
       await api.setRunStatus(id, status);
+      if (status === 'closed') setFillsKey((k) => k + 1); // the close cancels the open orders
       await reload();
     } catch (err) {
       setActionError(errorText(err, t));
@@ -146,7 +147,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
           than what else is below the bar's top (the bar and its gap, then `main`'s padding and the footer of Layout.tsx). */}
       <div data-testid="mrTabPanel" className={addressTab === undefined ? undefined : 'min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]'}>
         <Card>
-          {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} />}
+          {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} refreshKey={fillsKey} />}
           {tab === 'pending' && (
             // Keyed on tabKey (a tab click, or a tab or notice change from the address, remounts it) but not on panelKey: it reads itself again after each of its actions.
             <MrPendingReview

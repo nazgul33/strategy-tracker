@@ -79,6 +79,25 @@ describe('MrOrdersPanel', () => {
       .filter((b) => b.getAttribute('aria-expanded') === 'true')
       .map((b) => b.dataset.testid!.replace('mrDay-', ''));
   const gets = () => requests.filter((r) => r.startsWith('GET '));
+  const focusWindow = async () => {
+    await act(async () => void window.dispatchEvent(new window.Event('focus')));
+    await flush();
+  };
+  const spinner = () => container.querySelector('.animate-pulse');
+  /** Holds every request from now on until the returned function is called. */
+  const holdRequests = () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      await gate;
+      return stubbed(input, init);
+    }) as typeof fetch;
+    return async () => {
+      await act(async () => release());
+      await flush();
+    };
+  };
 
   it('reads the whole list once and never asks with a date', async () => {
     await mount(daysOf(3));
@@ -141,6 +160,117 @@ describe('MrOrdersPanel', () => {
     expect(container.textContent).toContain('2026-12-12 · 1 order · 1 cancelled');
     expect(shownDates().length).toBe(12);
     expect(openDates()).toEqual([date(12), date(1)]);
+  });
+
+  it('a new day on the server shows after the window regains focus, with the open days kept', async () => {
+    await mount(daysOf(3));
+    await click(elementByTestId(`mrDay-${date(1)}`));
+    const table = container.querySelector('table');
+
+    list.json = daysOf(4);
+    const release = holdRequests();
+    await focusWindow();
+    // While it is read, the list held stays: no spinner in its place.
+    expect(spinner()).toBeNull();
+    expect(container.querySelector('table')).toBe(table);
+    expect(shownDates()).toEqual([date(3), date(2), date(1)]);
+    await release();
+
+    expect(gets().length).toBe(2);
+    expect(shownDates()).toEqual([date(4), date(3), date(2), date(1)]);
+    expect(openDates()).toEqual([date(4), date(3), date(1)]);
+  });
+
+  it('a date chosen after a focus re-read finds the new day\'s orders', async () => {
+    await mount(daysOf(3));
+    list.json = daysOf(4);
+    await focusWindow();
+    await chooseDate(date(4));
+    expect(shownDates()).toEqual([date(4)]);
+    expect(container.textContent).not.toContain('No orders.');
+  });
+
+  it('a re-read keeps the days shown, the chosen date and an open cancel dialog', async () => {
+    await mount(daysOf(12));
+    await click(elementByTestId('mrDaysMore'));
+    await chooseDate(date(12));
+    await click(buttonByText('Cancel'));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const reason = dialog.querySelector('select')!;
+    await act(async () => {
+      reason.value = 'other';
+      reason.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+
+    list.json = daysOf(13);
+    await focusWindow();
+
+    expect(gets().length).toBe(2);
+    expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+    expect(reason.value).toBe('other');
+    expect(container.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe(date(12));
+    expect(shownDates()).toEqual([date(12)]);
+    await click(buttonByText('All'));
+    expect(shownDates().length).toBe(13);
+  });
+
+  it('a failed re-read keeps the list and shows the error above it', async () => {
+    await mount(daysOf(12));
+    list.status = 500;
+    await focusWindow();
+
+    const alert = container.querySelector('[role="alert"]')!;
+    const table = container.querySelector('table')!;
+    expect(alert.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(shownDates().length).toBe(10);
+    expect(byId('mrDaysAll')).not.toBeNull();
+    expect(byId('mrDaysMore')).not.toBeNull();
+
+    list.status = 200;
+    list.json = daysOf(13);
+    await click(buttonByText('Retry'));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(shownDates()[0]).toBe(date(13));
+  });
+
+  it('a failed first load offers Retry, which reads the list again', async () => {
+    list.status = 500;
+    await mount(daysOf(3));
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(container.querySelector('table')).toBeNull();
+    expect(container.textContent).not.toContain('No orders.');
+    expect(byId('mrDaysAll')).toBeNull();
+
+    list.status = 200;
+    await click(buttonByText('Retry'));
+    expect(gets().length).toBe(2);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(shownDates()).toEqual([date(3), date(2), date(1)]);
+  });
+
+  it('shows the spinner until the first load is back', async () => {
+    const release = holdRequests();
+    list.json = daysOf(1);
+    await act(async () => root.render(d(MrOrdersPanel, { runId: 7 })));
+    expect(spinner()).not.toBeNull();
+    expect(container.textContent).not.toContain('No orders.');
+    await release();
+    expect(spinner()).toBeNull();
+    expect(shownDates()).toEqual([date(1)]);
+  });
+
+  it('a change of refreshKey reads the list again, the same key again does not', async () => {
+    list.json = daysOf(2);
+    const render = async (refreshKey: number) => {
+      await act(async () => root.render(d(MrOrdersPanel, { runId: 7, refreshKey })));
+      await flush();
+    };
+    await render(3);
+    await render(3);
+    expect(gets().length).toBe(1);
+    await render(4);
+    await render(4);
+    expect(gets().length).toBe(2);
   });
 
   it('one day: it is open and there is no pager', async () => {

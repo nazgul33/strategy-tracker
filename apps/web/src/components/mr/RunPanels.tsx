@@ -1,6 +1,6 @@
 // Tab panels for the run detail page: each one owns its own fetch so tab
 // switches stay cheap and a panel-level failure never blanks the whole page.
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { api, ApiError, NetworkError, type BucketDto, type FillDto } from '../../api';
 import { useAsync } from '../hooks';
@@ -11,6 +11,7 @@ import { MrFillDialog } from './FillDialog';
 import { MrMoveFillsDialog, type MovedFills } from './MoveFillsDialog';
 import { MrMoveFillsResult } from './MoveFillsResult';
 import { MrRecalcResultModal, type RecalcResult } from './RecalcSummary';
+import { useRereadOnKey } from './useRereadOnKey';
 import { PanelState } from '../NotificationsPanel';
 import { Button, ErrorNote, Modal, Spinner } from '../ui';
 import { useT } from '../../i18n';
@@ -39,12 +40,7 @@ export function MrFillsPanel({
 }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => api.listFills(runId), [runId]);
-  const seenKey = useRef(refreshKey);
-  useEffect(() => {
-    if (seenKey.current === refreshKey) return;
-    seenKey.current = refreshKey;
-    void reload();
-  }, [refreshKey, reload]);
+  useRereadOnKey(refreshKey, reload);
   const days = fillDays(data ?? []);
   const fold = useDayFold(days.map((d) => d.date));
   const shownDays = days.slice(0, fold.shown);

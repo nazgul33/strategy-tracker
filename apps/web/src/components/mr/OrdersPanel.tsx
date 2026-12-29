@@ -1,23 +1,36 @@
 import { useState } from 'react';
 
 import { api, ApiError } from '../../api';
-import { useAsync } from '../hooks';
+import { useAsync, useRefreshOnFocus } from '../hooks';
 import { PanelState } from '../NotificationsPanel';
 import { MrDaysAllButton, MrDaysPager, useDayFold } from './DayGroups';
 import { orderDays } from './orderDays';
 import { MrOrderTable } from './OrderTable';
+import { useRereadOnKey } from './useRereadOnKey';
 import { Button, ErrorNote, Input, Modal, Select, Spinner } from '../ui';
 import { useT } from '../../i18n';
 import { errorText } from '../../errortext';
 import { CANCEL_REASONS, enumLabelKey } from '../../viewmodels';
 
 /** A closed run is a record: the server refuses an order cancel, so no Cancel action is offered. */
-export function MrOrdersPanel({ runId, runClosed = false }: { runId: number; runClosed?: boolean }) {
+export function MrOrdersPanel({
+  runId,
+  runClosed = false,
+  refreshKey,
+}: {
+  runId: number;
+  runClosed?: boolean;
+  /** A change re-reads the list silently, keeping what is open and shown. */
+  refreshKey?: number;
+}) {
   const t = useT();
   const [date, setDate] = useState('');
   // The day of a chosen date is open however the day groups are folded.
   const [dateFolded, setDateFolded] = useState(false);
   const { data, error, loading, reload } = useAsync(() => api.listOrders(runId), [runId]);
+  useRereadOnKey(refreshKey, reload);
+  // The morning job and Telegram change the orders while the page is open.
+  useRefreshOnFocus(() => void reload());
   const days = orderDays(data ?? []);
   const fold = useDayFold(days.map((d) => d.date));
   const shownDays = date === '' ? days.slice(0, fold.shown) : days.filter((d) => d.date === date);
@@ -57,7 +70,7 @@ export function MrOrdersPanel({ runId, runClosed = false }: { runId: number; run
         {date !== '' && (
           <Button onClick={() => chooseDate('')}>{t('all')}</Button>
         )}
-        {date === '' && !loading && !error && days.length > 0 && (
+        {date === '' && days.length > 0 && (
           <div className="ml-auto">
             <MrDaysAllButton fold={fold} shownDates={shownDays.map((d) => d.date)} />
           </div>
@@ -65,17 +78,21 @@ export function MrOrdersPanel({ runId, runClosed = false }: { runId: number; run
       </div>
       {loading ? (
         <Spinner />
-      ) : error ? (
-        <PanelState error={error} onRetry={() => void reload()} />
       ) : (
         <>
-          <MrOrderTable
-            days={shownDays}
-            isOpen={date === '' ? fold.isOpen : () => !dateFolded}
-            onToggle={date === '' ? fold.toggle : () => setDateFolded((folded) => !folded)}
-            onCancel={runClosed ? undefined : setCancelId}
-          />
-          {date === '' && <MrDaysPager fold={fold} all={days.length} />}
+          {/* A failed re-read keeps the list it has, below the error. */}
+          {error !== undefined && <PanelState error={error} onRetry={() => void reload()} />}
+          {data !== undefined && (
+            <>
+              <MrOrderTable
+                days={shownDays}
+                isOpen={date === '' ? fold.isOpen : () => !dateFolded}
+                onToggle={date === '' ? fold.toggle : () => setDateFolded((folded) => !folded)}
+                onCancel={runClosed ? undefined : setCancelId}
+              />
+              {date === '' && <MrDaysPager fold={fold} all={days.length} />}
+            </>
+          )}
         </>
       )}
       {cancelId !== null && (
