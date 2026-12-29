@@ -41,12 +41,23 @@ export function submitAtOf(code: string): ReservationState['submitAt'] {
   return own(SUBMIT_AT, code) ?? 'other'
 }
 
-/** The rules run in order: a refused stat, an auto-cancel, a confirmed cancel, all filled (shares above 0), some filled, then open. */
-export function orderStatusOf(r: { stat: string; shares: number; filled: number; cancelled: number }): OrderStatus {
+const END_TEXTS: Record<string, 'expired' | 'cancelled'> = { 'done for day': 'expired', 'market is closed': 'expired', 'client canceled the order': 'cancelled' }
+
+/** What a text in `ovrs_stck_rfus_reas` (a notice's `rfus_reas`) says about how an order ended; null for any other text. */
+export function endOf(text: string): 'expired' | 'cancelled' | null {
+  return own(END_TEXTS, text.trim().toLowerCase()) ?? null
+}
+
+/**
+ * The rules run in order: a refused stat, an auto-cancel, a confirmed cancel, all filled (shares above 0), an expiry text,
+ * some filled, then open. A cancel is told by the stat and the shares, never by the text.
+ */
+export function orderStatusOf(r: { stat: string; shares: number; filled: number; cancelled: number; reason: string }): OrderStatus {
   if (r.stat === '1' || r.stat === '2' || r.stat === '4') return 'refused'
   if (r.stat === '3') return 'cancelled'
   if (r.cancelled > 0) return 'cancelled'
   if (r.shares > 0 && r.filled === r.shares) return 'filled'
+  if (endOf(r.reason) === 'expired') return 'expired'
   if (r.filled > 0) return 'partly'
   return 'open'
 }

@@ -38,7 +38,7 @@ export type AccountCheck =
 export interface Holding { ticker: string; orderExchange: string; kind: 'normal' | 'fractional' | 'loan'; shares: number; sellable: number; fraction: boolean }
 export interface SymbolRef { ticker: string; orderExchange: string; priceExchange: string }
 export interface OrderRef { orderNo: string; orderDate: ISODate }
-export type OrderStatus = 'open' | 'partly' | 'filled' | 'cancelled' | 'refused'
+export type OrderStatus = 'open' | 'partly' | 'filled' | 'cancelled' | 'refused' | 'expired'
 export interface OrderState {
   ref: OrderRef; originalOrderNo: string | null; ticker: string; orderExchange: string; side: Side
   type: OrderType | 'other'; kind: 'new' | 'modify' | 'cancel'

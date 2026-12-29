@@ -64,7 +64,7 @@ export function fakeFill(
     o.fee = fee
     o.feeParts = { commission: fee, local: null }
   }
-  o.status = orderStatusOf({ stat: '0', shares: o.shares, filled: o.filledShares, cancelled: o.cancelledShares })
+  o.status = orderStatusOf({ stat: '0', shares: o.shares, filled: o.filledShares, cancelled: o.cancelledShares, reason: '' })
 }
 
 export function fakeRefuse(b: FakeBroker, orderNo: string, reason: string): void {
