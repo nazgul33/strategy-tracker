@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { OrderState } from '@st/brokers'
 import { storeRead } from '../src/domain/broker/order-store'
-import { fakeBrokerOrderRepo, fakeRunBrokerRepo, T } from './broker-domain-fakes'
+import { fakeBrokerOrderRepo, fakeRunBrokerRepo, newOrder, T } from './broker-domain-fakes'
 
 const read = (...orders: OrderState[]) => ({ orders, reservations: [], day: '2026-12-18' })
 
@@ -51,12 +51,12 @@ test('a final stored order that reads back under the other date shows its late f
 
 test('a different price, share count, side, type, ticker or number is a new order', async () => {
   const others: Partial<OrderState>[] = [
-    { price: 600_100n }, { shares: 9 }, { side: 'buy' }, { type: 'loc' }, { ticker: 'SOXL', orderExchange: '0066' }, { ref: { orderNo: '1741401', orderDate: '2026-12-19' } },
+    { price: 600_100n }, { shares: 9 }, { side: 'buy' }, { type: 'loc' }, { ticker: 'SOXL', orderExchange: '0066' }, { ref: { orderNo: '1741401', orderDate: '2026-12-18' } },
   ]
   for (const over of others) {
     const s = setup()
-    await s.store(onDate('2026-12-18'))
-    await s.store(onDate('2026-12-19', over))
+    await s.store(onDate('2026-12-17'))
+    await s.store(onDate('2026-12-18', over))
     expect(s.brokerOrderRepo.rows).toHaveLength(2)
     expect(s.logs).toEqual([])
   }
@@ -88,4 +88,35 @@ test('a final untaken order takes the new count with the fee rule of a live row,
   expect(s.brokerOrderRepo.rows).toHaveLength(1)
   expect(s.brokerOrderRepo.rows[0]).toMatchObject({ filledShares: 6, fee: 250n, feeShares: 6 })
   expect(s.logs.filter((l) => l.includes('before it was taken in'))).toHaveLength(2)
+})
+
+const placed = (korea: string) => ({ placedAt: korea, placedAtMs: T(`${korea.replace(' ', 'T')}+09:00`) })
+
+test("a new order takes Meritz's order date as its trade date, whatever its placed time", async () => {
+  // 20:05 New York on 12-17, 12:00 New York on 12-18, and no placed time
+  for (const over of [placed('2026-12-18 10:05:03'), placed('2026-12-19 02:00:03'), { placedAtMs: null }]) {
+    const s = setup()
+    await s.store(onDate('2026-12-18', over))
+    expect(s.brokerOrderRepo.rows.map((r) => r.tradeDate)).toEqual(['2026-12-18'])
+  }
+})
+
+test('an order stored under the old trade date is updated in place when read again', async () => {
+  const s = setup()
+  const evening = placed('2026-12-18 10:05:03')
+  await s.brokerOrderRepo.insert(newOrder({
+    runId: 1, tradeDate: '2026-12-17', status: 'open', filledShares: 0, placedAt: evening.placedAtMs, fee: null, feeShares: null,
+  }))
+  await s.store(onDate('2026-12-18', { ...evening, status: 'partly', filledShares: 1 }))
+  expect(s.brokerOrderRepo.rows).toHaveLength(1)
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ tradeDate: '2026-12-17', filledShares: 1 })
+})
+
+test('an order date that is not a trading day is stored as it comes, with one log line', async () => {
+  const s = setup()
+  await s.store(onDate('2026-12-19'))
+  await s.store(onDate('2026-12-19'))
+  expect(s.brokerOrderRepo.rows.map((r) => r.tradeDate)).toEqual(['2026-12-19'])
+  expect(s.logs.filter((l) => l.endsWith(': order date is not a NYSE trading day'))).toHaveLength(1)
+  expect(s.logs).toHaveLength(1)
 })

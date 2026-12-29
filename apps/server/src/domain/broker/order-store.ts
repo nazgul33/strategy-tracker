@@ -1,6 +1,5 @@
 import type { OrderState, ReservationState } from '@st/brokers'
-import { addDays } from '@st/calendar'
-import { todayEt } from '../ny-time'
+import { addDays, isTradingDay } from '@st/calendar'
 import type { AccountRead } from './account-read'
 import type { IntakeDeps } from './intake'
 import { candidatesFor } from './routing'
@@ -114,8 +113,9 @@ async function storeOrder(deps: StoreDeps, accountId: number, o: OrderState): Pr
     if (Object.keys(patch).length > 0) await repo.update(known.id, patch)
     return null
   }
-  const tradeDate = o.placedAtMs !== null ? todayEt(new Date(o.placedAtMs)) : o.ref.orderDate
+  const tradeDate = o.ref.orderDate
   const tag = `broker order ${o.ticker} ${o.ref.orderDate} #${o.ref.orderNo}`
+  if (!isTradingDay(tradeDate)) deps.log(`${tag}: order date is not a NYSE trading day`)
   let routed: { route: BrokerRoute; runId: number | null }
   if (o.fraction) {
     deps.log(`${tag} not taken in: fractional`)

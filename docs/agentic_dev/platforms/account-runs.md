@@ -38,6 +38,7 @@ The write is atomic: the create transaction of each run repository inserts the `
 - Tests: `apps/server/test/broker-panel.test.ts`, `apps/server/test/broker-wiring-panel.test.ts`, `apps/server/test/broker-account-read.test.ts`, `apps/server/test/db-broker-orders.test.ts`
 
 ## Known limits
+- An order dated the next trading day that is already final in the evening is not in the Broker panel until that day's session begins at 04:00 New York ([followups](../../superpowers/followups/2026-12-29-meritz-order-ends-followups.md)).
 - A retired account stays as a row with wiped secrets and its nickname free; it cannot be restored, only added again ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
 - The candidate runs of an owner order are worked out again when an answer comes, so an answer naming a run closed in the meantime is `stale` ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
 - A create body without `brokerAccountId` is kept as an mPOP run (a recorded choice, not a limit; only the web forms make the broker required) ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).

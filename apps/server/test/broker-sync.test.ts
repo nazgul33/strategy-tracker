@@ -1,45 +1,10 @@
 import { test, expect } from 'bun:test'
-import { fakeFill, fakeOwnerOrder, fakeOwnerReservation, fakePlatform, fakeRefuse, fakeRollDay, makeFakeBroker } from '@st/brokers/fake'
-import type { PlatformDeps } from '@st/brokers'
-import type { AccountRun } from '../src/domain/broker/repo-types'
-import { syncAccount } from '../src/domain/broker/sync'
-import { fakeBrokerFillRepo, fakeBrokerOrderRepo, fakePendingRepos, fakeRunBrokerRepo, T } from './broker-domain-fakes'
+import { fakeFill, fakeOwnerOrder, fakeOwnerReservation, fakeRefuse, fakeRollDay } from '@st/brokers/fake'
+import { accountRun as run, syncSetup as setup, T } from './broker-domain-fakes'
 
-const ACCOUNT = { id: 1, platform: 'meritz' }
 const SWEEP = T('2026-12-18T21:20:00Z') // 16:20 New York
 const EVENING = T('2026-12-19T01:00:00Z') // 20:00 New York
 const MIDDAY = T('2026-12-18T15:00:00Z')
-const SYMBOLS = {
-  SOXL: { ticker: 'SOXL', orderExchange: '0066', priceExchange: 'AX' },
-  TQQQ: { ticker: 'TQQQ', orderExchange: '0537', priceExchange: 'OQ' },
-}
-
-const run = (runId: number, ticker: string, strategyKey: string, over: Partial<AccountRun> = {}): AccountRun & { accountId: number } => ({
-  runId, name: `${ticker} ${runId}`, ticker, strategyKey, status: 'active', level: 'manual', createdAt: T('2026-12-01T15:00:00Z'), accountId: 1, ...over,
-})
-
-function setup(runs: (AccountRun & { accountId: number })[]) {
-  const broker = makeFakeBroker({ symbols: SYMBOLS })
-  let token: { token: string; expiresAt: number } | null = null
-  const pdeps: PlatformDeps = {
-    fetch: (() => { throw new Error('no network') }) as unknown as typeof fetch, now: () => 1_000, sleep: async () => {}, log: () => {},
-    tokenStore: { get: async () => token, put: async (t) => { token = t }, clear: async () => { token = null } },
-  }
-  const session = fakePlatform(broker).open!({ accountNumber: '1234567801', credentials: {} }, pdeps)
-  const runBrokerRepo = fakeRunBrokerRepo(runs)
-  const brokerOrderRepo = fakeBrokerOrderRepo()
-  const brokerFillRepo = fakeBrokerFillRepo()
-  const pending = fakePendingRepos()
-  const logs: string[] = []
-  let now = MIDDAY
-  const deps = {
-    repos: { runBrokerRepo, brokerOrderRepo, brokerFillRepo, pendingRepo: pending.pendingRepo, vrPendingRepo: pending.vrPendingRepo, ibPendingRepo: pending.ibPendingRepo },
-    log: (l: string) => logs.push(l), now: () => now,
-  }
-  const sync = (at: number, reason: 'sweep' | 'startup' = 'sweep') => { now = at; return syncAccount(deps, ACCOUNT, session, reason).then(({ from: _from, ...rest }) => rest) }
-  const executionReads = () => broker.calls.filter((c) => c.startsWith('executions:')).length
-  return { broker, session, brokerOrderRepo, brokerFillRepo, pending, logs, sync, executionReads, runBrokerRepo }
-}
 
 const soxl = { orderNo: '1741315', orderDate: '2026-12-18', ticker: 'SOXL', side: 'buy' as const, type: 'loc' as const, price: 200_000n, shares: 3, placedAt: '2026-12-18 23:40:05' }
 const tqqq = { orderNo: '1741400', orderDate: '2026-12-18', ticker: 'TQQQ', side: 'sell' as const, type: 'limit' as const, price: 600_000n, shares: 10, placedAt: '2026-12-18 23:40:05' }

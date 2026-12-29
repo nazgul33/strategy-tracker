@@ -15,7 +15,7 @@ There is one address, `MERITZ_WS_URL` (`wss://openapi.imeritz.com:29443/websocke
 - `deal_cls_code` `1` is `sell`, `2` is `buy`, anything else null; the ticker is `symb`, else `iscd` before its last dot.
 - `aspr_prc` goes through `toMyriadths` (a leading dot reads: `.688` is `6_880n`); an empty or zero price is null. `tlms_aspr_qty` is the shares.
 - `cntg_qty` is this event's filled shares (not cumulative) and `cntg_prc` its price, read only when the shares are above 0.
-- `svc_id` names the event: `OVSMEM20001` new, `OVSMEM20002` modify, `OVSMEM20003` cancel, `OVSMEM20004` done for day (the fill sample in the tests carries `OVSMEM20007`). `kind` is read from `rctf_cncl_cls_code`, not from it.
+- `svc_id` names the event: `OVSMEM20001` new, `OVSMEM20002` modify (not recorded), `OVSMEM20003` cancel, `OVSMEM20004` done for day; other ids exist: `OVSMEM20007` on the fill sample. `kind` is read from `rctf_cncl_cls_code`, not from it.
 - `expired` is true when `svc_id` is `OVSMEM20004` or `endOf` reads `rfus_reas` as `expired` ([Meritz's end texts](meritz-orders.md#the-status-of-an-order)).
 - `refused` is true when `aspr_rfus_reas_code` is not empty, or `rfus_reas` is not empty and is not an end text (`endOf` gives null).
 - `acno` and `asno` go into `account`; `acnm` (the holder's name) is never read.
