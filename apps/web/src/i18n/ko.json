@@ -912,6 +912,8 @@
   "mrFills.fees": "수수료 {fee}",
   "mrFills.menu": "이 체결의 작업",
   "mrFills.sold": "매도 {shares}주 {value}",
+  "mrHistory.more": "{n}건 더 보기",
+  "mrHistory.shown": "{all}건 중 {shown}건",
   "mrOrders.count": "주문 {n}건",
   "mrOrders.countOne": "주문 1건",
   "mrOrders.nCancelled": "취소 {n}건",

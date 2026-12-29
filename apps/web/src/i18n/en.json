@@ -912,6 +912,8 @@
   "mrFills.fees": "fees {fee}",
   "mrFills.menu": "Actions for this fill",
   "mrFills.sold": "sold {shares} sh {value}",
+  "mrHistory.more": "Show {n} more",
+  "mrHistory.shown": "{shown} of {all}",
   "mrOrders.count": "{n} orders",
   "mrOrders.countOne": "1 order",
   "mrOrders.nCancelled": "{n} cancelled",
