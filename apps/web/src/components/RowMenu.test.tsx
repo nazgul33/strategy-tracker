@@ -272,7 +272,7 @@ describe('RowMenu', () => {
     }
     try {
       await click(button());
-      expect([...live].sort()).toEqual(['document click', 'window resize', 'window scroll']);
+      expect([...live].sort()).toEqual(['document click', 'document visibilitychange', 'window blur', 'window resize', 'window scroll']);
       await act(async () => root.render(null));
       expect([...live]).toEqual([]);
     } finally {

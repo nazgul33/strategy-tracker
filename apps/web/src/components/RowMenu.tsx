@@ -59,11 +59,20 @@ export function RowMenu({ id, label, items }: { id: string; label: string; items
     const onClick = (e: Event) => {
       if (!wrapRef.current?.contains(e.target as Node)) close();
     };
+    // Left open, a re-read on return could move its row from beside it. These close without moving focus: the window is not being used.
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') close();
+    };
     document.addEventListener('click', onClick, true);
+    document.addEventListener('visibilitychange', onVisibility);
+    // Not capturing: an element's blur does not bubble, so only the window's own gets here.
+    window.addEventListener('blur', close);
     window.addEventListener('scroll', dismiss, true);
     window.addEventListener('resize', dismiss);
     return () => {
       document.removeEventListener('click', onClick, true);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', close);
       window.removeEventListener('scroll', dismiss, true);
       window.removeEventListener('resize', dismiss);
     };

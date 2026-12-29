@@ -93,6 +93,21 @@ describe('MrFillsPanel when the window is looked at again', () => {
     expect(document.getElementById('fillMenu-101')).not.toBeNull();
   });
 
+  it('a menu open when the window is left is closed on return, so the re-read finds none open', async () => {
+    await mount(daysOf(3));
+    await press(`mrDay-${date(2)}`);
+    await menu(2);
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+
+    await act(async () => void window.dispatchEvent(new window.Event('blur')));
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    st.fills = daysOf(4);
+    await focusWindow();
+
+    expect(st.reads).toBe(2);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
   it('a failed re-read keeps the fills and shows the error above them', async () => {
     await mount(daysOf(3));
     await press(`mrDay-${date(2)}`);

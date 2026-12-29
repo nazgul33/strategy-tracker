@@ -3,6 +3,7 @@
 Plan: `docs/superpowers/plans/2026-12-29-mr-run-tabs.md`. Left after the final review of the branch. Each line: what, where, why it was left.
 
 ## Code and tests
+- One full `bun test` run in 30 printed a React `act` warning about `App` (`apps/web/src/App.tsx`, whose only state is the route). The test file is not known and it did not recur, so left.
 - `apps/web/src/components/mr/RunPanels.tsx` holds only `MrFillsPanel`: rename the file to match. A rename would have blurred the fix commit.
 - A run address with a notice is written by hand: `apps/web/src/components/SystemNotices.tsx`; give `mrRunHash` an optional notice. It parses as it should, so left.
 - `?? 0` would hide a bad price as a value of $0.00: `apps/web/src/components/mr/fillDays.ts`, `fillValueCents`. The server sends no such price.
