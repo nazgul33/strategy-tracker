@@ -33,10 +33,10 @@ export async function takeServerLock(connect: Connect, opts: LockOptions): Promi
   const conn = await connect()
   let held = false
   try {
-    const opened = await open(conn, opts.waitSeconds ?? LOCK_WAIT_SECONDS)
-    held = opened.held
-    if (!held) return { held: false, database: opened.database }
-    return { held: true, lock: keepLock(connect, conn, opened, opts) }
+    const { database, id } = await open(conn)
+    held = await getLock(conn, lockNameOf(database), opts.waitSeconds ?? LOCK_WAIT_SECONDS)
+    if (!held) return { held: false, database }
+    return { held: true, lock: keepLock(connect, conn, database, id, opts) }
   } finally {
     if (!held) await end(conn)
   }
@@ -55,14 +55,15 @@ export function mysqlConnect(databaseUrl: string): Connect {
   }
 }
 
-function keepLock(connect: Connect, first: LockConn, opened: Opened, opts: LockOptions): ServerLock {
-  const { database } = opened
+function keepLock(connect: Connect, first: LockConn, database: string, firstId: number, opts: LockOptions): ServerLock {
   const name = lockNameOf(database)
   const log = opts.log ?? ((line: string) => console.error(line))
   const now = opts.now ?? Date.now
   const timeoutMs = opts.checkTimeoutMs ?? LOCK_CHECK_TIMEOUT_MS
   let conn = first
-  let id = opened.id
+  let id = firstId
+  // ids of this server's sessions that may hold the lock: an outage adds every replacement's
+  const own = new Set([id])
   let goneAt: number | null = null
   let checking = false
   let stopped = false
@@ -82,24 +83,34 @@ function keepLock(connect: Connect, first: LockConn, opened: Opened, opts: LockO
     }
   }
 
+  const holds = () => {
+    goneAt = null
+    own.clear()
+    own.add(id)
+  }
+
   const retake = async (since: number) => {
     drop(conn)
     const next = await dial()
     let taken = false
     try {
-      const replacement = await open(bounded(next), 0)
+      const ask = bounded(next)
+      const replacement = await open(ask)
+      // known before GET_LOCK is sent, whose answer may be lost
+      own.add(replacement.id)
+      const held = await getLock(ask, name, 0)
       if (stopped) return
-      if (replacement.held) {
+      if (held) {
         taken = true
         conn = next
         id = replacement.id
-        goneAt = null
+        holds()
         return
       }
-      const rows = await bounded(next).query('SELECT IS_USED_LOCK(?) AS holder', [name])
+      const rows = await ask.query('SELECT IS_USED_LOCK(?) AS holder', [name])
       if (stopped) return
       // after a silent loss MariaDB keeps this server's old session, and its lock, until `wait_timeout`
-      if (Number(rows[0]?.holder) === id && now() - since <= LOCK_WAIT_SECONDS * 1000) {
+      if (own.has(Number(rows[0]?.holder)) && now() - since <= LOCK_WAIT_SECONDS * 1000) {
         log('[server-lock] the old connection still holds the lock; trying again')
         return
       }
@@ -116,7 +127,7 @@ function keepLock(connect: Connect, first: LockConn, opened: Opened, opts: LockO
     try {
       const mine = await stillHolds(bounded(conn), name)
       if (stopped) return
-      if (mine) goneAt = null
+      if (mine) holds()
       else {
         goneAt ??= now()
         await retake(goneAt)
@@ -145,14 +156,11 @@ function keepLock(connect: Connect, first: LockConn, opened: Opened, opts: LockO
   }
 }
 
-type Opened = { database: string; id: number; held: boolean }
-
-/** The statements of a new connection. */
-async function open(conn: LockConn, waitSeconds: number): Promise<Opened> {
+/** The statements of a new connection before its GET_LOCK. */
+async function open(conn: LockConn): Promise<{ database: string; id: number }> {
   await conn.query(`SET SESSION wait_timeout = ${LOCK_SESSION_TIMEOUT_SECONDS}`)
   const row = (await conn.query('SELECT DATABASE() AS db, CONNECTION_ID() AS id'))[0]!
-  const database = String(row.db)
-  return { database, id: Number(row.id), held: await getLock(conn, lockNameOf(database), waitSeconds) }
+  return { database: String(row.db), id: Number(row.id) }
 }
 
 async function getLock(conn: LockConn, name: string, waitSeconds: number): Promise<boolean> {

@@ -64,7 +64,7 @@ for (const [how, mine] of [['the query throws', new Error('gone')], ['the lock i
 }
 
 for (const holder of [99, null]) {
-  test(`a re-take refused by another connection id calls onLost at once, and later ticks do nothing (holder ${holder})`, async () => {
+  test(`an id not read by this lock during the outage is a loss at once, and later ticks do nothing (holder ${holder})`, async () => {
     const db = fakeDb({ mine: new Error('gone') }, { got: 0, holder })
     const { tick, lost, timer } = await held(db.connect)
     await tick()
@@ -95,6 +95,34 @@ test("a re-take refused by this server's own old connection is not a loss: no on
   expect(lost).toEqual([])
   expect(lines).toEqual([OWN_HOLDS])
 })
+
+test("a replacement whose GET_LOCK answer was lost is this server's own session: the next re-take refused by that id is not a loss", async () => {
+  const db = fakeDb({ mine: new Error('gone') }, { hang: GET }, { got: 0, holder: 2 }, {})
+  const { tick, lost, lines } = await held(db.connect, { checkTimeoutMs: 5 })
+  await tick()
+  await until(() => lines.length === 1)
+  await tick()
+  expect(db.conns[2]!.statements).toEqual([...OPEN(0), [HOLDER, [NAME]]])
+  expect(lost).toEqual([])
+  expect(lines[1]).toBe(OWN_HOLDS)
+  await tick()
+  await tick()
+  expect(db.conns[3]!.statements).toEqual([...OPEN(0), [MINE, [NAME]]])
+  expect(db.conns[3]!.ends).toBe(0)
+  expect(lost).toEqual([])
+})
+
+for (const [whose, holder] of [['the lock connection', 1], ['a replacement', 2]] as const) {
+  test(`own ids are forgotten once a check holds again (the id of ${whose} of the earlier outage)`, async () => {
+    const db = fakeDb({ mine: new Error('gone') }, { got: null }, { mine: new Error('gone') }, { got: 0, holder })
+    const { tick, lost } = await held(db.connect)
+    await tick()
+    await tick()
+    expect(lost).toEqual([])
+    await tick()
+    expect(lost).toEqual(['st_db_prod'])
+  })
+}
 
 test('the same id still holding 90 seconds after the connection was first found gone is a loss', async () => {
   const own: Script = { got: 0, holder: 1 }
