@@ -1,14 +1,16 @@
-// The two lists of an account run's Broker panel: today's orders at the broker and the reservations, one line each. Nothing here can be pressed.
+// The two lists of an account run's Broker panel: the orders at the broker and the reservations, one line each. Nothing here can be pressed.
 import type { BrokerOrderDto, BrokerReservationDto } from '../../api.runBroker.types';
 import { useStamp } from '../../displayZone';
 import { useT } from '../../i18n';
-import { orderIsOver, orderLine, reservationLine } from './brokerPanelText';
+import { orderDayText, orderIsOver, orderLine, reservationLine } from './brokerPanelText';
 
 interface Row {
   id: number;
   line: string;
   /** Ended with nothing filled: shown dimmed. */
   over: boolean;
+  /** `for 2026-12-21`, for an order of another trading day. */
+  day?: string | null;
   /** The plain UTC stamp of the moment the order was placed. */
   placedAt?: string | null;
 }
@@ -30,15 +32,20 @@ function Lines({ testId, rowTestId, title, empty, rows }: { testId: string; rowT
                 key={row.id}
                 data-testid={`${rowTestId}-${row.id}`}
                 data-over={row.over ? '' : undefined}
-                className={`flex items-baseline justify-between gap-3 py-1.5 text-sm ${row.over ? 'text-muted-foreground' : ''}`}
+                className={`flex flex-wrap items-baseline justify-between gap-x-3 py-1.5 text-sm ${row.over ? 'text-muted-foreground' : ''}`}
               >
                 <span data-line className="min-w-0 tabular-nums">
                   {row.line}
                 </span>
-                {placed !== '—' && (
-                  <time dateTime={`${row.placedAt!.replace(' ', 'T')}Z`} title={placed} className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                    {placed.slice(11)}
-                  </time>
+                {(row.day || placed !== '—') && (
+                  <span className="ml-auto flex shrink-0 items-baseline gap-2 text-xs tabular-nums text-muted-foreground">
+                    {row.day && <span data-day>{row.day}</span>}
+                    {placed !== '—' && (
+                      <time dateTime={`${row.placedAt!.replace(' ', 'T')}Z`} title={placed}>
+                        {placed.slice(11)}
+                      </time>
+                    )}
+                  </span>
                 )}
               </li>
             );
@@ -49,7 +56,7 @@ function Lines({ testId, rowTestId, title, empty, rows }: { testId: string; rowT
   );
 }
 
-export function BrokerOrderList({ orders }: { orders: BrokerOrderDto[] }) {
+export function BrokerOrderList({ orders, day }: { orders: BrokerOrderDto[]; day: string }) {
   const t = useT();
   return (
     <Lines
@@ -57,7 +64,7 @@ export function BrokerOrderList({ orders }: { orders: BrokerOrderDto[] }) {
       rowTestId="brokerOrder"
       title={t('broker.panel.orders')}
       empty={t('broker.panel.noOrders')}
-      rows={orders.map((o) => ({ id: o.id, line: orderLine(o, t), over: orderIsOver(o), placedAt: o.placedAt }))}
+      rows={orders.map((o) => ({ id: o.id, line: orderLine(o, t), over: orderIsOver(o), day: orderDayText(o, day, t), placedAt: o.placedAt }))}
     />
   );
 }

@@ -828,12 +828,13 @@ come back to the window:
   **off** (none is kept, as for a closed run whose account no other run uses).
 - **Which run?**, only while a question waits, with **This run** and **Personal**. These are its only
   buttons.
-- **Today's orders** (or "No broker orders today.") and **Reservations** (or "No reservations."), one
-  line each, such as `Buy 3 sh LOC $20.00 · filled 3 · filled · by you`. **not assigned to a run
-  yet** marks an order of the ticker that no run owns.
+- **Orders** (or "No broker orders.") and **Reservations** (or "No reservations."), one line each,
+  such as `Buy 3 sh LOC $20.00 · filled 3 · filled · by you`. **not assigned to a run yet** marks an
+  order of the ticker that no run owns.
 
 The panel shows the day's orders and those already placed for the next trading day, such as one you
-placed from 20:00 New York on.
+placed from 20:00 New York on. An order for another trading day shows its day beside its time, such
+as `for 2026-12-30`.
 
 ### When something is wrong
 

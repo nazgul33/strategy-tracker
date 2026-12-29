@@ -83,16 +83,38 @@ describe('BrokerPanel', () => {
     expect(text('brokerPanelLive')).toBe('Live connectiondown');
   });
 
-  it("lists today's orders with status and who placed them", async () => {
+  it('the list is titled Orders', async () => {
+    await render(runBroker());
+    expect(byId('brokerOrders')!.textContent).toBe('OrdersNo broker orders.');
+  });
+
+  it('an order for another trading day shows its day, an order of the panel day does not', async () => {
+    await render(runBroker({
+      day: '2026-12-18',
+      orders: [
+        brokerOrder({ id: 40, tradeDate: '2026-12-17', status: 'partly', filledShares: 1 }),
+        brokerOrder(),
+        brokerOrder({ id: 42, tradeDate: '2026-12-21', placedAt: null }),
+        brokerOrder({ id: 43, tradeDate: null as unknown as string }),
+      ],
+    }));
+    const day = (id: number) => byId(`brokerOrder-${id}`)!.querySelector('[data-day]')?.textContent ?? null;
+    expect([40, 41, 42, 43].map(day)).toEqual(['for 2026-12-17', null, 'for 2026-12-21', null]);
+    // The day stands before the placed time, in the same muted group.
+    const beside = byId('brokerOrder-40')!.querySelector('[data-day]')!.parentElement!;
+    expect([...beside.children].map((c) => c.textContent)).toEqual(['for 2026-12-17', '14:40']);
+  });
+
+  it('lists the orders with status and who placed them', async () => {
     await render(runBroker({
       orders: [
         brokerOrder(),
         brokerOrder({ id: 43, brokerOrderNo: '1741316', side: 'sell', type: 'market', price: null, shares: 5, filledShares: 0, status: 'cancelled', placedAt: null }),
       ],
     }));
-    expect(byId('brokerOrders')!.querySelector('h3')!.textContent).toBe("Today's orders");
+    expect(byId('brokerOrders')!.querySelector('h3')!.textContent).toBe('Orders');
     expect(lines('brokerOrders')).toEqual(['Buy 3 sh LOC $20.00 · filled 3 · filled · by you', 'Sell 5 sh Market · filled 0 · cancelled · by you']);
-    expect(byId('brokerPanel')!.textContent).not.toContain('No broker orders today.');
+    expect(byId('brokerPanel')!.textContent).not.toContain('No broker orders.');
     // The time the order was placed, in the display zone (UTC here); an order with no time has none.
     expect(byId('brokerOrder-41')!.querySelector('time')!.textContent).toBe('14:40');
     expect(byId('brokerOrder-41')!.querySelector('time')!.getAttribute('title')).toBe('2026-12-18 14:40');
@@ -111,7 +133,7 @@ describe('BrokerPanel', () => {
     expect(lines('brokerReservations')).toEqual(['Buy 5 sh LOC $19.50 · 2026-12-14 to 2026-12-24 · filled 2 · not assigned to a run yet']);
   });
 
-  it('lists reservations when there are some, and says none otherwise, with no order today too', async () => {
+  it('lists reservations when there are some, and says none otherwise, with no order too', async () => {
     await render(runBroker({ reservations: [brokerReservation(), brokerReservation({ id: 52, side: 'sell', type: 'limit', price: '250000', filledShares: 0, startsOn: '2026-12-21', endsOn: '2026-12-31' })] }));
     expect(byId('brokerReservations')!.querySelector('h3')!.textContent).toBe('Reservations');
     expect(lines('brokerReservations')).toEqual(['Buy 5 sh LOC $19.50 · 2026-12-14 to 2026-12-24 · filled 2', 'Sell 5 sh Limit $25.00 · 2026-12-21 to 2026-12-31 · filled 0']);
@@ -119,7 +141,7 @@ describe('BrokerPanel', () => {
 
     await render(runBroker());
     expect(byId('brokerReservations')!.textContent).toBe('ReservationsNo reservations.');
-    expect(byId('brokerOrders')!.textContent).toBe("Today's ordersNo broker orders today.");
+    expect(byId('brokerOrders')!.textContent).toBe('OrdersNo broker orders.');
     expect(byId('brokerOrders')!.querySelector('li')).toBeNull();
   });
 

@@ -68,8 +68,9 @@ export async function checkBrokerRuns(c: E2eCtx, repos: Repos, http: HttpDeps, p
     fakeFill(s.fake, SOXL.orderNo, [{ execNo: '1', shares: 3, price: 199_800n, filledAt: '2026-12-19 06:00:00' }], 300n)
     s.at(SWEEP)
     ok((await s.w.jobs!.sweep('close')) === '1 accounts, 1 orders final, 1 fills waiting, 0 asks', 'the 16:20 close sweep: 1 account, 1 order final, 1 fill waiting, 0 asks')
-    const order = (await panel(vrId)).orders[0]
-    ok((await panel(vrId)).orders.length === 1 && order.status === 'filled' && order.origin === 'owner' && order.filledShares === 3, `the panel shows the order filled, origin owner: ${JSON.stringify(order)}`)
+    const shown = await panel(vrId)
+    const order = shown.orders[0]
+    ok(shown.day === DAY && shown.orders.length === 1 && order.status === 'filled' && order.origin === 'owner' && order.filledShares === 3, `the panel of ${shown.day} shows the order filled, origin owner: ${JSON.stringify(order)}`)
     const view = await jsonOf(await call('GET', `/vr/runs/${vrId}/pending/view`))
     const [row, ...more] = rowsOf(view)
     ok(more.length === 0 && row?.source === 'broker' && row.shares === 3 && row.price === '199800' && row.fee === 3, `the VR Pending view has one broker row, 3 sh @ 19.98, fee 0.03: ${JSON.stringify(row)}`)

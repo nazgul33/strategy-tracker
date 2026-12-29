@@ -44,6 +44,11 @@ export function orderLine(order: BrokerOrderDto, t: Translate): string {
   );
 }
 
+/** `for 2026-12-21` beside an order of another trading day than the panel's `day`; nothing for one of that day. */
+export function orderDayText(order: Pick<BrokerOrderDto, 'tradeDate'>, day: string, t: Translate): string | null {
+  return order.tradeDate && order.tradeDate !== day ? t('broker.panel.orderDay', { date: order.tradeDate }) : null;
+}
+
 /** `Buy 5 sh LOC $19.50 · 2026-12-14 to 2026-12-24 · filled 2`; a day the broker did not give is a dash. */
 export function reservationLine(reservation: BrokerReservationDto, t: Translate): string {
   return marked(
