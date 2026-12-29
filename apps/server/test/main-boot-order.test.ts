@@ -125,17 +125,24 @@ test('a refused server goes idle before anything else starts', async () => {
   expect(src.slice(idle, at('getDb(env'))).toMatch(/\n    return\n  \}/)
 })
 
-test('a stop signal works from before the lock step, whose wait is long, with one listener per signal', async () => {
+test('one listener per signal is set before the lock step, and a stop waits for the start from the lock on', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
   const take = at('takeServerLock(')
-  expect(at('let stop = (): void => process.exit(0)')).toBeLessThan(take)
+  expect(at('const stop = stopSwitch({ exit: process.exit })')).toBeLessThan(take)
   for (const signal of ['SIGTERM', 'SIGINT']) {
     // a second listener that exits would cut the drain short
     expect(src.split(`'${signal}'`), signal).toHaveLength(2)
-    expect(at(`process.on('${signal}', () => stop())`)).toBeLessThan(take)
+    expect(at(`process.on('${signal}', stop.onSignal)`)).toBeLessThan(take)
   }
-  expect(at('stop = () => void shutdown()')).toBeGreaterThan(at('const shutdown = async'))
+  // held only by a server that got the lock, and before its first write
+  const hold = at('stop.hold()')
+  expect(src.split('stop.hold()')).toHaveLength(2)
+  expect(src.slice(at('await runIdle('), hold)).toMatch(/\n    return\n  \}/)
+  expect(hold).toBeLessThan(at('getDb(env'))
+  const ready = at('stop.ready(shutdown)')
+  expect(ready).toBeGreaterThan(at('const shutdown = async'))
+  for (const before of ['await applyMigrations(db)', 'await runBootSweeps(', 'Bun.serve({', 'broker.start()']) expect(at(before)).toBeLessThan(ready)
 })
 
 test('a running server that loses the lock is stopped with the real exit, and both server lines name the host', async () => {
