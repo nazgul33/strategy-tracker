@@ -86,3 +86,17 @@ test('a cancel finds nothing on a later date than its own', () => {
   const cancel = order('2', { kind: 'cancel', originalOrderNo: '1', cancelledShares: 10, status: 'cancelled' })
   expect(foldAmendments([a, cancel], 'today').map((o) => o.status)).toEqual(['open'])
 })
+
+test('an expired order is not open: a later cancel row leaves it expired and is still dropped', () => {
+  const rows = [order('1', { status: 'expired', shares: 10, filledShares: 4 }), order('2', { kind: 'cancel', originalOrderNo: '1', shares: 10 })]
+  const out = foldAmendments(rows, 'history')
+  expect(out).toHaveLength(1)
+  expect(out[0]).toMatchObject({ status: 'expired', filledShares: 4, cancelledShares: 0 })
+})
+
+test('an expired order is not ended by a later modify row, and an expired modify row still ends its target', () => {
+  const kept = foldAmendments([order('1', { status: 'expired' }), order('2', { kind: 'modify', originalOrderNo: '1' })], 'today')
+  expect(kept.map((o) => o.status)).toEqual(['expired', 'open'])
+  const ended = foldAmendments([order('1'), order('2', { kind: 'modify', originalOrderNo: '1', status: 'expired' })], 'today')
+  expect(ended.map((o) => o.status)).toEqual(['cancelled', 'expired'])
+})

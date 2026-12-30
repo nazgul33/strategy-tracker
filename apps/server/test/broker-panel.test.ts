@@ -134,7 +134,7 @@ test('an order and a reservation that no run owns yet are listed on every candid
   expect(closed.reservations).toEqual([])
 })
 
-test('an unrouted order is listed only on the runs that are candidates by the link day, and only for the panel day or while open', async () => {
+test('an unrouted order is listed only on the runs that are candidates by the link day, and only for the panel day or later, or while open', async () => {
   const s = await sweepSetup([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion'), run(3, 'TQQQ', 'mean-reversion', { createdAt: T('2026-12-19T15:00:00Z') })])
   fakeOwnerOrder(s.broker(), tqqq)
   await s.sweeps.sweep('close')
@@ -143,7 +143,7 @@ test('an unrouted order is listed only on the runs that are candidates by the li
   expect((await s.panel.panel(3))!.broker!.orders).toEqual([])
   // an older day: listed while it is open, gone once it is final
   const old = await s.brokerOrderRepo.insert(newOrder({ brokerOrderNo: '1741700', tradeDate: '2026-12-10', brokerOrderDate: '2026-12-10', route: 'none', status: 'open', filledShares: 0 }))
-  expect((await s.panel.panel(1))!.broker!.orders.map((o) => o.brokerOrderNo)).toEqual(['1741400', '1741700'])
+  expect((await s.panel.panel(1))!.broker!.orders.map((o) => o.brokerOrderNo)).toEqual(['1741700', '1741400'])
   expect((await s.panel.panel(3))!.broker!.orders).toEqual([])
   await s.brokerOrderRepo.update(old, { final: true })
   expect((await s.panel.panel(1))!.broker!.orders.map((o) => o.brokerOrderNo)).toEqual(['1741400'])

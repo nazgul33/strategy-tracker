@@ -1,5 +1,5 @@
 // The Broker card of an account run's page (MR, VR and IB alike): the account, the automation level and the live connection as text, the
-// routing asks, then today's orders at the broker and the reservations. The level is not chosen here, and no order is placed or cancelled here.
+// routing asks, then the orders at the broker and the reservations. The level is not chosen here, and no order is placed or cancelled here.
 import type { ReactNode } from 'react';
 
 import type { RunBrokerDto } from '../../api.runBroker.types';
@@ -40,7 +40,7 @@ export function BrokerPanel({ runId, broker, onChanged }: { runId: number; broke
         </div>
         <BrokerAskList runId={runId} asks={broker.asks} onChanged={onChanged} />
         <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
-          <BrokerOrderList orders={broker.orders} />
+          <BrokerOrderList orders={broker.orders} day={broker.day} />
           <BrokerReservationList reservations={broker.reservations} />
         </div>
       </div>

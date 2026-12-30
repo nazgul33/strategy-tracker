@@ -107,7 +107,7 @@ test('a notice reads the account through the sweeps and stop closes the stream',
   const before = broker.calls.filter((c) => c === 'todayOrders').length
   fakeNotice(broker, {
     orderNo: '1741315', originalOrderNo: null, orderDate: '2026-12-18', kind: 'new', ticker: 'SOXL', side: 'buy', shares: 3,
-    price: 200_000n, filledShares: 3, fillPrice: 199_800n, refused: false, account: { acno: '12345678', asno: '01' },
+    price: 200_000n, filledShares: 3, fillPrice: 199_800n, refused: false, expired: false, account: { acno: '12345678', asno: '01' },
   })
   await tick(20)
   expect(broker.calls.filter((c) => c === 'todayOrders').length).toBe(before + 1)

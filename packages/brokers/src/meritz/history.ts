@@ -45,6 +45,7 @@ function historyOrderOf(row: Row): OrderState {
       shares: Number(text(row, 'oder_dqty')),
       filled: Number(text(row, 'cntg_dqty') || '0'),
       cancelled: 0,
+      reason: refusal,
     }),
     refusal: refusal === '' ? null : refusal,
     placedAt: text(row, 'oder_exec_ymdh'),

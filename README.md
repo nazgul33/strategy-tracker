@@ -806,18 +806,29 @@ is later, 7 days at most, so what was missed while reads failed or the server wa
 the first read that works.
 
 Every order on the account counts, whoever placed it. An order is taken in once it is over: filled,
-cancelled, refused, or still unfinished at 20:00 New York (so a partly filled one usually arrives with
-the 20:10 read). Its filled shares wait in **Pending** as rows marked **broker**, one per price and
-day, and Telegram says `Run #7 SOXL: 3 Meritz fills wait in Pending` (for one: `1 Meritz fill waits
-in Pending`). There are no Yes / No buttons: tick the rows on the web and press **Confirm checked**
-(see "The Pending tab"). Which run gets an order depends on the runs of that account and ticker that
-are not closed and were created on or before the order's day:
+cancelled, refused, or ended. The app itself closes any order still unfinished at 20:00 New York on
+its day, and Meritz may end it sooner: as seen so far, with orders that had nothing filled on ordinary
+trading days, a limit-on-close ended just after 16:00 New York and another day order about 19:50. So
+the filled part of a partly filled order usually arrives by the 20:10 read. An order's filled shares
+wait in **Pending** as rows marked **broker**, one per price, dated by the order's day, and Telegram says
+`Run #7 SOXL: 3 Meritz fills wait in Pending` (for one: `1 Meritz fill waits in Pending`). There are
+no Yes / No buttons: tick the rows on the web and press **Confirm checked** (see "The Pending tab").
+Which run gets an order depends on the runs of that account and ticker that are not closed and were
+created on or before the order's day:
 
 - **One**: the order goes to it by itself, your personal trades in that ticker too. **Reject** those.
 - **Several**: Telegram asks once, for example "… sold 10 sh TQQQ @ $60.00, order 1741400. Several
   runs trade TQQQ: which run are these fills for? Personal books them to no run." Answer there or on
   the run's panel. Until you do, the order is not in Pending. The first answer wins and stays.
 - **None**: the order is booked nowhere.
+
+The order's day is Meritz's own trading day, which turns over at 20:00 New York: an order or a fill
+from 20:00 New York on belongs to the next trading day, and one placed between the close and 20:00 is
+dated the same day. So a fill of an order placed from 20:00 New York on waits in **Pending** until
+New York midnight at the start of its day (14:00 Korea time, 13:00 during US summer time). Until then
+it is greyed and says when you can confirm it, such as "for trading day 2026-12-30: can be confirmed
+from 00:00 New York on that day". **Do not change the row's date** to book it sooner: that books the
+fill on the wrong day.
 
 If Meritz later shows more shares on an order the app has closed, you are told: "Order 1741400 TQQQ:
 Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked;
@@ -836,9 +847,15 @@ come back to the window:
   **off** (none is kept, as for a closed run whose account no other run uses).
 - **Which run?**, only while a question waits, with **This run** and **Personal**. These are its only
   buttons.
-- **Today's orders** (or "No broker orders today.") and **Reservations** (or "No reservations."), one
-  line each, such as `Buy 3 sh LOC $20.00 · filled 3 · filled · by you`. **not assigned to a run
-  yet** marks an order of the ticker that no run owns.
+- **Orders** (or "No broker orders.") and **Reservations** (or "No reservations."), one line each,
+  such as `Buy 3 sh LOC $20.00 · filled 3 · filled · by you`. **not assigned to a run yet** marks an
+  order of the ticker that no run owns.
+
+The panel's day is the latest New York trading day, and it moves on at 04:00 New York. The panel
+shows that day's orders and those already placed for the next trading day, such as one you placed
+from 20:00 New York on. An order for another trading day shows its day beside the time it was placed,
+such as `for 2026-12-30`. So between midnight and 04:00 New York, an order for the new day still
+shows its day.
 
 ### When something is wrong
 
@@ -885,8 +902,8 @@ the server to read the last 7 days again, and else type it with **Add fill**.
 - Orders with a fraction of a share, and VWAP or TWAP orders, are not taken in. Type them.
 - A broker row you reject on a mean-reversion or Infinite Buying run never comes back; type the fill
   if that was a mistake. Value Rebalancing has **Back to waiting** in its **Rejected** list.
-- An order counts for the New York day it was placed. One placed after 20:00, or for a later day's
-  session, may be closed by the app before it fills: you get the message above and book it yourself.
+- A fill from 20:00 New York on cannot be booked until New York midnight at the start of the next
+  trading day, and its date must not be changed to book it sooner (see "How fills arrive").
 - Meritz does not always give the fee; the row then takes the run's cost rate. Check it.
 - Telegram tells only of a read that fails as a whole. An order whose fills alone cannot be read is
   logged and read again, with no message.

@@ -1,7 +1,7 @@
 # Platforms: The Meritz client
-Scope: how the Meritz client in `@st/brokers` gets and keeps an access token, builds a request, paces itself, turns a failure into a `BrokerError`, follows paged answers and keeps secrets out of every message and log line; and the reads built on it (cash, holdings, today's orders, the order history, executions, reservations), Meritz's times, the folding of modify and cancel rows, the code maps, ticker resolution, the account check and `meritzPlatform`.
-Read with: [README.md](README.md), [interface-and-registry.md](interface-and-registry.md) (the types, `BrokerError` and `maskSecrets` this client uses), [meritz-notices.md](meritz-notices.md) (the live notice stream and the account-number match).
-Main code: `packages/brokers/src/meritz/token.ts`, `packages/brokers/src/meritz/client.ts`, `packages/brokers/src/meritz/http.ts`, `packages/brokers/src/meritz/codes.ts`, `packages/brokers/src/meritz/reads.ts`, `packages/brokers/src/meritz/history.ts`, `packages/brokers/src/meritz/amend.ts`, `packages/brokers/src/meritz/times.ts`, `packages/brokers/src/meritz/prices.ts`, `packages/brokers/src/meritz/session.ts`
+Scope: how the Meritz client in `@st/brokers` gets and keeps an access token, builds a request, paces itself, turns a failure into a `BrokerError`, follows paged answers and keeps secrets out of every message and log line; and the reads built on it (cash, holdings, reservations; the order reads are in [meritz-orders.md](meritz-orders.md)), Meritz's times, the code maps, ticker resolution, the account check and `meritzPlatform`.
+Read with: [README.md](README.md), [interface-and-registry.md](interface-and-registry.md) (the types, `BrokerError` and `maskSecrets` this client uses), [meritz-orders.md](meritz-orders.md) (today's orders, executions, the order history), [meritz-notices.md](meritz-notices.md) (the live notice stream and the account-number match).
+Main code: `packages/brokers/src/meritz/token.ts`, `packages/brokers/src/meritz/client.ts`, `packages/brokers/src/meritz/http.ts`, `packages/brokers/src/meritz/codes.ts`, `packages/brokers/src/meritz/reads.ts`, `packages/brokers/src/meritz/times.ts`, `packages/brokers/src/meritz/prices.ts`, `packages/brokers/src/meritz/session.ts`
 
 The client is built from one account's secrets, the injected `PlatformDeps` and a base URL (`MERITZ_BASE_URL` by default). It reads time only through `deps.now()`, waits only through `deps.sleep()`, calls only `deps.fetch` (never `globalThis.fetch`) and never calls Meritz's token revoke. Nothing in it places, cancels or reserves an order: the token request is its only POST.
 
@@ -41,8 +41,8 @@ Every error message and every log line is masked: the app key, the app secret an
 - Tests: `packages/brokers/test/meritz-client.test.ts`
 
 ## The code maps turn Meritz's codes into the app's words
-`orderTypeOf` reads `aspr_type_code` (1 market, 2 limit, 4 LOO, 5 LOC, 6 MOO, 7 MOC) and `reservationTypeOf` reads `rsev_aspr_tpcd` (1 limit, 2 market, the rest as for orders); any other code is `other`. `sideOf` reads `seln_byov_clcd` (1 sell, 2 buy; else `parse` `bad-side`). `orderKindOf` reads `oder_rctf_cncl_cls_code` (0 new, 1 modify, 2 cancel; else `parse` `bad-kind`). `reservationKindOf` reads `oder_rsev_cls_code` (1 normal, 2 period-remaining, 3 period, 4 day) and `submitAtOf` reads `oder_rsev_hour_clcd` (0 open, 1 close-10, 2 close-30, 3 open+30); others are `other`. `orderStatusOf` takes the first rule that holds: stat 1, 2 or 4 is `refused`; stat 3 is `cancelled` (even with fills); confirmed cancelled shares above 0 are `cancelled`; filled equal to ordered, with ordered above 0, is `filled`; filled above 0 is `partly`; otherwise `open` (so a 0/0 row is open). `isoOf` turns `YYYYMMDD` into an `ISODate` (`parse` `bad-date` unless it is a real date) and `compactOf` goes back.
-- Code: `packages/brokers/src/meritz/codes.ts` (`orderTypeOf`, `reservationTypeOf`, `sideOf`, `orderKindOf`, `reservationKindOf`, `submitAtOf`, `orderStatusOf`, `isoOf`, `compactOf`)
+`orderTypeOf` reads `aspr_type_code` (1 market, 2 limit, 4 LOO, 5 LOC, 6 MOO, 7 MOC) and `reservationTypeOf` reads `rsev_aspr_tpcd` (1 limit, 2 market, the rest as for orders); any other code is `other`. `sideOf` reads `seln_byov_clcd` (1 sell, 2 buy; else `parse` `bad-side`). `orderKindOf` reads `oder_rctf_cncl_cls_code` (0 new, 1 modify, 2 cancel; else `parse` `bad-kind`). `reservationKindOf` reads `oder_rsev_cls_code` (1 normal, 2 period-remaining, 3 period, 4 day) and `submitAtOf` reads `oder_rsev_hour_clcd` (0 open, 1 close-10, 2 close-30, 3 open+30); others are `other`. `endOf` reads Meritz's end text and `orderStatusOf` gives an order's status, with `expired` ranked after `filled` and before `partly` ([the status of an order](meritz-orders.md#the-status-of-an-order)). `isoOf` turns `YYYYMMDD` into an `ISODate` (`parse` `bad-date` unless it is a real date) and `compactOf` goes back.
+- Code: `packages/brokers/src/meritz/codes.ts` (`orderTypeOf`, `reservationTypeOf`, `sideOf`, `orderKindOf`, `reservationKindOf`, `submitAtOf`, `endOf`, `orderStatusOf`, `isoOf`, `compactOf`)
 - Tests: `packages/brokers/test/meritz-codes.test.ts`
 
 ## Cash and holdings
@@ -50,30 +50,10 @@ Every error message and every log line is masked: the app key, the app secret an
 - Code: `packages/brokers/src/meritz/reads.ts` (`readCash`, `readHoldings`)
 - Tests: `packages/brokers/test/meritz-reads.test.ts`
 
-## Today's orders and executions
-`readTodayOrders` pages `GET /trading/v1/overseas/orders/today` with `cntg_cls_code=0` (every state; 1 filled, 2 not filled) and `seln_byov_clcd=0` (both sides; 1 sell, 2 buy). The portal calls both optional, but without `cntg_cls_code` Meritz answers `5820` (nothing). `oder_date` is Meritz's order day, which can be the day before the Korea date of `oder_exec_ymdh` (an order placed at 07:47 Korea time carries the date before). `ref` is `oder_no` as text and `isoOf(oder_date)`; `originalOrderNo` is null when `orgl_oder_no` is 0, empty or absent. `price` is null for market, MOO and MOC, otherwise `ovrs_stck_oder_prc`; `avgFillPrice` is `cntg_crnc_prc` when `cntg_qty` is above 0, else null; `filledAmount` is `cntg_camt`; `fee` is `oder_cfee` plus `acpl_oder_cexpn` (the commission plus the local costs, myriadths) with both in `feeParts`, and `fee` is null (and `feeParts` null) when the row has neither field, never `0n`; `refusal` is `ovrs_stck_rfus_reas` or null; `placedAt` is `oder_exec_ymdh` as given and `placedAtMs` its instant ([times](#meritz-times-are-read-as-the-korean-clock)). The shares are the whole parts of `odqt`, `cntg_qty` and `cncl_cnfr_qty`, with `fraction` true when any had a remainder; the status reads them with their fractions, so 10.55 ordered and 10 filled is `partly`. `readExecutions` pages `GET /trading/v1/overseas/orders/detail` with `oder_sta_date` (compact) and `oder_no`, keeps the rows whose `cntg_no` is above 0 and maps `cntg_no`, `cntg_dqty`, `cntg_crnc_prc`, `cntg_camt` and `cntg_ymdh` (as given, with `filledAtMs` its instant); each execution is for one fill, not a running total. `readTodayOrders` returns its rows through `foldAmendments(rows, 'today')`.
-- Code: `packages/brokers/src/meritz/reads.ts` (`readTodayOrders`, `readExecutions`, `rowsOf`)
-- Tests: `packages/brokers/test/meritz-reads.test.ts`
-
 ## The rows of a read
 `rowsOf` joins the `data` rows of the pages: an absent `data` (a `5820` or `5822` answer has none) or a null one is no rows, and a `data` that is present and not an array is `parse` `bad-data`, so a changed shape is an error and not an empty account.
 - Code: `packages/brokers/src/meritz/reads.ts` (`rowsOf`)
 - Tests: `packages/brokers/test/meritz-reads.test.ts`
-
-## The order history read
-`readOrderHistory(from, to)` (the session's `ordersBetween`, Meritz order dates, both ends included) pages `GET /trading/v1/overseas/orders/history` (TR `obtro_oder_201r`, 10 requests a second) with `oder_sta_date` and `oder_fin_date` (`YYYYMMDD`; a start after the end is `3174`), `cntg_cls_code=0` and `seln_byov_clcd=0` (every side; an unlisted value silently gives `5820`). Later pages send `tr_cont=1` and `tr_cont_key` back byte for byte in the query string. `5762` is more, `5766` done and `5820` nothing; an error is HTTP 500 with `rsp_cd` and `rsp_msg` and no `data`. A row is read from `oder_date`, `oder_no`, `orgl_oder_no` (0 for a new order, else the order just before), `iscd`, `seln_byov_clcd`, `oder_dqty`, `cntg_dqty`, `ovrs_stck_oder_prc`, `ovrs_stck_oder_stat_cls_code`, `oder_rctf_cncl_cls_code`, `oder_exec_ymdh`, `aspr_type_code` (today's codes), `ovrs_stck_rfus_reas` and `entm_onsl_intg_clcd`. `ncnt_odqt` is unreliable, and `cntg_no`, `oder_amt` and `oder_unpr` are always 0; the row has no fee and no confirmed cancel quantity.
-- The ticker is `iscd` before its last dot and the order exchange comes from the suffix through `US_EXCHANGES` (`OQ` 0537, `NY` 0321, `AX` 0066); any other suffix gives `''` and the row is kept.
-- Shares are `oder_dqty` and filled shares `cntg_dqty` (whole parts; `fraction` is true for a remainder or for `entm_onsl_intg_clcd` `30`); `cancelledShares` is 0, `avgFillPrice` null, `filledAmount` 0 and `fee` and `feeParts` null.
-- The status is `refused` for stat 1, 2 or 4, `cancelled` for 3, otherwise by the filled shares against the shares (`filled` only above 0 shares).
-- The rows go through `foldAmendments(rows, 'history')`.
-- Code: `packages/brokers/src/meritz/history.ts` (`readOrderHistory`), `packages/brokers/src/meritz/prices.ts` (`US_EXCHANGES`), `packages/brokers/src/meritz/session.ts` (`openMeritz`)
-- Tests: `packages/brokers/test/meritz-history.test.ts`
-- Spec: `docs/superpowers/plans/2026-12-21-trading-platforms-pr3-account-runs.md`
-
-## Modify and cancel rows are folded
-Meritz lists a modify or a cancel as a row of its own, and a modify takes a new order number. `foldAmendments(rows, source)` makes a confirmed cancel row mark its target `cancelled` (followed back through its modify chain, so a cancel of a modified order reaches the first order too), keeps the target's filled shares and drops the cancel row. A confirmed modify row ends its target as `cancelled` and stays as an order of its own (`kind` `modify`, `originalOrderNo` the target). A modify row that is refused or cancelled changes nothing, and a target that is filled stays filled. Today's read confirms a cancel by its confirmed shares above 0, which become the target's `cancelledShares`. The history has no such quantity, so a cancel row that is neither refused nor cancelled counts as confirmed and cancels the target's shares not yet filled. A cancel row that is not confirmed stays in the list, and a confirmed one with no target in the rows is dropped. A target is the order of the named number on the amending row's own order date, else on the nearest earlier date, because a US session spans two Korean dates and an amendment placed after Korea midnight may name an order of the date before; a later date is never searched. A target is looked up by order date and number. The rows given are not changed.
-- Code: `packages/brokers/src/meritz/amend.ts` (`foldAmendments`)
-- Tests: `packages/brokers/test/meritz-amend.test.ts`
 
 ## Meritz times are read as the Korean clock
 `oder_exec_ymdh`, `cntg_ymdh` and the token's `expires_date` (`YYYY-MM-DD HH:MM:SS`) and a date with a time (`YYYYMMDD` with `HHMMSS` or `HHMMSSmmm`) are read as `Asia/Seoul` (`MERITZ_TIME_ZONE`), which has kept +09:00 all year since 1988; `meritzInstant` and `meritzDateTime` return epoch ms, or null for text that is not a time (empty, `000`, an impossible date or hour). The zone of `oder_exec_ymdh` and `expires_date` is confirmed on the account; a test checks the offset with `Intl` for the sample dates.
@@ -107,16 +87,13 @@ Meritz lists a modify or a cancel as a row of its own, and a modify takes a new 
 - How a reservation's daily order shows in `todayOrders` (the owner places one reservation by hand; the script lists both).
 - Which `iqry_cls_code` lists the reservations the owner expects.
 - The zone of `cntg_ymdh`, not yet seen with a fill.
-- When `oder_date` moves to the next day.
 - Whether the history's cancel row in state 0 always means a confirmed cancel.
-- Whether a cancel's or modify's `orgl_oder_no` keeps its target's order date (`oder_date`), or Meritz dates it with the amendment (the fold falls back to the nearest earlier date).
 - Meritz's US order window at 04:30 and 07:30 New York, and its close-order cutoff (read from the app, not the script).
 
 ## Known limits
 - The account number is `unchecked` until the live stream has seen a notice: no read returns it ([the notice stream](meritz-notices.md)).
 - No 03:30 token renewal yet: the token is renewed when a read or a connect of the notice stream finds it ended, when a read finds it revoked, or on the stream connect after `EGW00121` ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
 - A refused exchange probe is always a miss, so a rate limit or a passing gateway code can make `resolve` answer null, or the live price kind `delayed` or `unknown`, for a real ticker ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
-- The history has no fee, no execution number and no average fill price; only today's read gives a fee, and the history's cancel confirmation is a rule, not a quantity.
 
 ## The tests use recorded answers
 The tests call the client through an injected fetch that answers from recorded bodies (`packages/brokers/test/fixtures/meritz/`), with a fake clock whose `sleep` moves it; none reaches Meritz. `meritzFetch` takes the first unused route that matches a path, then repeats the last match; a request with no route throws. `fakeDeps` gives the clock (`T0`), the recorded sleeps and log lines and an in-memory token store.

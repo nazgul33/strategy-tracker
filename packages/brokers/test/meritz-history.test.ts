@@ -45,6 +45,24 @@ test('history rows map by decision 22', async () => {
   expect(by('1').placedAtMs).toBe(Date.parse('2026-08-24T02:21:47Z'))
 })
 
+test('a history row with Done for day reads expired', async () => {
+  const row = (no: number, original: number, price: string, kind: string, at: string, reason: string) => ({
+    ...pages[0]!.data[0]!, iscd: 'INTC.OQ', seln_byov_clcd: '2', aspr_type_code: '2', oder_date: '20261228', ovrs_stck_oder_stat_cls_code: '0',
+    oder_dqty: '1.0000000000', cntg_dqty: '0.0000000000', oder_no: no, orgl_oder_no: original, ovrs_stck_oder_prc: price,
+    oder_rctf_cncl_cls_code: kind, oder_exec_ymdh: at, ovrs_stck_rfus_reas: reason,
+  })
+  const data = [
+    row(626067, 626029, '31.00000000', '2', '2026-12-29 08:27:19', 'Client canceled the order'),
+    row(626029, 625975, '31.00000000', '1', '2026-12-29 08:27:04', ''),
+    row(625975, 0, '30.00000000', '0', '2026-12-29 08:26:46', ''),
+    row(620794, 0, '55.00000000', '0', '2026-12-29 07:47:25', 'Done for day'),
+  ]
+  const { client } = open([{ match: PATH, body: { data, rsp_cd: '5766', tr_cont: '0' } }])
+  const o = await readOrderHistory(client, '2026-12-28', '2026-12-28')
+  expect(o.map((x) => [x.ref.orderNo, x.status])).toEqual([['626029', 'cancelled'], ['625975', 'cancelled'], ['620794', 'expired']])
+  expect(o[2]).toMatchObject({ ticker: 'INTC', refusal: 'Done for day', filledShares: 0, cancelledShares: 0 })
+})
+
 test('a history cancel row in state 0 cancels the rest of its target', async () => {
   const target = { ...pages[0]!.data[0]!, oder_dqty: '10.0000000000', cntg_dqty: '4.0000000000' }
   const cancel = { ...pages[1]!.data[2]!, orgl_oder_no: 1, oder_dqty: '10.0000000000' }

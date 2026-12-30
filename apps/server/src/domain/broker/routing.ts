@@ -5,7 +5,8 @@ import type { AccountRun, BrokerOrderRow, BrokerRoute, RunBrokerRepo } from './r
 
 /**
  * The runs an owner order may belong to: not closed, on the account, the order's ticker, and linked on a New York day on or before
- * the order's trade date, so a new run never picks up the owner's earlier trades.
+ * the order's trade date, so a new run does not pick up orders of earlier trading days. From 20:00 New York the trade date is the next
+ * trading day, so a run linked after such an order was placed can still be a candidate.
  */
 export async function candidatesFor(
   repos: { runBrokerRepo: Pick<RunBrokerRepo, 'runsOnAccount'> }, accountId: number, ticker: string, tradeDate: ISODate,

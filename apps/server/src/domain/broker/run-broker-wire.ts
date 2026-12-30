@@ -21,6 +21,8 @@ export interface RunBrokerWire {
   account: { id: number; nickname: string; platform: string; accountLast4: string }
   level: BrokerLevel
   live: 'up' | 'down' | 'off'
+  /** The panel's day: an order of another trading day is shown with its own. */
+  day: string
   orders: BrokerOrderWire[]
   reservations: BrokerReservationWire[]
   asks: BrokerAskWire[]

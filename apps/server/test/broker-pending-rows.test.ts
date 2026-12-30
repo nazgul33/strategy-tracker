@@ -52,12 +52,14 @@ test('fee rounding is half up to cents and zero stays zero', () => {
   expect(cents(0n)).toBe(0)
 })
 
-test('a group splits by New York day', () => {
-  const split = fills([{}, { filledAt: T('2026-12-19T15:00:00Z') }, {}])
-  const groups = groupFills(orderRow(), split)
-  expect(groups.map((g) => [g.filledOn, g.shares, g.price, g.firstFillId, g.feeCents])).toEqual([
-    ['2026-12-18', 3, 600_000n, 101, 5], ['2026-12-19', 3, 600_000n, 102, 0], ['2026-12-18', 4, 600_500n, 103, 0],
+test("a fill is dated by its order's trade date, and one price is one group across New York midnight", () => {
+  const order = orderRow({ tradeDate: '2026-12-21' })
+  // 20:30 New York on Friday 12-18, 23:59:59 and 00:00:00 around New York midnight
+  const evening = fills([{ filledAt: T('2026-12-19T01:30:00Z') }, { filledAt: T('2026-12-19T04:59:59Z') }, { filledAt: T('2026-12-19T05:00:00Z') }])
+  expect(groupFills(order, evening).map((g) => [g.filledOn, g.shares, g.price, g.firstFillId, g.feeCents])).toEqual([
+    ['2026-12-21', 6, 600_000n, 101, 5], ['2026-12-21', 4, 600_500n, 103, 0],
   ])
-  // a fill after New York midnight belongs to the next day
-  expect(groupFills(orderRow(), fills([{ filledAt: T('2026-12-19T04:59:59Z') }, { filledAt: T('2026-12-19T05:00:00Z') }]).slice(0, 2)).map((g) => g.filledOn)).toEqual(['2026-12-18', '2026-12-19'])
+  // one price either side of New York midnight
+  const around = fills([{ filledAt: T('2026-12-19T04:59:59Z') }, { filledAt: T('2026-12-19T05:00:00Z') }]).slice(0, 2)
+  expect(groupFills(order, around).map((g) => [g.filledOn, g.shares])).toEqual([['2026-12-21', 6]])
 })

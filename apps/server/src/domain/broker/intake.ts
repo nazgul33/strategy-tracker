@@ -40,7 +40,7 @@ async function insertRows<T>(rows: T[], insert: (rows: T[]) => Promise<number[]>
 }
 
 /**
- * Takes a final order of a run into the run's Pending as broker rows: one row per price and New York day. Leaves an order untaken (one log line) whose stored executions do not add up to its filled shares. Skips (one log line, and the order is
+ * Takes a final order of a run into the run's Pending as broker rows: one row per price, dated by the order's trade date. Leaves an order untaken (one log line) whose stored executions do not add up to its filled shares. Skips (one log line, and the order is
  * taken so it is not read again) an order of type other and one whose run is closed. The rows are written under the run's lock and the order is
  * marked taken after them, so a failed write is tried again and the unique broker fill key stops a second write. Answers the rows written.
  */

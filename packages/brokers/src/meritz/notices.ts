@@ -2,12 +2,15 @@ import type { ISODate } from '@st/core'
 import { BrokerError } from '../errors'
 import { toMyriadths, toShares } from '../numbers'
 import type { OrderNotice } from '../types'
+import { endOf } from './codes'
 import { clean } from './http'
 
 export const MERITZ_WS_URL = 'wss://openapi.imeritz.com:29443/websocket'
 const CHANNEL = 'ohhts_cntg_exst'
 const SUCCESS = '00000'
 const DETAIL_MAX = 300
+/** The `svc_id` of the notice Meritz sends when it ends an unfilled order. */
+const EXPIRY_SVC_ID = 'OVSMEM20004'
 /** The code of a notice that could not be read; the stream keeps its connection for it. */
 export const BAD_NOTICE = 'bad-notice'
 
@@ -49,6 +52,8 @@ function noticeOf(body: Obj): OrderNotice {
   const priceText = field(body, 'aspr_prc')
   const price = priceText === '' ? null : toMyriadths(priceText)
   const filled = toShares(field(body, 'cntg_qty') || '0').shares
+  const reason = field(body, 'rfus_reas')
+  const end = endOf(reason)
   return {
     orderNo,
     originalOrderNo: original === '' || /^0+$/.test(original) ? null : original,
@@ -60,7 +65,8 @@ function noticeOf(body: Obj): OrderNotice {
     price: price === null || price === 0n ? null : price,
     filledShares: filled,
     fillPrice: filled > 0 ? toMyriadths(field(body, 'cntg_prc') || '0') : null,
-    refused: field(body, 'aspr_rfus_reas_code') !== '' || field(body, 'rfus_reas') !== '',
+    refused: field(body, 'aspr_rfus_reas_code') !== '' || (reason !== '' && end === null),
+    expired: field(body, 'svc_id') === EXPIRY_SVC_ID || end === 'expired',
     account: { acno: field(body, 'acno'), asno: field(body, 'asno') },
   }
 }
