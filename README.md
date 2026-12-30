@@ -119,9 +119,10 @@ Telegram line may not go out.
 To recover, see which server is the idle one. If it should not use this database (copied settings,
 say), stop it and give it a database of its own. If it is the right one, stop the other server, then
 restart it: an idle server never takes over by itself. Stop the old server before you start a new
-one when you redeploy. If a running server finds that another one has taken its database, it says
-"This server (...) stopped: another server took database ..." and exits; if a container restarts it,
-it comes up idle while the other one still runs.
+one when you redeploy; the run scripts in `prod_helpers/` print how the server came up as their last
+line, a refused server's idle line included. If a running server finds that another one has taken
+its database, it says "This server (...) stopped: another server took database ..." and exits; if a
+container restarts it, it comes up idle while the other one still runs.
 
 ### With Docker (recommended)
 
