@@ -5,6 +5,7 @@ import type { FetchCalls } from '../../testing/fetchStub';
 import { MOVE_BUCKETS, MOVE_FILLS } from '../../testing/mrMoveFills';
 import { flush } from '../../testing/flush';
 import { byId } from '../../testing/dom';
+import { fillsStubKit } from '../../testing/mrFillsStub';
 
 GlobalRegistrator.register();
 
@@ -22,6 +23,7 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+const { openAllDays, menu } = fillsStubKit(act);
 let stub: FetchCalls;
 let answer = { ok: true, moved: 1, deltaCents: 0 };
 
@@ -51,6 +53,13 @@ describe('MrFillsPanel: move fills', () => {
       root.render(d(LangProvider, null, d(MrFillsPanel, { runId: 7, buckets: MOVE_BUCKETS, onMutated: () => (mutated += 1), ...props })));
     });
     await flush();
+    await openAllDays();
+  }
+
+  /** The Move… item of the fill's menu. */
+  async function move(fillId: number) {
+    await menu(fillId);
+    await click(document.getElementById(`fillMove-${fillId}`));
   }
 
   beforeEach(() => {
@@ -82,9 +91,9 @@ describe('MrFillsPanel: move fills', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('a row has a Move… action that opens the dialog on its bucket with that fill ticked', async () => {
+  it('a row’s menu has a Move… item that opens the dialog on its bucket with that fill ticked', async () => {
     await render();
-    await click(document.getElementById('fillMove-3'));
+    await move(3);
     expect((byId('moveFrom') as HTMLSelectElement).value).toBe('0');
     expect((byId('moveTick-3') as HTMLInputElement).checked).toBe(true);
     expect((byId('moveTick-5') as HTMLInputElement).checked).toBe(false);
@@ -98,7 +107,7 @@ describe('MrFillsPanel: move fills', () => {
 
   it('a move shows the result line, reads the run again only once it is dismissed', async () => {
     await render();
-    await click(document.getElementById('fillMove-3'));
+    await move(3);
     await choose('moveTo', '2');
     await click(byId('moveSubmit'));
     expect(stub.map((c) => [c.method, c.url, c.body])).toEqual([['POST', '/api/mr/runs/7/fills/move', { fillIds: [3], toBucket: 2 }]]);
@@ -116,7 +125,7 @@ describe('MrFillsPanel: move fills', () => {
   it('a move of several fills says how many', async () => {
     answer = { ok: true, moved: 2, deltaCents: 0 };
     await render();
-    await click(document.getElementById('fillMove-3'));
+    await move(3);
     await choose('moveTo', '2');
     await click(byId('moveSubmit'));
     expect(byId('moveResult')?.textContent).toContain('Moved 2 fills from bucket 1 to bucket 3.');
@@ -125,7 +134,7 @@ describe('MrFillsPanel: move fills', () => {
   it('a move that booked cash adds the cash-off wording of an edit', async () => {
     answer = { ok: true, moved: 1, deltaCents: -250 };
     await render();
-    await click(document.getElementById('fillMove-3'));
+    await move(3);
     await choose('moveTo', '2');
     await click(byId('moveSubmit'));
     const text = byId('moveResult')?.textContent ?? '';
@@ -136,6 +145,8 @@ describe('MrFillsPanel: move fills', () => {
   it('offers no move actions without a second bucket to move to', async () => {
     await render({ buckets: [MOVE_BUCKETS[0]] });
     expect(document.getElementById('fillsMove')).toBeNull();
+    await menu(3);
+    expect(document.getElementById('fillEdit-3')).not.toBeNull();
     expect(document.getElementById('fillMove-3')).toBeNull();
     await render({ buckets: undefined });
     expect(document.getElementById('fillsMove')).toBeNull();
@@ -143,8 +154,9 @@ describe('MrFillsPanel: move fills', () => {
 
   it('a closed run offers no Edit, Delete or Move: the fills read as a record', async () => {
     await render({ runClosed: true });
-    expect(document.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('tbody td').length).toBeGreaterThan(0);
     expect(document.getElementById('fillsMove')).toBeNull();
+    expect(document.querySelector('[id^="fillMenu-"]')).toBeNull();
     expect(document.querySelector('[id^="fillMove-"]')).toBeNull();
     expect(document.querySelector('[id^="fillEdit-"]')).toBeNull();
     expect(document.querySelector('[id^="fillDelete-"]')).toBeNull();

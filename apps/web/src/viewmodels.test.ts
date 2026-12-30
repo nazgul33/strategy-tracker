@@ -12,6 +12,7 @@ import {
   myriadthsToUsdText,
   notionalCents,
   orderKindTone,
+  orderPriceText,
   orderReasonText,
   orderStatusTone,
   pnlBadgeTone,
@@ -262,5 +263,15 @@ describe('the buckets a manual buy can use', () => {
 
   test('emptyBucketsOf lists the empty indexes ascending', () => {
     expect(emptyBucketsOf(buckets)).toEqual([0, 3]);
+  });
+});
+
+describe('orderPriceText', () => {
+  test('a market sell has no price', () => {
+    expect(orderPriceText({ kind: 'market_sell', limitPrice: '0' })).toBe('—');
+  });
+
+  test('other kinds show their limit', () => {
+    expect(orderPriceText({ kind: 'sell_loc', limitPrice: '379700' })).toBe('$37.97');
   });
 });

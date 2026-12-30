@@ -18,24 +18,20 @@ import { MrRunAddFillDialog, useMrAddFill } from '../components/mr/RunAddFill';
 import { UploadDialog, type UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { MrRunHeader } from '../components/mr/RunHeader';
 import { NotificationsPanel } from '../components/NotificationsPanel';
-import { MrFillsPanel, MrOrdersPanel } from '../components/mr/RunPanels';
+import { MrOrdersPanel } from '../components/mr/OrdersPanel';
+import { MrFillsPanel } from '../components/mr/RunPanels';
 import { MrRunHistory } from '../components/mr/RunHistory';
 import { MrRunStats } from '../components/mr/RunStats';
-import { MrRunTabBar, type RunTab } from '../components/mr/RunTabs';
+import { MrRunTabBar } from '../components/mr/RunTabs';
+import { useMrRunTabs } from '../components/mr/useRunTabs';
+import { MrFoldCard } from '../components/mr/FoldCard';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
-import { Button, Card, ErrorNote, SectionTitle, Spinner } from '../components/ui';
+import { Button, Card, ErrorNote, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
+import type { MrRunTab } from '../routes';
 
-export function MrRunPage({
-  id,
-  initialTab,
-  highlightNoticeId: deepLinkNoticeId,
-}: {
-  id: number;
-  initialTab?: 'notifications' | 'pending';
-  highlightNoticeId?: number;
-}) {
+export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: number; tab?: MrRunTab; highlightNoticeId?: number }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => api.getRun(id), [id]);
   // A pool, gap or fill changed in another tab shows when this one is looked at again.
@@ -43,11 +39,6 @@ export function MrRunPage({
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
 
-  const [tab, setTab] = useState<RunTab>(initialTab ?? 'orders');
-  // Only the deep-linked visit highlights; the first tab switch drops it for good.
-  const [highlightNoticeId, setHighlightNoticeId] = useState(deepLinkNoticeId);
-  const [panelKey, setPanelKey] = useState(0);
-  const [tabKey, setTabKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showClose, setShowClose] = useState(false);
@@ -55,24 +46,28 @@ export function MrRunPage({
   const [uploadOpen, setUploadOpen] = useState(false);
   // Bumped when something outside the Pending tab changed what waits (an upload, a typed fill, a split answer): its view reads again in place.
   const [pendingKey, setPendingKey] = useState(0);
+  // Bumped when something outside the Orders and Fills tabs may have changed the fills or the orders: the shown list reads again in place.
+  const [fillsKey, setFillsKey] = useState(0);
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
   const mounted = useMounted();
   const addFill = useMrAddFill(reload);
 
-  const selectTab = (next: RunTab) => {
-    setTab(next);
-    setHighlightNoticeId(undefined);
-    setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
-    setTabKey((k) => k + 1);
-    void reload();
-  };
+  const { tab, panelKey, tabKey, rereadPanels, selectTab, goToTab, barRef, markRef } = useMrRunTabs({
+    id,
+    addressTab,
+    highlightNoticeId,
+    shown: data !== undefined,
+    reload,
+    onAddressChange: () => setUploadOpen(false), // a result link in the dialog leads here
+  });
 
   const setStatus = async (status: RunStatus) => {
     setBusyStatus(status);
     setActionError(null);
     try {
       await api.setRunStatus(id, status);
+      if (status === 'closed') setFillsKey((k) => k + 1); // the close cancels the open orders
       await reload();
     } catch (err) {
       setActionError(errorText(err, t));
@@ -125,7 +120,7 @@ export function MrRunPage({
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { setPanelKey((k) => k + 1); setPendingKey((k) => k + 1); return reload(); }} />
+      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { rereadPanels(); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); return reload(); }} />
 
       {broker !== null && (
         // An answered ask leaves its fills in Pending: the open tab reads its view again, in place.
@@ -134,50 +129,63 @@ export function MrRunPage({
 
       <MrRunStats run={run} />
 
-      <Card>
-        <SectionTitle>{t('runDetail.priceHistoryTitle')}</SectionTitle>
+      <MrFoldCard id="chart" title={t('runDetail.priceHistoryTitle')}>
         <MrPriceChart runId={run.id} today={run.today} onLatestClose={setLatestClose} />
-      </Card>
+      </MrFoldCard>
 
-      <Card>
-        <SectionTitle>{t('bucketBoard')}</SectionTitle>
+      <MrFoldCard id="buckets" title={t('bucketBoard')}>
         <MrBucketBoard buckets={run.state.buckets} ages={run.state.ages} />
-      </Card>
+      </MrFoldCard>
 
-      <MrRunTabBar tab={tab} onSelect={selectTab} />
+      <div ref={markRef} aria-hidden="true" style={{ scrollMarginTop: 'var(--topbar-h, 0px)' }} />
+      {/* z-30: under the top bar and a row's menu (40). */}
+      <div ref={barRef} data-testid="mrTabBar" className="sticky top-[var(--topbar-h,0px)] z-30 bg-background py-2">
+        <MrRunTabBar tab={tab} onSelect={selectTab} />
+      </div>
 
-      <Card>
-        {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} />}
-        {tab === 'pending' && (
-          // Keyed on tabKey (a tab click remounts it) but not on panelKey: it reads itself again after each of its actions.
-          <MrPendingReview
-            key={`p${tabKey}`}
-            runId={id}
-            costPpm={run.costPpm}
-            refreshKey={pendingKey}
-            onChanged={() => {
-              setPanelKey((k) => k + 1); // re-read the panelKey-keyed panels and the run
-              void reload();
-            }}
-          />
-        )}
-        {tab === 'fills' && (
-          <MrFillsPanel
-            key={`f${panelKey}`}
-            runId={id}
-            costPpm={run.costPpm}
-            closedIndexes={run.state.closed.map((c) => c.index)}
-            buckets={run.state.buckets}
-            runClosed={runClosed}
-            onMutated={() => {
-              setPanelKey((k) => k + 1);
-              void reload();
-            }}
-          />
-        )}
-        {tab === 'history' && <MrRunHistory closed={run.state.closed} onRecalc={runClosed ? undefined : recalc} />}
-        {tab === 'notifications' && <NotificationsPanel key={`n${panelKey}`} runId={id} highlightId={highlightNoticeId} />}
-      </Card>
+      {/* With a tab in the address, room to bring the bar to the top while the panel is short or still loading. 8rem: a little less
+          than what else is below the bar's top (the bar and its gap, then `main`'s padding and the footer of Layout.tsx).
+          The scroll margin keeps a control focused from the keyboard from stopping behind the top bar and the tab bar. */}
+      <div
+        data-testid="mrTabPanel"
+        className={`[&_:is(a,button,input,select)]:scroll-mt-[calc(var(--topbar-h,0px)+6rem)] ${addressTab === undefined ? '' : 'min-h-[calc(100vh-var(--topbar-h,0px)-8rem)]'}`}
+      >
+        <Card>
+          {tab === 'orders' && <MrOrdersPanel runId={id} runClosed={runClosed} refreshKey={fillsKey} />}
+          {tab === 'pending' && (
+            // Keyed on tabKey (a tab click, or a tab or notice change from the address, remounts it) but not on panelKey: it reads itself again after each of its actions.
+            <MrPendingReview
+              key={`p${tabKey}`}
+              runId={id}
+              costPpm={run.costPpm}
+              refreshKey={pendingKey}
+              onChanged={() => {
+                rereadPanels(); // re-read the panelKey-keyed panels and the run
+                setFillsKey((k) => k + 1); // a press can end after the switch to Fills
+                void reload();
+              }}
+            />
+          )}
+          {tab === 'fills' && (
+            // Keyed on tabKey (a tab click, or a tab or notice change from the address, remounts it) but not on panelKey: a write re-reads it in place, keeping what is open.
+            <MrFillsPanel
+              key={`f${tabKey}`}
+              refreshKey={fillsKey}
+              runId={id}
+              costPpm={run.costPpm}
+              closedIndexes={run.state.closed.map((c) => c.index)}
+              buckets={run.state.buckets}
+              runClosed={runClosed}
+              onMutated={() => {
+                rereadPanels();
+                void reload();
+              }}
+            />
+          )}
+          {tab === 'history' && <MrRunHistory closed={run.state.closed} onRecalc={runClosed ? undefined : recalc} />}
+          {tab === 'notifications' && <NotificationsPanel key={`n${panelKey}`} runId={id} highlightId={highlightNoticeId} />}
+        </Card>
+      </div>
 
       {showClose && (
         <MrCloseRunModal
@@ -212,8 +220,9 @@ export function MrRunPage({
           onStale={() => void reload()}
           onSaved={() => {
             addFill.close();
-            setPanelKey((k) => k + 1);
+            rereadPanels();
             setPendingKey((k) => k + 1);
+            setFillsKey((k) => k + 1);
             void reload();
           }}
         />
@@ -226,10 +235,12 @@ export function MrRunPage({
             setUploadOpen(false);
             if (!uploaded) return;
             // Already on Pending: re-read in place, since a tab switch remounts the view and drops its ticks and picks.
-            if (goToPending && tab !== 'pending') selectTab('pending');
-            else {
-              setPanelKey((k) => k + 1);
+            const inPlace = !goToPending || tab === 'pending';
+            if (goToPending) goToTab('pending');
+            if (inPlace) {
+              rereadPanels();
               setPendingKey((k) => k + 1);
+              setFillsKey((k) => k + 1);
               void reload();
             }
           }}

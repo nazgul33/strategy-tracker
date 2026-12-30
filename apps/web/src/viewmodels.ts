@@ -1,5 +1,6 @@
 import { parseUsd } from '@st/core/money';
 import type { BucketDto, ClosedBucketDto, HeldBucketDto, RunStatus } from './api';
+import { priceUsd } from './format';
 
 /**
  * Presentation logic worth unit testing: bucket cells, badge tones, form
@@ -91,6 +92,11 @@ export function orderStatusTone(status: string): BadgeTone {
   if (status === 'filled') return 'success';
   if (status === 'skipped' || status === 'stale' || status === 'cancelled') return 'neutral';
   return 'warning';
+}
+
+/** '—' for a market sell (it has no price), else `priceUsd(limitPrice)`. */
+export function orderPriceText(o: { kind: string; limitPrice: string }): string {
+  return o.kind === 'market_sell' ? '—' : priceUsd(o.limitPrice);
 }
 
 /** A typed fill is a warning and a seed is information; a screenshot's fill and a broker account's (`capture`, `broker`) were read by a machine. */

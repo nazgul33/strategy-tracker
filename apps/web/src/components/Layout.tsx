@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { setToken } from '../api';
@@ -31,6 +31,32 @@ function isStrategy(active: string): active is NavStrategy {
   return active === 'mr' || active === 'vr' || active === 'ib';
 }
 
+/** Writes the top bar's height to `--topbar-h` on <html>: its rows wrap, so what sticks under it cannot assume one. */
+function useTopbarHeight() {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const header = ref.current!;
+    const root = document.documentElement;
+    const write = () => root.style.setProperty('--topbar-h', `${header.getBoundingClientRect().height}px`);
+    const clear = () => root.style.removeProperty('--topbar-h');
+    write();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', write);
+      return () => {
+        window.removeEventListener('resize', write);
+        clear();
+      };
+    }
+    const observer = new ResizeObserver(write);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      clear();
+    };
+  }, []);
+  return ref;
+}
+
 export function Layout({
   active,
   section,
@@ -42,9 +68,10 @@ export function Layout({
 }) {
   const t = useT();
   const [picking, setPicking] = useState(false);
+  const headerRef = useTopbarHeight();
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
+      <header ref={headerRef} className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <a href="#/dashboard" className="text-base font-bold tracking-tight">
             {t('appName')}

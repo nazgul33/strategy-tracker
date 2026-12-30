@@ -4,6 +4,7 @@ import { TableWrap, Td, Th } from '../components/ui';
 import { useStamp } from '../displayZone';
 import { centsUsd, costPercentText } from '../format';
 import { useT } from '../i18n';
+import { mrRunHash } from '../routes';
 
 export function MrRunsTable({
   runs,
@@ -55,7 +56,7 @@ export function MrRunsTable({
             </Td>
             <Td className="tabular-nums text-muted-foreground">{r.id}</Td>
             <Td>
-              <a href={`#/mr/${r.id}`} className="font-medium text-primary hover:underline">
+              <a href={mrRunHash(r.id)} className="font-medium text-primary hover:underline">
                 {r.name}
               </a>
               <div className="font-mono text-[11px] text-muted-foreground">{r.ticker}</div>

@@ -6,6 +6,7 @@ import type { CreateRunInput } from '../../api.types';
 import { cutLossToPpm, isCutLossText, isGapText, isPercentText } from '../../gaps';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
+import { mrRunHash } from '../../routes';
 import { limitDecimals } from '../../usd';
 import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input } from '../ui';
@@ -83,7 +84,7 @@ export function MrCreateRunForm({
       <div className="space-y-4">
         <div role="status" className="rounded border border-positive/40 bg-positive/10 px-3 py-2 text-sm text-positive">
           {t('runStarted', { id: createdId })}{' '}
-          <a href={`#/mr/${createdId}`} className="font-medium underline" onClick={() => onCreated(createdId)}>
+          <a href={mrRunHash(createdId)} className="font-medium underline" onClick={() => onCreated(createdId)}>
             #{createdId}
           </a>
         </div>

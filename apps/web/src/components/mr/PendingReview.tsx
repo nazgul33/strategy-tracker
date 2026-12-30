@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { ApiError, api } from '../../api';
 import { errorText, isSplitRefusal } from '../../errortext';
 import { useT } from '../../i18n';
+import { mrRunHash } from '../../routes';
 import { useRefreshOnFocus } from '../hooks';
 import { PendingReview } from '../pending/PendingReview';
 import { useKeepAsk } from '../pending/useKeepAsk';
@@ -87,7 +88,7 @@ export function MrPendingReview({ runId, costPpm, refreshKey, onChanged = () => 
   });
   const head = (run: (typeof data.runs)[number]) => (
     <>
-      <a href={`#/mr/${run.runId}`} className="font-medium text-primary hover:underline">
+      <a href={mrRunHash(run.runId)} className="font-medium text-primary hover:underline">
         {run.name}
       </a>
       {run.held !== null && (

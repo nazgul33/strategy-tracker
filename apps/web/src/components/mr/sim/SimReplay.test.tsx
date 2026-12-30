@@ -85,6 +85,16 @@ describe('MrSimReplay', () => {
     expect(text).not.toContain('simSkipStopPreempted');
   });
 
+  it('a planned or skipped market sell shows a dash, not $0.00', async () => {
+    const sell = { kind: 'market_sell', bucketIndex: 0, limitPrice: '0', shares: 3 };
+    const planned: SimDayDto = { ...day, planJson: { orders: [sell], skips: [sell], notices: [] } };
+    await act(async () => {
+      root.render(d(MrSimReplay, { run, days: [planned] }));
+    });
+    const prices = [...container.querySelector('tbody')!.querySelectorAll('tr')].map((tr) => tr.querySelectorAll('td')[2]!.textContent);
+    expect(prices).toEqual(['—', '—']);
+  });
+
   describe('fill labels', () => {
     const fill = { type: 'fill', side: 'sell', bucketIndex: 0, shares: 3, price: '970000', feeCents: 1 } as const;
     const lastDay: SimDayDto = { ...day, id: 2, tradeDate: '2026-01-03' };

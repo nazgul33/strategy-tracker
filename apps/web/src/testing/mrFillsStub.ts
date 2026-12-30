@@ -1,5 +1,5 @@
 import type { act as ReactAct } from 'react';
-import { buttonByText } from './dom';
+import { buttonByText, byId } from './dom';
 import { installFetchStub } from './fetchStub';
 import { flush as flushActs } from './flush';
 import type { FetchCalls } from './fetchStub';
@@ -58,18 +58,38 @@ interface FetchCall {
 /** The FILLS stub and the helpers that read its recorded calls. `act` comes from the test's dynamic react import. */
 export function fillsStubKit(act: typeof ReactAct) {
   let stub: FetchCalls;
-  // The tests set failDelete and delDelta; the DELETE route reads them through getters on every request.
-  const st = { calls: [] as FetchCall[], failDelete: false, failCode: 'not-last', delDelta: 0 /* deltaCents returned by the DELETE stub */ };
+  // The tests set failDelete, delDelta and fills; the routes read them through getters on every request.
+  const st = {
+    calls: [] as FetchCall[],
+    failDelete: false,
+    failCode: 'not-last',
+    delDelta: 0 /* deltaCents returned by the DELETE stub */,
+    fills: FILLS as readonly unknown[] /* what the list answers */,
+    reads: 0 /* how often the list was read */,
+    failList: false /* the list answers 500 */,
+  };
 
   function stubFetch() {
     st.calls = [];
     st.failDelete = false;
     st.failCode = 'not-last';
     st.delDelta = 0;
+    st.fills = FILLS;
+    st.reads = 0;
+    st.failList = false;
     // The DELETE route reads the flags through getters, which the helper
     // re-evaluates on every request — same semantics as the old closures.
     stub = installFetchStub([
-      { url: '/api/mr/runs/7/fills', json: FILLS },
+      {
+        url: '/api/mr/runs/7/fills',
+        get status() {
+          return st.failList ? 500 : 200;
+        },
+        get json() {
+          st.reads += 1;
+          return st.fills;
+        },
+      },
       {
         method: 'DELETE',
         url: '/api/mr/runs/',
@@ -87,7 +107,7 @@ export function fillsStubKit(act: typeof ReactAct) {
   async function flush() {
     await flushActs();
     // Mirror the helper's recorded non-GET calls into the local shape.
-    st.calls = stub.map((c) => ({ method: c.method, url: c.url, body: c.body as Record<string, unknown> }));
+    st.calls = (stub ?? []).map((c) => ({ method: c.method, url: c.url, body: c.body as Record<string, unknown> }));
   }
 
   async function click(el: Element) {
@@ -97,5 +117,15 @@ export function fillsStubKit(act: typeof ReactAct) {
     await flush();
   }
 
-  return { st, stubFetch, flush, button: buttonByText, click };
+  // A test with its own fetch stub uses these two as well: neither records nor waits for a request.
+  async function openAllDays() {
+    const all = byId('mrDaysAll');
+    if (all?.textContent === 'Open all') await act(async () => all.click());
+  }
+
+  async function menu(fillId: number) {
+    await act(async () => document.getElementById(`fillMenu-${fillId}`)!.click());
+  }
+
+  return { st, stubFetch, flush, button: buttonByText, click, openAllDays, menu };
 }

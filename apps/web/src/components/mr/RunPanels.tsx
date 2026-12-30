@@ -1,93 +1,20 @@
-// Tab panels for the run detail page: each one owns its own fetch so tab
-// switches stay cheap and a panel-level failure never blanks the whole page.
+// The run page's Fills tab: its own fetch (a failure never blanks the whole page), what is open in the day groups, and the fill dialogs.
 import { useState } from 'react';
 
 import { api, ApiError, NetworkError, type BucketDto, type FillDto } from '../../api';
 import { useAsync } from '../hooks';
-import { MrFillTable } from './FillTable';
+import { MrDaysAllButton, MrDaysPager, useDayFold } from './DayGroups';
+import { fillDays } from './fillDays';
+import { MrFillTable, useLineFold } from './FillTable';
 import { MrFillDialog } from './FillDialog';
 import { MrMoveFillsDialog, type MovedFills } from './MoveFillsDialog';
 import { MrMoveFillsResult } from './MoveFillsResult';
 import { MrRecalcResultModal, type RecalcResult } from './RecalcSummary';
+import { useListReread } from './useListReread';
 import { PanelState } from '../NotificationsPanel';
-import { MrOrderTable } from './OrderTable';
-import { Button, ErrorNote, Input, Modal, Select, Spinner } from '../ui';
+import { Button, ErrorNote, Modal, Spinner } from '../ui';
 import { useT } from '../../i18n';
 import { errorText } from '../../errortext';
-import { CANCEL_REASONS, enumLabelKey } from '../../viewmodels';
-
-/** A closed run is a record: the server refuses an order cancel, so no Cancel action is offered. */
-export function MrOrdersPanel({ runId, runClosed = false }: { runId: number; runClosed?: boolean }) {
-  const t = useT();
-  const [date, setDate] = useState('');
-  const { data, error, loading, reload } = useAsync(() => api.listOrders(runId, date || undefined), [runId, date]);
-  const [cancelId, setCancelId] = useState<number | null>(null);
-  const [reason, setReason] = useState<string>(CANCEL_REASONS[0]);
-  const [busy, setBusy] = useState(false);
-  const [cancelError, setCancelError] = useState<string | null>(null);
-
-  const submitCancel = async () => {
-    if (cancelId === null) return;
-    setBusy(true);
-    setCancelError(null);
-    try {
-      await api.cancelOrder(runId, cancelId, reason);
-      setCancelId(null);
-      await reload();
-    } catch (err) {
-      // the run closed since the page was read: worded as the closed run, not as a failed cancel
-      setCancelError(err instanceof ApiError && err.code === 'run-closed' ? errorText(err, t) : t('cancelFailed'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          {t('orderFilterDate')}
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        {date !== '' && (
-          <Button onClick={() => setDate('')}>{t('all')}</Button>
-        )}
-      </div>
-      {loading ? (
-        <Spinner />
-      ) : error ? (
-        <PanelState error={error} onRetry={() => void reload()} />
-      ) : (
-        <MrOrderTable orders={data ?? []} onCancel={runClosed ? undefined : setCancelId} />
-      )}
-      {cancelId !== null && (
-        <Modal title={t('cancelOrder')} onClose={() => setCancelId(null)} closeOnEscape={false}>
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            {t('orderColReason')}
-            <Select value={reason} onChange={(e) => setReason(e.target.value)}>
-              {CANCEL_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {t(enumLabelKey('cancelReason', r))}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {cancelError !== null && (
-            <div className="mt-3">
-              <ErrorNote message={cancelError} />
-            </div>
-          )}
-          <div className="mt-4 flex justify-end gap-2">
-            <Button onClick={() => setCancelId(null)}>{t('close')}</Button>
-            <Button variant="danger" busy={busy} onClick={() => void submitCancel()}>
-              {t('cancelOrder')}
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}
 
 export function MrFillsPanel({
   runId,
@@ -95,6 +22,7 @@ export function MrFillsPanel({
   closedIndexes = [],
   buckets = [],
   runClosed = false,
+  refreshKey,
   onMutated,
 }: {
   runId: number;
@@ -105,10 +33,17 @@ export function MrFillsPanel({
   buckets?: BucketDto[];
   /** A closed run is a record: the server refuses every fill write, so the Edit, Delete and Move actions are hidden. */
   runClosed?: boolean;
+  /** A change re-reads the list silently, keeping what is open and shown. */
+  refreshKey?: number;
   onMutated?: () => void;
 }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => api.listFills(runId), [runId]);
+  useListReread(refreshKey, reload);
+  const days = fillDays(data ?? []);
+  const fold = useDayFold(days.map((d) => d.date));
+  const shownDays = days.slice(0, fold.shown);
+  const lines = useLineFold(days);
   const [edit, setEdit] = useState<FillDto | null>(null);
   const [confirmDel, setConfirmDel] = useState<FillDto | null>(null);
   const [busy, setBusy] = useState(false);
@@ -139,7 +74,8 @@ export function MrFillsPanel({
   };
 
   if (loading) return <Spinner />;
-  if (error) return <PanelState error={error} onRetry={() => void reload()} />;
+  // A failed first load has no list to keep.
+  if (error !== undefined && data === undefined) return <PanelState error={error} onRetry={() => void reload()} />;
   const fills = data ?? [];
   // One deletable fill per bucket: the newest (max id) row of that bucket —
   // the server only accepts deleting a bucket's last fill. The list from
@@ -150,20 +86,33 @@ export function MrFillsPanel({
   const canMove = !runClosed && buckets.length > 1 && fills.length > 0;
   return (
     <>
-      {canMove && (
-        <div className="mb-3 flex justify-end">
-          <Button id="fillsMove" onClick={() => setMove({})}>
-            {t('move.open')}
-          </Button>
-        </div>
-      )}
-      <MrFillTable
-        fills={fills}
-        onEdit={runClosed ? undefined : setEdit}
-        deletableIds={deletableIds}
-        onDelete={runClosed ? undefined : (f) => setConfirmDel(f)}
-        onMove={canMove ? (f) => setMove({ bucket: f.bucketIdx, fillId: f.id }) : undefined}
-      />
+      {/* The dialogs stay outside this box: its spacing would push their overlays down. */}
+      <div className="space-y-3">
+        {/* A failed re-read keeps the list it has, below the error. */}
+        {error !== undefined && <PanelState error={error} onRetry={() => void reload()} />}
+        {days.length > 0 && (
+          <div className="flex justify-end gap-2">
+            {canMove && (
+              <Button id="fillsMove" onClick={() => setMove({})}>
+                {t('move.open')}
+              </Button>
+            )}
+            <MrDaysAllButton fold={fold} shownDates={shownDays.map((d) => d.date)} />
+          </div>
+        )}
+        <MrFillTable
+          days={shownDays}
+          isOpen={fold.isOpen}
+          onToggle={fold.toggle}
+          isLineOpen={lines.isLineOpen}
+          onToggleLine={lines.toggleLine}
+          onEdit={runClosed ? undefined : setEdit}
+          deletableIds={deletableIds}
+          onDelete={runClosed ? undefined : (f) => setConfirmDel(f)}
+          onMove={canMove ? (f) => setMove({ bucket: f.bucketIdx, fillId: f.id }) : undefined}
+        />
+        <MrDaysPager fold={fold} all={days.length} />
+      </div>
       {move && (
         <MrMoveFillsDialog
           runId={runId}

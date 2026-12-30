@@ -1336,10 +1336,10 @@ the same four addresses below its own, `/:id` (a run's page), `/pending`, `/visi
 screen a strategy does not have yet shows a "not available yet" page (today only `#/vr/sim`), so it is
 not an address that "is not a page". Each strategy has a Vision review page (`#/mr/vision-review`,
 `#/vr/vision-review`, `#/ib/vision-review`). Mean reversion and Infinite Buying also have a simulation's
-page, `#/mr/sim/:id` and `#/ib/sim/:id`. A query part picks a tab on a run's page:
-`#/mr/:id?tab=pending`, `#/vr/:id?tab=pending` and `#/ib/:id?tab=pending` open a run on its Pending tab,
-and `#/mr/:id?tab=notifications` (with `&notice=N` to point at one notice) opens a mean-reversion run on
-its Alerts tab.
+page, `#/mr/sim/:id` and `#/ib/sim/:id`. A query part picks a tab on a run's page. A mean-reversion
+run takes five: `#/mr/:id?tab=orders`, `?tab=pending`, `?tab=fills`, `?tab=history` and
+`?tab=notifications` (the Alerts tab; `&notice=N` points at one notice). `#/vr/:id?tab=pending` and
+`#/ib/:id?tab=pending` open those runs on their Pending tab.
 
 Any other address is not a page and opens the Dashboard, replacing itself in the address bar by
 `#/dashboard`, so Back still leaves the app's previous page. That covers the flat addresses of the

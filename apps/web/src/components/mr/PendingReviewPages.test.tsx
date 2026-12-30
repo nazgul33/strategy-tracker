@@ -50,7 +50,7 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
     await h.flush();
   };
   const openTab = async () => {
-    await act(async () => root.render(d(MrRunPage, { id: 12, initialTab: 'pending' })));
+    await act(async () => root.render(d(MrRunPage, { id: 12, tab: 'pending' })));
     await h.flush();
   };
 

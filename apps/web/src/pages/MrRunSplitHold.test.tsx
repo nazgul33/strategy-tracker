@@ -2,12 +2,14 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { byId } from '../testing/dom';
+import { buttonByText, byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
+import { MrRunHost } from '../testing/mrRunHost';
 import { RUN, runDetailRoutes } from '../testing/runDetail';
 import { SPLIT_DAY, SPLIT_HELD, splitAnswer, splitRoute } from '../testing/runSplits';
+import { countGets } from '../testing/upload';
 
 GlobalRegistrator.register();
 
@@ -43,7 +45,7 @@ describe('MrRunPage split hold', () => {
         return RUN;
       }),
     ]);
-    await act(async () => root.render(d(MrRunPage, { id: 1 })));
+    await act(async () => root.render(d(MrRunHost, { page: MrRunPage, id: 1 })));
     await flush();
   };
 
@@ -58,6 +60,7 @@ describe('MrRunPage split hold', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
+    window.location.hash = '';
   });
 
   it('shows the banner of a held run between the actions and the stats, with the run page still there', async () => {
@@ -78,5 +81,15 @@ describe('MrRunPage split hold', () => {
       'POST', '/api/runs/1/split-answers', { effectiveOn: SPLIT_DAY, kind: 'none', sharesBefore: 45 },
     ]);
     expect(runGets).toBeGreaterThan(before);
+  });
+
+  it('an answer given on the Fills tab reads the list again', async () => {
+    await mount();
+    await act(async () => buttonByText('Fills').click());
+    await flush();
+    const fillGets = countGets('/api/mr/runs/1/fills');
+    await act(async () => byId('splitHoldNone')!.click());
+    await flush();
+    expect(fillGets()).toBe(1);
   });
 });

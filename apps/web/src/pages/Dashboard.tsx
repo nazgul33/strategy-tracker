@@ -9,6 +9,7 @@ import { readPriceUsd } from '../components/pending/pendingText';
 import { Badge, Button, Card, EmptyNote, ErrorNote, Spinner, TableWrap, Td, Th } from '../components/ui';
 import { centsUsd, isoDate } from '../format';
 import { useT } from '../i18n';
+import { mrRunHash } from '../routes';
 import { enumLabelKey, runStatusTone } from '../viewmodels';
 
 function CloseCell({ row }: { row: DashboardRowDto }) {
@@ -42,7 +43,7 @@ interface StrategyView {
 }
 
 const STRATEGY_VIEW: Record<DashboardStrategy, StrategyView> = {
-  'mean-reversion': { title: 'dash.strategyMr', cashCol: 'dash.colCash', runHref: (id) => `#/mr/${id}`, waitingHref: () => '#/mr/pending' },
+  'mean-reversion': { title: 'dash.strategyMr', cashCol: 'dash.colCash', runHref: (id) => mrRunHash(id), waitingHref: () => '#/mr/pending' },
   'value-rebalancing': {
     title: 'dash.strategyVr',
     cashCol: 'dash.colPool',

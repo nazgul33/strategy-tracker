@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
+import { MrRunHost } from '../testing/mrRunHost';
 import { RUN_WITH_HISTORY, SUB_ROUTES, buttonByText, runDetailHelpers } from '../testing/runDetail';
 import type { Post } from '../testing/runDetail';
 
@@ -83,7 +84,7 @@ describe('MrRunPage history recalc error handling', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(d(MrRunPage, { id: 1 })));
+    await act(async () => root.render(d(MrRunHost, { page: MrRunPage, id: 1 })));
     await flush();
     await act(async () => {
       buttonByText('History').click();
@@ -95,6 +96,7 @@ describe('MrRunPage history recalc error handling', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
+    window.location.hash = '';
   });
 
   it('shows the localized recalc error and clears it on the next successful recalc', async () => {
@@ -126,7 +128,7 @@ describe('MrRunPage recalc result popup', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(d(MrRunPage, { id: 1 })));
+    await act(async () => root.render(d(MrRunHost, { page: MrRunPage, id: 1 })));
     await flush();
     await act(async () => {
       buttonByText('History').click();
@@ -138,6 +140,7 @@ describe('MrRunPage recalc result popup', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
+    window.location.hash = '';
   });
 
   const popup = () => document.querySelector('[data-testid="recalcResult"]');
