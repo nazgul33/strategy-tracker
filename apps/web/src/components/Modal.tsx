@@ -57,6 +57,12 @@ function captureOpener(active: HTMLElement | null): { raw: HTMLElement | null; b
   return { raw: active, back };
 }
 
+/** A sticky bar's scroll margin would move the page to an opener that is already on screen; any part cut off counts as off it. */
+function inViewport(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  return r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+}
+
 /** Simple fixed-overlay modal used by the dialogs (pool edit, new run); `wide` makes room for side-by-side content.
  * Traps focus inside the panel, closes on Escape unless `closeOnEscape` is off, and returns focus to its opener.
  * `dismissible={false}` turns off the backdrop, the ✕ and Escape together (work in flight).
@@ -135,7 +141,7 @@ export function Modal({
       // A dead chain end gets nothing: focusing a detached node would drop
       // focus to <body> for no reason.
       const target = wanted && wanted.isConnected && !wanted.matches(':disabled') ? wanted : raw && raw.isConnected ? raw : opener.back;
-      if (target && target.isConnected) target.focus();
+      if (target && target.isConnected) target.focus(inViewport(target) ? { preventScroll: true } : undefined);
     };
   }, []);
 

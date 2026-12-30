@@ -57,6 +57,41 @@ describe('Modal focus behaviour', () => {
     expect(document.querySelector('[role="dialog"]')!.className.split(' ')).toContain('!m-0');
   });
 
+  // happy-dom does no layout: the opener's place is stubbed, and how it is given focus back is recorded.
+  const closeWithOpenerAt = async (place: { top: number; bottom: number; left?: number; right?: number }) => {
+    await show();
+    const opener = byId('opener');
+    opener.getBoundingClientRect = () => ({ left: 10, right: 60, ...place }) as DOMRect;
+    const given: (FocusOptions | undefined)[] = [];
+    const focusOpener = opener.focus.bind(opener);
+    opener.focus = (options) => {
+      given.push(options);
+      focusOpener(options);
+    };
+    await click(headerClose(topPanel()));
+    expect(document.activeElement).toBe(opener);
+    return given;
+  };
+
+  it('closing a dialog returns focus without scrolling when its opener is in view', async () => {
+    expect(await closeWithOpenerAt({ top: 149, bottom: 173 })).toEqual([{ preventScroll: true }]);
+    // Touching the edges is still inside.
+    expect(await closeWithOpenerAt({ top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth })).toEqual([{ preventScroll: true }]);
+  });
+
+  it('closing a dialog lets the browser scroll to an opener that is out of view', async () => {
+    const [h, w] = [window.innerHeight, window.innerWidth];
+    for (const place of [
+      { top: -30, bottom: -6 }, // above
+      { top: h - 10, bottom: h + 14 }, // cut off at the bottom
+      { top: -5, bottom: 19 }, // at the top
+      { top: 149, bottom: 173, left: -5, right: 45 }, // at the left
+      { top: 149, bottom: 173, left: w - 20, right: w + 30 }, // at the right
+    ]) {
+      expect(await closeWithOpenerAt(place)).toEqual([undefined]);
+    }
+  });
+
   it('leaves focus alone when the opener is gone', async () => {
     await show({ dropOpenerWhenOpen: true });
     expect(document.getElementById('opener')).toBeNull();
