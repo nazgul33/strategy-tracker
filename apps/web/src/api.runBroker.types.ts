@@ -48,6 +48,8 @@ export interface RunBrokerDto {
   account: { id: number; nickname: string; platform: string; accountLast4: string };
   level: 'manual' | 'semi' | 'full';
   live: 'up' | 'down' | 'off';
+  /** The panel's day, as the server worked it out. */
+  day: string;
   orders: BrokerOrderDto[];
   reservations: BrokerReservationDto[];
   asks: BrokerAskDto[];

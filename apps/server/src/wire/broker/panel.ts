@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { IntakeDeps } from '../../domain/broker/intake'
-import type { BrokerAccountRepo, BrokerFillRepo, BrokerOrderRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
+import type { BrokerAccountRepo, BrokerFillRepo, BrokerOrderRepo, BrokerOrderRow, RunBrokerRepo } from '../../domain/broker/repo-types'
 import { answerRoute, candidatesFor, candidatesIn, type AnswerOutcome } from '../../domain/broker/routing'
 import { toAskWire, toOrderWire, toReservationWire, type RunBrokerWire } from '../../domain/broker/run-broker-wire'
 import type { BrokerNotices } from './notices'
@@ -28,6 +28,10 @@ export interface BrokerPanel {
   routeInfo(orderId: number): Promise<{ orderNo: string; ticker: string; runs: { id: number; name: string }[] } | null>
 }
 
+/** By trading day, then by the moment placed (a row without one after those that have one), then by id. */
+const byDayThenPlaced = (a: BrokerOrderRow, b: BrokerOrderRow): number =>
+  a.tradeDate.localeCompare(b.tradeDate) || (a.placedAt ?? Number.MAX_SAFE_INTEGER) - (b.placedAt ?? Number.MAX_SAFE_INTEGER) || a.id - b.id
+
 export function makeBrokerPanel(deps: {
   repos: PanelRepos; intake: IntakeDeps; notices: BrokerNotices; liveState: (accountId: number) => 'up' | 'down' | 'off'; panelDay: () => ISODate
   /** Asked for the run's account before its live state is read, so a panel opened first sees the connection; it never rejects. */
@@ -53,6 +57,7 @@ export function makeBrokerPanel(deps: {
       const loose = run.status === 'closed' ? [] : (await repos.brokerOrderRepo.unroutedFor(link.accountId, run.ticker, day))
         .filter((row) => candidatesIn(runs, row.ticker, row.tradeDate).some((c) => c.runId === runId)).map((row) => ({ row, unrouted: true }))
       const rows = [...own, ...loose].sort((a, b) => a.row.id - b.row.id)
+      const orders = rows.filter((r) => r.row.kind === 'order').sort((a, b) => byDayThenPlaced(a.row, b.row))
       const asks: RunBrokerWire['asks'] = []
       if (run.status !== 'closed') {
         for (const ask of await repos.brokerOrderRepo.asksFor(link.accountId, run.ticker)) {
@@ -63,8 +68,8 @@ export function makeBrokerPanel(deps: {
       return {
         broker: {
           account: { id: link.accountId, nickname: account.nickname, platform: account.platform, accountLast4: account.accountLast4 },
-          level: link.level, live: deps.liveState(link.accountId),
-          orders: rows.filter((r) => r.row.kind === 'order').map((r) => toOrderWire(r.row, r.unrouted)),
+          level: link.level, live: deps.liveState(link.accountId), day,
+          orders: orders.map((r) => toOrderWire(r.row, r.unrouted)),
           reservations: rows.filter((r) => r.row.kind === 'reservation').map((r) => toReservationWire(r.row, r.unrouted)),
           asks,
         },

@@ -39,7 +39,13 @@ describeIf('db broker evidence lookup', () => {
     expect(out.get(id)).toEqual(brokerEvidenceOf({ brokerFillId: id, side: 'buy', filledOn: DAY, type: 'loc', price: 200_000n, shares: 3, orderTime: '09:40:05' }))
   })
 
-  test('the New York day of a late execution is the day before its UTC date', async () => {
+  test("the evidence of a fill is dated by its order's trade date", async () => {
+    // 20:30 New York on Friday 12-18, an order of the session of 12-21
+    const id = await fill({ tradeDate: '2026-12-21', brokerOrderDate: '2026-12-21' }, '2026-12-19T01:30:00Z')
+    expect((await repos.brokerEvidenceRepo.forFills([id])).get(id)!.filledOn).toBe('2026-12-21')
+  })
+
+  test('a late execution whose UTC date is the next day keeps the day of its order', async () => {
     const id = await fill({}, '2026-12-19T01:10:00Z')
     expect((await repos.brokerEvidenceRepo.forFills([id])).get(id)!.filledOn).toBe(DAY)
   })

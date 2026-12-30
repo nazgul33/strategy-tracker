@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
-  compactOf, isoOf, orderKindOf, orderStatusOf, orderTypeOf, reservationKindOf, reservationTypeOf, sideOf, submitAtOf,
+  compactOf, endOf, isoOf, orderKindOf, orderStatusOf, orderTypeOf, reservationKindOf, reservationTypeOf, sideOf, submitAtOf,
 } from '../src/meritz/codes'
 
 function thrown(fn: () => unknown): unknown {
@@ -41,14 +41,29 @@ test('submitAtOf: 0 open, 1 close-10, 2 close-30, 3 open+30, others other', () =
   for (const [code, want] of table) expect(submitAtOf(code)).toBe(want as never)
 })
 
+test('endOf reads the end texts, trimmed and in any letter case', () => {
+  expect(endOf('Done for day')).toBe('expired')
+  expect(endOf('Market is closed')).toBe('expired')
+  expect(endOf(' market IS closed ')).toBe('expired')
+  expect(endOf(' DONE FOR DAY ')).toBe('expired')
+  expect(endOf('Client canceled the order')).toBe('cancelled')
+  expect(endOf('client canceled the order')).toBe('cancelled')
+  for (const other of ['', 'Not enough orderable amount', 'Done', 'Done for day.', 'Broker Rejected: The current time does not support this order type.']) expect(endOf(other)).toBeNull()
+})
+
 test('orderStatusOf: one case per rule, in order; a 0/0 row is open', () => {
-  const cases: [stat: string, shares: number, filled: number, cancelled: number, status: string][] = [
-    ['1', 10, 0, 0, 'refused'], ['2', 10, 0, 0, 'refused'], ['4', 10, 0, 0, 'refused'], ['3', 10, 0, 0, 'cancelled'], ['3', 10, 4, 0, 'cancelled'],
-    ['0', 10, 4, 6, 'cancelled'], ['0', 10, 10, 0, 'filled'], ['0', 10, 4, 0, 'partly'], ['0', 10, 0, 0, 'open'],
-    ['0', 0, 0, 0, 'open'], ['1', 0, 0, 0, 'refused'], ['3', 0, 0, 0, 'cancelled'], ['0', 0, 0, 5, 'cancelled'],
+  const cases: [stat: string, shares: number, filled: number, cancelled: number, reason: string, status: string][] = [
+    ['1', 10, 0, 0, '', 'refused'], ['2', 10, 0, 0, '', 'refused'], ['4', 10, 0, 0, '', 'refused'], ['3', 10, 0, 0, '', 'cancelled'], ['3', 10, 4, 0, '', 'cancelled'],
+    ['0', 10, 4, 6, '', 'cancelled'], ['0', 10, 10, 0, '', 'filled'], ['0', 10, 4, 0, '', 'partly'], ['0', 10, 0, 0, '', 'open'],
+    ['0', 0, 0, 0, '', 'open'], ['1', 0, 0, 0, '', 'refused'], ['3', 0, 0, 0, '', 'cancelled'], ['0', 0, 0, 5, '', 'cancelled'],
+    ['0', 10, 0, 0, 'Done for day', 'expired'], ['0', 10, 4, 0, 'Done for day', 'expired'], ['0', 10, 10, 0, 'Done for day', 'filled'],
+    ['1', 10, 0, 0, 'Done for day', 'refused'], ['3', 10, 0, 0, 'Done for day', 'cancelled'], ['0', 10, 4, 6, 'Done for day', 'cancelled'],
+    ['0', 10, 0, 0, 'Client canceled the order', 'open'], ['0', 10, 0, 0, 'Not enough orderable amount', 'open'],
+    ['0', 10, 0, 0, 'Market is closed', 'expired'], ['0', 10, 10, 0, 'Market is closed', 'filled'],
+    ['1', 10, 0, 0, 'Broker Rejected: The current time does not support this order type.', 'refused'],
   ]
-  for (const [stat, shares, filled, cancelled, status] of cases) {
-    const row = { stat, shares, filled, cancelled }
+  for (const [stat, shares, filled, cancelled, reason, status] of cases) {
+    const row = { stat, shares, filled, cancelled, reason }
     expect([row, orderStatusOf(row)]).toEqual([row, status as never])
   }
 })

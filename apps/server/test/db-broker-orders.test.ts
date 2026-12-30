@@ -102,7 +102,7 @@ describeIf('db broker orders, fills and run links', () => {
     expect((await repos.brokerOrderRepo.liveReservations(a, DAY)).map((r) => r.id)).toEqual([res])
   })
 
-  test('unroutedFor lists the rows of the ticker that no run owns yet, of the day or not final', async () => {
+  test('unroutedFor lists the rows of the ticker that no run owns yet, of the day or later, or not final', async () => {
     const a = await account()
     const run = await mrRun()
     const wait = await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '1', route: 'wait' }))
@@ -117,6 +117,28 @@ describeIf('db broker orders, fills and run links', () => {
     await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '8', route: 'run', runId: run }))
     await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '9', ticker: 'TQQQ', route: 'wait' }))
     expect((await repos.brokerOrderRepo.unroutedFor(a, 'SOXL', DAY)).map((r) => r.id)).toEqual([wait, none, oldOpen, res])
+  })
+
+  /** Final orders dated the day before `DAY`, `DAY` and the next trading day, then an open one dated the day before. */
+  const aroundDay = async (accountId: number, over: Partial<NewBrokerOrder>) => {
+    const ids: number[] = []
+    for (const [i, date] of ['2026-12-17', DAY, '2026-12-21', '2026-12-17'].entries()) {
+      ids.push(await repos.brokerOrderRepo.insert(order(accountId, { ...over, brokerOrderNo: String(i + 1), tradeDate: date, brokerOrderDate: date })))
+    }
+    for (const id of ids.slice(0, 3)) await repos.brokerOrderRepo.update(id, { final: true })
+    return ids
+  }
+
+  test('forRun lists a final order dated after the day asked, and still leaves out a final order dated before it', async () => {
+    const run = await mrRun()
+    const [, asked, next, open] = await aroundDay(await account(), { runId: run, route: 'run' })
+    expect((await repos.brokerOrderRepo.forRun(run, DAY)).map((r) => r.id)).toEqual([asked!, next!, open!])
+  })
+
+  test('unroutedFor lists a final order dated after the day asked, and still leaves out a final order dated before it', async () => {
+    const a = await account()
+    const [, asked, next, open] = await aroundDay(a, { route: 'none' })
+    expect((await repos.brokerOrderRepo.unroutedFor(a, 'SOXL', DAY)).map((r) => r.id)).toEqual([asked!, next!, open!])
   })
 
   test('byNumberOnDates finds the orders of one number on the given order dates only', async () => {

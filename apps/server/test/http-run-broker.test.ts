@@ -6,7 +6,7 @@ import type { BrokerPanel } from '../src/wire/broker/panel'
 import { json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 const WIRE: RunBrokerWire = {
-  account: { id: 1, nickname: 'main', platform: 'meritz', accountLast4: '1234' }, level: 'manual', live: 'up',
+  account: { id: 1, nickname: 'main', platform: 'meritz', accountLast4: '1234' }, level: 'manual', live: 'up', day: '2026-12-21',
   orders: [{ id: 5, brokerOrderNo: '0001', tradeDate: '2026-12-21', side: 'buy', type: 'limit', price: 200000n, shares: 3, filledShares: 0, status: 'open', origin: 'owner', placedAt: '2026-12-21 14:30:00', unrouted: false }],
   reservations: [], asks: [],
 }

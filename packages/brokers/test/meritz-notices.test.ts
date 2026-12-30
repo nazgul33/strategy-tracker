@@ -27,7 +27,7 @@ test('the subscribe frame is exact', () => {
 test('the accept sample parses with a leading-dot price and no fill', () => {
   expect(notice(frame(ACCEPT_BODY))).toEqual({
     orderNo: '1741315', originalOrderNo: null, orderDate: '2026-10-14', kind: 'new', ticker: 'TGL', side: 'sell',
-    shares: 1, price: 6_880n, filledShares: 0, fillPrice: null, refused: false, account: { acno: '12345678', asno: '01' },
+    shares: 1, price: 6_880n, filledShares: 0, fillPrice: null, refused: false, expired: false, account: { acno: '12345678', asno: '01' },
   })
 })
 
@@ -47,6 +47,28 @@ test('a refusal, a market price and a ticker from iscd', () => {
   expect(notice(frame({ ...ACCEPT_BODY, rfus_reas: 'no funds' })).refused).toBe(true)
   expect(notice(frame({ ...ACCEPT_BODY, aspr_prc: '0' })).price).toBeNull()
   expect(notice(frame({ ...ACCEPT_BODY, symb: '' })).ticker).toBe('TGL')
+})
+
+const INTC = { iscd: 'INTC.OQ', symb: 'INTC', deal_cls_code: '2', tlms_aspr_qty: '1', cntg_prc: '0', cntg_qty: '0' }
+const NEW_BODY = { ...ACCEPT_BODY, ...INTC, svc_id: 'OVSMEM20001', oder_date: '20261229', oder_no: '639951', orgl_oder_no: '0', mbcr_oder_time: '100503000', rctf_cncl_cls_code: '1', aspr_prc: '30', aspr_cond_clcd: '8', rfus_reas: '' }
+const CANCEL_BODY = { ...NEW_BODY, svc_id: 'OVSMEM20003', oder_no: '639968', orgl_oder_no: '639951', mbcr_oder_time: '100506000', rctf_cncl_cls_code: '3', rfus_reas: 'Client canceled the order' }
+const DONE_BODY = { ...NEW_BODY, svc_id: 'OVSMEM20004', oder_date: '20261228', oder_no: '620794', mbcr_oder_time: '074725000', aspr_prc: '55', aspr_cond_clcd: '0', rfus_reas: 'Done for day' }
+
+test('the recorded new, cancel and done-for-day notices: none is refused, only the last is expired', () => {
+  expect(notice(frame(NEW_BODY))).toMatchObject({ orderNo: '639951', kind: 'new', refused: false, expired: false, orderDate: '2026-12-29' })
+  expect(notice(frame(CANCEL_BODY))).toMatchObject({ orderNo: '639968', originalOrderNo: '639951', kind: 'cancel', refused: false, expired: false })
+  expect(notice(frame(DONE_BODY))).toMatchObject({ orderNo: '620794', kind: 'new', refused: false, expired: true, orderDate: '2026-12-28', price: 550_000n })
+})
+
+test('expired follows the service id or the text; refused follows the reason code or any other text', () => {
+  expect(notice(frame({ ...DONE_BODY, rfus_reas: '' })).expired).toBe(true)
+  expect(notice(frame({ ...DONE_BODY, svc_id: 'OVSMEM20001', rfus_reas: ' done for day ' }))).toMatchObject({ expired: true, refused: false })
+  expect(notice(frame({ ...DONE_BODY, aspr_rfus_reas_code: '0123' }))).toMatchObject({ expired: true, refused: true })
+  expect(notice(frame({ ...NEW_BODY, rfus_reas: 'no funds' }))).toMatchObject({ expired: false, refused: true })
+  expect(notice(frame({ ...NEW_BODY, rfus_reas: 'Market is closed' }))).toMatchObject({ expired: true, refused: false })
+  expect(notice(frame({ ...NEW_BODY, rfus_reas: 'Broker Rejected: The current time does not support this order type.' }))).toMatchObject({ expired: false, refused: true })
+  const { svc_id: _gone, ...noService } = NEW_BODY
+  expect(notice(frame(noService))).toMatchObject({ expired: false, refused: false })
 })
 
 test('an ack, an error and empty frames', () => {

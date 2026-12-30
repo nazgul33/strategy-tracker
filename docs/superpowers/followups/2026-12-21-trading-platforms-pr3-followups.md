@@ -15,14 +15,14 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - Whether reservation daily orders show in the reads and notices, and how they are recognised (`parent_id` is set only when exactly one live reservation matches).
 - `rsev_acpt_srno` against `oder_rsev_mst_no`, and `rsev_qty` against `odqt`.
 - Modify handling (decision 10): a confirmed modify makes its target final as `cancelled` and is stored as a new order with `original_order_no`.
-- The trade date is the New York day of the placed time, so an order placed for a later session than its placed day would read as expired with no fills; confirm on the account whether Meritz accepts such orders outside reservations.
+- The trade date is the New York day of the placed time, so an order placed for a later session than its placed day would read as expired with no fills; confirm on the account whether Meritz accepts such orders outside reservations. (Superseded by `docs/superpowers/specs/2026-12-29-meritz-order-ends-design.md`: the trade date is Meritz's order date.)
 - Meritz identifies an order by order date and number; whether a number is unique across days is undocumented. The guard treats an exact match on an adjacent date as one order.
 - Whether a Meritz fee of exactly 0 at fill time is real (a zero-commission account) or not yet computed.
 - The WebSocket session limit per app key, and whether the server sends heartbeats.
 
 ## Known limits
 - `other` (VWAP, TWAP), fractional and closed-run orders are not taken in: the intake logs one line and marks the order taken; the panel still shows it.
-- An order placed after 20:00 New York gets that day as its trade date.
+- An order placed after 20:00 New York gets that day as its trade date. (Superseded by `docs/superpowers/specs/2026-12-29-meritz-order-ends-design.md`: the trade date is Meritz's order date, its trading day.)
 - Candidate runs are worked out again at answer time, so a run closed after the ask went out is no longer offered, and an answer for it is stale.
 - The notice stream has no ping, idle watch or connect timeout, so a silent connection still shows `up`; the REST sweeps stay the source of truth.
 - A final order whose stored executions fall short of its filled shares stays untaken and retries on every sync, with one log line each, until they match.
@@ -32,7 +32,7 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - A sync does not take the run lock, so a count that rises in the moment between `takeIn`'s check under the lock and `markTaken` is taken at the old count with no warning; conditioning `markTaken` on the count read under the lock would close it.
 - The ask already sent keeps the share count it was sent with when an untaken order's count later rises; the answer books the new count.
 - The late-fill warning ("book them by hand") also goes out for Personal, no-run and closed-run orders, where it does not fit.
-- Every unfinished order expires at 20:00 New York (the owner's "slack plus warning" ruling, final review Important 1), so the fills of a partly filled at-the-close order reach Pending at the 20:10 sweep, not at 16:20; a filled order is final at once.
+- Every unfinished order expires at 20:00 New York (the owner's "slack plus warning" ruling, final review Important 1), so the fills of a partly filled at-the-close order reach Pending at the 20:10 sweep, not at 16:20; a filled order is final at once. (Superseded by `docs/superpowers/specs/2026-12-29-meritz-order-ends-design.md`: an end Meritz shows comes first, and 20:00 is the backstop.)
 
 ## Found by the e2e story
 - `makeBrokerWiring` gave the panel the wall clock's New York day, so `forRun` hid a final order of the injected clock's day; the wiring now derives it from its `now` (the same in production).

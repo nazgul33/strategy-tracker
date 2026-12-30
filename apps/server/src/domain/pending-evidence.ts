@@ -7,7 +7,7 @@ export type BrokerOrderKind = 'limit' | 'market' | 'loc' | 'moc' | 'loo' | 'moo'
 export interface BrokerEvidence {
   brokerFillId: number
   side: 'buy' | 'sell'
-  /** The New York day of the execution. */
+  /** The trade date of the fill's order. */
   filledOn: ISODate
   /** `brokerOrderTypeText(side, type)`. */
   orderType: string

@@ -27,7 +27,7 @@ export function brokerAsk(over: Partial<BrokerAskDto> = {}): BrokerAskDto {
 export function runBroker(over: Partial<RunBrokerDto> = {}): RunBrokerDto {
   return {
     account: { id: 3, nickname: 'Main US', platform: 'meritz', accountLast4: '7801' },
-    level: 'manual', live: 'off', orders: [], reservations: [], asks: [], ...over,
+    level: 'manual', live: 'off', day: '2026-12-18', orders: [], reservations: [], asks: [], ...over,
   };
 }
 

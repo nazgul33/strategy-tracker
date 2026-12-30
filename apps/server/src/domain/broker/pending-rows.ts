@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import { centsFromUsd } from '@st/core'
-import { etClock, todayEt } from '../ny-time'
+import { etClock } from '../ny-time'
 import { brokerOrderTypeText, type BrokerOrderKind } from '../pending-evidence'
 import type { NewPending } from '../repo-types'
 import type { NewIbPending } from '../ib/repo-types-pending'
@@ -15,15 +15,13 @@ export function feeKnown(order: Pick<BrokerOrderRow, 'fee' | 'feeShares' | 'fill
   return order.fee !== null && order.feeShares === order.filledShares
 }
 
-/** One group per price and New York day, in the order of the first fill of each; the shares of a group are summed. */
+/** One group per price, in the order of the first fill of each, the shares summed; every group is dated by the order's trade date. */
 export function groupFills(order: BrokerOrderRow, fills: readonly BrokerFillRow[]): FillGroup[] {
-  const groups = new Map<string, FillGroup>()
+  const groups = new Map<bigint, FillGroup>()
   for (const f of fills) {
-    const filledOn = todayEt(new Date(f.filledAt))
-    const key = `${filledOn}|${f.price}`
-    const g = groups.get(key)
+    const g = groups.get(f.price)
     if (g) g.shares += f.shares
-    else groups.set(key, { firstFillId: f.id, side: order.side, shares: f.shares, price: f.price, filledOn, feeCents: null })
+    else groups.set(f.price, { firstFillId: f.id, side: order.side, shares: f.shares, price: f.price, filledOn: order.tradeDate, feeCents: null })
   }
   const out = [...groups.values()]
   if (feeKnown(order)) out.forEach((g, i) => { g.feeCents = i === 0 ? centsFromUsd(order.fee!) : 0 })
