@@ -72,6 +72,8 @@ export function handOnlyText(t: Translate, why: HandOnlyWire, s?: ViewSideWire):
 
 /** Why a box is greyed (D5), or hand only (D13); null for a box any button may tick. `leftOn`: the left box of the side's line is ticked. */
 export function sideReason(t: Translate, s: ViewSideWire, place: Place, leftOn: boolean): string | null {
+  // An account row's date is its order's trading day, so it waits for that day: editing it would book the fill a day early.
+  if (s.disabled === 'after-today' && s.source === 'broker') return t('pendingView.off.afterTodayAccount', { date: s.filledOn });
   if (s.disabled !== null) return t(`pendingView.off.${camel(s.disabled)}`, { n: bucketNo(s) });
   if (place === 'right' && s.notAlone !== null && !leftOn) return t('pendingView.off.notLastAlone', { n: bucketNo(s) });
   return s.handOnly === null ? null : handOnlyText(t, s.handOnly, s);

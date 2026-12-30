@@ -20,6 +20,8 @@ services:
   app:
     build: .
     restart: unless-stopped
+    # the shutdown waits for a screenshot read in flight and closes the database; Docker's default is 10 seconds
+    stop_grace_period: 60s
     environment:
       PORT: "8080"
       DATABASE_URL: mysql://${MARIADB_USER:-st_app}:${MARIADB_PASSWORD}@${MARIADB_HOST:-db}:${MARIADB_PORT}/${MARIADB_DATABASE:-st_db}

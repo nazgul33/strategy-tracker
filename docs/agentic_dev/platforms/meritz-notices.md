@@ -15,10 +15,12 @@ There is one address, `MERITZ_WS_URL` (`wss://openapi.imeritz.com:29443/websocke
 - `deal_cls_code` `1` is `sell`, `2` is `buy`, anything else null; the ticker is `symb`, else `iscd` before its last dot.
 - `aspr_prc` goes through `toMyriadths` (a leading dot reads: `.688` is `6_880n`); an empty or zero price is null. `tlms_aspr_qty` is the shares.
 - `cntg_qty` is this event's filled shares (not cumulative) and `cntg_prc` its price, read only when the shares are above 0.
-- `refused` is true when `aspr_rfus_reas_code` or `rfus_reas` is not empty.
+- `svc_id` names the event: `OVSMEM20001` new, `OVSMEM20002` modify (not recorded), `OVSMEM20003` cancel, `OVSMEM20004` done for day; other ids exist: `OVSMEM20007` on the fill sample. `kind` is read from `rctf_cncl_cls_code`, not from it.
+- `expired` is true when `svc_id` is `OVSMEM20004` or `endOf` reads `rfus_reas` as `expired` ([Meritz's end texts](meritz-orders.md#the-status-of-an-order)).
+- `refused` is true when `aspr_rfus_reas_code` is not empty, or `rfus_reas` is not empty and is not an end text (`endOf` gives null).
 - `acno` and `asno` go into `account`; `acnm` (the holder's name) is never read.
 A notice has no execution number and no fee; the executions come from the REST read.
-- Code: `packages/brokers/src/meritz/notices.ts` (`parseNoticeFrame`, `NoticeFrame`, `BAD_NOTICE`)
+- Code: `packages/brokers/src/meritz/notices.ts` (`parseNoticeFrame`, `NoticeFrame`, `BAD_NOTICE`), `packages/brokers/src/meritz/codes.ts` (`endOf`)
 - Tests: `packages/brokers/test/meritz-notices.test.ts`
 
 ## The stream reconnects until it is closed
@@ -43,6 +45,6 @@ No REST read returns the account number; only a notice's `acno` and `asno` do. `
 
 ## Known limits
 - No ping, idle watch or connect timeout: a connection that stays open but silent is not noticed; the REST sweeps catch what it misses ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
-- A notice has no cumulative filled shares, no execution number and no fee, and a refused or cancelled notice has no recorded sample, so `refused` follows the two reason fields as the documentation describes them ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- A notice has no cumulative filled shares, no execution number and no fee. A cancel notice and an expiry notice are recorded, a refusal notice is not, so how `refused` reads the two reason fields for a real refusal is unmeasured ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
 - The number of sessions per app key, where `WSC00110` arrives (top level or in an ack header; both are read), and whether the server sends its own heartbeat are not documented ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
 - The account check compares only the first notice of a session; a notice of another account later in the same session is not compared ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).

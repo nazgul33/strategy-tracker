@@ -103,6 +103,7 @@ function orderOf(row: Row): OrderState {
       shares: Number(text(row, 'odqt')),
       filled: Number(text(row, 'cntg_qty')),
       cancelled: Number(text(row, 'cncl_cnfr_qty') || '0'),
+      reason: refusal,
     }),
     refusal: refusal === '' ? null : refusal,
     placedAt: text(row, 'oder_exec_ymdh'),

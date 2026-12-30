@@ -7,7 +7,7 @@ import { run, soxl, SOXL_FILL, sweepSetup } from './broker-sweep-fixture'
 const FOO = { acno: '12345678', asno: '01' }
 const notice = (orderNo = '1741315') => ({
   orderNo, originalOrderNo: null, orderDate: '2026-12-18' as const, kind: 'new' as const, ticker: 'SOXL', side: 'buy' as const,
-  shares: 3, price: 200_000n, filledShares: 0, fillPrice: null, refused: false, account: FOO,
+  shares: 3, price: 200_000n, filledShares: 0, fillPrice: null, refused: false, expired: false, account: FOO,
 })
 
 async function liveSetup(runs: Parameters<typeof sweepSetup>[0], opts: Parameters<typeof sweepSetup>[1] = {}) {

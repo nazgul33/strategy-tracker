@@ -154,6 +154,30 @@ describe('PendingReviewLine', () => {
     expect(query('edit-R4')).toBeNull();
   });
 
+  const afterToday = async (source: 'broker' | 'screenshot') => {
+    const group = groupWire('2026-12-10:buy', 5, {
+      lines: [lineWire('new', sideWire('L1', { filledOn: '2026-12-10', source, disabled: 'after-today' }), null)],
+    });
+    await mount(d(Host, { groups: [group], adapter: stubAdapter(), narrow: false }));
+    const side = byId(`xReviewSide-${id('L1', group)}`);
+    await click(side);
+    return { box: box(`xReviewBox-${id('L1', group)}`), why: byId(`xReviewWhy-${id('L1', group)}`).textContent };
+  };
+
+  it('an account fill dated after today says when it can be confirmed, and is still not confirmable', async () => {
+    const row = await afterToday('broker');
+    expect(row.why).toBe('for trading day 2026-12-10: can be confirmed from 00:00 New York on that day');
+    expect(row.box.disabled).toBe(true);
+    expect(row.box.checked).toBe(false);
+  });
+
+  it('a screenshot fill dated after today still says to edit the date', async () => {
+    const row = await afterToday('screenshot');
+    expect(row.why).toBe('dated after today: edit the date first');
+    expect(row.box.disabled).toBe(true);
+    expect(row.box.checked).toBe(false);
+  });
+
   it('a greyed box shows its reason under the side', async () => {
     const M = MR_CORRECTION_DAY;
     await mount(d(Host, { groups: [M, G], adapter: stubAdapter({ strategy: 'mr' }), narrow: false, start: new Set<string>() }));

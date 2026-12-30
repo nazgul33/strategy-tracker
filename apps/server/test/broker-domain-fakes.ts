@@ -1,6 +1,9 @@
 import type {
   AccountRun, BrokerFillRepo, BrokerFillRow, BrokerOrderPatch, BrokerOrderRepo, BrokerOrderRow, BrokerRoute, NewBrokerOrder, RunBrokerRepo,
 } from '../src/domain/broker/repo-types'
+import { fakePlatform, makeFakeBroker } from '@st/brokers/fake'
+import type { PlatformDeps } from '@st/brokers'
+import { syncAccount } from '../src/domain/broker/sync'
 import type { NewPending } from '../src/domain/repo-types'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import type { NewIbPending } from '../src/domain/ib/repo-types-pending'
@@ -63,10 +66,10 @@ export function fakeBrokerOrderRepo(clock: () => number = () => Date.now()): Bro
       return true
     },
     async get(id) { const r = byId(id); return r ? { ...r } : null },
-    async forRun(runId, tradeDate) { return rows.filter((r) => r.runId === runId && (r.tradeDate === tradeDate || r.finalAt === null)).map((r) => ({ ...r })) },
-    async unroutedFor(accountId, ticker, tradeDate) {
+    async forRun(runId, fromDate) { return rows.filter((r) => r.runId === runId && (r.tradeDate >= fromDate || r.finalAt === null)).map((r) => ({ ...r })) },
+    async unroutedFor(accountId, ticker, fromDate) {
       return rows.filter((r) => r.accountId === accountId && r.ticker === ticker && r.runId === null && (r.route === 'wait' || r.route === 'none')
-        && (r.tradeDate === tradeDate || r.finalAt === null)).map((r) => ({ ...r }))
+        && (r.tradeDate >= fromDate || r.finalAt === null)).map((r) => ({ ...r }))
     },
     async asksFor(accountId, ticker) { return rows.filter((r) => r.accountId === accountId && r.ticker === ticker && r.route === 'asked').map((r) => ({ ...r })) },
     async liveReservations(accountId, day) {
@@ -148,4 +151,40 @@ export function mrFills(over: Partial<BrokerFillRow>[] = []): Omit<BrokerFillRow
     { execNo: '3', shares: 4, price: 600_500n, fee: null, filledAt: T('2026-12-18T21:00:02Z') },
   ]
   return base.map((b, i) => ({ ...b, ...(over[i] ?? {}) }))
+}
+
+export const accountRun = (runId: number, ticker: string, strategyKey: string, over: Partial<AccountRun> = {}): AccountRun & { accountId: number } => ({
+  runId, name: `${ticker} ${runId}`, ticker, strategyKey, status: 'active', level: 'manual', createdAt: T('2026-12-01T15:00:00Z'), accountId: 1, ...over,
+})
+
+const SYNC_SYMBOLS = {
+  SOXL: { ticker: 'SOXL', orderExchange: '0066', priceExchange: 'AX' },
+  TQQQ: { ticker: 'TQQQ', orderExchange: '0537', priceExchange: 'OQ' },
+}
+
+/** `syncAccount` over the fake platform and the in-memory repositories; `sync` runs one at the given instant. */
+export function syncSetup(runs: (AccountRun & { accountId: number })[]) {
+  const broker = makeFakeBroker({ symbols: SYNC_SYMBOLS })
+  let token: { token: string; expiresAt: number } | null = null
+  const pdeps: PlatformDeps = {
+    fetch: (() => { throw new Error('no network') }) as unknown as typeof fetch, now: () => 1_000, sleep: async () => {}, log: () => {},
+    tokenStore: { get: async () => token, put: async (t) => { token = t }, clear: async () => { token = null } },
+  }
+  const session = fakePlatform(broker).open!({ accountNumber: '1234567801', credentials: {} }, pdeps)
+  const runBrokerRepo = fakeRunBrokerRepo(runs)
+  const brokerOrderRepo = fakeBrokerOrderRepo()
+  const brokerFillRepo = fakeBrokerFillRepo()
+  const pending = fakePendingRepos()
+  const logs: string[] = []
+  let now = 0
+  const deps = {
+    repos: { runBrokerRepo, brokerOrderRepo, brokerFillRepo, pendingRepo: pending.pendingRepo, vrPendingRepo: pending.vrPendingRepo, ibPendingRepo: pending.ibPendingRepo },
+    log: (l: string) => logs.push(l), now: () => now,
+  }
+  const sync = (at: number, reason: 'sweep' | 'startup' = 'sweep') => {
+    now = at
+    return syncAccount(deps, { id: 1, platform: 'meritz' }, session, reason).then(({ from: _from, ...rest }) => rest)
+  }
+  const executionReads = () => broker.calls.filter((c) => c.startsWith('executions:')).length
+  return { broker, session, brokerOrderRepo, brokerFillRepo, pending, logs, sync, executionReads, runBrokerRepo }
 }

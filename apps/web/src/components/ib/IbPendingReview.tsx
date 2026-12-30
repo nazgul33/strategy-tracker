@@ -1,6 +1,6 @@
 // The pending review of an IB run's Pending tab (spec D28, D30, D31): the run's waiting rows and its assumed days, one group per day, against
 // the fills booked on those days; ticked and written by "Confirm checked", with Edit and Reject on every row and "Edit and book" on an assumed
-// day. It reads its own view alone: the tags of a row carry the kind saved on it and the order it matches, for the edit dialog and the row's notes.
+// day. It reads its own view alone, again also when the window is looked at again: the tags of a row carry the kind saved on it and the order it matches, for the edit dialog and the row's notes.
 // A reject asks first whether to keep the screenshot (`useKeepAsk`); a press asks before a cycle end, an early take-profit that would stop
 // counting and a move of later fills (`useIbAsk`). A re-read of the view, whatever started it, rests every box and button.
 import { useEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import type { IbAssumedDayDto, IbAssumedFlag, IbRunDetailDto } from '../../api.i
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { KeepImagePrompt } from '../forms/KeepImagePrompt';
+import { useRefreshOnFocus } from '../hooks';
 import { PendingReview } from '../pending/PendingReview';
 import { useKeepAsk } from '../pending/useKeepAsk';
 import { usePendingView } from '../pending/usePendingView';
@@ -50,6 +51,10 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
   const { busy, acting, panelError, clearNotes, reject, settle } = useIbPendingActions(runId, read, onChanged, onAction, () => setResent(null));
   const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk<IbReviewRow>(acting, (row, _action, keepImage) => reject(row, keepImage));
   const asks = useIbAsk();
+  // Looked at again, the view is read again, as MR's is: a row dated after today can be ticked once New York midnight has passed.
+  useRefreshOnFocus(() => {
+    if (!pressing && !acting.current && !loading) void read();
+  });
 
   const acted = busy !== null || reading;
   const resting = acted || pressing;

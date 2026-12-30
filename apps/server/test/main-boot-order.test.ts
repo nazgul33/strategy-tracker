@@ -107,3 +107,58 @@ test('main hands the morning job the ask-only retry of the unasked strategy ques
   expect(src).toContain('requeueStranded: handlers.requeueStranded')
   expect(src).toContain('takeInPinned: handlers.takeInPinnedFronts')
 })
+
+test('main takes the server lock before it reaches the database pool or migrates', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const take = at('takeServerLock(mysqlConnect(env.databaseUrl)')
+  expect(take).toBeLessThan(at('getDb(env'))
+  expect(take).toBeLessThan(at('await applyMigrations(db)'))
+})
+
+test('a refused server goes idle before anything else starts', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const idle = at('await runIdle(')
+  for (const later of ['getDb(env', 'createBot({', 'startJobs(dayDeps', 'Bun.serve({']) expect(idle).toBeLessThan(at(later))
+  // nothing below it runs for a refused server
+  expect(src.slice(idle, at('getDb(env'))).toMatch(/\n    return\n  \}/)
+})
+
+test('one listener per signal is set before the lock step, and a stop waits for the start from the lock on', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const take = at('takeServerLock(')
+  expect(at('const stop = stopSwitch({ exit: process.exit })')).toBeLessThan(take)
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    // a second listener that exits would cut the drain short
+    expect(src.split(`'${signal}'`), signal).toHaveLength(2)
+    expect(at(`process.on('${signal}', stop.onSignal)`)).toBeLessThan(take)
+  }
+  // held only by a server that got the lock, and before its first write
+  const hold = at('stop.hold()')
+  expect(src.split('stop.hold()')).toHaveLength(2)
+  expect(src.slice(at('await runIdle('), hold)).toMatch(/\n    return\n  \}/)
+  expect(hold).toBeLessThan(at('getDb(env'))
+  const ready = at('stop.ready(shutdown)')
+  expect(ready).toBeGreaterThan(at('const shutdown = async'))
+  for (const before of ['await applyMigrations(db)', 'await runBootSweeps(', 'Bun.serve({', 'broker.start()']) expect(at(before)).toBeLessThan(ready)
+})
+
+test('a running server that loses the lock is stopped with the real exit, and both server lines name the host', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const take = src.slice(at('takeServerLock('), at('if (!claim.held)'))
+  expect(take).toMatch(/onLost: \(database\) => void stopForLostLock\(\{[^\n]*\bexit: process\.exit\b/)
+  expect(take).toContain('host: hostname()')
+  expect(src.slice(at('await runIdle('), at('getDb(env'))).toContain('host: hostname()')
+  expect(src).toContain("import { hostname } from 'node:os'")
+})
+
+test('shutdown lets the lock go after the database closes', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const shutdown = src.slice(src.indexOf('const shutdown = async'))
+  const at = (needle: string) => { const i = shutdown.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  expect(at('await closeDb()')).toBeLessThan(at('await claim.lock.release()'))
+  expect(at('await claim.lock.release()')).toBeLessThan(at('process.exit(0)'))
+})

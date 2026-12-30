@@ -1,3 +1,5 @@
 #!/bin/bash
-docker stop stratagy_tracker_prod
+set -euo pipefail
+cd "$(dirname "$0")/.."
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+prod_helpers/print_server_start.sh docker-compose.prod.yml .env.prod

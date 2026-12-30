@@ -1,3 +1,5 @@
 #!/bin/bash
-docker stop stratagy_tracker_staging
+set -euo pipefail
+cd "$(dirname "$0")/.."
 docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+prod_helpers/print_server_start.sh docker-compose.staging.yml .env.staging

@@ -67,6 +67,55 @@ test("today's orders ask for every state and both sides", async () => {
   expect(mf.calls[1]!.url.search).toBe('?cntg_cls_code=0&seln_byov_clcd=0')
 })
 
+const REJECTED = 'Broker Rejected: The current time does not support this order type.'
+
+// An unfilled INTC buy limit row of today's list, as recorded on the account.
+const intc = (over: Record<string, unknown>) => ({
+  ...(fixture('orders-today').data as Record<string, unknown>[])[0]!, iscd: 'INTC.OQ', ovrs_stck_symb_iscd: 'INTC', seln_byov_clcd: '2',
+  aspr_type_code: '2', oder_date: '20261228', ovrs_stck_oder_stat_cls_code: '0', odqt: 1, cntg_qty: 0, cntg_crnc_prc: '0.00000000',
+  cntg_camt: '0.0000', ...over,
+})
+
+async function todayOf(rows: Record<string, unknown>[]) {
+  const { client } = open([{ match: '/trading/v1/overseas/orders/today', body: { data: rows, rsp_cd: '5766', tr_cont: '0' } }])
+  return readTodayOrders(client)
+}
+
+test('an order Meritz ended reads expired, and a modified order still reads cancelled', async () => {
+  const row = (
+    no: number, original: number, price: string, ncnt: number, cncl: number, rctf: number, kind: string, at: string, reason: string,
+  ) => intc({
+    oder_no: no, orgl_oder_no: original, ovrs_stck_oder_prc: price, ncnt_qty: ncnt, cncl_cnfr_qty: cncl, rctf_cnfr_qty: rctf,
+    oder_rctf_cncl_cls_code: kind, oder_exec_ymdh: at, ovrs_stck_rfus_reas: reason,
+  })
+  const ended = row(620794, 0, '55.00000000', 0, 0, 0, '0', '2026-12-29 07:47:25', 'Done for day')
+  const o = await todayOf([
+    row(626067, 626029, '31.00000000', 0, 1, 0, '2', '2026-12-29 08:27:19', 'Client canceled the order'),
+    row(626029, 625975, '31.00000000', 0, 0, 1, '1', '2026-12-29 08:27:04', ''),
+    row(625975, 0, '30.00000000', 0, 0, 0, '0', '2026-12-29 08:26:46', ''),
+    ended,
+  ])
+  expect(o.map((x) => [x.ref.orderNo, x.status])).toEqual([['626029', 'cancelled'], ['625975', 'cancelled'], ['620794', 'expired']])
+  expect(o[2]).toMatchObject({
+    status: 'expired', refusal: 'Done for day', filledShares: 0, cancelledShares: 0, ref: { orderNo: '620794', orderDate: '2026-12-28' },
+  })
+  expect(await todayOf([{ ...ended, ncnt_qty: 1, ovrs_stck_rfus_reas: '' }])).toMatchObject([{ status: 'open' }])
+})
+
+test('an unfilled limit-on-close order reads expired after the close, and a refused cancel row changes nothing', async () => {
+  const row = (no: number, original: number, kind: string, stat: string, reason: string) => intc({
+    oder_no: no, orgl_oder_no: original, oder_date: '20261229', aspr_type_code: '5', oder_cond_cls_code: '7', ovrs_stck_oder_prc: '30.00000000',
+    ncnt_qty: 0, cncl_cnfr_qty: 0, oder_rctf_cncl_cls_code: kind, ovrs_stck_oder_stat_cls_code: stat, ovrs_stck_rfus_reas: reason,
+  })
+  const closed = row(1166710, 0, '0', '0', 'Market is closed')
+  const o = await todayOf([row(1170065, 0, '0', '1', REJECTED), row(1167688, 1166710, '2', '1', REJECTED), closed])
+  expect(o).toHaveLength(3)
+  expect(o[0]).toMatchObject({ ref: { orderNo: '1170065' }, status: 'refused', refusal: REJECTED })
+  expect(o[1]).toMatchObject({ ref: { orderNo: '1167688' }, kind: 'cancel', status: 'refused' })
+  expect(o[2]).toMatchObject({ ref: { orderNo: '1166710' }, status: 'expired', type: 'loc', refusal: 'Market is closed', cancelledShares: 0 })
+  expect(await todayOf([{ ...closed, ncnt_qty: 1, ovrs_stck_rfus_reas: '' }])).toMatchObject([{ status: 'open' }])
+})
+
 test('the fee is commission plus local costs', async () => {
   const rows = fixture('orders-today').data as Record<string, unknown>[]
   const sell = { ...rows[1]!, oder_cfee: '0.0512', acpl_oder_cexpn: '0.0040' }

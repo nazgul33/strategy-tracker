@@ -17,7 +17,7 @@ Scope: what every strategy uses.
 | [split-calendar-refusal.md](split-calendar-refusal.md) | Refusing an answer that lacks most listed entries: state, question, read queue. | `apps/server/src/pipeline/split-calendar.ts` |
 | [split-decisions.md](split-decisions.md) | A hold's explanation (`calendar`, `lagging`), the board's decisions, `GET /api/split-calendar`, the decision route, messages. | `apps/server/src/domain/split-decisions.ts` |
 | [split-decisions-web.md](split-decisions-web.md) | The Settings frame's board read, the waiting count and banner, "Needs your decision", restart dialog, split table. | `apps/web/src/components/SplitDecisions.tsx` |
-| [runs-and-locks.md](runs-and-locks.md) | `strategy_runs`, run status and its transitions, `runRepo` (MR only), `withRunLock`, `withRunLocks` | `apps/server/src/domain/run-lock.ts` |
+| [runs-and-locks.md](runs-and-locks.md) | `strategy_runs`, run status and its transitions, `runRepo` (MR only), `withRunLock`, `withRunLocks`, the server lock (one server per database) | `apps/server/src/domain/run-lock.ts` |
 | [capture-and-bot.md](capture-and-bot.md) | The bot, the parked-photo queue, the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
 | [capture-routing.md](capture-routing.md) | Routing a screenshot, the vision read and its limits, the account answer, `maskTop`, stored screenshots | `apps/server/src/wire/capture-route.ts` |
 | [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram loop, claim then queue, typing, `laneIds`, `settled` | `apps/server/src/wire/capture-lane.ts` |

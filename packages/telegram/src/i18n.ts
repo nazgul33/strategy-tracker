@@ -14,6 +14,7 @@ import { IB_CAPTURE_CATALOG } from './i18n-ib-capture'
 import { IB_TAKE_PROFIT_CATALOG } from './i18n-ib-take-profit'
 import { MR_CATALOG } from './i18n-mr'
 import { PRICE_BARS_CATALOG } from './i18n-price-bars'
+import { SERVER_CATALOG } from './i18n-server'
 import { SPLIT_CALENDAR_CATALOG } from './i18n-split-calendar'
 import { SPLIT_HOLD_CATALOG } from './i18n-split-holds'
 import { SPLIT_RECORDED_CATALOG } from './i18n-split-recorded'
@@ -38,6 +39,7 @@ export const CATALOG = {
   ...SPLITS_CATALOG,
   ...SPLIT_HOLD_CATALOG,
   ...BROKER_CATALOG,
+  ...SERVER_CATALOG,
 } satisfies Record<string, MsgEntry>
 
 export type MsgKey = keyof typeof CATALOG

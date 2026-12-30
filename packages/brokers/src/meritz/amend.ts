@@ -15,8 +15,8 @@ export function foldAmendments(rows: readonly OrderState[], source: 'today' | 'h
     byKey.set(keyOf(r.ref.orderDate, r.ref.orderNo), copy)
     return copy
   })
-  // A US session spans two Korean dates, so an amendment placed after Korea midnight may name a target of the date before:
-  // the target is the order of that number on the amending row's date, else on the nearest earlier date.
+  // Meritz's order date is the trading day, so an amendment normally carries its target's date. As a guard, the target is the
+  // order of that number on the amending row's date, else on the nearest earlier date.
   const dates = new Map<string, string[]>()
   for (const r of out) dates.set(r.ref.orderNo, [...(dates.get(r.ref.orderNo) ?? []), r.ref.orderDate])
   const target = (r: OrderState) => {
@@ -28,7 +28,7 @@ export function foldAmendments(rows: readonly OrderState[], source: 'today' | 'h
     return earlier === undefined ? undefined : byKey.get(keyOf(earlier, r.originalOrderNo))
   }
   const live = (r: OrderState) => r.status !== 'refused' && r.status !== 'cancelled'
-  const open = (o: OrderState) => o.status !== 'refused' && o.status !== 'cancelled' && o.status !== 'filled'
+  const open = (o: OrderState) => o.status !== 'refused' && o.status !== 'cancelled' && o.status !== 'filled' && o.status !== 'expired'
   const end = (o: OrderState, cancelledShares: number) => {
     o.status = 'cancelled'
     o.cancelledShares = cancelledShares
