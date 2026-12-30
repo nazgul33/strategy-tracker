@@ -27,7 +27,6 @@ Fixed by `docs/superpowers/plans/2026-12-27-nine-faults.md`; the texts below des
 - A waiting row from before reads were recorded is offered "Keep for review" on Reject, but the kept list needs a `vision_reviews` row, so such a picture is kept and never listed.
 - Three DB test files make their own run ids instead of using `freshRunIds`.
 - The kit clock of `scripts/e2e-ib-kit.ts` stays at UTC-5 after daylight saving starts, so later stories run an hour off their labels.
-- `prod_helpers/run_staging_container.sh` stops `stratagy_tracker_staging`; the owner's staging container is `strategy_tracker_staging`. Compose replaces the container all the same.
 
 ## Wording for the owner to decide
 - `visionReviewDeleteWarning` (en, ko) says that the record is deleted with the picture; only the picture is.

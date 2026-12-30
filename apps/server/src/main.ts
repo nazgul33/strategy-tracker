@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { resolve } from 'node:path'
 import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
@@ -6,6 +7,7 @@ import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@st/market-data'
 import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
+import { mysqlConnect, takeServerLock } from './db/server-lock'
 import { getRepos } from './db/repos'
 import { makeInTransaction } from './db/transaction'
 import { ensureSplitHoldFrom } from './wire/split-hold-from'
@@ -35,6 +37,8 @@ import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
 import { makeChatAction, makeSend } from './wire/send'
+import { runIdle, stopForLostLock } from './wire/server-idle'
+import { stopSwitch } from './wire/stop-switch'
 import { makeIbSplitMerge } from './wire/ib-split-merge'
 import { cycleStartsOf } from './wire/split-cycles'
 import { lateAnswer, makeSplitCalendarActions } from './wire/split-calendar-actions'
@@ -43,6 +47,21 @@ import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
   const env = parseEnv(process.env)
+  // The server is PID 1 in its container, where a signal nothing listens to is ignored, and the lock may be waited for 90 seconds.
+  // One listener per signal for good: a second one that exits would cut the shutdown's drain short.
+  const stop = stopSwitch({ exit: process.exit })
+  process.on('SIGTERM', stop.onSignal)
+  process.on('SIGINT', stop.onSignal)
+  // One database takes one server. The language is the environment's: a server without the lock does not read the settings.
+  const claim = await takeServerLock(mysqlConnect(env.databaseUrl), {
+    onLost: (database) => void stopForLostLock({ database, host: hostname(), lang: env.digestLang, telegram: env.telegram, fetch, exit: process.exit }),
+  })
+  if (!claim.held) {
+    await runIdle({ database: claim.database, host: hostname(), port: env.port, lang: env.digestLang, telegram: env.telegram, fetch, serve: Bun.serve })
+    return
+  }
+  // from here the start writes to the database
+  stop.hold()
   const db = await getDb(env.databaseUrl)
   await applyMigrations(db)
   // The one repositories object: send turns are kept per object (`takeSendTurn`), so every sender must be handed this one, never a copy.
@@ -266,10 +285,11 @@ async function main(): Promise<void> {
     } catch (e) {
       console.error('[main] db close failed:', e)
     }
+    // last: the database is this server's until it has stopped writing
+    await claim.lock.release()
     process.exit(0)
   }
-  process.on('SIGTERM', () => void shutdown())
-  process.on('SIGINT', () => void shutdown())
+  stop.ready(shutdown)
 }
 
 main().catch((e) => {
