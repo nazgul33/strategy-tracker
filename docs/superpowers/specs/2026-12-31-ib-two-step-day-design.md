@@ -80,7 +80,7 @@ Anti-goals (these would make it a failure even if it works):
     that differs from the assumption, late candles, a setting, a split answer), the table stays as sent and he gets a notice that it no longer
     matches the books. No corrected table is sent.
 12. **Only a split says "cancel".** Only split events produce a "cancel these orders" message. Every other book change gets the plain notice,
-    and the owner follows up by hand.
+    and the owner follows up by hand. Amended by decision 17: his own pause says "cancel" too.
 13. **The close orders' books.** The close orders are calculated from the books as known when they are triggered: everything booked for
     earlier days up to that moment. The take-profit sent earlier stays as sent.
 14. **The two messages.** The first message carries the take-profit plus the figures already certain. When the close-order plan is ready, the
@@ -89,6 +89,10 @@ Anti-goals (these would make it a failure even if it works):
     the close of the first regular candle (09:30 to 10:30), the 10:30 price.
 16. **The stored day plan.** The day's plan is stored in a table of its own (the cleanest model), chosen against the directing session's pick
     of keeping the day log as the record. See Approaches.
+17. **Pausing by hand cancels the orders already sent out** (given with his approval of the plan, 2026-12-31). A manual run (the owner places
+    the orders, every run of this project) is notified that he has to cancel the orders. A semi-automatic run gets the notification and
+    buttons, and an automatic run is notified after the cancellation; both come with PR 4. This amends decision 12: a split and the owner's
+    own pause say "cancel". It replaces call C11.
 
 ## Readings and calls of the directing session (stated to the owner; he did not correct them)
 
@@ -116,8 +120,11 @@ These are not his words. A builder may rely on them; a reviewer should know they
 - C9. **The take-profit repeated in the second message is the stored one, unchanged.** When the books changed since it was fixed, one line says
   it no longer matches them.
 - C10. **"Resend" repeats what was sent, word for word.** It never plans.
-- C11. **The owner's own pause, pressed after the take-profit went out, stops that day's close orders.** The take-profit stays his to cancel.
-  His resume during the day is the path of C5.
+- C11. Replaced by decision 17. As first written: the owner's own pause, pressed after the take-profit went out, stops that day's close
+  orders and the take-profit stays his to cancel. Now: his pause on a day with a fixed part, pressed before that day's close, sends the cancel
+  message for the orders sent and writes the day's cancel mark (C23), the pause holds from today, and nothing more is fixed that day, also
+  when he resumes the same day (C15). A pause pressed after the day's close, or with no part fixed, cancels nothing. His resume on a day with
+  no cancel mark is the path of C5.
 - C12. **A simulated day with no candle at all has no close orders**, as a real run, and the result page shows the number of such days.
 - C13. **`ib-waiting-after-candles`** (late candles show yesterday's take-profit filled after today's orders went out) is a finished cycle, not
   a split, so under decision 12 it loses its cancel wording and becomes the plain notice.
@@ -146,7 +153,8 @@ Calls made after the builder check (2026-12-31), handed to the owner with this d
   is not cleared. A block that only waiting clears (no price of today yet, yesterday's close missing, a reported split not recorded yet) is
   not told before the pause message. A write of his before 10:00 that may clear a block (a settle, an answer, a booked fill) triggers a try
   of the gate at once, so the first message follows his action and not the next half hour.
-- C23. **The cancel mark.** A split's cancel message writes a mark for the run and day, in a record of its own (the parts are not touched).
+- C23. **The cancel mark.** A cancel message (a split's, or the owner's own pause under decision 17; the mark says which) writes a mark for
+  the run and day, in a record of its own (the parts are not touched).
   A day with the mark has no orders for every reader: nothing of it is judged or assumed filled, a fill that arrives anyway is the owner's to
   book, the day is held in the replay (C7), and no part is fixed after it (C15). The run's status is what the split check makes it (a jump
   pauses it with its split hold, as today; a split recorded with no hold leaves it active). PR 4 cancels at the broker from the same mark.
@@ -322,6 +330,9 @@ and pauses no run, as today (C25).
 - **Split events** (a recorded, entered or amended split of the run's ticker dated today or earlier that changes the books of a day with a
   fixed part) send the **cancel message** naming the sent orders (`ib-split-sent-cancel` as it is used today after a jump) and write the
   day's cancel mark (C23): from then on the day has no orders for any reader, it is held, and nothing more is fixed that day (C15).
+- **The owner's own pause** on a day with a fixed part, before that day's close, sends the same cancel message with its own wording (he
+  paused the run, so he must cancel the orders sent today at his broker) and writes the cancel mark (decision 17). The two lists above are
+  therefore the only causes of a cancel message: a split, and his pause.
 - `ib-waiting-after-candles` becomes the plain notice (C13).
 - A setting saved after a part was fixed applies to that part from the next morning; one saved before a part is fixed shapes it (C20). The
   reverse choice "from now" is worded accordingly.
@@ -430,4 +441,5 @@ What the owner sees on a normal day, as a sketch:
   collected when it is not, and stays for history and split reports. This project reads the store whatever its source.
 - **PR 4.** Its design text contradicts this one in three places (provisional plans placed at 04:30, a reconcile after every resend, "wanted
   orders" as the newest sent row) and is revised with the PR 4 design, where the plan rows of section 1 become what is placed: the limit part
-  at its fix, the close part at its fix.
+  at its fix, the close part at its fix. Decision 17's other two forms belong there too: on a semi-automatic run the cancel message carries
+  buttons, and on an automatic run the app cancels at the broker from the cancel mark and tells the owner afterwards.
