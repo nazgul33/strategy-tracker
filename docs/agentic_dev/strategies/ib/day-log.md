@@ -24,7 +24,7 @@ A `morning` row (`fixDay`, [the one writer of a day](day-plan.md#a-day-is-fixed-
 - Tests: `apps/server/test/ib-log-kind.test.ts`, `apps/server/test/ib-day-delivery-fake.test.ts`, `apps/server/test/db-ib-day-delivery.test.ts`, `apps/server/test/ib-day-undelivered.test.ts`
 
 ## A plan sent outside a pass
-A plan the owner or the app sends outside a pass is logged by `logPlan` as a `resend` row, at any hour. A plan with no stored price of its order day is blocked `no-price`, so none is logged or sent ([no price, no plan](reference.md#no-price-of-today-no-plan)). "Resend" plans nothing: it logs the [stored orders](day-plan.md#resend-repeats-the-stored-orders) as a `resend` row, and answers 409 for an order day with none, as in the evening.
+A changed plan the app sends outside a pass (the candle steps, the start-up check, an amended split) is logged by `logPlan` as a `resend` row, at any hour. A plan with no stored price of its order day is blocked `no-price`, so none is logged or sent ([no price, no plan](reference.md#no-price-of-today-no-plan)). "Resend" plans nothing: it logs the [stored orders](day-plan.md#resend-repeats-the-stored-orders) as a `resend` row, and answers 409 for an order day with none, as in the evening.
 
 The 04:30 job and the waiting orders' sender write a `morning` row (`fixDay`); of the job's messages only the retry of an undelivered one is a `resend` row (`logStoredDay`). `logPlan` also sets the message's replace line ([when](morning-resend.md#sending-changed-orders-sendchangedorders-and-resendifchanged)).
 - Code: `apps/server/src/domain/ib/resend.ts` (`logPlan`, `resendIfChanged`), `apps/server/src/wire/ib-stored-send.ts` (`logStoredDay`), `apps/server/src/domain/ib/order-day.ts` (`orderDay`)
