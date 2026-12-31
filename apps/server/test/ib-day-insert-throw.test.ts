@@ -47,6 +47,7 @@ describe('a throw between a row insert and its send turn writes none, so the nex
       s.hold.failing = false
       expect(await s.pass('early', '05:00')).toEqual({ ...ZERO, sent: 1 })
       expect(s.rows()).toEqual([['morning', 'none'], ['resend', 'telegram']])
+      expect(s.f.ib.plans.map((p) => p.part)).toEqual(['limit', 'close'])
       expect(s.texts.filter((t) => t.includes('Infinite Buying orders for'))).toHaveLength(1)
     } finally {
       restore()

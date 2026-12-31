@@ -29,7 +29,8 @@ describe('the IB 04:30 job: a new run', () => {
 
     expect(f.ib.logs).toHaveLength(1)
     const row = f.ib.logs[0]!
-    expect(row).toMatchObject({ runId, tradeDate: IB_TODAY, kind: 'morning', engineVersion: IB_ENGINE_VERSION })
+    expect(row).toMatchObject({ runId, tradeDate: IB_TODAY, kind: 'morning', parts: 'both', engineVersion: IB_ENGINE_VERSION })
+    expect((await f.repos.ibDayPlanRepo.full(runId, IB_TODAY)).map((p) => p.part)).toEqual(['limit', 'close'])
     const run = (await f.repos.ibRunRepo.get(runId))!
     const { cycle, morning } = await ensureCycle(run, f.repos, IB_TODAY)
     const plan = planView({ run, cycle, morning, storedRef: f.ib.refs[0]!, ...NO_ASSUMED })

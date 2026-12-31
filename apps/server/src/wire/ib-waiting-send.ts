@@ -3,19 +3,20 @@ import type { PriceOfToday } from '@st/market-data'
 import { langOf, type LangSource } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { expectedSplitNow } from '../domain/ib/expected-split'
+import { fixDayLocked } from '../domain/ib/fix-day'
 import { ibNowOf, orderDay } from '../domain/ib/order-day'
 import { storeReference } from '../domain/ib/reference-price'
 import type { IbDayLogRepo, IbRepos, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
-import type { IbSendDeps } from '../domain/ib/resend'
+import type { IbPlanDeps } from '../domain/ib/runs'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { sessionCloseOf } from '../domain/ib/session-close'
 import { withRunLock } from '../domain/run-lock'
 import type { BroadcastDeps } from './broadcast'
-import { sendChangedOrders } from './ib-orders'
+import { sendIbOrdersFrom } from './ib-orders'
 import { serveStoredPrice } from './ib-price-today'
 
 export interface IbWaitingSendDeps {
-  repos: IbSendDeps['repos'] & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<IbRepos, 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: IbPlanDeps['repos'] & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<IbRepos, 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
   /** Where orders messages go. */
   allowedChatIds: string[]
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
@@ -61,31 +62,47 @@ async function unblocked(deps: IbWaitingSendDeps, runs: readonly IbRunRow[], day
   return free
 }
 
+/** Fixes the run's day and sends its message; false when this call did not fix it. A run sent meanwhile (a row with no parts) is left alone. */
+async function sendDay(
+  runId: number, day: ISODate, read: IbPlanDeps & { repos: IbWaitingSendDeps['repos'] }, lang: LangSource, notify: BroadcastDeps<number>,
+): Promise<boolean> {
+  const fixed = await withRunLock(runId, async () => {
+    if (await read.repos.ibDayLogRepo.latestForDate(runId, day, SENT_KINDS)) return null
+    return fixDayLocked(runId, day, () => langOf(lang), read)
+  })
+  if (fixed?.outcome !== 'fixed') return false
+  try {
+    await sendIbOrdersFrom(read.repos.ibDayLogRepo, runId, fixed, () => ({ deps: notify, plan: fixed.plan, lang: fixed.lang }))
+  } finally {
+    fixed.turn.done()
+  }
+  return true
+}
+
 /**
  * The one sender of every event that unblocks a run a morning skipped: a recorded split, a calendar read that finds an entry gone, a
- * dismissal. Sends the orders of every active IB run on the ticker that has a skipped row dated today and no sent row today (whatever the
+ * dismissal. Fixes the day and sends the orders of every active IB run on the ticker that has a skipped row dated today and no sent row today (whatever the
  * skip reason; both read under the run lock), plus `also` (the runs the caller released), each once, that no calendar entry blocks any
- * more (`expectedSplitNow`), through the path that sends changed orders after a settle (`sendChangedOrders`). The send lifts the run's day hold (`resend` row).
+ * more (`expectedSplitNow`), through `fixDayLocked`, which writes the day's parts and `morning` row and lifts its day hold.
  * Nothing when the order day (`orderDay`) is not today or the day's real close (`sessionCloseOf`) has passed: the orders are left to
  * the next morning's job and one line says so; that guard runs once there is a run to send. Nothing either while a split of the ticker
- * is pending (the stored prices are on the old basis: `resendIfChanged`), and then no reference price is stored.
+ * is pending (the stored prices are on the old basis), and then no reference price is stored.
  * Today's reference price is stored first when it is not (once for the ticker): the provider's price of today, else the day's newest
  * finished pre-market or regular candle, never the last close; with neither nothing is sent (one line says so): the day waits for a price. When this
  * call's own insert stored it, the ticker's runs are first served with it (`serveStoredPrice`): a jump holds them, these included.
  * A failure there is logged and these runs are sent all the same.
- * A run sent since is left alone, so a second call sends nothing. A run whose id is in `resendSame` (its released `premarket` hold told the owner to cancel the orders sent) is sent
- * the orders even when they equal the last sent ones (`evenIfSame`); the replace line is written only when they differ. Each run's lock is taken here, never held by the caller.
+ * A run sent or fixed since is left alone, so a second call sends nothing. `only` limits the runs looked at. Each run's lock is taken here, never held by the caller.
  * `label` names the caller in the log lines (`a recorded split`, `a calendar read`, `a dismissal`). Answers the ids of those runs sent. Never rejects.
  */
 export async function sendWaitingOrders(
-  deps: IbWaitingSendDeps, ticker: string, also: readonly IbRunRow[] = [], label = 'an unblocking event', resendSame: ReadonlySet<number> = new Set(),
+  deps: IbWaitingSendDeps, ticker: string, also: readonly IbRunRow[] = [], label = 'an unblocking event', only?: ReadonlySet<number>,
 ): Promise<Set<number>> {
   const sent = new Set<number>()
   try {
     const { repos } = deps
     const { now, clock } = ibNowOf(deps)
     const waiting = await waitingRuns(deps, ticker, now.today, label)
-    const candidates = [...waiting, ...also.filter((r) => !waiting.some((w) => w.id === r.id))]
+    const candidates = [...waiting, ...also.filter((r) => !waiting.some((w) => w.id === r.id))].filter((r) => only === undefined || only.has(r.id))
     const runs = await unblocked(deps, candidates, now.today, label)
     if (runs.length === 0) return sent
     // The event came before the close of the day the runs were skipped. After it the order day is tomorrow's: storing its reference price
@@ -114,9 +131,12 @@ export async function sendWaitingOrders(
       }
     }
     for (const run of runs) {
-      if ((await sendChangedOrders(run, langOf(deps.lang), { repos, now, clock, notify }, { evenIfSame: resendSame.has(run.id) })) !== null) {
+      try {
+        if (!(await sendDay(run.id, day, { repos, now, clock }, deps.lang, notify))) continue
         sent.add(run.id)
         console.log(`ib orders sent after ${label}:`, { runId: run.id, ticker: normTicker(ticker) })
+      } catch (e) {
+        console.error(`ib orders after ${label} failed:`, { runId: run.id }, String(e))
       }
     }
   } catch (e) {

@@ -36,7 +36,7 @@ describe('dismissing an expected split', () => {
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ ok: true })
       expect(t.entry().dismissedAt).not.toBeNull()
-      expect(kinds(t.s)).toEqual(['skipped', 'resend'])
+      expect(kinds(t.s)).toEqual(['skipped', 'morning'])
       expect(t.s.f.ib.holds).toEqual([])
       expect(t.s.f.sent).toHaveLength(1)
       expect(t.s.f.sent[0]!.text).toContain(`Infinite Buying orders for ${IB_TODAY}`)

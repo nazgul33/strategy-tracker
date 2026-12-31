@@ -30,7 +30,7 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     s.price.value = 101_000n
     expect((await dismiss(hhmm)).status).toBe(200)
     expect(s.kinds()).toEqual(['morning'])
-    expect(s.kinds(b)).toEqual(['skipped', 'resend'])
+    expect(s.kinds(b)).toEqual(['skipped', 'morning'])
     expect(s.sent).toHaveLength(2)
     expect(replaced(s.sent[1]!)).toBe(false)
     expect(s.sent[1]).toContain('T2  TQQQ')
@@ -45,7 +45,7 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     await dismiss('05:10')
     expect((await s.f.repos.ibRunRepo.get(s.runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(s.kinds()).toEqual(['morning', 'paused'])
-    expect(s.kinds(b)).toEqual(['skipped', 'resend'])
+    expect(s.kinds(b)).toEqual(['skipped', 'morning'])
     expect(s.sent).toHaveLength(3)
     expect(s.sent[1]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
     expect(s.sent[2]).toContain('Infinite Buying orders for')
@@ -66,17 +66,19 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     await nothingMore(runs)
   })
 
-  test('a released run is sent once, an unchanged plan included', async () => {
+  test('a released run whose orders are out gets nothing; `only` limits the runs looked at', async () => {
     const runs = await servedAndSkipped()
     const { s, b, sender, entryId } = runs
     await s.f.repos.splitCalendarRepo.dismiss(entryId)
     s.price.value = 101_000n
     s.at('05:10')
     const a = (await s.f.repos.ibRunRepo.get(s.runId))!
-    expect(await sendWaitingOrders(sender, 'TQQQ', [a], 'a recorded split', new Set([a.id]))).toEqual(new Set([a.id, b]))
-    expect(s.kinds()).toEqual(['morning', 'resend'])
-    expect(s.kinds(b)).toEqual(['skipped', 'resend'])
-    expect(s.sent).toHaveLength(3)
+    expect(await sendWaitingOrders(sender, 'TQQQ', [a], 'a recorded split', new Set([a.id]))).toEqual(new Set())
+    expect(s.kinds(b)).toEqual(['skipped'])
+    expect(await sendWaitingOrders(sender, 'TQQQ', [a], 'a recorded split')).toEqual(new Set([b]))
+    expect(s.kinds()).toEqual(['morning'])
+    expect(s.kinds(b)).toEqual(['skipped', 'morning'])
+    expect(s.sent).toHaveLength(2)
   })
 
   test('serving the other runs fails: the waiting run is sent all the same', async () => {
@@ -92,6 +94,6 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
       return list()
     }
     expect(await sendWaitingOrders(sender, 'TQQQ')).toEqual(new Set([b]))
-    expect(s.kinds(b)).toEqual(['skipped', 'resend'])
+    expect(s.kinds(b)).toEqual(['skipped', 'morning'])
   })
 })

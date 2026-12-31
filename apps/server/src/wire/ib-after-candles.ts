@@ -8,7 +8,7 @@ import { loadIbParts } from '../domain/ib/load'
 import { ibNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { unsettledWithSent } from '../domain/ib/resend'
-import type { IbSendDeps } from '../domain/ib/resend'
+import type { IbPlanDeps } from '../domain/ib/runs'
 import { withRunLock } from '../domain/run-lock'
 import type { IbPlanView } from '../domain/ib/view'
 import type { DayDeps } from '../pipeline/day'
@@ -28,7 +28,7 @@ const gainedSale = (plan: IbPlanView, dates: ReadonlySet<string>, daily: boolean
  * True when one of the run's sent days is among the changed `dates`, is from the latest cycle's start, is before the order day and is not
  * settled (`isSettled`): the not-counted-yet day and a day with no close included. The parts are read without the lock.
  */
-export async function touchesUnsettled(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates: ReadonlySet<string>): Promise<boolean> {
+export async function touchesUnsettled(run: IbRunRow, deps: DayDeps, read: IbPlanDeps, dates: ReadonlySet<string>): Promise<boolean> {
   const parts = await loadIbParts(run, deps.repos, orderDay(read.now))
   const cycle = parts.cycles.at(-1)
   if (cycle === undefined) return false
@@ -42,7 +42,7 @@ export async function touchesUnsettled(run: IbRunRow, deps: DayDeps, read: IbSen
  * when a day that gained candles caused the wait (`gainedSale`): a plan that waits for another reason, an unanswered split or a day whose
  * fills the owner took back, is left to the run page. `stillCurrent` is asked right before the message. True when it was told and marked.
  */
-async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates: ReadonlySet<string>, stillCurrent: () => boolean, daily: boolean): Promise<boolean> {
+async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbPlanDeps, dates: ReadonlySet<string>, stillCurrent: () => boolean, daily: boolean): Promise<boolean> {
   const { ibDayNoticeRepo } = deps.repos
   const plan = await unsettledWithSent(run, read)
   if (plan === null || !gainedSale(plan, dates, daily) || (await ibDayNoticeRepo.has(run.id, plan.date, WAITING))) return false
@@ -86,7 +86,7 @@ export async function resendAfterCandles(
     if (dates.size === 0) return 0
     const { ibRunRepo, ibDayLogRepo, ibDayNoticeRepo } = deps.repos
     if (!ibRunRepo || !ibDayLogRepo || !ibDayNoticeRepo) return 0
-    const read: IbSendDeps = { repos: deps.repos, ...ibNowOf(deps) }
+    const read: IbPlanDeps = { repos: deps.repos, ...ibNowOf(deps) }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
     for (const run of (opts.runs ?? (await ibRunRepo.list())).filter((r) => r.status === 'active' && dates.has(normTicker(r.ticker)))) {
       if (!stillCurrent()) {

@@ -32,7 +32,7 @@ describe('a calendar read that turns an entry gone', () => {
       expect(t.sent[0]).toContain('Infinite Buying orders for 2026-12-16')
       expect(t.sent[0]).toContain('Ib')
       expect(t.sent[1]).toBe(`${GONE} The orders of #${t.runId} Ib that had not gone out yet today were sent.`)
-      expect(t.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'resend'])
+      expect(t.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
       expect(log.mock.calls.filter((c) => c[0] === 'ib orders sent after a calendar read:')).toEqual([['ib orders sent after a calendar read:', { runId: t.runId, ticker: 'AAA' }]])
     } finally {
       restore()
@@ -60,7 +60,7 @@ describe('a calendar read that turns an entry gone', () => {
       t.script.answer = [listed('CCC', '2026-12-22'), listed('DDD', '2026-12-23')]
       await t.run()
       expect(t.sent).toHaveLength(2)
-      expect(t.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'resend'])
+      expect(t.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }

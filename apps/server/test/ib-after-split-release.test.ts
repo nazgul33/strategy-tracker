@@ -11,7 +11,6 @@ const FRI = '2026-12-04'
 const THU = '2026-12-03'
 const AT_09_40 = () => new Date(`${IB_TODAY}T14:40:00Z`) // winter: New York is UTC-5
 const AT_16_30 = () => new Date(`${IB_TODAY}T21:30:00Z`)
-const REPLACE = 'These replace the orders sent earlier today.'
 const bar = (date: string, close: bigint): OHLCBar => ({ date, open: close, high: close, low: close, close })
 
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
@@ -34,9 +33,9 @@ async function held(trigger: IbSplitTrigger | null, from = IB_TODAY, over: { sta
   return { ...s, after, fetchPriceOfToday }
 }
 /** A `premarket` hold of today beside a `morning` row of today whose orders were sent at 04:30; `now` is the moment of the record. */
-async function heldAndSent(now: () => Date = AT_09_40, ordersJson = '[]') {
+async function heldAndSent(now: () => Date = AT_09_40) {
   const s = await held('premarket')
-  await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1,"provisional":true}', ordersJson, explainJson: '[]', engineVersion: 5 })
+  await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1,"provisional":true}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
   return { ...s, after: makeIbAfterSplit({ ...deps(s), now }) }
 }
 const status = async (s: Setup) => (await s.f.repos.ibRunRepo.get(s.runId))!
@@ -45,7 +44,7 @@ const deps = (s: Setup & { fetchPriceOfToday?: IbWaitingSendDeps['fetchPriceOfTo
   ({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en' as const, today: () => IB_TODAY, now: AT_09_40, fetchPriceOfToday: s.fetchPriceOfToday })
 
 describe('a recorded split releases the IB split holds it explains', () => {
-  test('a provider\'s split in the window of a closes hold raised today releases the run and sends the day\'s orders once (a resend row)', async () => {
+  test('a provider\'s split in the window of a closes hold raised today releases the run and sends the day\'s orders once (a morning row)', async () => {
     const restore = silence()
     try {
       const s = await held('closes')
@@ -58,13 +57,13 @@ describe('a recorded split releases the IB split holds it explains', () => {
       expect(await record('TQQQ', [split])).toEqual({ recorded: 1, pending: 0 })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
       expect(s.f.ib.holds).toMatchObject([{ runId: s.runId, fromDate: IB_TODAY, toDate: IB_TODAY }])
-      expect(kinds(s)).toEqual(['resend'])
+      expect(kinds(s)).toEqual(['morning'])
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
 
       // a second record of the same ticker sends nothing: the run has a sent row today
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
-      expect(kinds(s)).toEqual(['resend'])
+      expect(kinds(s)).toEqual(['morning'])
       expect(s.sent).toHaveLength(1)
     } finally {
       restore()
@@ -99,7 +98,7 @@ describe('a recorded split releases the IB split holds it explains', () => {
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
       expect(s.f.ib.holds[0]).toMatchObject({ toDate: IB_TODAY })
-      expect(kinds(s)).toEqual(['resend'])
+      expect(kinds(s)).toEqual(['morning'])
     } finally {
       restore()
     }
@@ -201,7 +200,7 @@ describe('a recorded split and the other runs on the ticker', () => {
       const other = await secondHeld(s, 'premarket', IB_TODAY)
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
-      expect(sentRows(s, s.runId).map((l) => l.kind)).toEqual(['resend'])
+      expect(sentRows(s, s.runId).map((l) => l.kind)).toEqual(['morning'])
       expect(await s.f.repos.ibRunRepo.get(other)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
       expect(s.f.ib.holds.find((h) => h.runId === other)).toMatchObject({ toDate: null })
       expect(sentRows(s, other)).toEqual([])
@@ -220,7 +219,7 @@ describe('a recorded split and the other runs on the ticker', () => {
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
       expect(await s.f.repos.ibRunRepo.get(other)).toMatchObject({ status: 'active', holdReason: null })
-      expect(sentRows(s, s.runId).map((l) => l.kind)).toEqual(['resend'])
+      expect(sentRows(s, s.runId).map((l) => l.kind)).toEqual(['morning'])
       expect(sentRows(s, other).map((l) => l.kind)).toEqual(['morning'])
       expect(s.sent).toHaveLength(1)
     } finally {
@@ -243,27 +242,14 @@ describe('a recorded split and the other runs on the ticker', () => {
 })
 
 describe('a recorded split releases a run held today whose orders were already sent', () => {
-  test('a premarket hold raised today is sent the day\'s orders although a morning row exists, with the replace line; orders equal to the ones sent go once without it, and a second record sends nothing', async () => {
+  test('a premarket hold raised today is released and, with a morning row of today, sent nothing', async () => {
     const restore = silence()
     try {
-      const changed = await heldAndSent()
-      await changed.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
-      expect(await status(changed)).toMatchObject({ status: 'active', holdReason: null })
-      expect(kinds(changed)).toEqual(['morning', 'resend'])
-      expect(changed.sent).toHaveLength(1)
-      expect(changed.sent[0]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
-      expect(changed.sent[0]!.split('\n')).toContain(REPLACE)
-
-      const s = await heldAndSent(AT_09_40, changed.f.ib.logs[1]!.ordersJson)
+      const s = await heldAndSent()
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
-      expect(kinds(s)).toEqual(['morning', 'resend'])
-      expect(s.sent).toHaveLength(1)
-      expect(s.sent[0]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
-      expect(s.sent[0]!.split('\n')).not.toContain(REPLACE)
-
-      await s.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
-      expect(kinds(s)).toEqual(['morning', 'resend'])
-      expect(s.sent).toHaveLength(1)
+      expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
+      expect(kinds(s)).toEqual(['morning'])
+      expect(s.sent).toHaveLength(0)
     } finally {
       restore()
     }

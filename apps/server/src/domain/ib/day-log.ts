@@ -65,15 +65,18 @@ export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
  * The daily log row of a plan: the state without the orders and the explanation (the assumed splits, the assumed days and the day not
  * counted yet are part of it; `closePendingDay` and each day's `book` are left out), the orders, the explanation, and the engine version. `at`: the moment of writing, from the writer's clock; a
  * sent row's moment decides which stored candles belong to it, so the app's clock stamps it and not the database's.
+ * `parts`: the parts of the day's plan the row's message carries.
  */
-export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView, at?: number): NewIbDayLog {
+export function logRow(
+  kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView, at?: number, parts?: NonNullable<NewIbDayLog['parts']>,
+): NewIbDayLog {
   const { orders, explain, closePendingDay: _pending, ...state } = plan
   // An older plan handed in whole (a test's partial one) may have no days.
   const assumedDays = state.assumedDays?.map(({ book: _book, ...day }) => day)
   return {
     runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, ...(assumedDays === undefined ? {} : { assumedDays }), cycleSeq }),
     ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
-    engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
+    engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }), ...(parts === undefined ? {} : { parts }),
     ...(kind === 'morning' || kind === 'resend' ? { delivery: 'pending' as const } : {}),
   }
 }
@@ -89,9 +92,6 @@ export function blockedOf(stateJson: string): unknown {
     return null
   }
 }
-
-/** A clock's moment in whole epoch seconds: what a sent row is stamped with (`NewIbDayLog.at`). The real time when there is no injected clock. */
-export const epochSeconds = (now?: () => Date): number => Math.floor((now ? now() : new Date()).getTime() / 1000)
 
 /**
  * What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. A `no-close` day

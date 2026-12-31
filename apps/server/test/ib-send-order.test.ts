@@ -42,7 +42,7 @@ describe('one run\'s messages arrive in the order of their rows', () => {
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
       const dismissal = sendWaitingOrders(sender(s), 'TQQQ', [], 'a dismissal')
       await ticks()
-      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'resend']) // the orders are logged at once
+      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning']) // the orders are logged at once
       expect(out.texts).toEqual([]) // and wait for the skip's message
 
       out.release()

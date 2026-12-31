@@ -7,47 +7,22 @@ import { assumption } from './assumed'
 import type { IbAssumedDayView } from './assumed-views'
 import { bookedTakeProfitShares, logRow, ordersViewOf } from './day-log'
 import { dayDelivery } from './delivery'
+import { guardPending, liftDayHold } from './fix-day'
 import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
-import type { IbCycleRow, IbDayLogRepo, IbHoldRepo, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbRunRow } from './repo-types'
 import { readForPlan, type IbPlanDeps } from './runs'
 import type { IbAssumedSplitView } from './split-views'
 import { planFor, sentAgainst, type IbPlanView } from './view'
 
 export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
 
-/** What the readers that send read through: the plan's reads, which include the recorder's pending splits (`priceSplitPendingRepo`). */
-export type IbSendDeps = IbPlanDeps
-
 /**
  * True while the provider's split of the run's ticker is reported and not recorded: the stored prices are still on the old basis, so
  * nothing is sent until the split is recorded. The order day's plan is blocked `split-pending` then (`readForPlan`), so this is the
  * second line of defence: a read of the pending rows made before the plan is read, under the same lock.
  */
-const splitPendingFor = async (run: IbRunRow, deps: IbSendDeps): Promise<boolean> => (await deps.repos.priceSplitPendingRepo.list(run.ticker)).length > 0
-
-/** Deletes the run's day hold of `day`; call under the run lock right after writing a `morning` or `resend` row dated `day`. */
-export function liftDayHold(repos: { ibHoldRepo: Pick<IbHoldRepo, 'removeDayHold'> }, runId: number, day: ISODate): Promise<number> {
-  return repos.ibHoldRepo.removeDayHold(runId, day)
-}
-
-/**
- * Runs the steps between a `morning` or `resend` row's insert and the return of its send turn. A row is `pending` until its sender writes the
- * delivery, and a throw here leaves no sender: the row is set to `none` (best effort, its own failure only logged), so the day reads
- * undelivered and the next pass sends it again, and the throw goes on.
- */
-export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 'setDelivery'> }, logId: number, steps: () => Promise<T>): Promise<T> {
-  try {
-    return await steps()
-  } catch (e) {
-    try {
-      await repos.ibDayLogRepo.setDelivery(logId, 'none')
-    } catch (e2) {
-      console.error('ib orders delivery not written:', { logId, delivery: 'none' }, String(e2))
-    }
-    throw e
-  }
-}
+const splitPendingFor = async (run: IbRunRow, deps: IbPlanDeps): Promise<boolean> => (await deps.repos.priceSplitPendingRepo.list(run.ticker)).length > 0
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 export async function orderDayPlan(run: IbRunRow, deps: IbPlanDeps): Promise<OrderDayPlan> {
@@ -61,8 +36,6 @@ export async function orderDayPlan(run: IbRunRow, deps: IbPlanDeps): Promise<Ord
 export interface IbResendOpts {
   /** Orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null. */
   onlyReplace?: boolean
-  /** Orders that equal the last sent ones are sent too (the send after a recorded split to a run whose `premarket` hold told the owner to cancel them): the row is logged and sent as any other, and the replace line follows `replacesReached`, so equal orders carry none. */
-  evenIfSame?: boolean
   /**
    * Under the lock: null unless the plan day's newest `SENT_KINDS` row has delivery `none` (`dayDelivery`);
    * then the plan is logged as a `resend` row and sent whether or not it is the same; a blocked plan answers null.
@@ -118,7 +91,7 @@ async function logPlan(
  * `turn`: the send turn of the message (a caller that logs and does not send calls `turn.done()` at once).
  */
 export function logIbPlan(
-  run: IbRunRow, lang: Lang, deps: IbSendDeps,
+  run: IbRunRow, lang: Lang, deps: IbPlanDeps,
 ): Promise<'blocked' | { logId: number; chunks: string[]; turn: SendTurn; date: string; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
   return withRunLock(run.id, async () => {
     if (await splitPendingFor(run, deps)) return 'blocked' as const
@@ -136,10 +109,9 @@ export function logIbPlan(
  * of the message (a caller that logs and does not send calls `turn.done()` at once).
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
  * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.
- * `evenIfSame`: orders equal to the last sent ones are sent too.
  */
 export function resendIfChanged(
-  run: IbRunRow, lang: Lang, deps: IbSendDeps, opts: IbResendOpts = {},
+  run: IbRunRow, lang: Lang, deps: IbPlanDeps, opts: IbResendOpts = {},
 ): Promise<{ logId: number; chunks: string[]; turn: SendTurn; plan: IbPlanView } | null> {
   return withRunLock(run.id, async () => {
     if (await splitPendingFor(run, deps)) return null
@@ -150,7 +122,7 @@ export function resendIfChanged(
     }
     if (read.plan.blocked !== null) return null
     const sent = sentAgainst(read.parts, read.plan)
-    if ((sent === 'same' && opts.evenIfSame !== true) || (sent === 'none' && opts.onlyReplace === true)) return null
+    if (sent === 'same' || (sent === 'none' && opts.onlyReplace === true)) return null
     return { ...(await logPlan(read, replacesReached(read.parts, read.plan), lang, deps)), plan: read.plan }
   })
 }

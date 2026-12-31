@@ -5,7 +5,7 @@ import { renderIbCycleEndBlocked, renderIbCycleEnds } from '@st/telegram/ib'
 import { addIbCorrection } from '../domain/ib/corrections'
 import { ibNowOf, nyNowOf, type NyNow } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import type { IbSendDeps } from '../domain/ib/resend'
+import type { IbPlanDeps } from '../domain/ib/runs'
 import { settleAsAssumed, type IbSettleResult } from '../domain/ib/settle'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError } from '../domain/ib/write-errors'
 import { parseId } from '../http/params'
@@ -14,7 +14,7 @@ import { sendChangedOrders } from './ib-orders'
 import { sendWaitingOrders, type IbWaitingSendDeps } from './ib-waiting-send'
 
 export interface IbActionDeps {
-  repos: IbSendDeps['repos'] & Pick<IbWaitingSendDeps['repos'], 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: IbPlanDeps['repos'] & Pick<IbWaitingSendDeps['repos'], 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
   /** Where orders messages go. A press only ever comes from one of them. */
   allowedChatIds: string[]
   /** `extra` is the inline keyboard of an orders message. */

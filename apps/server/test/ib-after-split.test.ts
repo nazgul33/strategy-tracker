@@ -16,7 +16,7 @@ describe('after a split is recorded', () => {
     try {
       const { s, after, record } = await skippedForSplit()
       expect(await record()).toEqual({ recorded: 1, pending: 0 })
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.logs[1]).toMatchObject({ tradeDate: IB_TODAY })
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
@@ -28,7 +28,7 @@ describe('after a split is recorded', () => {
       // a second record, or any later call, sends nothing: the run has a sent row today
       await after({ ticker: 'TQQQ' })
       await after({ ticker: 'tqqq' })
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
     } finally {
       restore()
@@ -65,7 +65,7 @@ describe('after a split is recorded', () => {
 
       await s.f.repos.splitCalendarRepo.dismiss(older!.id)
       await after({ ticker: 'TQQQ' })
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }
@@ -84,7 +84,7 @@ describe('after a split is recorded', () => {
       await s.f.repos.ibDayLogRepo.insert({ ...row, runId: paused, stateJson: '{"blocked":"split-expected","cycleSeq":1}' })
       await s.f.repos.ibDayLogRepo.insert({ ...row, runId: noData, stateJson: '{"blocked":"no-close","cycleSeq":1}' })
       await record()
-      expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, noData].sort((a, b) => a - b))
+      expect(s.f.ib.logs.filter((l) => l.kind === 'morning').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, noData].sort((a, b) => a - b))
     } finally {
       restore()
     }
@@ -112,7 +112,7 @@ describe('after a split is recorded', () => {
       s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-02' }])
       expect(s.f.ib.holds.map((h) => h.runId).sort()).toEqual([s.runId, ...ids, blocked!].sort())
       await record()
-      expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, ...ids].sort((a, b) => a - b))
+      expect(s.f.ib.logs.filter((l) => l.kind === 'morning').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, ...ids].sort((a, b) => a - b))
       expect(s.f.ib.holds.map((h) => h.runId)).toEqual([blocked!])
     } finally {
       restore()
@@ -135,7 +135,7 @@ describe('after a split is recorded', () => {
       await held
       expect(await recording).toEqual({ recorded: 1, pending: 0 })
       expect(reads).toHaveBeenCalled()
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       release()
       restore()
@@ -178,7 +178,7 @@ describe('after a split is recorded: rows that came after the skip', () => {
       expect(s.f.ib.refs).toEqual([])
       await record()
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
-      expect(kinds(s)).toEqual(['skipped', 'provisional', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'provisional', 'morning'])
       expect(JSON.parse(s.f.ib.logs[2]!.stateJson)).toMatchObject({ provisional: false, blocked: null })
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)

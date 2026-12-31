@@ -15,7 +15,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
       await record()
       expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain('(pre-market price)')
       expect(s.sent[1]).toContain('The provider reports a 2-for-1 split on 2026-12-08.')
@@ -48,7 +48,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
       await record()
       expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 507_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain('(pre-market price)')
     } finally {
@@ -85,7 +85,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
       await record()
       expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(preCalls).toEqual([])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }
@@ -98,7 +98,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
       await record()
       expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-      expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId).sort()).toEqual([s.runId, second!].sort())
+      expect(s.f.ib.logs.filter((l) => l.kind === 'morning').map((l) => l.runId).sort()).toEqual([s.runId, second!].sort())
       expect(s.sent).toHaveLength(4)
       expect(s.sent.filter((t) => t.startsWith('Tq  TQQQ — Infinite Buying orders'))).toHaveLength(1)
       expect(s.sent.filter((t) => t.startsWith('T2  TQQQ — Infinite Buying orders'))).toHaveLength(1)
@@ -140,7 +140,7 @@ describe('after a split is recorded: the clock', () => {
       const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: at('20:30') })
       await record()
       expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
     } finally {
       restore()

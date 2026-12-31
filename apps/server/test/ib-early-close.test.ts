@@ -166,7 +166,7 @@ describe('an early-close day: the close guard', () => {
       expect(await runIbSlot(s.deps)).toEqual({ ...none, skipped: 1 })
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
       expect(await sendWaitingOrders(sender(s, '12:30'), 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${EVE}`)
@@ -201,7 +201,7 @@ describe('a full day keeps 15:00 as the final pass', () => {
         repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: at15('15:30'), fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
       }
       expect(await sendWaitingOrders(deps, 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
       expect(s.sent).toHaveLength(3)
       expect(s.sent[2]).toContain(`Infinite Buying orders for ${IB_TODAY}`)

@@ -1,8 +1,9 @@
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import { ibAssumedThrough } from '@st/telegram/ib'
 import { t, type Lang } from '@st/telegram/i18n'
-import { resendIfChanged, type IbResendOpts, type IbSendDeps } from '../domain/ib/resend'
+import { resendIfChanged, type IbResendOpts } from '../domain/ib/resend'
 import type { IbDayLogRepo, IbDelivery, IbRunRow } from '../domain/ib/repo-types'
+import type { IbPlanDeps } from '../domain/ib/runs'
 import type { IbPlanView } from '../domain/ib/view'
 import type { SendTurn } from '../domain/send-turns'
 import { broadcastNotice, type BroadcastDeps, type NoticeResult, type NoticeText } from './broadcast'
@@ -32,7 +33,7 @@ export const ibOrdersNotice = (
   runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
 ): NoticeText => ({ record: chunks.join('\n'), send: chunks, extra: ibOrderButtons(runId, plan, lang) })
 
-/** A logged orders message: its row, its text and the turn its sender waits for (`logIbPlan`, `resendIfChanged`, the pass's own insert). */
+/** A logged orders message: its row, its text and the turn its sender waits for (`logIbPlan`, `resendIfChanged`, `fixDay`). */
 export interface IbLoggedOrders { logId: number; chunks: string[]; turn: SendTurn }
 
 /** 'web' with no allowed chat; else 'telegram' when at least one chat got every part, 'none' otherwise. */
@@ -94,7 +95,7 @@ export async function sendIbOrdersFrom(
  * Never throws: the settle is done, so a failure here is logged and nothing more is said; the owner has the run page.
  */
 export async function sendChangedOrders(
-  run: IbRunRow, lang: Lang, deps: IbSendDeps & { notify: BroadcastDeps<number> }, opts: IbResendOpts = {},
+  run: IbRunRow, lang: Lang, deps: IbPlanDeps & { notify: BroadcastDeps<number> }, opts: IbResendOpts = {},
 ): Promise<IbDelivery | null> {
   try {
     const fresh = await resendIfChanged(run, lang, deps, opts)

@@ -32,14 +32,16 @@ describe('sendWaitingOrders', () => {
       expect(s.f.ib.holds.map((h) => [h.runId, h.reason, h.fromDate])).toEqual([[s.runId, 'no-data', IB_TODAY]])
       const log = spyOn(console, 'log')
       expect(await sendWaitingOrders(sender(s), 'tqqq', [], 'a dismissal')).toEqual(new Set([s.runId]))
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
+      expect(s.f.ib.logs[1]!.parts).toBe('both')
+      expect(s.f.ib.plans.map((p) => p.part)).toEqual(['limit', 'close'])
       expect(s.f.ib.holds).toEqual([])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
       expect(log.mock.calls.filter((c) => c[0] === 'ib orders sent after a dismissal:')).toEqual([['ib orders sent after a dismissal:', { runId: s.runId, ticker: 'TQQQ' }]])
 
       expect(await sendWaitingOrders(sender(s), 'TQQQ')).toEqual(new Set())
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
     } finally {
       restore()
@@ -108,7 +110,7 @@ describe('sendWaitingOrders', () => {
       expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:00', orderDay: '2026-12-28' }]])
 
       expect(await sendWaitingOrders(at('17:59'), 'TQQQ')).toEqual(new Set([s.runId]))
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()
@@ -155,7 +157,7 @@ describe('sendWaitingOrders', () => {
 
       await s.f.repos.priceSplitPendingRepo.remove('TQQQ', [IB_PREV])
       expect(await sendWaitingOrders(sender(s), 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }

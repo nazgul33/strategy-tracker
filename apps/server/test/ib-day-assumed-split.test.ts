@@ -65,6 +65,8 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     s.deps.fetchLastClose = async (ticker) => { events.push(`ask ${ticker}`); return fetchLastClose(ticker) }
     const insert = s.f.repos.ibDayLogRepo.insert.bind(s.f.repos.ibDayLogRepo)
     s.f.repos.ibDayLogRepo.insert = async (row) => { events.push(`log ${row.kind}`); return insert(row) }
+    const fix = s.f.repos.ibDayPlanRepo.fix.bind(s.f.repos.ibDayPlanRepo)
+    s.f.repos.ibDayPlanRepo.fix = async (parts, row) => { events.push(`log ${row.kind}`); return fix(parts, row) }
 
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 3, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(events).toEqual(['ask TQQQ', 'ask SOXL', 'ask UPRO', 'log morning', 'log morning', 'log morning', 'log paused'])
