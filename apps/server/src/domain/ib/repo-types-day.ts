@@ -20,7 +20,7 @@ export interface IbHoldRepo {
   removeDayHold(runId: number, day: ISODate): Promise<number>
 }
 
-export interface IbRefPriceRow { ticker: string; tradeDate: ISODate; price: bigint; source: 'premarket' }
+export interface IbRefPriceRow { ticker: string; tradeDate: ISODate; price: bigint; source: 'premarket' | 'regular' }
 export interface IbRefPriceRepo {
   get(ticker: string, tradeDate: ISODate): Promise<IbRefPriceRow | null>
   /** The stored row, whichever writer won; the ticker is normalised with normTicker. */
@@ -28,7 +28,7 @@ export interface IbRefPriceRepo {
   insertIfAbsent(row: IbRefPriceRow): Promise<{ row: IbRefPriceRow; inserted: boolean }>
 }
 
-export type IbDayNoticeKind = 'take-profit' | 'settle-waiting' | 'split-fraction'
+export type IbDayNoticeKind = 'take-profit' | 'settle-waiting' | 'split-fraction' | 'books-changed' | 'market-open'
 /** What the owner was told about a run on a day, kept only when the message was recorded, so that it is told once. */
 export interface IbDayNoticeRepo {
   has(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<boolean>

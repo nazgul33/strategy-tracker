@@ -31,8 +31,8 @@ function text(state: unknown, path: string): string {
 // (a state edited by hand) is no reference: the engine refuses one.
 function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow | null {
   const { price, source } = state?.ref ?? {}
-  if ((source !== 'premarket' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price) || BigInt(price) <= 0n) return null
-  return { ticker, tradeDate, price: BigInt(price), source: 'premarket' }
+  if ((source !== 'premarket' && source !== 'regular' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price) || BigInt(price) <= 0n) return null
+  return { ticker, tradeDate, price: BigInt(price), source: source === 'regular' ? 'regular' : 'premarket' }
 }
 
 // The calendar entry a row was blocked by, as the row's state holds it; none for a row that was not blocked by one, or whose state does not hold it.

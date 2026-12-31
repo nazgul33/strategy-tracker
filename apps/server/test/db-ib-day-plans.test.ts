@@ -1,0 +1,45 @@
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
+import { getDb, applyMigrations } from '../src/db/client'
+import { getRepos } from '../src/db/repos'
+import type { NewIbDayLog, NewIbDayPart } from '../src/domain/ib/repo-types'
+import { dayPlanRepoCases } from './ib-day-plan-repo-cases'
+
+describeIf('db integration: ib day plan', () => {
+  let repos: ReturnType<typeof getRepos>
+  beforeAll(async () => {
+    const db = await getDb(process.env.TEST_DATABASE_URL!)
+    await applyMigrations(db)
+    repos = getRepos(db)
+  })
+
+  const newRunId = () => Math.floor(Math.random() * 1_000_000_000) + 1
+  const day = (runId: number, tradeDate: string) => {
+    const parts: NewIbDayPart[] = (['limit', 'close'] as const).map((part) => ({
+      runId, tradeDate, part, cycleSeq: 1, ordersJson: '[]', price: null, stateJson: '{}', explainJson: '[]', engineVersion: 6, fixedAt: 1_796_722_200,
+    }))
+    const log: NewIbDayLog = { runId, tradeDate, kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 6 }
+    return { parts, log }
+  }
+
+  dayPlanRepoCases(async () => ({ repos, runId: newRunId() }))
+
+  test('two fixes at once write one day', async () => {
+    const runId = newRunId()
+    for (let i = 1; i <= 20; i++) {
+      const tradeDate = `2026-11-${String(i).padStart(2, '0')}`
+      const { parts, log } = day(runId, tradeDate)
+      const ids = await Promise.all([repos.ibDayPlanRepo.fix(parts, log), repos.ibDayPlanRepo.fix(parts, log)])
+      expect(ids.filter((id) => id === null)).toHaveLength(1)
+      expect(await repos.ibDayPlanRepo.forDates(runId, [tradeDate])).toHaveLength(2)
+      expect(await repos.ibDayLogRepo.listForDate(runId, tradeDate)).toHaveLength(1)
+    }
+  })
+
+  test('a write that fails leaves nothing', async () => {
+    const runId = newRunId()
+    const { parts, log } = day(runId, '2026-12-08')
+    await expect(repos.ibDayPlanRepo.fix(parts, { ...log, kind: 'nope' as 'morning' })).rejects.toThrow()
+    expect(await repos.ibDayPlanRepo.listFrom(runId, '2026-12-08')).toEqual([])
+  })
+})

@@ -5,7 +5,7 @@ import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbClosing, type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbDelivery, type IbFillPatch,
+  type IbClosing, type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDelivery, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbSentRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type IbReverseRewrite, type NewIbRun,
@@ -13,6 +13,7 @@ import {
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
 import { makeIbInsertMany } from './ib-fakes-many'
+import { makeIbNoticeFake, makeIbPlanFake } from './ib-fakes-plan'
 import { makeIbRebook } from './ib-fakes-rebook'
 import { makeIbSettleFake } from './ib-fakes-settle'
 import { makeIbPendingFake, type IbRecords, type KeepStore } from './ib-pending-fakes'
@@ -68,7 +69,7 @@ export function makeIbFakes(opts: {
   const refs: IbRefPriceRow[] = []
   const logs: IbDayLogRow[] = []
   const settled: IbSettledDayRow[] = []
-  const notices: { runId: number; tradeDate: string; kind: IbDayNoticeKind; price?: bigint }[] = []
+  const { ibDayNoticeRepo, notices } = makeIbNoticeFake()
   const reverse = makeIbReverseFake(cycles, runs)
   const cycleId = idSource()
   const fillId = idSource()
@@ -221,12 +222,15 @@ export function makeIbFakes(opts: {
   const sentRows = (match: (r: IbDayLogRow) => boolean): IbSentRow[] =>
     logs.filter((r) => match(r) && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
       .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: loggedSeq(r.stateJson), sentAt: sentAtOf(r), delivery: r.delivery }))
+  const addLog = ({ at, ...row }: NewIbDayLog): number => {
+    const id = logId(logs)
+    logs.push({ ...row, delivery: row.delivery ?? null, parts: row.parts ?? null, id, createdAt: at === undefined ? FAKE_CREATED_AT : new Date(at * 1000).toISOString().slice(0, 19).replace('T', ' ') })
+    return id
+  }
+  const { ibDayPlanRepo, ibDayCancelRepo, plans, cancels, unplanned } = makeIbPlanFake({ logs, addLog, sentAtOf })
   const ibDayLogRepo = {
-    async insert({ at, ...row }: NewIbDayLog) {
-      const id = logId(logs)
-      logs.push({ ...row, delivery: row.delivery ?? null, id, createdAt: at === undefined ? FAKE_CREATED_AT : new Date(at * 1000).toISOString().slice(0, 19).replace('T', ' ') })
-      return id
-    },
+    async insert(row: NewIbDayLog) { return addLog(row) },
+    async unplanned() { return unplanned() },
     async get(runId: number, id: number) { const r = logs.find((x) => x.id === id && x.runId === runId); return r ? { ...r } : null },
     async latestForDate(runId: number, tradeDate: string, kinds: readonly IbLogKind[]) {
       const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
@@ -247,24 +251,11 @@ export function makeIbFakes(opts: {
 
   const { ibSettledDayRepo, ibSettleRepo, settles, fillSettle } = settleFake
 
-  const ibDayNoticeRepo = {
-    async has(runId: number, tradeDate: string, kind: IbDayNoticeKind) { return notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind) },
-    async get(runId: number, tradeDate: string, kind: IbDayNoticeKind) {
-      const mark = notices.find((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind)
-      return mark === undefined ? null : { price: mark.price ?? null }
-    },
-    async put(runId: number, tradeDate: string, kind: IbDayNoticeKind, price?: bigint | null) {
-      // No `price` key for a mark without one, so that a test can compare a mark by run, day and kind.
-      if (!notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind)) notices.push({ runId, tradeDate, kind, ...(price == null ? {} : { price }) })
-    },
-    async remove(runId: number, tradeDate: string, kind: IbDayNoticeKind) { for (let i = notices.length - 1; i >= 0; i--) if (notices[i]!.runId === runId && notices[i]!.tradeDate === tradeDate && notices[i]!.kind === kind) notices.splice(i, 1) },
-  } satisfies IbDayNoticeRepo
-
   const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, images, opts.records) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
 
   const repos = {
     ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo,
-    ibReverseChangeRepo: reverse.ibReverseChangeRepo, splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
+    ibReverseChangeRepo: reverse.ibReverseChangeRepo, ibDayPlanRepo, ibDayCancelRepo, splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
   }
   /** The closing record of an accepted cycle end written by itself, for the fake price-split repository's removal (one transaction there). */
   const closeIn = (runId: number, closing: IbClosing) => settleFake.withClosing(runId, closing, () => undefined)
@@ -287,7 +278,7 @@ export function makeIbFakes(opts: {
       return () => { corrections.splice(0, corrections.length, ...saved) }
     },
   }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, reverseChanges: reverse.changes, cal, closeIn, answers }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, plans, cancels, settled, settles, fillSettle, notices, pending, reverseChanges: reverse.changes, cal, closeIn, answers }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

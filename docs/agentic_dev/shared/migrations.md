@@ -9,3 +9,6 @@ Edit `apps/server/src/db/schema.ts` or a table file it re-exports (`apps/server/
 A statement written by hand into a generated file is dropped when the migration is generated again. A new migration's note goes into this file, and its hand-edited statement is pinned in a `migration-sql*` test; when production has run the migration, the note and the pin are deleted, and a fact that still matters goes to its topic file.
 - Code: `apps/server/drizzle.config.ts`, `apps/server/src/db/client.ts` (`applyMigrations`), `apps/server/src/main.ts` (`main`)
 - Tests: `apps/server/test/migration-sql.test.ts`
+
+## 0061, not run in production yet
+`0061_ib_day_plans` makes the tables `ib_day_plans` and `ib_day_cancels` ([the day plan](../strategies/ib/day-plan.md#the-two-tables)), appends enum values (`ib_day_logs.kind`: `changed`, `cancelled`; `ib_day_notices.kind`: `books-changed`, `market-open`; `ib_reference_prices.source`: `regular`) and adds two nullable columns (`ib_day_logs.parts`, `ib_reference_prices.priced_at`). Nothing is edited by hand, so there is no `migration-sql*` pin. The migration fills no row: the rows of days sent before it are to come from a start-up step that is not built yet.

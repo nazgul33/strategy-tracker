@@ -94,3 +94,9 @@ describe('the optional lines of an orders message', () => {
     for (const lang of ['en', 'ko'] as const) expect(block({ why: 'booked' }, lang).at(-1)).toBe(t('ib-orders-early-booked', lang))
   })
 })
+
+test('a price of the regular session has its own reference line', () => {
+  const v: IbOrdersView = { ...VIEW, ref: { price: 311_000n, source: 'regular' } }
+  expect(lines(v)).toContain('Reference price: $31.10 (price of the regular session)')
+  expect(lines(v, 'ko')).toContain(t('ib-ref-regular', 'ko', { price: '$31.10' }))
+})

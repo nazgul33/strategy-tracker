@@ -20,6 +20,7 @@ export const IB_CATALOG = {
   'ib-star-reverse': { en: 'Five-day star price: {price}', ko: '최근 닷새 종가 평균 별 가격: {price}' },
   'ib-last-close': { en: 'Last close: {price}', ko: '최근 종가: {price}' },
   'ib-ref-premarket': { en: 'Reference price: {price} (pre-market price)', ko: '기준가: {price} (프리마켓 가격)' },
+  'ib-ref-regular': { en: 'Reference price: {price} (price of the regular session)', ko: '기준가: {price} (정규장 가격)' },
   'ib-ref-provisional-close': { en: 'Reference price: {price} (the last close, provisional)', ko: '기준가: {price} (최근 종가, 임시)' },
   'ib-books': { en: 'Cash: {cash}  Shares: {shares}  Average price: {avg}', ko: '현금: {cash}  보유: {shares}주  평단가: {avg}' },
   'ib-books-flat': { en: 'Cash: {cash}  No shares held', ko: '현금: {cash}  보유 수량 없음' },
