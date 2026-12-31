@@ -22,6 +22,8 @@ async function nothingMore({ s, b, sender }: Setup, hhmm = '10:00') {
 }
 
 describe('two runs on one ticker: the waiting orders\' sender stores the price after a dismissal', () => {
+  // Run A's parts are an old day's (sent on the last close before this change), so the pass that finds them differing from the stored price tells it.
+  // The case needs a served run with no price stored, which only such a day is.
   test.each(['05:10', '09:30'])('at %s: B gets its orders once; A is sent no orders, the next pass tells it once that they differ', async (hhmm) => {
     const runs = await servedAndSkipped()
     const { s, b, dismiss } = runs

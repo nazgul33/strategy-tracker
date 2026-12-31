@@ -5,6 +5,7 @@ import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, silence } from './ib-day-fixture
 import { deferred } from './deferred'
 
 const CHANGED = 'no longer match the books'
+const settled = <T>(p: Promise<T>) => Promise.race([p.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 30))])
 
 // A pass whose send of the run's morning message is held open: `release` lets it go out.
 async function heldPass() {
@@ -24,17 +25,21 @@ async function heldPass() {
 }
 
 describe('the step after a candle run and a running 04:30 pass', () => {
-  test('while a pass holds its morning message the step tells the notice at once, and the pass does not tell it again', async () => {
+  test('while a pass holds its morning message the step\'s notice waits behind it, and the pass does not tell it again', async () => {
     const restore = silence()
     try {
       const t = await heldPass()
       expect(t.f.ib.logs.map((r) => r.kind)).toEqual(['morning']) // logged under the lock, the message still in flight
       await ibFill(t.f, t.runId, 'buy', 9, 100_000n, IB_PREV) // what the gained day changed: the books differ from the fixed parts
-      expect(await noticeAfterCandles(t.deps, { TQQQ: [IB_PREV] })).toBe(1)
+      const step = noticeAfterCandles(t.deps, { TQQQ: [IB_PREV] })
+      expect(await settled(step)).toBe(false)
+      expect(t.out).toEqual([])
       t.release()
       await t.pass
-      expect(t.out.filter((s) => s.includes(CHANGED))).toHaveLength(1)
+      expect(await step).toBe(1)
       expect(t.out).toHaveLength(2)
+      expect(t.out[0]).toContain('Infinite Buying orders for')
+      expect(t.out[1]).toContain(CHANGED)
       expect(t.f.ib.logs.map((r) => r.kind)).toEqual(['morning', 'changed'])
     } finally {
       restore()

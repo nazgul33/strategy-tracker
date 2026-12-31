@@ -50,7 +50,7 @@ After a run that got as far as the tickers, and only while it is current, the jo
 None of the steps waits for a running pass of the 04:30 job (`ibMorningIdle`): the orders a step sends go out behind the pass's own message through the run's send turns ([the turns](runs-and-locks.md#send-turns-one-runs-messages-in-row-order)).
 
 Each step is caught and logged under its own prefix (`[ib-take-profit]`, `[ib-after-candles]`), so a failing step changes neither the run's result nor `lastPriceBarsResult` (a test injects another to see that).
-- Code: `apps/server/src/pipeline/price-bars.ts` (`runPriceBars`, `tellTakeProfits`, `sendAfterCandles`, `PriceBarsDeps`), `apps/server/src/wire/ib-take-profit-notice.ts` (`notifyIbTakeProfit`), `apps/server/src/wire/ib-after-candles.ts` (`noticeAfterCandles`)
+- Code: `apps/server/src/pipeline/price-bars.ts` (`runPriceBars`, `tellTakeProfits`, `tellAfterCandles`, `PriceBarsDeps`), `apps/server/src/wire/ib-take-profit-notice.ts` (`notifyIbTakeProfit`), `apps/server/src/wire/ib-after-candles.ts` (`noticeAfterCandles`)
 - Tests: `apps/server/test/price-bars-job-take-profit.test.ts`, `apps/server/test/price-bars-job-take-profit-order.test.ts`
 
 ## A ticker's life

@@ -8,6 +8,7 @@ import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
 import { withRunLock } from '../domain/run-lock'
+import { takeSendTurn, type SendTurn } from '../domain/send-turns'
 import { broadcastNotice } from './broadcast'
 import { deliveryOf, ibOrdersNotice } from './ib-orders'
 import { sendWaitingOrders, type IbWaitingSendDeps } from './ib-waiting-send'
@@ -38,6 +39,7 @@ async function tellChanged(run: IbRunRow, deps: IbAfterWriteDeps, { plan, cycleS
  * The plain notice: the day's stored orders no longer match the books (`dayChange`). They stay as sent; no part is written and nothing is sent
  * again. Once per run and day: the `books-changed` mark is claimed under the run lock before the send, and removed again when the notice reached
  * nobody, so that a later call tells it. A told notice writes a `changed` log row. `stillCurrent` is asked right before the claim.
+ * The claim takes the run's send turn (`takeSendTurn`), so the notice goes out behind the orders message it speaks of.
  * Never call it from a locked section of the same run. True when it was told now. Never throws.
  */
 export async function noticeBooksChanged(run: IbRunRow, deps: IbAfterWriteDeps, opts: { stillCurrent?: () => boolean } = {}): Promise<boolean> {
@@ -47,6 +49,7 @@ export async function noticeBooksChanged(run: IbRunRow, deps: IbAfterWriteDeps, 
 /** `noticeBooksChanged`, which also answers whether `dayChange` did, told now or not. */
 async function compareAndTell(run: IbRunRow, deps: IbAfterWriteDeps, opts: { stillCurrent?: () => boolean } = {}): Promise<{ differs: boolean; told: boolean }> {
   let differs = false
+  let turn: SendTurn | undefined
   try {
     const { repos } = deps
     const { now, clock } = ibNowOf(deps)
@@ -57,14 +60,17 @@ async function compareAndTell(run: IbRunRow, deps: IbAfterWriteDeps, opts: { sti
       if (found === null || (await repos.ibDayNoticeRepo.has(run.id, found.day.tradeDate, BOOKS_CHANGED_MARK))) return null
       if (opts.stillCurrent?.() === false) return null
       await repos.ibDayNoticeRepo.put(run.id, found.day.tradeDate, BOOKS_CHANGED_MARK)
+      turn = takeSendTurn(repos.ibDayLogRepo, run.id)
       return found
     })
     if (change === null) return { differs, told: false }
     const { plan, day } = change
     let told = false
     try {
+      await turn?.wait()
       told = await tellChanged(run, deps, change)
     } finally {
+      turn?.done()
       if (!told) {
         try {
           await withRunLock(run.id, () => repos.ibDayNoticeRepo.remove(run.id, day.tradeDate, BOOKS_CHANGED_MARK))

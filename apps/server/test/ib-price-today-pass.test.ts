@@ -71,6 +71,8 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     expect(await s.sentNow()).toBe('same')
   })
 
+  // Run A's parts are an old day's (sent on the last close before this change), so the pass that finds them differing from the stored price tells it.
+  // The case needs a served run with no price stored, which only such a day is.
   test('a run created at 04:45 on the ticker: the 05:00 pass stores the price and plans it on it, the served run is sent no orders, only told that they differ', async () => {
     const s = await premarketSetup()
     await sentOnLastClose(s, s.runId)

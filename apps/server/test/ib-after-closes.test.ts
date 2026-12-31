@@ -168,13 +168,13 @@ describe('the hook runs its steps one at a time', () => {
     const x = await hooked()
     await x.sendMorning()
     await x.close(TUE, ABOVE_MAIN, 318_000n)
-    const resend = spyOn(afterCandles, 'noticeAfterCandles').mockRejectedValueOnce(new Error('step down'))
+    const notice = spyOn(afterCandles, 'noticeAfterCandles').mockRejectedValueOnce(new Error('step down'))
     try {
       x.hook(A_TICKER, [TUE])
       x.hook(A_TICKER, [TUE])
       await x.hook.idle()
     } finally {
-      resend.mockRestore()
+      notice.mockRestore()
     }
     expect(errors.mock.calls.filter((c) => c[0] === '[ib-after-closes] step failed:')).toEqual([['[ib-after-closes] step failed:', 'Error: step down']])
     expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['changed', WED]])

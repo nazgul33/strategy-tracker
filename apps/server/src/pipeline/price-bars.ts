@@ -179,7 +179,7 @@ async function tellTakeProfits(deps: DayDeps, current: () => boolean): Promise<v
 
 // The step after that one: the plain notice when a past day that gained candles moved the books. Caught like the one before it
 // (`noticeAfterCandles` never throws itself; a seam that does is logged under the step's own prefix).
-async function sendAfterCandles(deps: DayDeps, gained: Record<string, ISODate[]>, current: () => boolean): Promise<void> {
+async function tellAfterCandles(deps: DayDeps, gained: Record<string, ISODate[]>, current: () => boolean): Promise<void> {
   try {
     await (deps.priceBars?.afterCandles ?? noticeAfterCandles)(deps, gained, current)
   } catch (e) {
@@ -246,7 +246,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     await notifyPriceBars(deps, result)
     await notifySplitDecisions(deps)
     if (current()) await tellTakeProfits(deps, current)
-    if (current()) await sendAfterCandles(deps, tally.gained, current)
+    if (current()) await tellAfterCandles(deps, tally.gained, current)
     return result
   } catch (e) {
     console.error('[price-bars] run failed:', String(e))
