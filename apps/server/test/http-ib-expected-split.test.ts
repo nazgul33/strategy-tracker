@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { assumedHttp, refused, type AssumedHttp } from './ib-assumed-http-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York. */
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -17,6 +18,8 @@ async function listed() {
   return s
 }
 const resend = (s: AssumedHttp) => s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})
+/** Tuesday fixed with nothing sent, as a pass would fix it once unblocked. */
+const fix = (s: AssumedHttp) => fixSent(s.f.repos, s.runId, A_NEXT, '10:00')
 const dismiss = (s: AssumedHttp, id = 1) => s.req('POST', `/api/split-calendar/${id}/decision`, { action: 'dismiss' })
 
 describe('the run detail while the calendar expects a split', () => {
@@ -38,7 +41,7 @@ describe('the run detail while the calendar expects a split', () => {
     expect((await s.detail()).plan).toMatchObject({ blocked: 'split-expected', date: '2026-12-09' })
   })
 
-  it('dismissing the entry unblocks it: "sent" is none and Resend sends once', async () => {
+  it('dismissing the entry unblocks it: "sent" is none, and a fixed day is resent once', async () => {
     const s = await listed()
     expect(await dismiss(s)).toEqual({ status: 200, body: { ok: true } })
     const detail = await s.detail()
@@ -47,15 +50,16 @@ describe('the run detail while the calendar expects a split', () => {
     expect(detail.sent).toBe('none')
     expect(s.f.sent).toEqual([])
 
+    await fix(s)
     const res = await resend(s)
     expect(res).toMatchObject({ status: 200, body: { sent: true } })
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning', 'resend'])
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.sent[0]!.text).toContain(`Infinite Buying orders for ${A_NEXT}`)
     expect((await s.detail()).sent).toBe('same')
   })
 
-  it('entering the split by hand unblocks it and the owner resends', async () => {
+  it('entering the split by hand unblocks it and the fixed day is resent', async () => {
     const s = await listed()
     const res = await s.enterSplit({ effectiveOn: A_NEXT, ratioNum: 2, ratioDen: 1 })
     expect(res.status).toBe(201)
@@ -63,6 +67,7 @@ describe('the run detail while the calendar expects a split', () => {
     expect(detail.plan).toMatchObject({ blocked: null, expectedSplit: null, shares: 200 })
     expect(detail.sent).toBe('none')
     expect(s.f.sent).toEqual([])
+    await fix(s)
     expect(await resend(s)).toMatchObject({ status: 200, body: { sent: true } })
     expect(s.f.sent).toHaveLength(1)
   })
@@ -76,6 +81,7 @@ describe('the run detail while the calendar expects a split', () => {
     const detail = await s.detail()
     expect(detail.plan).toMatchObject({ blocked: null, expectedSplit: null, shares: 200 })
     expect(detail.sent).toBe('none')
+    await fix(s)
     expect(await resend(s)).toMatchObject({ status: 200, body: { sent: true } })
   })
 
@@ -105,7 +111,7 @@ describe('the orders that go out after a settle, while the calendar expects a sp
     return s
   }
 
-  it('POST /assumed settles the day and sends nothing; once the entry is dismissed, Resend sends the orders of cycle 2', async () => {
+  it('POST /assumed settles the day and sends nothing; once the entry is dismissed, the fixed day of cycle 2 is resent', async () => {
     const s = await soldOut()
     const res = await acceptEnd((a) => s.settle(A_DAY, a))
     expect(res.status).toBe(200)
@@ -116,6 +122,7 @@ describe('the orders that go out after a settle, while the calendar expects a sp
     expect((await s.detail()).plan).toMatchObject({ blocked: 'split-expected', expectedSplit: ENTRY })
 
     await dismiss(s)
+    await fix(s)
     expect(await resend(s)).toMatchObject({ status: 200, body: { sent: true } })
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.sent[0]!.text).toContain('(cycle 2)')

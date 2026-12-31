@@ -4,6 +4,7 @@ import type { IbOrderDto } from '../src/domain/ib/order-wire'
 import { A_DAY, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { candlesKit } from './ib-candles-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 const WED = '2026-12-09'
 const CHATS = ['42']
@@ -13,9 +14,9 @@ const WED_1100 = '2026-12-09T16:00:00Z'
 
 /**
  * 100 shares held; Monday's orders were sent and its close fills the main buy. The morning's orders of Wednesday (04:30) are the plan as it
- * was, the 10:00 candle reached their take-profit, and it is 11:00.
+ * was, the 10:00 candle reached their take-profit, and it is 11:00. With `sent: false` nothing of Wednesday is sent or fixed yet.
  */
-async function wednesday() {
+async function wednesday(o: { sent?: boolean } = {}) {
   const s = await assumedHttp('2026-12-09T15:35:00Z', { allowedChatIds: CHATS })
   const k = candlesKit(s.f, s.runId, A_TICKER)
   await s.hold(100)
@@ -24,7 +25,7 @@ async function wednesday() {
   await s.close('2026-12-08', 310_000n, 318_000n)
   await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: WED, price: 320_000n, source: 'premarket' })
   const planned: IbOrderDto[] = (await s.detail()).plan.orders
-  await k.sentAt(WED, '04:30', planned.map((o) => order(o.side, o.type as 'loc', o.kind as 'main', o.price === null ? null : BigInt(o.price), o.shares, o.remarks as [])))
+  if (o.sent !== false) await k.sentAt(WED, '04:30', planned.map((o) => order(o.side, o.type as 'loc', o.kind as 'main', o.price === null ? null : BigInt(o.price), o.shares, o.remarks as [])))
   const tp = planned.find((o) => o.kind === 'take-profit')!
   k.candle(WED, '10:00', 'regular', BigInt(tp.price!) + 1_000n)
   s.setNow(WED_1100)
@@ -47,22 +48,24 @@ describe('an orders message sent while the day\'s take-profit is assumed or book
     expect(rows.map((r) => r.sentAt)).toEqual([Date.parse(`${WED}T09:30:00Z`) / 1000, Date.parse(WED_1100) / 1000])
   })
 
-  it('"Resend" says it too; a typed take-profit fill makes it "booked"', async () => {
-    const s = await wednesday()
+  it('"Resend" repeats the stored orders: no line for a take-profit assumed or typed since they were fixed', async () => {
+    const s = await wednesday({ sent: false })
+    await fixSent(s.f.repos, s.runId, WED, '04:30')
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
-    expect(s.f.sent[0]!.text).toContain(LINE)
+    expect((await s.detail()).plan.early).toMatchObject([{ date: WED, why: 'assumed' }])
     const typed = await s.addFill({ side: 'sell', shares: s.tp.shares, price: '11.5', fee: '0', filledOn: WED, orderKind: 'take-profit' })
     expect(typed.status).toBe(201)
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
-    const text = s.f.sent[1]!.text
-    expect(text).toContain(t('ib-orders-early-booked-all', 'en', { shares: s.tp.shares }))
-    expect(text).not.toContain('already assumed')
+    expect(s.f.sent[0]!.text).not.toContain(LINE)
+    expect(s.f.sent[1]!.text).toBe(s.f.sent[0]!.text)
   })
 
-  it('without the candle there is no such line', async () => {
-    const s = await wednesday()
-    s.f.bars.rows.length = 0
+  it('orders fixed with the take-profit booked say so when sent again, without the share count', async () => {
+    const s = await wednesday({ sent: false })
+    const typed = await s.addFill({ side: 'sell', shares: 1, price: '11.5', fee: '0', filledOn: WED, orderKind: 'take-profit' })
+    expect(typed.status).toBe(201)
+    await fixSent(s.f.repos, s.runId, WED, '11:00')
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
-    expect(s.f.sent[0]!.text).not.toContain(LINE)
+    expect(s.f.sent[0]!.text).toContain(t('ib-orders-early-booked', 'en'))
   })
 })

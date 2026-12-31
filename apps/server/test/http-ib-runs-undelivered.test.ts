@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { IbDelivery, IbLogKind } from '../src/domain/ib/repo-types'
 import { ibSetup, newIbRun, seedClose } from './ib-http-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { silence } from './ib-day-fixture'
+import { fixedDay, insertLogRow } from './ib-plan-fixture'
 
 const DAY = '2026-12-08'
 const AM = '2026-12-08T10:00:00Z' // 05:00 New York
@@ -48,6 +49,22 @@ describe('GET /api/ib/runs/:id undelivered', () => {
     for (const delivery of ['web', 'pending', null] as const) {
       await s.row('resend', delivery)
       expect(await s.undelivered()).toBe(false)
+    }
+  })
+})
+
+describe('POST /api/ib/runs/:id/resend and undelivered', () => {
+  test('a Resend that reaches a chat clears it', async () => {
+    const restore = silence()
+    try {
+      const s = await fixedDay()
+      s.f.ib.logs[0]!.delivery = 'none'
+      const undelivered = async () => (await s.req('GET', `/api/ib/runs/${s.runId}`)).body.undelivered
+      expect(await undelivered()).toBe(true)
+      expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`)).body).toMatchObject({ sent: true, delivered: true })
+      expect(await undelivered()).toBe(false)
+    } finally {
+      restore()
     }
   })
 })

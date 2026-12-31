@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { A_DAY, A_NEXT, A_TICKER } from './ib-assumed-fixture'
 import { assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York. */
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -17,7 +18,7 @@ async function holding() {
 const resend = (s: AssumedHttp) => s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})
 
 describe('the run detail while a split of the ticker is pending', () => {
-  it('is blocked split-pending with no orders and no last close; Resend answers 409; once the row is gone the plan is unblocked and Resend sends', async () => {
+  it('is blocked split-pending with no orders and no last close, nothing to resend; once the row is gone the plan is unblocked, and a fixed day is resent', async () => {
     const s = await holding()
     await s.f.repos.priceSplitPendingRepo.put([pending(A_TICKER)])
 
@@ -31,6 +32,7 @@ describe('the run detail while a split of the ticker is pending', () => {
     const after = await s.detail()
     expect(after.plan.blocked).toBeNull()
     expect(after.plan.orders.length).toBeGreaterThan(0)
+    await fixSent(s.f.repos, s.runId, A_NEXT, '10:00')
     expect(await resend(s)).toMatchObject({ status: 200, body: { sent: true } })
   })
 

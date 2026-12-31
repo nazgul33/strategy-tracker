@@ -1,13 +1,13 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { unsentAtFinal } from '../src/pipeline/ib-day-skip'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
 import { nyNow } from './ny-now-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const at = (hhmm: string) => () => new Date(`${IB_TODAY}T${hhmm}:00-05:00`)
@@ -55,9 +55,7 @@ describe('the final pass tells of a day never sent', () => {
       expect(await passes(s, [['early', '04:30']])).toEqual([{ ...none, skipped: 1 }])
       expect(s.f.ib.holds).toHaveLength(1)
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-      const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-      const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '14:55') })
-      expect(logged).not.toBe('blocked')
+      await fixSent(s.f.repos, s.runId, IB_TODAY, '14:55')
       expect(s.f.ib.holds).toEqual([])
       const before = s.sent.length
       expect(await passes(s, [['final', '15:00']])).toEqual(['idle'])

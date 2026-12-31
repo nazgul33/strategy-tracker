@@ -1,0 +1,95 @@
+import { describe, expect, spyOn, test } from 'bun:test'
+import { logStoredDay } from '../src/wire/ib-stored-send'
+import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
+import { fixedDay, holdingDay, insertLimitOnly, insertSentDay, stateOfDay } from './ib-plan-fixture'
+import { order } from './ib-assumed-fixture'
+
+const TAKE_PROFIT = order('sell', 'limit', 'take-profit', 115_000n, 8)
+
+describe('logStoredDay', () => {
+  test('Resend sends the words of the first message again, whatever the books say now', async () => {
+    const { f, runId, run, plans, sent } = await fixedDay()
+    await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)
+    const r = await logStoredDay(run, 'en', plans)
+    expect(r!.chunks).toEqual([sent[0]!])
+    expect(f.ib.logs.at(-1)).toMatchObject({ kind: 'resend', parts: 'both', ordersJson: f.ib.logs.at(-2)!.ordersJson, delivery: 'pending' })
+    expect(f.ib.plans).toHaveLength(2)
+  })
+
+  test('Resend with nothing fixed for the order day answers null and writes nothing', async () => {
+    const { f, run, plans } = await holdingDay()
+    expect(await logStoredDay(run, 'en', plans)).toBeNull()
+    expect(f.ib.logs).toEqual([])
+  })
+
+  test('Resend on a day with only the limit part sends that part', async () => {
+    const { f, run, runId, plans } = await holdingDay()
+    await insertLimitOnly(f.repos, { runId, tradeDate: IB_TODAY, limit: [TAKE_PROFIT], state: await stateOfDay(run, plans) })
+    const r = (await logStoredDay(run, 'en', plans))!
+    expect(r.plan.orders.map((o) => o.kind)).toEqual(['take-profit'])
+    expect(f.ib.logs.at(-1)).toMatchObject({ kind: 'resend', parts: 'limit' })
+  })
+
+  test('the row is never stamped before the day\'s newest sent row', async () => {
+    const { f, run, runId, plans } = await holdingDay()
+    const later = plans.clock!() + 600
+    await insertSentDay(f.repos, { runId, tradeDate: IB_TODAY, orders: [TAKE_PROFIT], state: await stateOfDay(run, plans), sentAt: later })
+    await logStoredDay(run, 'en', plans)
+    expect((await f.repos.ibDayLogRepo.listSent(runId, IB_TODAY)).map((r) => r.sentAt)).toEqual([later, later])
+  })
+
+  test('a day with a cancel mark answers null and writes nothing', async () => {
+    const { f, runId, run, plans } = await fixedDay()
+    await f.repos.ibDayCancelRepo.put(runId, IB_TODAY, { cause: 'pause' })
+    expect(await logStoredDay(run, 'en', plans)).toBeNull()
+    expect(f.ib.logs).toHaveLength(1)
+  })
+
+  test('a paused run answers null and writes nothing', async () => {
+    const { f, runId, run, plans } = await fixedDay()
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    expect(await logStoredDay(run, 'en', plans)).toBeNull()
+    expect(f.ib.logs).toHaveLength(1)
+  })
+
+  test.each([
+    ['orders', { ordersJson: '{not json' }],
+    ['state', { stateJson: '{"cycleSeq":1}' }],
+    ['cycle', { cycleSeq: 9 }],
+  ] as const)('a part whose %s cannot be read answers null and writes nothing', async (_what, over) => {
+    const { f, run, plans } = await fixedDay()
+    for (const p of f.ib.plans) Object.assign(p, over)
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await logStoredDay(run, 'en', plans)).toBeNull()
+      expect(errors.mock.calls).toHaveLength(1)
+    } finally {
+      errors.mockRestore()
+    }
+    expect(f.ib.logs).toHaveLength(1)
+  })
+
+  test('a day sent on the last close cannot be sent again: null, nothing written, nothing sent', async () => {
+    const { f, run, runId, plans, sent } = await holdingDay()
+    const state = await stateOfDay(run, plans)
+    await insertSentDay(f.repos, {
+      runId, tradeDate: IB_TODAY, orders: [TAKE_PROFIT], state: { ...state, ref: { price: '100000', source: 'provisional-close' } },
+    })
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await logStoredDay(run, 'en', plans)).toBeNull()
+      expect(errors.mock.calls).toHaveLength(1)
+    } finally {
+      errors.mockRestore()
+    }
+    expect(f.ib.logs).toHaveLength(1)
+    expect(sent).toEqual([])
+  })
+
+  test.each(['telegram', 'web', 'pending', null] as const)('undeliveredOnly answers null when the newest message of the day is delivery %s', async (delivery) => {
+    const { f, run, plans } = await fixedDay()
+    f.ib.logs[0]!.delivery = delivery
+    expect(await logStoredDay(run, 'en', plans, { undeliveredOnly: true })).toBeNull()
+    expect(f.ib.logs).toHaveLength(1)
+  })
+})

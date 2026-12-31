@@ -1,11 +1,11 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { withRunLock } from '../src/domain/run-lock'
 import { inOrder } from '../src/wire/ib-after-split'
 import { IB_TODAY, addIbRun, silence, seedRef } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
 import { nyNow } from './ny-now-fixture'
 import { deferred } from './deferred'
+import { fixSent } from './ib-plan-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
@@ -194,11 +194,11 @@ describe('after a split is recorded: rows that came after the skip', () => {
       const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
       await seedRef(s.f, IB_TODAY, 1_000_000n)
-      await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00') })
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      await fixSent(s.f.repos, s.runId, IB_TODAY, '10:00')
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       await record()
       expect(s.f.ib.refs).toHaveLength(1)
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(1)
     } finally {
       restore()

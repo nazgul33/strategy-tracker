@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { logIbPlan } from '../src/domain/ib/resend'
+import { logStoredDay } from '../src/wire/ib-stored-send'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendChangedOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
@@ -58,14 +58,14 @@ describe('a throw between a row insert and its send turn writes none, so the nex
     const restore = silence()
     try {
       const s = await setup()
-      await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
+      await s.pass('early', '04:30')
       s.hold.failing = true
-      await expect(logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '04:35') })).rejects.toThrow('deadlock')
-      expect(s.rows()).toEqual([['resend', 'none']])
+      await expect(logStoredDay(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '04:35') })).rejects.toThrow('deadlock')
+      expect(s.rows()).toEqual([['morning', 'telegram'], ['resend', 'none']])
 
       s.hold.failing = false
       expect(await s.pass('early', '05:00')).toEqual({ ...ZERO, sent: 1 })
-      expect(s.rows()).toEqual([['resend', 'none'], ['resend', 'telegram']])
+      expect(s.rows()).toEqual([['morning', 'telegram'], ['resend', 'none'], ['resend', 'telegram']])
     } finally {
       restore()
     }

@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { NyNow } from '../src/domain/ib/order-day'
-import { logIbPlan } from '../src/domain/ib/resend'
+import { logStoredDay } from '../src/wire/ib-stored-send'
 import { sendChangedOrders, sendIbOrders } from '../src/wire/ib-orders'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 import { deferred } from './deferred'
+import { fixSent } from './ib-plan-fixture'
 
 const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 
@@ -17,11 +18,10 @@ async function setup() {
   const notify = (over: { allowedChatIds?: string[]; send?: typeof s.deps.send } = {}) => ({
     allowedChatIds: over.allowedChatIds ?? ['c1'], send: over.send ?? s.deps.send, notificationRepo: s.f.repos.notificationRepo,
   })
-  /** The plan logged as the resend route logs it: a row, `pending`, and the message's turn. */
+  /** The day's orders logged as the resend route logs them: a row, `pending`, and the message's turn. */
   const logged = async () => {
-    const res = await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: TUE_10H })
-    if (res === 'blocked') throw new Error('the plan is blocked')
-    return res
+    if (s.f.ib.plans.length === 0) await fixSent(s.f.repos, s.runId)
+    return (await logStoredDay((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: TUE_10H }))!
   }
   const delivery = (id: number) => s.f.ib.logs.find((l) => l.id === id)!.delivery
   const waits = async (p: Promise<unknown>) => Promise.race([p.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20))])
@@ -32,7 +32,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
   test('sendIbOrders writes telegram when a chat got it', async () => {
     const s = await setup()
     const l = await s.logged()
-    expect(await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, l, l, 'en')).toEqual({ delivery: 'telegram', recorded: 1 })
+    expect(await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, l, l.plan, 'en')).toEqual({ delivery: 'telegram', recorded: 1 })
     expect(s.delivery(l.logId)).toBe('telegram')
     expect(s.sent).toHaveLength(1)
   })
@@ -43,7 +43,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
       const s = await setup()
       const l = await s.logged()
       const send = async () => { throw new Error('telegram down') }
-      expect(await sendIbOrders(s.notify({ send }), s.f.repos.ibDayLogRepo, s.runId, l, l, 'en')).toEqual({ delivery: 'none', recorded: 1 })
+      expect(await sendIbOrders(s.notify({ send }), s.f.repos.ibDayLogRepo, s.runId, l, l.plan, 'en')).toEqual({ delivery: 'none', recorded: 1 })
       expect(s.delivery(l.logId)).toBe('none')
     } finally {
       restore()
@@ -53,7 +53,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
   test('no allowed chat: web', async () => {
     const s = await setup()
     const l = await s.logged()
-    expect(await sendIbOrders(s.notify({ allowedChatIds: [] }), s.f.repos.ibDayLogRepo, s.runId, l, l, 'en')).toEqual({ delivery: 'web', recorded: 1 })
+    expect(await sendIbOrders(s.notify({ allowedChatIds: [] }), s.f.repos.ibDayLogRepo, s.runId, l, l.plan, 'en')).toEqual({ delivery: 'web', recorded: 1 })
     expect(s.delivery(l.logId)).toBe('web')
     expect(s.sent).toEqual([])
   })
@@ -63,7 +63,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
     try {
       const s = await setup()
       const l = await s.logged()
-      const broken = { ...l, assumedSplits: 'not a list' } as never
+      const broken = { ...l.plan, assumedSplits: 'not a list' } as never
       expect(await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, l, broken, 'en')).toEqual({ delivery: 'none', recorded: 0 })
       expect(s.delivery(l.logId)).toBe('none')
       expect(s.sent).toEqual([])
@@ -78,7 +78,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
     const l = await s.logged()
     expect(s.delivery(l.logId)).toBe('pending')
     const { promise: gate, release } = deferred()
-    const sending = sendIbOrders(s.notify({ send: async () => { await gate } }), s.f.repos.ibDayLogRepo, s.runId, l, l, 'en')
+    const sending = sendIbOrders(s.notify({ send: async () => { await gate } }), s.f.repos.ibDayLogRepo, s.runId, l, l.plan, 'en')
     for (let i = 0; i < 50; i++) await Promise.resolve()
     expect(s.delivery(l.logId)).toBe('pending')
     release()
@@ -90,7 +90,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
     const s = await setup()
     const first = await s.logged()
     const second = await s.logged()
-    const sending = sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, second, second, 'en')
+    const sending = sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, second, second.plan, 'en')
     expect(await s.waits(sending)).toBe(false)
     expect(s.sent).toEqual([])
     first.turn.done()

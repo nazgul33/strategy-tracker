@@ -4,18 +4,13 @@ import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { listIbLog } from './ib-http-fixture'
 import { assumedHttp, fillBody, type AssumedHttp } from './ib-assumed-http-fixture'
 import { priceAtLastClose } from './ib-day-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { fixSent, insertLogRow } from './ib-plan-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York. */
 const TUE_AM = '2026-12-08T15:00:00Z'
 
-/** Logs the plan through the resend route, which sends it; what was sent is forgotten, so that a test counts its own messages. */
-async function saveLog(s: AssumedHttp): Promise<number> {
-  const logId = (await s.req('POST', `/api/ib/runs/${s.runId}/resend`)).body.logId
-  s.f.sent.length = 0
-  s.f.notifications.length = 0
-  return logId
-}
+/** Tuesday fixed and logged as the morning does, nothing sent: the row's id. */
+const saveLog = async (s: AssumedHttp): Promise<number> => (await fixSent(s.f.repos, s.runId, A_NEXT, '10:00')).logId
 const entries = (s: AssumedHttp) => listIbLog(s.req, s.runId)
 const check = (s: AssumedHttp, logId: number) => s.req('GET', `/api/ib/runs/${s.runId}/log/${logId}/check`)
 const planNow = async (s: AssumedHttp) => (await s.req('GET', `/api/ib/runs/${s.runId}`)).body.plan
@@ -83,24 +78,6 @@ describe('the IB daily log with assumed days', () => {
       'These orders build on this. Settle it with the button, on the run page, or by booking the fills.',
     ])
     expect(s.f.sent[0]!.extra).toEqual({ reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:${s.runId}:${A_DAY}` }]] } })
-  })
-
-  it('a resend that changes the orders sent earlier today says it replaces them; the first and an unchanged one do not', async () => {
-    const { s } = await tuesdayLogged()
-    // With the day's reference price stored the orders are final, which is what counts as sent.
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: A_NEXT, price: 310_200n, source: 'premarket' })
-    const REPLACE = 'These replace the orders sent earlier today.'
-    expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
-    expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
-    expect(s.f.sent.map((m) => m.text.includes(REPLACE))).toEqual([false, false])
-    // Monday is then settled with other fills: the orders of Tuesday differ from the ones sent.
-    expect((await s.addFill(fillBody('buy', 5, '31', A_DAY, 'main'))).status).toBe(201)
-    expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
-    expect(s.f.sent).toHaveLength(3)
-    expect(s.f.sent[2]!.text.split('\n').slice(0, 2)).toEqual([expect.stringContaining('Infinite Buying orders for 2026-12-08'), REPLACE])
-    // Sent again as it stands, the orders replace nothing.
-    expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
-    expect(s.f.sent[3]!.text).not.toContain(REPLACE)
   })
 
   it('a row logged without the assumed days is listed and checked as before', async () => {

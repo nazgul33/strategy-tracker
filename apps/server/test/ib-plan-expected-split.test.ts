@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import type { NyNow } from '../src/domain/ib/order-day'
-import { logIbPlan, resendIfChanged } from '../src/domain/ib/resend'
+import { resendIfChanged } from '../src/domain/ib/resend'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { planView } from '../src/domain/ib/view'
 import { makeFakes } from './http-fakes'
@@ -60,10 +60,9 @@ describe('the plan the run page and the resend read', () => {
     expect(detail.sent).toBe('none')
   })
 
-  test('resendIfChanged answers null and logIbPlan blocked, and write nothing', async () => {
+  test('resendIfChanged answers null and writes nothing', async () => {
     const s = await setup()
     expect(await resendIfChanged(await s.run(), 'en', s.deps)).toBeNull()
-    expect(await logIbPlan(await s.run(), 'en', s.deps)).toBe('blocked')
     expect(s.f.ib.logs).toEqual([])
   })
 

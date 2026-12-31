@@ -6,7 +6,7 @@ import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assume
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { nyNow } from './ny-now-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { fixSent, insertLogRow } from './ib-plan-fixture'
 
 const CHATS = ['42', '43']
 /** Tuesday 2026-12-08, 10:00 New York. */
@@ -23,7 +23,7 @@ function flakySend() {
   return { down, got, send }
 }
 
-/** 100 shares booked; Monday and Tuesday are assumed; Wednesday's plan is final and has a stored reference price. */
+/** 100 shares booked; Monday and Tuesday are assumed; Wednesday's orders are fixed on its stored reference price. */
 async function threeDays(over: Parameters<typeof assumedHttp>[1]) {
   const s = await assumedHttp(WED_AM, over)
   await s.hold(100)
@@ -32,6 +32,7 @@ async function threeDays(over: Parameters<typeof assumedHttp>[1]) {
   await s.sent(A_NEXT, DAY_ORDERS)
   await s.close(A_NEXT, 320_000n)
   await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: '2026-12-09', price: 320_000n, source: 'premarket' })
+  await fixSent(s.f.repos, s.runId, '2026-12-09')
   return s
 }
 

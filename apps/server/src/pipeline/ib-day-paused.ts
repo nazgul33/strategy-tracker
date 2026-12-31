@@ -4,25 +4,25 @@ import { langOf } from '@st/telegram/i18n'
 import { dayDelivery } from '../domain/ib/delivery'
 import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import { resendIfChanged } from '../domain/ib/resend'
 import type { IbSplitBlock } from '../domain/ib/split-block'
 import { logPaused, pauseForJump } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
 import { sendIbOrders } from '../wire/ib-orders'
+import { logStoredDay } from '../wire/ib-stored-send'
 import type { DayDeps } from './day'
 import type { IbOutcome } from './ib-day-skip'
 import { notifyDay } from './notify'
 
 /**
  * A run whose orders went out today and whose newest orders message is a `morning` or `resend` row sent to no chat (`dayDelivery`): the day's
- * plan is logged as a `resend` row and sent again (`resendIfChanged` with `undelivered`; it answers null for a blocked plan or once another
- * message got through, and nothing is written then). `failed` when that send reaches no chat either, so that the next pass tries again.
+ * stored orders are logged as a `resend` row and sent again (`logStoredDay` with `undeliveredOnly`; nothing is written when it answers null).
+ * `failed` when that send reaches no chat either, so that the next pass tries again.
  */
 export async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<IbOutcome> {
   const { repos } = deps
   if (run.status !== 'active' || !(await dayDelivery(repos.ibDayLogRepo, run.id, today)).retry) return 'nothing'
   const lang = langOf(deps.digestLang)
-  const fresh = await resendIfChanged(run, lang, { repos, ...ibNowOf(deps) }, { undelivered: true })
+  const fresh = await logStoredDay(run, lang, { repos, ...ibNowOf(deps) }, { undeliveredOnly: true })
   if (fresh === null) return 'nothing'
   try {
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }

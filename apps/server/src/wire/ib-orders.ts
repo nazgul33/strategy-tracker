@@ -33,7 +33,7 @@ export const ibOrdersNotice = (
   runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
 ): NoticeText => ({ record: chunks.join('\n'), send: chunks, extra: ibOrderButtons(runId, plan, lang) })
 
-/** A logged orders message: its row, its text and the turn its sender waits for (`logIbPlan`, `resendIfChanged`, `fixDay`). */
+/** A logged orders message: its row, its text and the turn its sender waits for (`logStoredDay`, `resendIfChanged`, `fixDay`). */
 export interface IbLoggedOrders { logId: number; chunks: string[]; turn: SendTurn }
 
 /** 'web' with no allowed chat; else 'telegram' when at least one chat got every part, 'none' otherwise. */

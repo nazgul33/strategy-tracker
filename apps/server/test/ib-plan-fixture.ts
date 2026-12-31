@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import { IB_ENGINE_VERSION, type IbOrder } from '@st/strategies/infinite-buying'
 import { logRow, wire } from '../src/domain/ib/day-log'
+import { fixDay, type IbLoggedDay } from '../src/domain/ib/fix-day'
 import { loggedSeq } from '../src/domain/ib/log-light'
 import { splitOrders } from '../src/domain/ib/day-plan'
 import { nyNowOf } from '../src/domain/ib/order-day'
@@ -16,6 +17,7 @@ import { nyInstant } from '../src/sim/ib-sim-prices'
 import type { IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { json, loginAs, makeDeps } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 /**
  * The holding day (Global Constraints), nothing fixed yet; the price 101_000n is stored for today unless `premarket` is null. The other options go to
@@ -64,6 +66,17 @@ export const fixedDay: typeof holdingDay = async (o) => {
   const day = await holdingDay(o)
   await runIbMorning(day.deps, { kind: 'early' })
   return day
+}
+
+/**
+ * The day fixed as the morning fixes it (both parts and the `morning` row) at `time` New York, nothing sent and its send turn let go.
+ * Throws when the day is not fixed.
+ */
+export async function fixSent(repos: IbPlanDeps['repos'], runId: number, day: ISODate = IB_TODAY, time = '04:30'): Promise<IbLoggedDay> {
+  const answer = await fixDay(runId, day, () => 'en', { repos, now: nyNow(day, time) })
+  if (answer.outcome !== 'fixed') throw new Error(`ib run ${runId}: ${day} is not fixed (${answer.outcome === 'blocked' ? answer.plan.blocked : answer.outcome})`)
+  answer.turn.done()
+  return answer
 }
 
 type SentRepos = Pick<IbRepos, 'ibDayLogRepo' | 'ibDayPlanRepo'>

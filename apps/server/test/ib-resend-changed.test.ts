@@ -2,11 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbDelivery } from '../src/domain/ib/repo-types'
 import type { NyNow } from '../src/domain/ib/order-day'
-import { logIbPlan, resendIfChanged } from '../src/domain/ib/resend'
+import { resendIfChanged } from '../src/domain/ib/resend'
 import { makeFakes } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { fixSent, insertLogRow } from './ib-plan-fixture'
+import { logStoredDay } from '../src/wire/ib-stored-send'
 
 const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 
@@ -24,12 +25,8 @@ async function setup(o: { ref?: boolean; close?: boolean } = {}) {
   return {
     f, runId, deps, run,
     changed: async () => resendIfChanged(await run(), 'en', deps),
-    /** The plan logged as the resend route logs it. */
-    log: async () => {
-      const logged = await logIbPlan(await run(), 'en', deps)
-      if (logged === 'blocked') throw new Error('the plan is blocked')
-      return logged
-    },
+    /** The day fixed and logged as the morning does at 10:00, its parts kept. */
+    log: () => fixSent(f.repos, runId, IB_TODAY, '10:00'),
     rows: () => f.ib.logs.map((l) => [l.kind, l.tradeDate]),
   }
 }
@@ -45,14 +42,14 @@ describe('resendIfChanged', () => {
     expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual(res.plan.orders.map(orderDto))
     expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ cycleSeq: 1, ref: { price: '101000', source: 'premarket' } })
 
-    // The row and the message are the ones the resend route writes and sends.
+    // The row and the message are those of the morning, but for the kind and the parts it names.
     const twin = await setup()
     const logged = await twin.log()
     expect(res.chunks).toEqual(logged.chunks)
     expect(res.chunks[0]).toContain(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)
     const { id: _id, ...row } = s.f.ib.logs[0]!
     const { id: _twinId, ...twinRow } = twin.f.ib.logs[0]!
-    expect(row).toEqual({ ...twinRow, runId: s.runId })
+    expect(row).toEqual({ ...twinRow, kind: 'resend', parts: null, runId: s.runId })
   })
 
   test('a row sent for another day, a provisional row and a skipped row of the day are not the day\'s sent orders', async () => {
@@ -142,7 +139,7 @@ describe('resendIfChanged', () => {
   test('without the day\'s reference price nothing is answered and nothing is written, by the resend route either', async () => {
     const s = await setup({ ref: false })
     expect(await s.changed()).toBeNull()
-    await expect(s.log()).rejects.toThrow('the plan is blocked')
+    expect(await logStoredDay(await s.run(), 'en', s.deps)).toBeNull()
     expect(s.f.ib.logs).toEqual([])
   })
 
@@ -163,7 +160,7 @@ const REPLACE = 'These replace the orders sent earlier today.'
 /** The plan logged as a `morning` row with the given delivery, then a fill that moves the orders: what `changed()` answers replaces it. */
 async function sentThenMoved(delivery: IbDelivery | null) {
   const s = await setup()
-  ;(await s.log()).turn.done()
+  await s.log()
   s.f.ib.logs[0]!.kind = 'morning'
   s.f.ib.logs[0]!.delivery = delivery
   await ibFill(s.f, s.runId, 'buy', 9, 100_000n, IB_PREV)
@@ -193,61 +190,5 @@ describe('the replace head names only orders the owner may have got', () => {
     const res = (await s.changed())!
     res.turn.done()
     expect(res.chunks[0]!.split('\n')[1]).toBe(REPLACE)
-  })
-})
-
-describe('resendIfChanged with undelivered', () => {
-  const again = async (s: Awaited<ReturnType<typeof setup>>) => resendIfChanged(await s.run(), 'en', s.deps, { undelivered: true })
-
-  test.each(['morning', 'resend'] as const)('undelivered sends the same orders again only after a %s row with none', async (kind) => {
-    const s = await setup()
-    ;(await s.log()).turn.done()
-    s.f.ib.logs[0]!.kind = kind
-    s.f.ib.logs[0]!.delivery = 'none'
-    const res = (await again(s))!
-    res.turn.done()
-    expect(s.rows()).toEqual([[kind, IB_TODAY], ['resend', IB_TODAY]])
-    expect(JSON.parse(s.f.ib.logs[1]!.ordersJson)).toEqual(JSON.parse(s.f.ib.logs[0]!.ordersJson)) // the same orders, sent again
-    expect(res.chunks.join('\n')).not.toContain(REPLACE)
-
-    // The new row, once delivered, ends it.
-    s.f.ib.logs[1]!.delivery = 'telegram'
-    expect(await again(s)).toBeNull()
-    expect(s.f.ib.logs).toHaveLength(2)
-  })
-
-  test.each(['telegram', 'web', 'pending', 'null'] as const)('undelivered answers null when the newest message row is delivery %s', async (delivery) => {
-    const s = await setup()
-    ;(await s.log()).turn.done()
-    s.f.ib.logs[0]!.delivery = delivery === 'null' ? null : delivery
-    expect(await again(s)).toBeNull()
-    expect(s.f.ib.logs).toHaveLength(1)
-  })
-
-  test('undelivered answers null for a provisional row with none', async () => {
-    const s = await setup()
-    ;(await s.log()).turn.done()
-    s.f.ib.logs[0]!.kind = 'provisional'
-    s.f.ib.logs[0]!.delivery = 'none'
-    expect(await again(s)).toBeNull()
-    expect(s.f.ib.logs).toHaveLength(1)
-  })
-
-  test('undelivered answers null for a blocked plan and writes nothing', async () => {
-    const s = await setup()
-    ;(await s.log()).turn.done()
-    s.f.ib.logs[0]!.kind = 'morning'
-    s.f.ib.logs[0]!.delivery = 'none'
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
-    expect(await again(s)).toBeNull()
-    expect(s.f.ib.logs).toHaveLength(1)
-  })
-
-  test('a changed plan after a none row is logged as a resend row without the head, as without the option', async () => {
-    const s = await sentThenMoved('none')
-    const res = (await again(s))!
-    res.turn.done()
-    expect(res.plan).toMatchObject({ kind: 'first-half', shares: 9 })
-    expect(res.chunks.join('\n')).not.toContain(REPLACE)
   })
 })

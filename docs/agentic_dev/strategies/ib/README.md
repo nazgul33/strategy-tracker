@@ -31,11 +31,11 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [closed-run.md](closed-run.md) | A closed run | `apps/server/src/domain/ib/closed.ts` |
 | [engine.md](engine.md) | Replay, T, budget, orders | `packages/strategies/src/ib/` |
 | [day-log.md](day-log.md) | `ib_day_logs` | `apps/server/src/domain/ib/day-log.ts` |
-| [day-plan.md](day-plan.md) | Stored day orders, cancel mark | `apps/server/src/db/repos-ib-plan.ts` |
+| [day-plan.md](day-plan.md) | Stored day orders, "Resend", cancel mark | `apps/server/src/db/repos-ib-plan.ts` |
 | [reverse.md](reverse.md) | Reverse threshold | `apps/server/src/domain/ib/reverse-change.ts` |
 | [reverse-settings.md](reverse-settings.md) | Reverse settings | `apps/server/src/domain/ib/settings-check.ts` |
 | [morning.md](morning.md) | The 04:30 job | `apps/server/src/pipeline/ib-day.ts` |
-| [morning-resend.md](morning-resend.md) | "Resend" | `apps/server/src/domain/ib/resend.ts` |
+| [morning-resend.md](morning-resend.md) | Changed orders, order day | `apps/server/src/domain/ib/resend.ts` |
 | [reference.md](reference.md) | The reference price | `apps/server/src/wire/ib-price-today.ts` |
 | [telegram.md](telegram.md) | Orders, reply | `packages/telegram/src/ib.ts` |
 | [telegram-gained.md](telegram-gained.md) | After gained candles | `apps/server/src/wire/ib-after-candles.ts` |

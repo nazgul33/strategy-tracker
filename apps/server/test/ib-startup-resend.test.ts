@@ -1,12 +1,10 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { nyNowOf } from '../src/domain/ib/order-day'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { runIbStartupPass } from '../src/pipeline/ib-startup'
 import { runIbStartupResend } from '../src/pipeline/ib-startup-resend'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { deferred } from './deferred'
-import { insertLogRow } from './ib-plan-fixture'
+import { fixSent, insertLogRow } from './ib-plan-fixture'
 
 const REPLACE = 'These replace the orders sent earlier today.'
 const at = (hhmm: string, day = IB_TODAY) => () => new Date(`${day}T${hhmm}:00-05:00`)
@@ -75,10 +73,7 @@ describe('the start-up check: what it sends', () => {
     const sameId = await addIbRun(s.f, 'SOXL', 'So') // its day's orders were sent and are the plan's
     await seedCloses(s.f, 'SOXL', [[IB_PREV, 100_000n]])
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'SOXL', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
-    const logged = await logIbPlan((await s.f.repos.ibRunRepo.get(sameId))!, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
-    if (logged === 'blocked') throw new Error('the plan is blocked')
-    logged.turn.done()
-    s.f.ib.logs.find((r) => r.id === logged.logId)!.kind = 'morning'
+    await fixSent(s.f.repos, sameId, IB_TODAY, '10:00')
 
     const stale = { tradeDate: IB_TODAY, kind: 'morning' as const, stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 }
     const provisionalId = await addIbRun(s.f, 'UPRO', 'Up') // a morning row that differs, but no reference price: the plan is provisional

@@ -4,7 +4,7 @@ import { SENT_KINDS } from './sent-orders'
 
 /**
  * How the day's orders message stands: the newest `SENT_KINDS` row of `day` read for its delivery.
- * `undelivered`: that row's delivery is `none`; `retry`: the passes send its orders again. The one reader of the rule.
+ * `undelivered`: that row's delivery is `none`; `retry`: the passes send the day's stored orders again. The one reader of the rule.
  */
 export async function dayDelivery(
   repo: Pick<IbDayLogRepo, 'latestForDate'>, runId: number, day: ISODate,

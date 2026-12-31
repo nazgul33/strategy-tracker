@@ -3,10 +3,11 @@ import { loadIbParts } from '../src/domain/ib/load'
 import { checkLog } from '../src/domain/ib/log-check'
 import type { IbDayLogRow } from '../src/domain/ib/repo-types'
 import { nyNowOf } from '../src/domain/ib/order-day'
-import { logIbPlan } from '../src/domain/ib/resend'
+import { resendIfChanged } from '../src/domain/ib/resend'
 import { IB_TODAY } from './ib-day-fixture'
 import { ibSetup, newIbRun, seedClose } from './ib-http-fixture'
 import { premarketSetup, sentOnLastClose } from './ib-premarket-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 type Setup = Awaited<ReturnType<typeof premarketSetup>>
 
@@ -21,8 +22,8 @@ describe('the log check judges a row by the reference it was sent with', () => {
     await sentOnLastClose(s, s.runId)
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
     s.at('05:00')
-    const read = await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
-    if (read !== 'blocked') read.turn.done()
+    const changed = await resendIfChanged((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
+    changed!.turn.done()
     expect(s.kinds()).toEqual(['morning', 'resend'])
     expect(s.f.ib.refs).toHaveLength(1)
     const [morning, resend] = s.f.ib.logs
@@ -62,7 +63,7 @@ describe('the log check judges a row by the reference it was sent with', () => {
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-02', 100_000n)
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-12-03', price: 101_000n, source: 'premarket' })
-    const logId = (await s.req('POST', `/api/ib/runs/${id}/resend`)).body.logId
+    const { logId } = await fixSent(s.f.repos, id, '2026-12-03', '10:00')
     const spy = spyOn(s.f.repos.ibRefPriceRepo, 'get')
     try {
       expect((await s.req('GET', `/api/ib/runs/${id}/log/${logId}/check`)).status).toBe(200)

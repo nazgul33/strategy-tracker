@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from 'bun:test'
 import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedOf, order } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York. */
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -67,6 +68,7 @@ describe('IB settles on the web send the orders that changed', () => {
 
   it('orders that replace the ones sent earlier today say so, on a press and on an edit; orders that replace nothing do not', async () => {
     const s = await threeDays()
+    await fixSent(s.f.repos, s.runId, '2026-12-09')
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
     expect(s.f.sent).toHaveLength(2)
     expect(s.f.sent.some((m) => m.text.includes('replace'))).toBe(false)
@@ -91,6 +93,7 @@ describe('IB settles on the web send the orders that changed', () => {
 
   it('a settle that changes nothing sends nothing: resent is false and no row is written', async () => {
     const s = await threeDays()
+    await fixSent(s.f.repos, s.runId, '2026-12-09')
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
     const sentBefore = s.f.sent.length
     const logsBefore = s.f.ib.logs.length

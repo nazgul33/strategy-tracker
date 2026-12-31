@@ -65,7 +65,7 @@ stateDiagram-v2
   [*] --> none
   none --> final: price stored
   final --> diff: the books change after the orders were sent
-  diff --> final: Resend, a later send of changed orders
+  diff --> final: a later send of changed orders
 ```
 
 | From | To | Trigger | Code |

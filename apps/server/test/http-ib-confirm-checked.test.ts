@@ -3,6 +3,7 @@ import { createRun } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp } from './ib-assumed-http-fixture'
 import { press } from './ib-press-http-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const INVALID = { status: 422, body: { error: 'invalid-body' } }
@@ -20,6 +21,7 @@ async function twoDays() {
   await s.sent(A_NEXT, DAY_ORDERS)
   await s.close(A_NEXT, 320_000n)
   await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: '2026-12-09', price: 320_000n, source: 'premarket' })
+  await fixSent(s.f.repos, s.runId, '2026-12-09')
   expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
   return press(s)
 }

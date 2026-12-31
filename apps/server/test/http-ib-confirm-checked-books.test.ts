@@ -3,6 +3,7 @@ import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp } from './ib-assumed-http-fixture'
 import { foreignPending } from './ib-pending-confirm-fixture'
 import { press } from './ib-press-http-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 const CHATS = ['42', '43']
 const NO_RESEND = { resent: false, delivered: false }
@@ -20,7 +21,11 @@ async function twoBuys(over: Parameters<typeof assumedHttp>[1] = { allowedChatId
 }
 
 type Twin = Awaited<ReturnType<typeof twoBuys>>
-const sentOrders = async (s: Twin) => (await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent
+/** Wednesday's orders, fixed and then sent with "Resend". */
+const sentOrders = async (s: Twin) => {
+  await fixSent(s.f.repos, s.runId, '2026-12-09')
+  return (await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent
+}
 
 describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', () => {
   test('with nothing to book it answers no days and sends nothing, even when the orders differ from the ones sent', async () => {

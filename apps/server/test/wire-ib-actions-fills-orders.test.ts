@@ -2,13 +2,13 @@ import { describe, expect, test } from 'bun:test'
 import { prevTradingDay } from '@st/calendar'
 import { buildIbCycleEndKeyboard } from '@st/telegram'
 import { renderIbCycleEnds } from '@st/telegram/ib'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { makeIbActions } from '../src/wire/ib-actions'
 import { TUE_0415, TUE_AM, confirmDataOf, fillsSetup, logged, threeDays, type FillsSetup } from './ib-actions-fixture'
 import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { FRI, WED, sellAtClose } from './ib-assumed-http-fixture'
 import { IB_PREV, IB_TODAY, addIbRun } from './ib-day-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 const BOOKED_THREE = 'Tq  TQQQ — Booked as assumed: 2026-12-04 (1 fill), 2026-12-07 (2 fills), 2026-12-08 (nothing filled).'
 const SOLD_OUT = 'Tq  TQQQ — Booked as assumed: 2026-12-07 (2 fills).'
@@ -59,12 +59,10 @@ async function twentyDays(chats: string[]) {
   return { s, days }
 }
 
-/** The order day's plan logged as sent, as the 04:30 job and the resend route do. */
+/** The order day's plan fixed and logged as sent, as the 04:30 job does. */
 async function sendPlan(s: FillsSetup): Promise<void> {
-  const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-  const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
-  expect(logged).not.toBe('blocked')
-  if (logged !== 'blocked') logged.turn.done()
+  const { today: day, time } = nyNowOf(s.deps)
+  await fixSent(s.f.repos, s.runId, day, time)
 }
 
 describe('onIbAction: the orders after "Filled as assumed"', () => {
@@ -125,7 +123,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     await threeDays(s)
     await s.ref(WED, 320_000n)
     await sendPlan(s)
-    expect(s.logRows()).toEqual([['morning', FRI], ['morning', A_DAY], ['morning', A_NEXT], ['resend', WED]])
+    expect(s.logRows()).toEqual([['morning', FRI], ['morning', A_DAY], ['morning', A_NEXT], ['morning', WED]])
     expect(JSON.parse(s.f.ib.logs.at(-1)!.ordersJson).length).toBeGreaterThan(0)
     await s.press(A_NEXT)
     expect(s.f.ib.fills).toHaveLength(4)

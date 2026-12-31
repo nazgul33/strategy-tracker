@@ -5,13 +5,14 @@ import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { FRI, TUE_AM_ISO, assumedHttp, fillBody } from './ib-assumed-http-fixture'
 import { press } from './ib-press-http-fixture'
 import { CHATS, undoSetup } from './ib-settle-undo-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 const logRows = (u: Awaited<ReturnType<typeof undoSetup>>) => u.s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
 
 describe('DELETE /api/ib/runs/:id/settles/:settleId', () => {
   test('"Filled as assumed" undone: 200 with the days and the count, the days are assumed again; orders that did not change are not sent', async () => {
     const u = await undoSetup()
-    await u.s.req('POST', `/api/ib/runs/${u.s.runId}/resend`, {})
+    await fixSent(u.s.f.repos, u.s.runId, '2026-12-09')
     const sent = u.s.f.sent.length
     expect((await u.s.settle(A_NEXT)).status).toBe(200)
     const row = await u.record()
@@ -23,12 +24,12 @@ describe('DELETE /api/ib/runs/:id/settles/:settleId', () => {
 
   test('"Edit and book" undone: the orders that its fill had changed are sent again, replacing the earlier ones', async () => {
     const u = await undoSetup()
-    await u.s.req('POST', `/api/ib/runs/${u.s.runId}/resend`, {})
+    await fixSent(u.s.f.repos, u.s.runId, '2026-12-09')
     expect((await u.s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])).body.resent).toBe(true)
     const sent = u.s.f.sent.length
     const row = await u.record()
     expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY], fills: 1, resent: true, delivered: true } })
-    expect(logRows(u)).toEqual([['morning', A_DAY], ['morning', A_NEXT], ['resend', '2026-12-09'], ['resend', '2026-12-09'], ['resend', '2026-12-09']])
+    expect(logRows(u)).toEqual([['morning', A_DAY], ['morning', A_NEXT], ['morning', '2026-12-09'], ['resend', '2026-12-09'], ['resend', '2026-12-09']])
     expect(u.s.f.sent).toHaveLength(sent + CHATS.length)
     for (const m of u.s.f.sent.slice(sent)) expect(m.text.split('\n')[1]).toBe('These replace the orders sent earlier today.')
     expect(await u.s.books().then((b) => b.shares)).toBe(112)

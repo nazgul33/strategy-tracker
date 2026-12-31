@@ -2,12 +2,12 @@ import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
 import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendIbOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, seedRef } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 type Answer = Awaited<ReturnType<DayDeps['crossCheck']>>
 const CLOSED: Answer = { agree: false, remoteOpen: false }
@@ -240,19 +240,17 @@ describe('the 04:30 IB job and the outside calendar', () => {
     }
   })
 
-  test('a run resent by hand then counts as served', async () => {
+  test('a run whose day was fixed and sent then counts as served', async () => {
     const restore = silence()
     try {
       const s = await setup(CLOSED, { now: () => new Date(Date.parse(`${IB_TODAY}T10:00:00Z`)) })
       await seedCloses(s.f, 'TQQQ', [[IB_PREV, 100_000n]])
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       await seedRef(s.f, IB_TODAY, 100_000n)
-      const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-      const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '05:00') })
-      if (logged === 'blocked') throw new Error('the plan is blocked')
+      const logged = await fixSent(s.f.repos, s.runId, IB_TODAY, '05:00')
       const notify = { allowedChatIds: s.deps.allowedChatIds, send: s.deps.send, notificationRepo: s.f.repos.notificationRepo }
-      await sendIbOrders(notify, s.f.repos.ibDayLogRepo, s.runId, logged, logged, 'en')
-      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
+      await sendIbOrders(notify, s.f.repos.ibDayLogRepo, s.runId, logged, logged.plan, 'en')
+      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     } finally {
       restore()
