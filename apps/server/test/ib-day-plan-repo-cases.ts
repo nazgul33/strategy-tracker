@@ -2,19 +2,26 @@ import { test, expect } from 'bun:test'
 import { ibRunInput } from './ib-day-fixture'
 import type { IbRepos, NewIbDayLog, NewIbDayPart } from '../src/domain/ib/repo-types'
 
-export interface DayPlanSetup { repos: Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo' | 'ibDayLogRepo' | 'ibHoldRepo' | 'ibRunRepo'>; runId: number }
+/** The writes of a cancel with the owner's pause, in the order the repository makes them. */
+export const CANCEL_WRITES = ['status', 'owner hold', 'mark', 'row', 'day hold'] as const
+export type CancelWrite = (typeof CANCEL_WRITES)[number]
+export interface DayPlanSetup {
+  repos: Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo' | 'ibDayLogRepo' | 'ibHoldRepo' | 'ibRunRepo'>; runId: number
+  /** Makes that write of run `runId` fail with `refused: <write>`; the answer undoes it. */
+  breakWrite(write: CancelWrite, runId: number): Promise<() => Promise<void>>
+}
 
 /** The cases of the day plan, cancel mark, the cancel's one write and `unplanned`, run on the fake and on the database. `make` hands out a fresh run each call. */
 export function dayPlanRepoCases(make: () => Promise<DayPlanSetup>) {
   const setup = async () => {
-    const { repos, runId } = await make()
+    const { repos, runId, breakWrite } = await make()
     const part = (name: NewIbDayPart['part'], over: Partial<NewIbDayPart> = {}): NewIbDayPart => ({
       runId, tradeDate: '2026-12-08', part: name, cycleSeq: 1, ordersJson: '[]',
       price: { price: 101_000n, source: 'premarket', at: 1_796_722_200, candle: null },
       stateJson: '{}', explainJson: '[]', engineVersion: 6, fixedAt: 1_796_722_200, ...over,
     })
     const log: NewIbDayLog = { runId, tradeDate: '2026-12-08', kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 6 }
-    return { repos, runId, part, log }
+    return { repos, runId, breakWrite, part, log }
   }
 
   test('both parts and the log row are written together and read back', async () => {
@@ -137,16 +144,21 @@ export function dayPlanRepoCases(make: () => Promise<DayPlanSetup>) {
     expect({ ...after, holds: [...after.holds].sort() }).toEqual({ mark: by, rows: [['cancelled', 'pending']], holds: [DAY_HOLD, OWNER_HOLD], run: 'paused' })
   })
 
-  test("a cancel with the owner's pause that fails writes nothing, and the next one writes it all", async () => {
-    const { repos, row, write, stored } = await cancelSetup()
+  test.each(CANCEL_WRITES)("a cancel with the owner's pause whose %s write fails writes nothing, and the next one writes it all", async (step) => {
+    const { repos, runId, breakWrite, write, stored } = await cancelSetup()
     const paused = { ...write, by: byPause, pause: 'owner' as const }
-    // the row is the write after the status, the owner hold and the mark; the day hold is the last
-    await expect(repos.ibDayCancelRepo.cancel({ ...paused, row: { ...row, kind: 'nope' as 'cancelled' } })).rejects.toThrow()
-    expect(await stored()).toEqual(NOTHING)
-    await expect(repos.ibDayCancelRepo.cancel({ ...paused, dayHoldTo: 'nope' })).rejects.toThrow()
-    expect(await stored()).toEqual(NOTHING)
+    const mend = await breakWrite(step, runId)
+    try {
+      const failure = await repos.ibDayCancelRepo.cancel(paused).then(() => null, (e: Error) => e)
+      // the database's refusal is the cause of the query's error
+      expect(String(failure?.cause ?? failure)).toContain(`refused: ${step}`)
+      expect(await stored()).toEqual(NOTHING)
+    } finally {
+      await mend()
+    }
     expect(await repos.ibDayCancelRepo.cancel(paused)).toBeGreaterThan(0)
-    expect((await stored()).run).toBe('paused')
+    const after = await stored()
+    expect({ ...after, holds: [...after.holds].sort() }).toEqual({ mark: byPause, rows: [['cancelled', 'pending']], holds: [DAY_HOLD, OWNER_HOLD], run: 'paused' })
   })
 
   test('a candle price keeps its size and start', async () => {

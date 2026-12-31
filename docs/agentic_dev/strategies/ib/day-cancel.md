@@ -21,7 +21,7 @@ Any other pause cancels nothing and writes the owner's hold from `pauseFrom` and
 
 A resume on the same day closes the owner's hold on today, which leaves today uncovered; the mark and the day hold stay, so nothing more is fixed or sent for the day. The next trading morning plans as usual. The app's own pauses are [the split holds'](#a-split-cancels-the-day).
 - Code: `apps/server/src/domain/ib/runs.ts` (`setIbStatus`, `IbStatusAnswer`), `apps/server/src/domain/ib/order-day.ts` (`pauseFrom`), `apps/server/src/domain/ib/cancel-day.ts` (`markCancelledLocked`), `apps/server/src/domain/ib/day-plan.ts` (`dayStateOf`), `apps/server/src/http/routes/ib.ts` (`sendDayCancelled`)
-- Tests: `apps/server/test/ib-pause-cancel.test.ts`, `apps/server/test/http-ib-runs-pause.test.ts`, `apps/server/test/ib-order-day.test.ts`
+- Tests: `apps/server/test/ib-pause-cancel.test.ts`, `apps/server/test/ib-pause-cancel-passes.test.ts`, `apps/server/test/http-ib-runs-pause.test.ts`, `apps/server/test/ib-order-day.test.ts`
 
 ## One write for mark, row and hold
 `ibDayCancelRepo.cancel(write)` is one transaction, all or nothing, tried again after a deadlock: the pause when it is given (status `paused` and an open hold from the day: the owner's, with no hold reason, or `split-suspected` with the run's hold reason and the hold's evidence), then the day's cancel mark, a `cancelled` log row and the day hold. A mark that is there is kept, so the first cause stands; the row is written only while the day has no `cancelled` row, and the day hold with it unless there is one. With no row given only the pause is written. It answers the row's id, or null when it wrote none. It is called on the top-level repositories only, never inside an open transaction. A server that stops after it leaves a `pending` row, which the start-up sweep turns to `none`.
@@ -35,7 +35,7 @@ A resume on the same day closes the owner's hold on today, which leaves today un
 
 The day is told (`cancelToldOf`) unless its newest `cancelled` row reads `none`, or `pending` for more than 10 minutes (`CANCEL_PENDING_STALE_SECONDS`, well above the 2 minutes a send waits for its turn) after it was written or last claimed: the send behind it is over and its delivery was never written (`cancelUntold`). Until then each pass sends the message (`cancelAgain`): on the same row, claimed `pending` under the run lock (`claimCancelLocked`; the claim's time is kept by the process, so that no second pass sends the row meanwhile), and for a mark with no `cancelled` row it writes the row then, logs one line and sends. The message to cancel is repeated, never the orders. A pass looks at the mark before anything else, of a paused run too, and `servedToday` counts a marked day served once it is told.
 - Code: `apps/server/src/wire/ib-day-cancel.ts` (`sendDayCancelled`, `cancelAgain`), `apps/server/src/domain/ib/cancel-day.ts` (`cancelToldOf`, `cancelUntold`, `claimCancelLocked`, `CANCEL_PENDING_STALE_SECONDS`), `apps/server/src/pipeline/ib-day-run.ts` (`planRun`), `apps/server/src/pipeline/ib-day-skip.ts` (`servedToday`)
-- Tests: `apps/server/test/ib-split-cancel.test.ts`, `apps/server/test/ib-pause-cancel.test.ts`
+- Tests: `apps/server/test/ib-split-cancel.test.ts`, `apps/server/test/ib-pause-cancel.test.ts`, `apps/server/test/ib-pause-cancel-passes.test.ts`
 
 ## A hold message with orders out
 A split hold message of a run with orders fixed for today lists them ([its lines](telegram.md#split-hold-fraction-and-merge-messages)): `sendHoldMessage` reads them from the stored parts, never from a plan, and words them as the cancel message does; parts that cannot be read give the line that says to cancel every open order. A read that fails is logged and the hold message goes out without the list; the row then reads `none`, so the next pass sends the cancel message. It then stands for the cancel message: it goes out in the row's turn and the row takes its delivery. A day fixed with no orders gets nothing about cancelling. Every sender of a hold message goes through it: `holdSplitJumps`, and the 04:30 job's `planRun` and `holdForJump`.
@@ -55,6 +55,7 @@ A ticker's splits and pending rows are read once a pass. Per run it reads the ma
 
 ## Known limits
 - After the day's last pass a cancel message that reached no chat is not repeated; the run page's plan says the orders are void.
+- A cancel message that reached no chat is not repeated once the run is closed: the passes list only active and paused runs.
 - A calendar entry or a pending split that appears after the orders went out tells the owner nothing until the split is recorded, entered or removed.
 - A cancel or jump hold that fails, or is cut off, after the day's last pass is not repeated that day.
 - A removed split that the run had answered when the day was fixed is not derived (the state never listed it as assumed): if the removal's cancel fails, no pass makes up for it.

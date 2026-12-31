@@ -1,14 +1,26 @@
 import { test, expect, beforeAll } from 'bun:test'
+import { sql } from 'drizzle-orm'
 import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import type { NewIbDayLog, NewIbDayPart } from '../src/domain/ib/repo-types'
-import { dayPlanRepoCases } from './ib-day-plan-repo-cases'
+import { dayPlanRepoCases, type CancelWrite } from './ib-day-plan-repo-cases'
+
+/** The statement of each write of a cancel with the owner's pause, for a trigger that refuses it. */
+const REFUSED: Record<CancelWrite, { on: string; and?: string }> = {
+  // the second statement of the status write, so that the first is there to be rolled back
+  status: { on: 'UPDATE ON ib_runs' },
+  'owner hold': { on: 'INSERT ON ib_holds', and: "NEW.reason = 'owner'" },
+  mark: { on: 'INSERT ON ib_day_cancels' },
+  row: { on: 'INSERT ON ib_day_logs', and: "NEW.kind = 'cancelled'" },
+  'day hold': { on: 'INSERT ON ib_holds', and: "NEW.reason = 'no-data'" },
+}
 
 describeIf('db integration: ib day plan', () => {
+  let db: Awaited<ReturnType<typeof getDb>>
   let repos: ReturnType<typeof getRepos>
   beforeAll(async () => {
-    const db = await getDb(process.env.TEST_DATABASE_URL!)
+    db = await getDb(process.env.TEST_DATABASE_URL!)
     await applyMigrations(db)
     repos = getRepos(db)
   })
@@ -22,7 +34,15 @@ describeIf('db integration: ib day plan', () => {
     return { parts, log }
   }
 
-  dayPlanRepoCases(async () => ({ repos, runId: newRunId() }))
+  const breakWrite = async (write: CancelWrite, runId: number) => {
+    const { on, and } = REFUSED[write]
+    const trigger = `refuse_cancel_write_${runId}`
+    const when = [`NEW.run_id = ${runId}`, ...(and === undefined ? [] : [and])].join(' AND ')
+    await db.execute(sql.raw(`CREATE TRIGGER ${trigger} BEFORE ${on} FOR EACH ROW IF ${when} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused: ${write}'; END IF`))
+    return async () => { await db.execute(sql.raw(`DROP TRIGGER ${trigger}`)) }
+  }
+
+  dayPlanRepoCases(async () => ({ repos, runId: newRunId(), breakWrite }))
 
   test('two fixes at once write one day', async () => {
     const runId = newRunId()

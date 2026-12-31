@@ -1,48 +1,23 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { IbOrder } from '@st/strategies/infinite-buying'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { afterWrite } from '../src/wire/ib-after-write'
 import { cancelForSplit } from '../src/wire/ib-day-cancel'
-import { cancelDueDays } from '../src/wire/ib-due-cancels'
 import { sendWaitingOrders } from '../src/wire/ib-waiting-send'
-import { withRunLock } from '../src/domain/run-lock'
-import { takeSendTurn } from '../src/domain/send-turns'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { cancelDepsOf } from '../src/pipeline/ib-day-run'
 import { servedToday } from '../src/pipeline/ib-day-skip'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 import { IB_PREV, IB_TODAY, ibFill, seedCloses, silence, type Fakes } from './ib-day-fixture'
+import { NEXT, cancelRows, pause, pauses, record, resume, runOf, turnFree, type Day } from './ib-pause-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertSentDay, stateOfDay } from './ib-plan-fixture'
 
-const PAUSED = 'You paused this run'
-const NEXT = '2026-12-09'
 const TAKE_PROFIT: IbOrder[] = [{ side: 'sell', type: 'limit', kind: 'take-profit', price: 115_000n, shares: 8, remarks: [] }]
 
 let restore: () => void
 beforeEach(() => { restore = silence() })
 afterEach(() => restore())
 
-type Day = Awaited<ReturnType<typeof holdingDay>>
-
-const patch = (d: Day, status: 'paused' | 'active') => d.req('PATCH', `/api/ib/runs/${d.runId}`, { status })
-const pause = (d: Day) => patch(d, 'paused')
-const resume = (d: Day) => patch(d, 'active')
-const pauses = (sent: string[]) => sent.filter((s) => s.includes(PAUSED))
-const cancelRows = (f: Fakes) => f.ib.logs.filter((l) => l.kind === 'cancelled')
 const holdsOf = async (d: Day) => (await d.f.repos.ibHoldRepo.listForRun(d.runId)).map((h) => [h.reason, h.fromDate, h.toDate]).sort()
-const runOf = async (d: Day) => (await d.f.repos.ibRunRepo.get(d.runId))!
-/** Whether the run's next send turn goes at once. */
-async function turnFree(f: Fakes, runId: number): Promise<boolean> {
-  const turn = takeSendTurn(f.repos.ibDayLogRepo, runId)
-  const free = await Promise.race([turn.wait().then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 200))])
-  turn.done()
-  return free
-}
-/** A 2-for-1 split dated today, recorded after the 04:30 orders, with the stored closes put on its basis. */
-async function record(f: Fakes): Promise<void> {
-  await f.repos.priceSplitRepo.recordGroup('TQQQ', [{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }], [], '2026-12-04')
-  for (const s of f.priceSplits) s.recordedAtMs ??= nyInstant(IB_TODAY, '05:00') * 1000
-}
 /** A day logged as sent with `orders` for a run holding shares. */
 async function loggedDay(orders: [] | string) {
   const d = await holdingDay()
@@ -212,106 +187,5 @@ describe('the pause and its cancel are one write', () => {
     expect(pauses(sent)).toHaveLength(1)
     expect((await runOf(d)).status).toBe('paused')
     expect(await turnFree(f, runId)).toBe(true)
-  })
-})
-
-describe("the pause's cancel message", () => {
-  test('one that reached no chat is repeated by the passes, the run still paused', async () => {
-    const d = await fixedDay()
-    const { f, deps, runId, chats, sent } = d
-    chats.down = true
-    d.at('09:00')
-    expect((await pause(d)).status).toBe(200)
-    expect(cancelRows(f).map((l) => l.delivery)).toEqual(['none'])
-    expect(await turnFree(f, runId)).toBe(true)
-    chats.down = false
-    await runIbMorning(deps, { kind: 'retry' })
-    await runIbMorning(deps, { kind: 'retry' })
-    expect(pauses(sent)).toHaveLength(1)
-    expect(cancelRows(f).map((l) => l.delivery)).toEqual(['telegram'])
-    expect((await runOf(d)).status).toBe('paused')
-  })
-
-  test('a pass sends it from the stored rows alone, once', async () => {
-    const d = await fixedDay()
-    const { f, deps, runId, sent } = d
-    await f.repos.ibDayCancelRepo.cancel({
-      runId, tradeDate: IB_TODAY, by: { cause: 'pause' }, dayHoldTo: NEXT, pause: 'owner',
-      row: { runId, tradeDate: IB_TODAY, kind: 'cancelled', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 6, delivery: 'none' },
-    })
-    await runIbMorning(deps, { kind: 'retry' })
-    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
-    expect(pauses(sent)).toHaveLength(1)
-    expect(sent.at(-1)).toContain('11.34')
-    expect(sent.at(-1)).toContain('11.50')
-    expect(sent.at(-1)!.split('\n').at(-1)).toBe(t('ib-day-cancelled-end-pause', 'en'))
-    expect(cancelRows(f).map((l) => l.delivery)).toEqual(['telegram'])
-  })
-
-  test('one that cannot be built lets the turn go and is sent by a later pass', async () => {
-    const d = await fixedDay()
-    const { f, deps, runId, sent } = d
-    const forDates = f.repos.ibDayPlanRepo.forDates.bind(f.repos.ibDayPlanRepo)
-    let reads = 0
-    // the first read is the pause's under the lock, the second the message's
-    f.repos.ibDayPlanRepo.forDates = async (...a) => { if (++reads === 2) throw new Error('db down'); return forDates(...a) }
-    expect((await pause(d)).status).toBe(200)
-    expect(cancelRows(f).map((l) => l.delivery)).toEqual(['none'])
-    expect(await turnFree(f, runId)).toBe(true)
-    await runIbMorning(deps, { kind: 'retry' })
-    expect(pauses(sent)).toHaveLength(1)
-  })
-
-  test('it goes out behind an orders message still on its way, and no run lock is held while it waits', async () => {
-    const d = await fixedDay()
-    const { f, runId, sent } = d
-    const earlier = takeSendTurn(f.repos.ibDayLogRepo, runId)
-    const done = pause(d)
-    await new Promise((r) => setTimeout(r, 20))
-    expect(await withRunLock(runId, async () => f.ib.cancels.length)).toBe(1)
-    expect(pauses(sent)).toEqual([])
-    earlier.done()
-    expect((await done).status).toBe(200)
-    expect(pauses(sent)).toHaveLength(1)
-  })
-
-  test('a pause that meets the pass is one or the other: no orders after the cancel', async () => {
-    const d = await holdingDay()
-    const { f, deps, sent } = d
-    await Promise.all([runIbMorning(deps, { kind: 'early' }), pause(d)])
-    const orders = sent.findIndex((s) => s.includes('11.34') && !s.includes(PAUSED))
-    const cancel = sent.findIndex((s) => s.includes(PAUSED))
-    expect([orders, cancel]).toEqual(f.ib.plans.length === 0 ? [-1, -1] : [0, 1])
-  })
-})
-
-describe('the passes owe nothing more for a day the pause cancelled', () => {
-  /** A split recorded and a stored price in its band: what would cancel or hold a run whose day has no mark. */
-  async function splitShows(d: Day) {
-    await record(d.f)
-    d.f.ib.refs[0]!.price = 50_000n
-  }
-
-  test('a run the owner paused gets no second message, split cancel or hold', async () => {
-    const d = await fixedDay()
-    await pause(d)
-    await splitShows(d)
-    await cancelDueDays(cancelDepsOf(d.deps))
-    await runIbMorning(d.deps, { kind: 'retry' })
-    expect(d.sent).toHaveLength(2)
-    expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
-    expect(await runOf(d)).toMatchObject({ status: 'paused', holdReason: null })
-  })
-
-  test('nor does one resumed the same day', async () => {
-    const d = await fixedDay()
-    await pause(d)
-    await resume(d)
-    await splitShows(d)
-    await cancelDueDays(cancelDepsOf(d.deps))
-    await runIbMorning(d.deps, { kind: 'retry' })
-    expect(d.sent).toHaveLength(2)
-    expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
-    expect(await runOf(d)).toMatchObject({ status: 'active', holdReason: null })
   })
 })
