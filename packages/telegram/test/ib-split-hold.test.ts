@@ -4,7 +4,7 @@ import { renderIbSplitHold } from '../src/ib'
 const ANSWER = 'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split by hand, fix shares and price, or say there was no split.'
 const HEAD_EN = '⚠️ Soxl  SOXL — prices moved like a stock split, and the provider reports none. The run is paused.'
 const NOBARS_HEAD_EN = '⚠️ Soxl  SOXL — a stock split may have happened. The run is paused.'
-const PREMARKET_HEAD_EN = "⚠️ Soxl  SOXL — this morning's pre-market price moved like a stock split from the last close, and the provider reports none. The run is paused."
+const PREMARKET_HEAD_EN = "⚠️ Soxl  SOXL — today's price moved like a stock split from the last close, and the provider reports none. The run is paused."
 
 describe('renderIbSplitHold', () => {
   const view = { runId: 200001, name: 'Soxl', ticker: 'SOXL', prevDate: '2026-12-04', prevClose: 100_000n, lastDate: '2026-12-07', lastClose: 50_000n }
@@ -57,13 +57,13 @@ describe('renderIbSplitHold with the pre-market trigger', () => {
 
   test('names the last close, the pre-market price and the three answers, in English and Korean', () => {
     expect(renderIbSplitHold(view, 'en').split('\n')).toEqual([
-      '⚠️ Soxl  SOXL — this morning\'s pre-market price moved like a stock split from the last close, and the provider reports none. The run is paused.',
-      'Last close 2026-12-07 $100.00, pre-market price 2026-12-08 $50.50.',
+      '⚠️ Soxl  SOXL — today\'s price moved like a stock split from the last close, and the provider reports none. The run is paused.',
+      'Last close 2026-12-07 $100.00, today\'s price 2026-12-08 $50.50.',
       'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split by hand, fix shares and price, or say there was no split.',
     ])
     expect(renderIbSplitHold(view, 'ko').split('\n').slice(0, 2)).toEqual([
-      '⚠️ Soxl  SOXL — 오늘 프리마켓 가격이 직전 종가에서 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
-      '직전 종가 2026-12-07 $100.00, 프리마켓 가격 2026-12-08 $50.50.',
+      '⚠️ Soxl  SOXL — 오늘 가격이 직전 종가에서 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
+      '직전 종가 2026-12-07 $100.00, 오늘 가격 2026-12-08 $50.50.',
     ])
   })
 

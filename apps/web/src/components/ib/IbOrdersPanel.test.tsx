@@ -149,7 +149,7 @@ describe('IbOrdersPanel', () => {
     ['split-pending', { blocked: 'split-pending' }, 'No orders for this day: the price provider reported a split that is not recorded yet. The orders go out by themselves once it is recorded.'],
     ['split-merge', { blocked: 'split-merge' }, 'No orders for this day: a split you entered and the provider\'s split a few days apart may be the same split, and both count now. Decide above.'],
     ['split-books', { blocked: 'split-books' }, 'No orders for this day: the assumed split leaves the books below zero. Answer the split above.'],
-    ['split-jump', { blocked: 'split-jump' }, 'No orders for this day: the pre-market price moved like a stock split.'],
+    ['split-jump', { blocked: 'split-jump' }, "No orders for this day: today's price moved like a stock split."],
     ['unsettled', unsettled, WAITING],
     ['unsettled, with no close to wait for', { ...unsettled, waitingClose: null }, WAITING],
     [
