@@ -176,7 +176,7 @@ export async function fetchPriceOfToday(
       const minutes = epochToEtMinutes(t);
       if (minutes < 4 * 60 || minutes >= 16 * 60) continue;
       const price = toMyriadths(c);
-      if (price > 0n) newest = { price, at: t, session: minutes < 9 * 60 + 30 ? 'pre' : 'regular' };
+      if (price > 0n) newest = { price, at: t - (t % 60), session: minutes < 9 * 60 + 30 ? 'pre' : 'regular' };
     }
     return newest;
   } catch {

@@ -52,6 +52,12 @@ describe('fetchPriceOfToday', () => {
     expect(await fetchPriceOfToday('TQQQ', DATE, answer(bars([[8, 0, 49], [8, 1, null], [8, 2, 0]])) as any)).toEqual({ price: 490_000n, at: at(8, 0), session: 'pre' });
   });
 
+  test('a newest row stamped mid-minute answers with the start of its minute', async () => {
+    const json = bars([[8, 1, 49], [8, 2, 49.5]]);
+    json.chart.result[0]!.timestamp[1] = at(8, 2) + 37;
+    expect(await fetchPriceOfToday('TQQQ', DATE, answer(json) as any)).toEqual({ price: 495_000n, at: at(8, 2), session: 'pre' });
+  });
+
   test('in summer the bar stamped 08:30 UTC is a pre-market one', async () => {
     // 2027-07-15 is EDT (UTC-4): a bar stamped h:m New York is h + 4 UTC.
     const ts = Date.UTC(2027, 6, 15, 8, 30) / 1000;
