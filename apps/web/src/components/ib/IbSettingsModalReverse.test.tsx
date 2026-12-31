@@ -30,6 +30,8 @@ describe('IbSettingsModal reverse threshold', () => {
   let saved = 0;
   const h = settingsModalHarness({ act, createRoot, createElement: React.createElement, IbSettingsModal, onSaved: () => (saved += 1) });
   const { check, save, type, choose, press, alertText, statusText, mount } = h;
+  const fixedLine = lookup('en', 'ib.reverseFixedDay', { date: '2026-12-09' });
+  const FIXED_NO_FLIP = { ...ENTERS, flip: null, deferrable: false, closeFixed: true };
 
   beforeEach(async () => {
     saved = 0;
@@ -156,18 +158,65 @@ describe('IbSettingsModal reverse threshold', () => {
 
   it('the "now" option is replaced by one line when today\'s close orders are fixed', async () => {
     check.json = { ...ENTERS, deferrable: false, closeFixed: true };
-    save.status = 204;
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
     const question = elementByTestId('ibReverseChoice');
     expect(question.textContent).toContain(lookup('en', 'ib.reverseFixedDay', { date: '2026-12-09' }));
+    expect(question.textContent).toContain(lookup('en', 'ib.reverseFixedDayForecast'));
     expect([...question.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
     expect(document.querySelector('[data-testid="ibReverseNow"]')).toBeNull();
     await press('Save');
     expect(calls[1]!.url).toBe('/api/ib/runs/5/settings');
-    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174 });
-    expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174, reverseFrom: 'now' });
+    expect(statusText()).toBe(`${lookup('en', 'ib.settingsSaved')} ${fixedLine}`);
     expect(saved).toBe(1);
+  });
+
+  it('a fixed day\'s save whose answer is differ warns that the sent orders no longer match, and says from when', async () => {
+    check.json = { ...ENTERS, deferrable: false, closeFixed: true };
+    save.json = { orders: 'differ' };
+    await type('ibReverseAboveInput', '17.4');
+    await press('Save');
+    await press('Save');
+    expect(statusText()).toBe(`${lookup('en', 'ib.settingsSavedDiffer')} ${fixedLine}`);
+    expect(document.querySelector('[role="status"]')!.className).toContain('text-warning');
+  });
+
+  it('a fixed day with no flip: a price-trigger change says from when it applies', async () => {
+    check.json = FIXED_NO_FLIP;
+    save.status = 204;
+    await act(async () => inputByTestId('ibReverseOnPrice').click());
+    await press('Save');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true });
+    expect(statusText()).toBe(`${lookup('en', 'ib.settingsSaved')} ${fixedLine}`);
+  });
+
+  it('a fixed day with no flip: a change that leaves reverse mode says from when it applies', async () => {
+    check.json = FIXED_NO_FLIP;
+    save.status = 204;
+    await mount(withThreshold(100));
+    await type('ibReverseAboveInput', '');
+    await press('Save');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: null });
+    expect(statusText()).toBe(`${lookup('en', 'ib.settingsSaved')} ${fixedLine}`);
+  });
+
+  it('a fixed day: a save of another setting alone has no line', async () => {
+    check.json = FIXED_NO_FLIP;
+    await type('ibVolatilityInput', '25');
+    await press('Save');
+    expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
+  });
+
+  it('an open day: neither the line nor the forecast, on the question or after the save', async () => {
+    check.json = ENTERS;
+    await type('ibReverseAboveInput', '17.4');
+    await press('Save');
+    const question = elementByTestId('ibReverseChoice').textContent;
+    expect(question).not.toContain(fixedLine);
+    expect(question).not.toContain(lookup('en', 'ib.reverseFixedDayForecast'));
+    await press('Enter reverse mode now');
+    expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
   });
 
   it('a failure of the save from the question is worded on the question and its buttons come back', async () => {

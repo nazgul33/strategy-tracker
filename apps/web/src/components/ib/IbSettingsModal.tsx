@@ -50,7 +50,8 @@ export function IbSettingsModal({
   const [cost, setCost] = useState(costInputText(run.costPpm));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<{ orders: IbOrdersAnswer } | null>(null);
+  // `fixedFrom`: the day a saved reverse change applies from, when today's close orders were fixed.
+  const [saved, setSaved] = useState<{ orders: IbOrdersAnswer; fixedFrom: string | null } | null>(null);
   const [ask, setAsk] = useState<{ body: IbSettingsBody; check: IbSettingsCheckDto } | null>(null);
 
   // Runs one request; a failure is worded on the form (or on the question), and the buttons are off meanwhile.
@@ -65,10 +66,11 @@ export function IbSettingsModal({
     }
   };
 
-  const persist = async (body: IbSettingsBody, from?: 'now' | 'next') => {
+  const persist = async (body: IbSettingsBody, from?: 'now' | 'next', check?: IbSettingsCheckDto) => {
     const res = await ibApi.saveSettings(run.id, body, from);
+    const reverse = 'reverseAboveTenths' in body || 'reverseOnPrice' in body;
     setAsk(null);
-    setSaved({ orders: res?.orders ?? null });
+    setSaved({ orders: res?.orders ?? null, fixedFrom: check?.closeFixed && reverse ? check.date : null });
     onSaved();
   };
 
@@ -104,14 +106,14 @@ export function IbSettingsModal({
       const check = await ibApi.checkSettings(run.id, body);
       const flip = check?.flip;
       if (flip === 'enters' || flip === 'leaves') return setAsk({ body, check });
-      await persist(body);
+      await persist(body, undefined, check);
     });
   };
 
-  const choose = (from?: 'now' | 'next') => {
+  const choose = (from: 'now' | 'next') => {
     if (busy || ask === null) return;
     setError(null);
-    void guarded(() => persist(ask.body, from));
+    void guarded(() => persist(ask.body, from, ask.check));
   };
 
   const percent = (testId: string, value: string, set: (v: string) => void) => (
@@ -130,6 +132,7 @@ export function IbSettingsModal({
           >
             {t(saved.orders === 'differ' ? 'ib.settingsSavedDiffer' : 'ib.settingsSaved')}
             {saved.orders === 'sent' && ` ${t('ib.assumed.resultSent')}`}
+            {saved.fixedFrom !== null && ` ${t('ib.reverseFixedDay', { date: saved.fixedFrom })}`}
           </div>
           <div className="flex justify-end">
             <Button onClick={onClose}>{t('close')}</Button>
@@ -144,7 +147,7 @@ export function IbSettingsModal({
             busy={busy}
             onNow={() => choose('now')}
             onNext={() => choose('next')}
-            onSave={() => choose()}
+            onSave={() => choose('now')}
             onCancel={() => {
               setError(null);
               setAsk(null);

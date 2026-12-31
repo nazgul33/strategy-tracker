@@ -590,6 +590,7 @@
   "ib.reverseChoice.nowEnter": "Enter reverse mode now",
   "ib.reverseChoice.nowLeave": "Leave reverse mode now",
   "ib.reverseFixedDay": "Today's orders went out, so the change applies from {date}.",
+  "ib.reverseFixedDayForecast": "This is judged on the books as they stand; today's fills can still change it.",
   "ib.reverseOnPriceLabel": "Also enter reverse mode when the last close falls below average × (1 − accepted volatility range)",
   "ib.rowKind.average": "Average-price buy",
   "ib.rowKind.ladder": "Ladder buy",
