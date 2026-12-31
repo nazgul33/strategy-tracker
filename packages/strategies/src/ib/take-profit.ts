@@ -26,7 +26,8 @@ const CANDLE_SECONDS = 1800
 /** The order that a take-profit judgement is about: a limit order of kind take-profit, placed or not. */
 export const isTakeProfitLimit = (o: IbOrder): boolean => o.kind === 'take-profit' && o.type === 'limit'
 
-const placed = (o: IbOrder): boolean =>
+/** A take-profit limit order that was at the broker: it has a price and is inside the accepted price range. */
+export const isPlacedTakeProfitLimit = (o: IbOrder): boolean =>
   isTakeProfitLimit(o) && o.price !== null && !o.remarks.includes('above-range') && !o.remarks.includes('below-range')
 
 function earliestReaching(bars: readonly IbDayBar[], sessions: readonly IbSession[], price: bigint): IbDayBar | null {
@@ -47,7 +48,7 @@ const candleSeen = (c: IbDayBar): IbSeen => ({ by: 'candle', startAt: c.startAt,
  */
 export function ibJudgeTakeProfit(input: IbJudgeInput): IbTakeProfitJudgement | null {
   const { fixedAt, orders } = input.limit
-  const order = orders.find(placed)
+  const order = orders.find(isPlacedTakeProfitLimit)
   if (!order) return null
   const price = order.price as bigint
   const bars = input.bars.filter((c) => fixedAt < c.startAt + CANDLE_SECONDS)

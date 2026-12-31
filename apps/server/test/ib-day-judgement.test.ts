@@ -78,6 +78,13 @@ describe('judgeDay maps the sent rows and the daily high', () => {
     expect(j.orders).toEqual([main, tp(500_000n)])
   })
 
+  it('a newest row with no placed take-profit: no judgement, though an earlier row\'s take-profit was reached', () => {
+    const rows = [row(1, '04:30', [main, tp()]), row(2, '11:10', [main])]
+    const j = judge(rows, [bar('09:00', 'pre', TP)], { close: 480_000n, high: TP })
+    expect(j.judgement).toBeNull()
+    expect(j.orders).toEqual([main])
+  })
+
   it('the newest row that cannot be read: no orders and no judgement', () => {
     expect(judge([row(1, '04:30', [tp()]), row(2, '11:10', null)], [bar('10:00', 'regular', TP)], { close: 480_000n, high: 485_000n })).toEqual({ orders: null, judgement: null, candles: 'none' })
     expect(judge([], [], undefined)).toEqual({ orders: null, judgement: null, candles: 'none' })

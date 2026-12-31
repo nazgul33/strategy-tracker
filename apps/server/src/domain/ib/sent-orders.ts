@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import { isTakeProfitLimit, type IbOrder, type IbOrderKind, type IbOrderType, type IbRemark } from '@st/strategies/infinite-buying'
+import { isPlacedTakeProfitLimit, type IbOrder, type IbOrderKind, type IbOrderType, type IbRemark } from '@st/strategies/infinite-buying'
 import type { IbDelivery, IbSentRow } from './repo-types'
 
 /** The log rows that say a day's orders went out, and that carry an orders message: the job's own and a resend. */
@@ -76,9 +76,7 @@ export function sentOrdersOf(rows: readonly IbSentRow[]): IbSentOrders[] {
     })
 }
 
-// The order the take-profit judgement is about: the placed limit take-profit (as in `packages/strategies/src/ib/take-profit.ts`).
-const placedTakeProfit = (orders: readonly IbOrder[] | null): IbOrder | null =>
-  orders?.find((o) => isTakeProfitLimit(o) && o.price !== null && !o.remarks.includes('above-range') && !o.remarks.includes('below-range')) ?? null
+const placedTakeProfit = (orders: readonly IbOrder[] | null): IbOrder | null => orders?.find(isPlacedTakeProfitLimit) ?? null
 
 /**
  * Since when the newest row's take-profit has been at the broker: the moment of the first row of the unbroken series, ending at the newest, of

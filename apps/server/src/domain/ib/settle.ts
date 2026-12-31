@@ -110,7 +110,7 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
  * are stored last. A limit order fills during the day, before the close, and the average price depends on that order: the assumption
  * counts them so (`filledRows`), and the lines of the dialog come in the order the orders were sent. A fill after the close is
  * not put first, whatever it answers. Without the day's orders (they cannot be read) only the fills after the close move.
- * `orders` are the day's orders as judged: an earlier row's take-profit that was reached is a limit order of the day.
+ * `orders` are the day's orders as judged.
  */
 function limitFirst(fills: NewIbFill[], orders: readonly IbOrder[]): NewIbFill[] {
   const limitKinds = new Set<string>(orders.filter((o) => o.type === 'limit').map((o) => o.kind))

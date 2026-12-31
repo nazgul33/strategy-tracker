@@ -88,13 +88,13 @@ A reverse day's buy is `cash / 4`, at most `cash / (N − T)`, whatever the trig
 
 ## The take-profit judgement takes one limit part
 `ibJudgeTakeProfit` judges one take-profit from one limit part (the moment it was fixed, `fixedAt` in epoch seconds, and its orders), the day's candles of every session, the daily high and 09:30 New York of the day (`regularOpenAt`). It is null when the part holds no placed limit take-profit (type `limit`, kind take-profit, a price, no range remark). The window is every candle of the day that ends after `fixedAt` (`fixedAt < start + 30 minutes`): the candle running at the moment of the fix counts, one that ended at or before it does not. In this order, the first that holds decides:
-1. The earliest `pre` or `regular` candle of the window has a high at or above the price: filled at that price with the order's shares, place before the close, `seen` the candle (its start and session).
+1. A `pre` or `regular` candle of the window has a high at or above the price (the earliest such candle): filled at that price with the order's shares, place before the close, `seen` the candle (its start and session).
 2. The daily high is at or above the price, and the part was fixed before 09:30 or no `regular` candle is stored at all: filled, before the close, `seen` the day's high. So for a part fixed from 09:30 on with regular candles stored the day's high does not count. The high is read even when candles are stored, because the regular candles' highest high measured below the daily bar's high on many days.
-3. The earliest `post` candle of the window reaches the price: filled, place after the close, `seen` the candle.
+3. A `post` candle of the window has a high at or above the price (the earliest such candle): filled, place after the close, `seen` the candle.
 4. Otherwise `uncertain` with no `seen`: the stored prices do not show the price reached while the order was live, and the app does not say "not filled".
 
 What the server hands it: [a take-profit is judged by the candles](assumed-candles.md#a-take-profit-is-judged-by-the-candles).
-- Code: `packages/strategies/src/ib/take-profit.ts` (`ibJudgeTakeProfit`, `IbJudgeInput`, `IbTakeProfitJudgement`)
+- Code: `packages/strategies/src/ib/take-profit.ts` (`ibJudgeTakeProfit`, `isPlacedTakeProfitLimit`, `IbJudgeInput`, `IbTakeProfitJudgement`)
 - Tests: `packages/strategies/test/ib-take-profit.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("Which candles judge a take-profit")
 
