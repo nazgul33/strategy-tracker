@@ -60,11 +60,12 @@ describe('an orders message sent while the day\'s take-profit is assumed or book
     expect(s.f.sent[1]!.text).toBe(s.f.sent[0]!.text)
   })
 
-  it('orders fixed with the take-profit booked say so when sent again, without the share count', async () => {
+  it('orders fixed with the take-profit booked count its shares; sent again, they say so without the count', async () => {
     const s = await wednesday({ sent: false })
-    const typed = await s.addFill({ side: 'sell', shares: 1, price: '11.5', fee: '0', filledOn: WED, orderKind: 'take-profit' })
+    const typed = await s.addFill({ side: 'sell', shares: s.tp.shares, price: '11.5', fee: '0', filledOn: WED, orderKind: 'take-profit' })
     expect(typed.status).toBe(201)
-    await fixSent(s.f.repos, s.runId, WED, '11:00')
+    const first = await fixSent(s.f.repos, s.runId, WED, '11:00')
+    expect(first.chunks.join('\n')).toContain(t('ib-orders-early-booked-all', 'en', { shares: s.tp.shares }))
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
     expect(s.f.sent[0]!.text).toContain(t('ib-orders-early-booked', 'en'))
   })

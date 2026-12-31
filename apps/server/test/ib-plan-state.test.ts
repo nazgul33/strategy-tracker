@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { logRow, planDto } from '../src/domain/ib/day-log'
+import { logRow } from '../src/domain/ib/day-log'
 import { partsOfPlan } from '../src/domain/ib/day-plan'
 import { planOfState } from '../src/domain/ib/plan-state'
 import { loadIbDetail } from '../src/domain/ib/runs'
@@ -29,9 +29,7 @@ describe('planOfState', () => {
     expect([plan.blocked, plan.assumedDays.length, plan.assumedSplits.length]).toEqual([null, 1, 1])
     const [, close] = partsOfPlan({ runId: 1, cycleSeq: 1, plan, ref, at: AT })
     const back = planOfState(close!.stateJson, plan.orders, close!.explainJson)!
-    expect(planDto({ ...back, closePendingDay: null })).toEqual(planDto({ ...plan, closePendingDay: null, assumedDays: plan.assumedDays.map((d) => ({ ...d, book: [] })) }))
-    expect(back.avg).toBe(plan.avg!)
-    expect(back.assumedDays[0]!.rows[0]!.price).toBe(plan.assumedDays[0]!.rows[0]!.price)
+    expect(back).toEqual({ ...plan, closePendingDay: null, assumedDays: plan.assumedDays.map((d) => ({ ...d, book: [] })) })
   })
 
   test('a state from before the newer fields were kept reads with their neutral values', async () => {

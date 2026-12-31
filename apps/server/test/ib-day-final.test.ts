@@ -48,7 +48,7 @@ describe('the final pass tells of a day never sent', () => {
     }
   })
 
-  test('a run sent by Resend at 14:55 gets no final message', async () => {
+  test('a run whose day was fixed at 14:55 gets no final message', async () => {
     const restore = silence()
     try {
       const s = await waiting({ premarket: 1_010_000n }, { now: at('04:30') })

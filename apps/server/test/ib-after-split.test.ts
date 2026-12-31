@@ -188,7 +188,7 @@ describe('after a split is recorded: rows that came after the skip', () => {
     }
   })
 
-  test('the owner\'s Resend at 10:00 on a stored price is a sent row: the record leaves the run alone', async () => {
+  test('a day fixed at 10:00 on a stored price is a sent row: the record leaves the run alone', async () => {
     const restore = silence()
     try {
       const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })

@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { t } from '@st/telegram/i18n'
 import { logStoredDay } from '../src/wire/ib-stored-send'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertSentDay, stateOfDay } from './ib-plan-fixture'
@@ -84,6 +85,35 @@ describe('logStoredDay', () => {
     }
     expect(f.ib.logs).toHaveLength(1)
     expect(sent).toEqual([])
+  })
+
+  test('a reverse day entered by T, stored without its threshold, is sent with the standard one', async () => {
+    const { f, run, runId, plans } = await holdingDay()
+    const { reverseAboveTenths: _, ...state } = await stateOfDay(run, plans)
+    await insertSentDay(f.repos, {
+      runId, tradeDate: IB_TODAY, orders: [TAKE_PROFIT], state: { ...state, kind: 'reverse', reverseDay: 2, reverseEnteredOn: IB_PREV, reverseReason: 't' },
+    })
+    const text = (await logStoredDay(run, 'en', plans))!.chunks.join('\n')
+    expect(text).toContain(t('ib-why-t', 'en'))
+    expect(text).not.toContain('NaN')
+  })
+
+  test.each([
+    ['blocked plan', { blocked: 'no-price' }],
+    ['plan with no last close', { lastClose: null }],
+    ['held day', { kind: 'held' }],
+    ['ended cycle', { kind: 'cycle-ended' }],
+  ])('a state of a %s cannot be sent again: null, one line, nothing written', async (_what, over) => {
+    const { f, run, runId, plans } = await holdingDay()
+    await insertSentDay(f.repos, { runId, tradeDate: IB_TODAY, orders: [TAKE_PROFIT], state: { ...await stateOfDay(run, plans), ...over } })
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await logStoredDay(run, 'en', plans)).toBeNull()
+      expect(errors.mock.calls).toHaveLength(1)
+    } finally {
+      errors.mockRestore()
+    }
+    expect(f.ib.logs).toHaveLength(1)
   })
 
   test.each(['telegram', 'web', 'pending', null] as const)('undeliveredOnly answers null when the newest message of the day is delivery %s', async (delivery) => {

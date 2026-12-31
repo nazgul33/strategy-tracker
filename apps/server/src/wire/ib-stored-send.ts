@@ -9,6 +9,7 @@ import { orderDay } from '../domain/ib/order-day'
 import { orderDto } from '../domain/ib/order-wire'
 import { planOfState } from '../domain/ib/plan-state'
 import type { IbCycleRow, IbDayPartFull, IbRunRow } from '../domain/ib/repo-types'
+import { resolveTenths } from '../domain/ib/reverse-change'
 import type { IbPlanDeps } from '../domain/ib/runs'
 import { ordersOf } from '../domain/ib/sent-orders'
 import type { IbPlanView } from '../domain/ib/view'
@@ -26,9 +27,11 @@ function storedDay(rows: readonly IbDayPartFull[], cycles: readonly IbCycleRow[]
   const closeOrders = close ? ordersOf(close.ordersJson) : []
   const cycle = cycles.find((c) => c.seq === newest.cycleSeq)
   if (limitOrders === null || closeOrders === null || cycle === undefined) return null
-  const plan = planOfState(newest.stateJson, unionOrders(limitOrders, closeOrders), newest.explainJson)
-  // A message names a price of the day: an old day sent on the last close has none to name (`ordersViewOf`).
-  if (plan === null || (plan.ref?.source !== 'premarket' && plan.ref?.source !== 'regular')) return null
+  const read = planOfState(newest.stateJson, unionOrders(limitOrders, closeOrders), newest.explainJson)
+  // What `ordersViewOf` refuses: a day with no orders to show, and one with no price of the day to name (an old day sent on the last close).
+  if (read === null || read.blocked !== null || read.lastClose === null || read.kind === 'held' || read.kind === 'cycle-ended') return null
+  if (read.ref?.source !== 'premarket' && read.ref?.source !== 'regular') return null
+  const plan = { ...read, reverseAboveTenths: read.reverseAboveTenths ?? resolveTenths(null, cycle.splits) }
   return { cycle, plan, newest, parts: limit && close ? 'both' : limit ? 'limit' : 'close' }
 }
 

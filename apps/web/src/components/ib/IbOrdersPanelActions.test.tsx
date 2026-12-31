@@ -110,7 +110,7 @@ describe('IbOrdersPanel buttons', () => {
     await render(IB_DETAIL);
     await click('Resend to Telegram');
     expect(document.querySelector('[role="alert"]')!.textContent).toBe(
-      'There are no orders to send: the run is paused, has no closing price, or has no cash left.',
+      'There is nothing to send again: no orders are fixed for this day, they were cancelled, or the run is not active.',
     );
     resend.status = 200;
     resend.json = { logId: 34, sent: true, delivered: true };
