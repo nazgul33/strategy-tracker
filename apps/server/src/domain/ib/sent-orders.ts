@@ -1,7 +1,11 @@
 import { isPlacedTakeProfitLimit, type IbOrder, type IbOrderKind, type IbOrderType, type IbRemark } from '@st/strategies/infinite-buying'
+import type { IbLogKind } from './repo-types'
 
 /** The log rows that say a day's orders went out, and that carry an orders message: the job's own and a resend. */
 export const SENT_KINDS = ['morning', 'resend'] as const
+
+/** Whether a log row of `kind` is one of `SENT_KINDS`. */
+export const isSentKind = (kind: IbLogKind): kind is (typeof SENT_KINDS)[number] => (SENT_KINDS as readonly string[]).includes(kind)
 
 /** A sent row of a day as `takeProfitSince` reads it: when it was written (epoch seconds), its cycle number and its orders (null when they cannot be read). */
 export interface IbSentMoment { sentAt: number; cycleSeq: number | null; orders: IbOrder[] | null }

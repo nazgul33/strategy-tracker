@@ -24,16 +24,15 @@ async function told() {
   return t
 }
 
-/** The line told at $52.10, then changed orders with a $53.00 take-profit go out, then the stored candle reaches neither. */
+/**
+ * An old day: the line was told at $52.10 and changed orders with a $53.00 take-profit went out, all before the parts were stored. The stored
+ * candle reaches neither.
+ */
 async function moved(between: (t: Setup) => Promise<void> = async () => {}) {
   const t = await setup()
-  await t.withOrders()
-  t.candle(WED, '10:00', 'regular', REACHED)
-  expect(await t.step()).toBe(1)
+  await t.f.repos.ibDayNoticeRepo.put(t.runId, WED, 'take-profit', TP_PRICE)
+  await t.oldDayAt(WED, ['04:30', ORDERS], ['11:00', [order('sell', 'limit', 'take-profit', NEW_PRICE, 10)]])
   await between(t)
-  await t.sentAt(WED, '11:00', [order('sell', 'limit', 'take-profit', NEW_PRICE, 10)])
-  await t.backfilled(WED)
-  t.f.bars.rows.length = 0
   t.candle(WED, '10:00', 'regular', LOWERED)
   t.at('11:33')
   return t
@@ -108,16 +107,17 @@ describe('a take-profit line that the stored prices no longer back', () => {
   })
 
   test.each([
-    ['with no placed take-profit', [order('buy', 'loc', 'main', 314_000n, 12)], undefined],
+    ['one with no placed take-profit', [order('buy', 'loc', 'main', 314_000n, 12)], undefined],
     ['of an earlier cycle', ORDERS, 0],
-  ] as const)('a newest sent row %s: no line, the mark stays', async (_what, orders, cycleSeq) => {
-    const t = await told()
-    await t.sentAt(WED, '09:00', [...orders], { cycleSeq })
-    await t.backfilled(WED)
-    rewrite(t, LOWERED)
+  ] as const)('an old day whose newest sent row is %s: no line, the mark stays', async (_what, orders, cycleSeq) => {
+    // Told, then sent again, all before the parts were stored.
+    const t = await setup()
+    await t.f.repos.ibDayNoticeRepo.put(t.runId, WED, 'take-profit', TP_PRICE)
+    await t.oldDayAt(WED, ['04:30', ORDERS], ['09:00', [...orders], cycleSeq])
+    t.candle(WED, '10:00', 'regular', LOWERED)
     t.at('11:03')
     expect(await t.step()).toBe(0)
-    expect(t.sent).toHaveLength(1)
+    expect(t.sent).toEqual([])
     expect(await t.marked()).toBe(true)
   })
 

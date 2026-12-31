@@ -106,9 +106,9 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
 }
 
 /**
- * The fills that answer a limit order sent that day first, the others after, each group in the order given; the fills after the close
+ * The fills that answer a limit order of the day first, the others after, each group in the order given; the fills after the close
  * are stored last. A limit order fills during the day, before the close, and the average price depends on that order: the assumption
- * counts them so (`filledRows`), and the lines of the dialog come in the order the orders were sent. A fill after the close is
+ * counts them so (`filledRows`), and the lines of the dialog come in the day's stored order. A fill after the close is
  * not put first, whatever it answers. Without the day's orders (they cannot be read) only the fills after the close move.
  * `orders` are the day's orders as judged.
  */

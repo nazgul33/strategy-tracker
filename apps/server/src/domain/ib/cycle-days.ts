@@ -8,7 +8,7 @@ import { dayPrices } from './day-judgement'
 import { filledOf, type IbDayFilled } from './day-filled'
 import { bookedSliceOf, isLatestCycle, type IbParts, type IbSlice } from './load'
 import type { IbCycleRow, IbLogKind, IbLogLight } from './repo-types'
-import { SENT_KINDS } from './sent-orders'
+import { isSentKind } from './sent-orders'
 import { closedOnOf } from './closed'
 import { priceSplitsOf } from './splits'
 import { cycleViews, type IbCycleView } from './view'
@@ -38,12 +38,10 @@ export interface IbRunDay {
 }
 export interface IbRunCycle extends IbCycleView { days: number; highestT: string | null; reverseDays: number }
 
-const isSent = (kind: IbLogKind): kind is 'morning' | 'resend' => (SENT_KINDS as readonly string[]).includes(kind)
-
 /** The newest `morning` or `resend` row, else the newest row; null for none. */
 export function headOf<R extends { id: number; kind: IbLogKind }>(rows: readonly R[]): R | null {
   const newest = (list: readonly R[]): R | null => list.reduce<R | null>((m, r) => (m === null || r.id > m.id ? r : m), null)
-  return newest(rows.filter((r) => isSent(r.kind))) ?? newest(rows)
+  return newest(rows.filter((r) => isSentKind(r.kind))) ?? newest(rows)
 }
 
 const lightsOfCycle = (parts: IbParts, lights: readonly IbLogLight[], cycle: IbCycleRow): IbLogLight[] =>
@@ -137,7 +135,7 @@ export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], cycle: 
     const rows = lightsOfCycle(parts, rowsOf.get(date) ?? [], cycle)
     const head = headOf(rows)
     const b = books(nextTradingDay(date))
-    const sent = rows.filter((r) => isSent(r.kind))
+    const sent = rows.filter((r) => isSentKind(r.kind))
     return {
       date, cycleSeq: cycle.seq, headKind: head?.kind ?? null, kind: head?.stateKind ?? null, reverseDay: head?.reverseDay ?? null, t: head?.t ?? null,
       refPrice: head?.refPrice ?? null, refSource: head?.refSource ?? null,

@@ -140,10 +140,10 @@ describe('the run detail and summary with assumed days', () => {
     expect(await detailOf(s)).toMatchObject({ sent: 'none', plan: { blocked: 'paused' } })
   })
 
-  it('a sent row for today that cannot be read counts as differing', async () => {
-    const s = await tuesdaySent()
+  it('stored orders for today that cannot be read count as differing', async () => {
+    const s = await monday()
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: A_NEXT, price: 311_000n, source: 'premarket' })
     await s.sent(A_NEXT, 'not json')
-    await s.backfilled(A_NEXT)
     expect((await detailOf(s)).sent).toBe('differs')
   })
 

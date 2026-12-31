@@ -157,9 +157,11 @@ describe('assumption', () => {
     expect(a.notCountedYet).toBe(A_DAY)
     expect(a.days.map((d) => [d.date, d.flag])).toEqual([['2026-12-04', null]])
     // Also a day that cannot be read: nothing is said about it before its close is in.
-    await s.sent(A_DAY, 'not json')
-    await s.backfilled(A_DAY)
-    expect(assumedOf(await s.partsAt(A_NEXT))).toMatchObject({ notCountedYet: A_DAY, days: [{ date: '2026-12-04' }] })
+    const t = await assumedSetup()
+    await t.sent('2026-12-04', [order('buy', 'loc', 'main', 314_000n, 3)])
+    await t.close('2026-12-04', 312_000n)
+    await t.sent(A_DAY, 'not json')
+    expect(assumedOf(await t.partsAt(A_NEXT))).toMatchObject({ notCountedYet: A_DAY, days: [{ date: '2026-12-04' }] })
   })
 
   it('a day of an earlier cycle is never assumed', async () => {

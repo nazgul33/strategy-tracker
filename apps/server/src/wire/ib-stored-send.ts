@@ -11,7 +11,7 @@ import { planOfState } from '../domain/ib/plan-state'
 import type { IbCycleRow, IbDayPartFull, IbRunRow } from '../domain/ib/repo-types'
 import { resolveTenths } from '../domain/ib/reverse-change'
 import type { IbPlanDeps } from '../domain/ib/runs'
-import { ordersOf, SENT_KINDS } from '../domain/ib/sent-orders'
+import { isSentKind, ordersOf } from '../domain/ib/sent-orders'
 import type { IbPlanView } from '../domain/ib/view'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
@@ -63,7 +63,7 @@ export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbPlanDeps, opts: 
     const { cycle, plan, newest } = stored
     const chunks = renderIbOrders(ordersViewOf(current, cycle, plan), lang)
     // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
-    const sent = (await repos.ibDayLogRepo.listForDate(run.id, day)).filter((r) => (SENT_KINDS as readonly string[]).includes(r.kind))
+    const sent = (await repos.ibDayLogRepo.listForDate(run.id, day)).filter((r) => isSentKind(r.kind))
     const at = Math.max(deps.clock?.() ?? deps.now.at, ...sent.map((r) => r.at))
     const logId = await repos.ibDayLogRepo.insert({
       runId: run.id, tradeDate: day, kind: 'resend', stateJson: newest.stateJson, explainJson: newest.explainJson,

@@ -86,9 +86,11 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
     await s.sentAt(WED, '04:30', [order('sell', 'loc', 'take-profit', TP_PRICE, 75)])
     s.candle(WED, '10:00', 'regular', REACHED)
     expect(await earlyAt(s)).toEqual([])
-    await s.sentAt(WED, '11:00', [order('sell', 'limit', 'take-profit', TP_PRICE, 75, ['above-range'])])
-    await s.backfilled(WED)
-    expect(await earlyAt(s)).toEqual([])
+    // An old day, sent again with a limit take-profit marked above the range before the parts were stored.
+    const old = await setup()
+    await old.oldDayAt(WED, ['04:30', [order('sell', 'loc', 'take-profit', TP_PRICE, 75)]], ['11:00', [order('sell', 'limit', 'take-profit', TP_PRICE, 75, ['above-range'])]])
+    old.candle(WED, '10:00', 'regular', REACHED)
+    expect(await earlyAt(old)).toEqual([])
   })
 
   it('a typed take-profit fill dated that day: booked, nothing assumed; a fill of another kind settles the day', async () => {
@@ -120,9 +122,7 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
 
   it('a row that cannot be read is never early', async () => {
     const s = await setup()
-    await s.sentAt(WED, '04:30', DAY_ORDERS)
-    await s.sentAt(WED, '09:00', 'not json')
-    await s.backfilled(WED)
+    await s.oldDayAt(WED, ['04:30', DAY_ORDERS], ['09:00', 'not json'])
     s.candle(WED, '10:00', 'regular', REACHED)
     expect(await earlyAt(s)).toEqual([])
   })
@@ -169,9 +169,7 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
 
   it('a resend with the same orders keeps the take-profit\'s moment: a price reached before the resend was written is assumed', async () => {
     const s = await setup()
-    await s.sentAt(WED, '04:30', DAY_ORDERS)
-    await s.sentAt(WED, '11:10', DAY_ORDERS)
-    await s.backfilled(WED)
+    await s.oldDayAt(WED, ['04:30', DAY_ORDERS], ['11:10', DAY_ORDERS])
     s.candle(WED, '10:00', 'regular', 355_000n)
     expect(await earlyAt(s)).toEqual([])
     s.candle(WED, '10:30', 'regular', REACHED)

@@ -76,7 +76,7 @@ export interface IbRunDetail {
   pendingCount: number
   /** The run's waiting screenshot rows. */
   waitingCount: number
-  /** How the orders sent for the plan's day stand to the plan's orders (`sentAgainst`): none sent, the same, or not the same any more. */
+  /** How the stored orders of the plan's day stand to the plan's orders (`sentAgainst`): no plan stored (a cancelled day has none), the same, or not the same. */
   sent: 'none' | 'same' | 'differs'
   /** `warnDays`': the days a typed fill would settle. */
   warnDays: { date: ISODate; assumedFills: number | null }[]

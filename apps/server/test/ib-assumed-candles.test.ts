@@ -70,9 +70,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
   it('(c) a resend with another take-profit: the older price reached before it is not assumed, the newer one is judged from the resend', async () => {
     const s = await setup()
     const resent = [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12), order('sell', 'limit', 'take-profit', 350_000n, 75)]
-    await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-    await s.sentAt(A_DAY, '11:10', resent)
-    await s.backfilled(A_DAY)
+    await s.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', resent])
     await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     const day = await dayOf(s)
@@ -86,9 +84,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
   it('(c) the second row\'s own price reached after it was written: filled at the second row\'s price', async () => {
     const s = await setup()
     const resent = [order('sell', 'limit', 'take-profit', 350_000n, 75)]
-    await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-    await s.sentAt(A_DAY, '11:10', resent)
-    await s.backfilled(A_DAY)
+    await s.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', resent])
     s.candle(A_DAY, '10:00', 'regular', 340_000n)
     s.candle(A_DAY, '11:30', 'regular', 351_000n)
     await s.close(A_DAY, 310_200n, 351_000n)
@@ -125,10 +121,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
 
   it('an unreadable row between two rows is not a row of another cycle: it closes the window before it', async () => {
     const s = await setup()
-    await s.sentAt(A_DAY, '04:30', DAY_ORDERS, { cycleSeq: 1 })
-    await s.sentAt(A_DAY, '09:00', 'not json', { cycleSeq: null })
-    await s.sentAt(A_DAY, '11:10', [order('sell', 'limit', 'take-profit', 350_000n, 75)], { cycleSeq: 1 })
-    await s.backfilled(A_DAY)
+    await s.oldDayAt(A_DAY, ['04:30', DAY_ORDERS, 1], ['09:00', 'not json', null], ['11:10', [order('sell', 'limit', 'take-profit', 350_000n, 75)], 1])
     await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     expect(takeProfitRow(await dayOf(s))).toMatchObject({ order: { price: 350_000n }, outcome: 'uncertain' })
@@ -155,9 +148,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
   it('a booked take-profit fill stands in for the take-profit reached before an unchanged resend; the other rows are judged as sent', async () => {
     const s = await setup()
     const orders = [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12), DAY_ORDERS[3]!]
-    await s.sentAt(A_DAY, '04:30', orders)
-    await s.sentAt(A_DAY, '11:10', orders)
-    await s.backfilled(A_DAY)
+    await s.oldDayAt(A_DAY, ['04:30', orders], ['11:10', orders])
     await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     await s.fill('sell', 75, 362_500n, A_DAY, 'take-profit')
@@ -171,9 +162,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
 
   it('a day whose newest row cannot be read is flagged bad-log before any judgement is used', async () => {
     const s = await setup()
-    await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-    await s.sentAt(A_DAY, '11:10', 'not json')
-    await s.backfilled(A_DAY)
+    await s.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', 'not json'])
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     expect(await dayOf(s)).toMatchObject({ flag: 'bad-log', rows: [], fills: [] })
   })

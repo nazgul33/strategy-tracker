@@ -102,6 +102,7 @@ On an early-close day the order day turns at the early close (13:00 on 2026-11-2
 - `logIbPlan` (a "Resend" that planned the day), `IbResendOpts.undelivered` (a retry that planned it) and `differsFromReached` are gone: both send the stored parts.
 
 ## Known limits
+- A day whose backfill fails at start-up is left without parts, so an open one drops out of the assumed books with only the `[main]` log line; a later start tries again.
 - "Resend" and the retry build the text in the language set now, not in the one of the first message.
 - A booked take-profit share count named in the first message is not repeated: it is not part of the state.
 - An old day sent on the last close cannot be sent again.

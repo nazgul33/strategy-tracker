@@ -4,6 +4,7 @@ import { judgeDay } from '../src/domain/ib/day-judgement'
 import { storedDayOf } from '../src/domain/ib/day-plan'
 import { sentAgainst } from '../src/domain/ib/view'
 import { settleByHand } from '../src/domain/ib/settle'
+import type { IbCancelBy } from '../src/domain/ib/repo-types'
 import { touchesUnsettled } from '../src/wire/ib-after-candles'
 import { notifyIbTakeProfit } from '../src/wire/ib-take-profit-notice'
 import { nyInstant } from '../src/sim/ib-sim-prices'
@@ -14,6 +15,8 @@ import { fixedDay, holdingDay, insertLimitOnly, stateOfDay } from './ib-plan-fix
 import { nyNow } from './ny-now-fixture'
 
 const LIMIT = DAY_ORDERS[3]!
+/** The two ways a day is cancelled, the split's day being `splitOn`. */
+const causes = (splitOn: string): IbCancelBy[] => [{ cause: 'pause' }, { cause: 'split', splitOn }]
 
 /** 100 shares held; Monday's close of $31.00 with a high of $36.50, so the main buy and the take-profit of $36.20 would fill. */
 async function monday(closed = true) {
@@ -66,6 +69,7 @@ describe('the assumption reads the stored plan', () => {
   test('a day with only the limit part and a settle by hand offers its one order', async () => {
     const s = await monday(false)
     await limitOnly(s)
+    expect(assumedOf(await s.partsAt(A_NEXT)).closePending!.book.map((r) => [r.order.kind, r.order.shares])).toEqual([['take-profit', 75]])
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
     await settleByHand(run, A_DAY, { fills: [{ side: 'sell', shares: 75, price: '36.2', fee: '0', orderKind: 'take-profit' }] }, { repos: s.f.repos, now: nyNow(A_NEXT, '10:00') })
     expect((await s.f.repos.ibFillRepo.listForRun(s.runId)).at(-1)).toMatchObject({ orderKind: 'take-profit', shares: 75, filledOn: A_DAY })
@@ -123,7 +127,7 @@ describe('the other readers of a day', () => {
       })
       expect(await reached(limit)).toEqual([1, true])
       expect(await reached(await holdingDay())).toEqual([0, false])
-      for (const by of [{ cause: 'pause' as const }, { cause: 'split' as const, splitOn: IB_TODAY }]) {
+      for (const by of causes(IB_TODAY)) {
         const cancelled = await fixedDay()
         await cancelled.f.repos.ibDayCancelRepo.put(cancelled.runId, IB_TODAY, by)
         expect(await reached(cancelled)).toEqual([0, false])
@@ -134,29 +138,31 @@ describe('the other readers of a day', () => {
   })
 
   test('touchesUnsettled looks at the parts, and a cancelled day is no day with orders', async () => {
-    const d = await holdingDay()
-    const touched = () => touchesUnsettled(d.run, d.deps, { ...d.plans, now: nyNow('2026-12-09', '10:00') }, new Set([IB_TODAY]))
-    expect(await touched()).toBe(false)
-    await insertLimitOnly(d.f.repos, { runId: d.runId, tradeDate: IB_TODAY, limit: [LIMIT] })
-    expect(await touched()).toBe(true)
-    await d.f.repos.ibDayCancelRepo.put(d.runId, IB_TODAY, { cause: 'pause' })
-    expect(await touched()).toBe(false)
+    for (const by of causes(IB_TODAY)) {
+      const d = await holdingDay()
+      const touched = () => touchesUnsettled(d.run, d.deps, { ...d.plans, now: nyNow('2026-12-09', '10:00') }, new Set([IB_TODAY]))
+      expect(await touched()).toBe(false)
+      await insertLimitOnly(d.f.repos, { runId: d.runId, tradeDate: IB_TODAY, limit: [LIMIT] })
+      expect(await touched()).toBe(true)
+      await d.f.repos.ibDayCancelRepo.put(d.runId, IB_TODAY, by)
+      expect(await touched()).toBe(false)
+    }
   })
 
   test('a told take-profit the prices no longer show is taken back, and not once its day is cancelled', async () => {
     const restore = silence()
     try {
       const at = nyInstant(IB_TODAY, '10:00')
-      for (const [cancel, lines, marked] of [[false, 1, false], [true, 0, true]] as const) {
+      for (const by of [null, ...causes(IB_TODAY)]) {
         const d = await fixedDay()
         d.f.bars.rows.push({ startAt: at, endAt: at + 1800, tradeDate: IB_TODAY, session: 'regular', open: 115_000n, high: 115_000n, low: 115_000n, close: 115_000n, volume: 0n, ticker: 'TQQQ', barSize: '30m' })
         d.at('10:33')
         expect(await notifyIbTakeProfit(d.deps)).toBe(1)
         d.f.bars.rows.length = 0
-        if (cancel) await d.f.repos.ibDayCancelRepo.put(d.runId, IB_TODAY, { cause: 'pause' })
+        if (by !== null) await d.f.repos.ibDayCancelRepo.put(d.runId, IB_TODAY, by)
         const before = d.sent.length
         await notifyIbTakeProfit(d.deps)
-        expect([d.sent.length - before, await d.f.repos.ibDayNoticeRepo.has(d.runId, IB_TODAY, 'take-profit')]).toEqual([lines, marked])
+        expect([d.sent.length - before, await d.f.repos.ibDayNoticeRepo.has(d.runId, IB_TODAY, 'take-profit')]).toEqual(by === null ? [1, false] : [0, true])
       }
     } finally {
       restore()
@@ -164,18 +170,21 @@ describe('the other readers of a day', () => {
   })
 
   test('a cycle end waits for the close of an order day with a part, and neither waits for nor leaves behind a cancelled day', async () => {
-    const s = await monday(false)
-    await limitOnly(s, A_NEXT)
-    await s.fill('sell', 100, 340_000n, A_NEXT, 'take-profit')
-    const end = async () => {
-      const parts = await s.partsAt(A_NEXT)
-      return endsCycleAfter(parts, latestCycle(parts), horizonOf(A_NEXT, [A_NEXT]), null)
+    const LATER = '2026-12-09'
+    for (const by of causes(A_NEXT)) {
+      const s = await monday(false)
+      await limitOnly(s, A_NEXT)
+      await s.fill('sell', 100, 340_000n, A_NEXT, 'take-profit')
+      const end = async () => {
+        const parts = await s.partsAt(A_NEXT)
+        return endsCycleAfter(parts, latestCycle(parts), horizonOf(A_NEXT, [A_NEXT]), null)
+      }
+      expect(await end()).toMatchObject({ blocked: { days: [{ date: A_NEXT, why: 'wait-close' }] } })
+      await s.f.repos.ibDayCancelRepo.put(s.runId, A_NEXT, by)
+      await limitOnly(s, LATER)
+      expect(await end()).toMatchObject({ ends: { leaves: [LATER] } })
+      await s.f.repos.ibDayCancelRepo.put(s.runId, LATER, by)
+      expect(await end()).toMatchObject({ ends: { leaves: [] } })
     }
-    expect(await end()).toMatchObject({ blocked: { days: [{ date: A_NEXT, why: 'wait-close' }] } })
-    await s.f.repos.ibDayCancelRepo.put(s.runId, A_NEXT, { cause: 'pause' })
-    await limitOnly(s, '2026-12-09')
-    expect(await end()).toMatchObject({ ends: { leaves: ['2026-12-09'] } })
-    await s.f.repos.ibDayCancelRepo.put(s.runId, '2026-12-09', { cause: 'pause' })
-    expect(await end()).toMatchObject({ ends: { leaves: [] } })
   })
 })

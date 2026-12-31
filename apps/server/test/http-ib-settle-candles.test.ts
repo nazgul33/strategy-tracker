@@ -4,11 +4,11 @@ import { assumedHttp } from './ib-assumed-http-fixture'
 import { candlesKit, nyAt } from './ib-candles-fixture'
 
 /** 100 shares held; Monday's orders sent at 04:30, close $31.02 with a high of $31.80: the main buy fills, and a candle after hours reaches the take-profit of $36.20. */
-async function monday(afterHours = true) {
+async function monday(afterHours = true, send = (k: ReturnType<typeof candlesKit>): Promise<unknown> => k.sentAt(A_DAY, '04:30', DAY_ORDERS)) {
   const s = await assumedHttp()
   const k = candlesKit(s.f, s.runId, A_TICKER)
   await s.hold(100)
-  await k.sentAt(A_DAY, '04:30', DAY_ORDERS)
+  await send(k)
   await s.close(A_DAY, 310_200n, 318_000n)
   k.candle(A_DAY, '10:00', 'regular', 318_000n)
   if (afterHours) k.candle(A_DAY, '17:30', 'post', 363_000n)
@@ -51,9 +51,8 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
   })
 
   it('a resend with another take-profit, the older price reached before it: no sale is stored, and no figure moves', async () => {
-    const { s, k } = await monday(false)
-    await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, price: 350_000n, shares: 70 }])
-    await k.backfilled(A_DAY)
+    // An old day: sent again with another take-profit before the parts were stored.
+    const { s, k } = await monday(false, (k) => k.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, price: 350_000n, shares: 70 }]]))
     await k.close(A_DAY, 310_200n, 363_000n)
     k.candle(A_DAY, '10:30', 'regular', 363_000n)
     const before = await s.detail()
@@ -67,9 +66,8 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
   })
 
   it('"Edit and book" puts the line of a take-profit reached before an unchanged resend first, as a limit order of the day', async () => {
-    const { s, k } = await monday(false)
-    await k.sentAt(A_DAY, '11:10', DAY_ORDERS)
-    await k.backfilled(A_DAY)
+    // An old day: sent again, unchanged, before the parts were stored.
+    const { s, k } = await monday(false, (k) => k.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', DAY_ORDERS]))
     await k.close(A_DAY, 310_200n, 363_000n)
     k.candle(A_DAY, '10:30', 'regular', 363_000n)
     const rows = await mondayRows(s)

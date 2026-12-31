@@ -11,11 +11,11 @@ const OTHER_PRICE = 350_000n
 const AT_16_30 = nyNow(WED, '16:30')
 
 /** 100 shares booked; WED's DAY_ORDERS sent at 04:30; no close for WED; the clock at 16:30 on WED, so WED is not counted yet. */
-async function setup(ticker?: string) {
+async function setup(ticker?: string, send = (k: ReturnType<typeof candlesKit>): Promise<unknown> => k.sentAt(WED, '04:30', DAY_ORDERS)) {
   const t = await confirmSetup(ticker, AT_16_30)
   const k = candlesKit(t.f, t.runId, t.run.ticker)
   await t.fill('buy', 100, 315_000n, A_START)
-  await k.sentAt(WED, '04:30', DAY_ORDERS)
+  await send(k)
   return { t, k }
 }
 type Setup = Awaited<ReturnType<typeof setup>>
@@ -69,9 +69,8 @@ describe('a take-profit row of a day not counted yet is stored with the place of
 
   test('a price reached before an unchanged resend: a row at that price gets the candle\'s place, a row at another price the typed rule', async () => {
     const twoRows = async () => {
-      const s = await setup()
-      await s.k.sentAt(WED, '11:10', DAY_ORDERS)
-      await s.k.backfilled(WED)
+      // An old day: sent again, unchanged, before the parts were stored.
+      const s = await setup(undefined, (k) => k.oldDayAt(WED, ['04:30', DAY_ORDERS], ['11:10', DAY_ORDERS]))
       s.k.candle(WED, '10:00', 'regular', 363_000n)
       return s
     }

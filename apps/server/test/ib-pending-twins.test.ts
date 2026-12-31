@@ -8,6 +8,7 @@ import { fakeRepos } from './booking-fakes'
 import type { IbOrder } from '@st/strategies/infinite-buying'
 import { A_DAY, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { L, pressTools, R } from './ib-confirm-checked-fixture'
+import { insertLimitOnly } from './ib-plan-fixture'
 import { bothBuys, confirmSetup, pair, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const lines = (g: ViewGroup) => g.lines.map(pair)
@@ -198,6 +199,36 @@ describe('a market order matches a market order (rule 4, owner)', () => {
     const hand = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
     expect([hand.source, hand.orderKind, hand.orderPrice]).toEqual(['manual', 'reverse-sell', null])
     expect(lines((await pressTools(t).groups())[0]!)).toEqual([['differs', L(row), R(hand.id)]])
+  })
+
+  test('a day with only its limit part fixed no market order: the MOC row is offered as new and hand only marked, beside the market fill booked for the day', async () => {
+    const t = await confirmSetup()
+    await t.fill('buy', 100, 315_000n, A_START)
+    await insertLimitOnly(t.f.repos, { runId: t.runId, tradeDate: A_DAY, limit: [order('sell', 'limit', 'take-profit', 362_000n, 75)] })
+    await t.close(A_DAY, 300_000n)
+    await intake(t, [sold('0.0000')])
+    const row = await rowOf(t)
+    await editAndBook(t, 5)
+    const hand = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
+    const [g] = await pressTools(t).groups()
+    expect(lines(g!)).toEqual([['new', L(row), null], ['booked-only', null, R(hand.id)]])
+    expect(g!.lines[0]!.left).toMatchObject({ handOnly: 'marked', tags: expect.arrayContaining([expect.objectContaining({ t: 'ib-label', label: 'not-expected' })]) })
+  })
+
+  test('a cancelled day has no market order: the MOC row is offered as new and hand only marked with no orders, beside the market fill booked for the day', async () => {
+    for (const by of [{ cause: 'pause' as const }, { cause: 'split' as const, splitOn: A_DAY }]) {
+      const t = await mocSell()
+      await intake(t, [sold('0.0000')])
+      const row = await rowOf(t)
+      await editAndBook(t, 5)
+      const hand = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
+      expect(lines((await pressTools(t).groups())[0]!)).toEqual([['same', L(row), R(hand.id)]])
+      // No path of the app cancels a day it has already booked by hand: the mark is put here so that the same fill stands beside it.
+      await t.f.repos.ibDayCancelRepo.put(t.runId, A_DAY, by)
+      const [g] = await pressTools(t).groups()
+      expect(lines(g!)).toEqual([['new', L(row), null], ['booked-only', null, R(hand.id)]])
+      expect(g!.lines[0]!.left).toMatchObject({ handOnly: 'marked', tags: expect.arrayContaining([expect.objectContaining({ t: 'ib-label', label: 'no-orders' })]) })
+    }
   })
 
   test('an "Edit and book" reverse-sell fill on a MOC day is a market order: beside a MOC row it pairs same and the press clears the row', async () => {
