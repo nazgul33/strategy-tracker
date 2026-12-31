@@ -39,7 +39,7 @@ Sent by the 04:30 job ([morning.md](morning.md#how-a-pass-serves-one-run); its p
 
 No line prints `?`: a missing value is left out where the sentence reads without it, and a missing price in an assumed day's row reads `ib-value-unknown` ("unknown"). An order kind, remark, warning or day kind with no catalog word shows its code; `packages/telegram/test/ib-words.test.ts` fails when the engine has a value the catalog lacks.
 - Code: `packages/telegram/src/ib.ts` (`renderIbOrders`, `modeLine`, `orderLine`), `packages/telegram/src/ib-views.ts` (`IbOrdersView`), `apps/server/src/domain/ib/day-log.ts` (`ordersViewOf`)
-- Tests: `packages/telegram/test/ib.test.ts` (the reason line that names a set threshold; the line with no entry day), `packages/telegram/test/ib-orders-lines.test.ts` (the "replace" line and it), `packages/telegram/test/ib-words.test.ts`, `packages/telegram/test/ib-assumed-lines.test.ts` (a missing price)
+- Tests: `packages/telegram/test/ib.test.ts` (the reason line that names a set threshold; the line with no entry day), `packages/telegram/test/ib-orders-lines.test.ts` (the "replace" line), `packages/telegram/test/ib-words.test.ts`, `packages/telegram/test/ib-assumed-lines.test.ts` (a missing price)
 - Spec: `docs/superpowers/specs/2026-11-28-ib-core-design.md` (How the orders are explained, and the daily log)
 
 ## The early take-profit line

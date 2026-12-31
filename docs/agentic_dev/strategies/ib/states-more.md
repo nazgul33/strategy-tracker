@@ -96,7 +96,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `owner`, open | the owner's pause, from `pauseFrom` ([the route](api.md#runs)) | `setIbStatus` |
 | `owner` | closed | resume or close: `to_date` the order day | `closeOpen` |
-| (none) | `no-data`, from today to the next trading day | the first block of the day, for `no-data`, `split-pending`, `split-expected`, `split-merge` or `split-books`: the day hold ([skipped days](morning.md#skipped-days-waits-and-the-replan)) | `skippedDay`, `DAY_HOLD_REASONS` |
+| (none) | `no-data`, from today to the next trading day | the first block of the day that holds it, for `no-data`, `split-pending`, `split-expected`, `split-merge`, `split-books` or `no-price`: the day hold ([skipped days](morning.md#skipped-days-waits-and-the-replan)) | `skippedDay`, `DAY_HOLD_REASONS` |
 | (none) | `split-suspected`, `closes` or `missing` | the 04:30 job's safety net; `missing` on a `retry` or `final` pass only ([safety net](split-holds.md#the-safety-net-of-the-0430-job)) | `splitSuspected`, `pauseForSplit` |
 | (none) | `split-suspected`, `premarket` | the pre-market jump: where a pass or the waiting orders' sender stores the day's price, on the owner's resume, or in the 04:30 job's loop ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps`, `pauseForJump` |
 | `split-suspected` | closed, run active | an answer that covers it; an answer that does not leaves the run held, and two kinds of it are refused ([which answer covers a hold](split-holds.md#which-answer-covers-a-hold)) | `releaseSplitHold`, `coversHold` |
