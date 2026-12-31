@@ -71,7 +71,7 @@ describe('a take-profit row of a day not counted yet is stored with the place of
     const resend = [order('buy', 'loc', 'main', 314_000n, 12), order('sell', 'limit', 'take-profit', SECOND_TP, 75)]
     const twoRows = async () => {
       const s = await setup()
-      await s.k.sentAt(WED, '11:10', resend, { kind: 'resend' })
+      await s.k.sentAt(WED, '11:10', resend)
       s.k.candle(WED, '10:00', 'regular', 363_000n)
       return s
     }

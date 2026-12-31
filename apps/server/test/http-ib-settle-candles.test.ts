@@ -52,7 +52,7 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
 
   it('two sent rows, the first one\'s price reached before the second was written: the fill stored is the first row\'s take-profit, and no figure moves', async () => {
     const { s, k } = await monday(false)
-    await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, price: 350_000n, shares: 70 }], { kind: 'resend' })
+    await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, price: 350_000n, shares: 70 }])
     await k.close(A_DAY, 310_200n, 363_000n)
     k.candle(A_DAY, '10:30', 'regular', 363_000n)
     const before = await s.detail()
@@ -68,7 +68,7 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
   it('"Edit and book" puts the line of an earlier row\'s reached take-profit first, as a limit order of the day', async () => {
     const { s, k } = await monday(false)
     // A resend at 11:10 whose take-profit is a LOC order: the earlier row's limit take-profit, reached at 10:00, is the day's take-profit order.
-    await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, type: 'loc', price: 350_000n }], { kind: 'resend' })
+    await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, type: 'loc', price: 350_000n }])
     await k.close(A_DAY, 310_200n, 363_000n)
     k.candle(A_DAY, '10:30', 'regular', 363_000n)
     const rows = await mondayRows(s)

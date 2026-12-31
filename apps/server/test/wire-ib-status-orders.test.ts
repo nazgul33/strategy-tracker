@@ -38,7 +38,10 @@ describe('/orders lists the order day', () => {
     const h = makeCapture({ runs: [], now: EVENING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', [sellMarket], TODAY)
-    await logRow(h, id, 'resend', [buy], TOMORROW)
+    // Inserted as it is: `logRow` writes the first sent row of a day as a `morning` row.
+    await h.repos.ibDayLogRepo.insert({
+      runId: id, tradeDate: TOMORROW, kind: 'resend', stateJson: JSON.stringify({ cycleSeq: 1, kind: 'second-half' }), ordersJson: JSON.stringify([buy]), explainJson: '[]', engineVersion: 1,
+    })
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TOMORROW}:\n${BUY_LINE}`)
   })

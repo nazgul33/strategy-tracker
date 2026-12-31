@@ -74,6 +74,8 @@ interface SentDay {
   /** 1 when absent. */
   cycleSeq?: number | null
   price?: IbPlanPrice | null; state?: Record<string, unknown>; delivery?: IbDelivery | null; engineVersion?: number
+  /** '[]' when absent. */
+  explainJson?: string
 }
 
 const textOf = (orders: readonly IbOrder[] | string): string => (typeof orders === 'string' ? orders : wire(orders.map(orderDto)))
@@ -84,7 +86,7 @@ async function insertParts(
   const cycleSeq = i.cycleSeq === undefined ? 1 : i.cycleSeq
   const stateJson = wire(i.state ?? (cycleSeq === null ? {} : { cycleSeq }))
   const at = i.sentAt ?? nyInstant(i.tradeDate, '04:30')
-  const common = { runId: i.runId, tradeDate: i.tradeDate, stateJson, explainJson: '[]', engineVersion: i.engineVersion ?? IB_ENGINE_VERSION }
+  const common = { runId: i.runId, tradeDate: i.tradeDate, stateJson, explainJson: i.explainJson ?? '[]', engineVersion: i.engineVersion ?? IB_ENGINE_VERSION }
   const id = await repos.ibDayPlanRepo.fix(
     parts.map(([part, ordersJson]) => ({ ...common, part, ordersJson, cycleSeq, price: i.price ?? null, fixedAt: at })),
     { ...common, kind: 'morning', ordersJson: orders, at, parts: named, delivery: i.delivery ?? null },
@@ -118,9 +120,15 @@ const stateOf = (json: string): Record<string, unknown> | null => {
   }
 }
 
+/** The price of a part, from the `ref` of a logged state; the state keeps no moment for it. Null for a state with none. */
+const priceOf = (state: Record<string, unknown>): IbPlanPrice | null => {
+  const ref = state.ref as { price: string; source: IbPlanPrice['source'] } | null | undefined
+  return ref ? { price: BigInt(ref.price), source: ref.source, at: null, candle: null } : null
+}
+
 /**
  * For a test that builds its log rows itself: the first `morning` or `resend` row of a day is written as the sent day (`insertSentDay`, so as a
- * `morning` row), with the row's orders, state, moment, delivery and engine version. Every other row goes into the log as it is: another kind, a
+ * `morning` row), with the row's orders, state, explanation, moment, delivery and engine version, and the price of the state's `ref`. Every other row goes into the log as it is: another kind, a
  * later row of a day that has its parts, and one whose state is not a JSON object.
  */
 export async function insertLogRow(repos: SentRepos, row: NewIbDayLog): Promise<number> {
@@ -128,7 +136,7 @@ export async function insertLogRow(repos: SentRepos, row: NewIbDayLog): Promise<
   if ((row.kind !== 'morning' && row.kind !== 'resend') || state === null || (await repos.ibDayPlanRepo.forDates(row.runId, [row.tradeDate])).length > 0) return repos.ibDayLogRepo.insert(row)
   return insertSentDay(repos, {
     runId: row.runId, tradeDate: row.tradeDate, orders: ordersOf(row.ordersJson) ?? row.ordersJson, sentAt: row.at,
-    cycleSeq: loggedSeq(row.stateJson), state, delivery: row.delivery, engineVersion: row.engineVersion,
+    cycleSeq: loggedSeq(row.stateJson), state, price: priceOf(state), delivery: row.delivery, engineVersion: row.engineVersion, explainJson: row.explainJson,
   })
 }
 

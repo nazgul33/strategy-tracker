@@ -31,7 +31,7 @@ async function moved(between: (t: Setup) => Promise<void> = async () => {}) {
   t.candle(WED, '10:00', 'regular', REACHED)
   expect(await t.step()).toBe(1)
   await between(t)
-  await t.sentAt(WED, '11:00', [order('sell', 'limit', 'take-profit', NEW_PRICE, 10)], { kind: 'resend' })
+  await t.sentAt(WED, '11:00', [order('sell', 'limit', 'take-profit', NEW_PRICE, 10)])
   t.f.bars.rows.length = 0
   t.candle(WED, '10:00', 'regular', LOWERED)
   t.at('11:33')
@@ -111,7 +111,7 @@ describe('a take-profit line that the stored prices no longer back', () => {
     ['of an earlier cycle', ORDERS, 0],
   ] as const)('a newest sent row %s: no line, the mark stays', async (_what, orders, cycleSeq) => {
     const t = await told()
-    await t.sentAt(WED, '09:00', [...orders], { kind: 'resend', cycleSeq })
+    await t.sentAt(WED, '09:00', [...orders], { cycleSeq })
     rewrite(t, LOWERED)
     t.at('11:03')
     expect(await t.step()).toBe(0)

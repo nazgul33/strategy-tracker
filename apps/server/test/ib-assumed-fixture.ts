@@ -8,7 +8,7 @@ import type { IbAssumedSplitView, IbSplitMismatchView } from '../src/domain/ib/s
 import type { ReadDraft } from '../src/domain/vision-records-types'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 import { makeFakes } from './http-fakes'
-import { insertSentDay } from './ib-plan-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 type Fakes = ReturnType<typeof makeFakes>
 
@@ -41,17 +41,14 @@ export const DAY_ORDERS: IbOrder[] = [
 export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
   /**
    * `orders`: the engine's orders, or the raw text of the row for one that cannot be read. The first call for a day writes the sent day with its
-   * parts; a later one only a `resend` row, as "Resend" does.
+   * parts; a later one only a `resend` row, as "Resend" does (`insertLogRow`). `sentAt`: epoch seconds, 04:30 New York of the day when absent.
    */
-  const sent = async (day: string, orders: readonly IbOrder[] | string, o: { cycleSeq?: number | null } = {}): Promise<number> => {
-    const cycleSeq = o.cycleSeq === undefined ? 1 : o.cycleSeq
-    if ((await f.repos.ibDayPlanRepo.forDates(runId, [day])).length === 0) return insertSentDay(f.repos, { runId, tradeDate: day, orders, cycleSeq, engineVersion: 3 })
-    return f.repos.ibDayLogRepo.insert({
-      runId, tradeDate: day, kind: 'resend', engineVersion: 3, explainJson: '[]', at: nyInstant(day, '04:30'),
-      stateJson: JSON.stringify(cycleSeq === null ? {} : { cycleSeq }),
+  const sent = (day: string, orders: readonly IbOrder[] | string, o: { cycleSeq?: number | null; sentAt?: number } = {}): Promise<number> =>
+    insertLogRow(f.repos, {
+      runId, tradeDate: day, kind: 'resend', engineVersion: 3, explainJson: '[]', at: o.sentAt ?? nyInstant(day, '04:30'),
+      stateJson: JSON.stringify(o.cycleSeq === null ? {} : { cycleSeq: o.cycleSeq ?? 1 }),
       ordersJson: typeof orders === 'string' ? orders : JSON.stringify(orders.map(orderDto)),
     })
-  }
   const close = (day: string, price: bigint, high: bigint | null = null) => f.repos.priceHistoryRepo.upsertClose({ ticker, tradeDate: day, close: price, high })
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, orderKind: IbOrderKind | null = null, fee = 0) =>
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind, orderPrice: null })

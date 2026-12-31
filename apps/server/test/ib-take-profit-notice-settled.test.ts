@@ -71,7 +71,7 @@ describe('the line for a day that is settled already, what it leaves out and how
   test('a newest sent row that cannot be read: nothing is told for a settled day', async () => {
     const t = await setup()
     await t.withOrders()
-    await t.sentAt(WED, '09:00', 'not json', { kind: 'resend' })
+    await t.sentAt(WED, '09:00', 'not json')
     await t.fill('buy', 12, 314_000n, WED, 'main')
     t.candle(WED, '13:00', 'regular', REACHED)
     t.at('13:33')

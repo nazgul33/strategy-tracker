@@ -24,7 +24,7 @@ const row = (id: number, side: 'buy' | 'sell', shares: number, orderPrice: bigin
 /** Two sent rows of Monday: the morning's take-profit at 36.20 and a resend at 11:10 with 35.00. */
 async function twoRows(s: Setup) {
   await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-  await s.sentAt(A_DAY, '11:10', [order('buy', 'loc', 'main', 314_000n, 12), order('sell', 'limit', 'take-profit', SECOND_TP, 75)], { kind: 'resend' })
+  await s.sentAt(A_DAY, '11:10', [order('buy', 'loc', 'main', 314_000n, 12), order('sell', 'limit', 'take-profit', SECOND_TP, 75)])
 }
 
 describe('the labels of waiting rows use the take-profit as judged by the candles', () => {
@@ -87,7 +87,7 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
   it('a day whose newest row cannot be read has no orders, whatever the candles say', async () => {
     const s = await setup()
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-    await s.sentAt(A_DAY, '11:10', 'not json', { kind: 'resend' })
+    await s.sentAt(A_DAY, '11:10', 'not json')
     await s.close(A_DAY, 310_200n, 318_000n)
     s.candle(A_DAY, '10:00', 'regular', 363_000n)
     expect(labelRows([row(1, 'sell', 75, TP)], await s.days(), []).get(1)).toEqual({ label: 'no-orders', row: null })
