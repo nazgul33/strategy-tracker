@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { ibJudgeTakeProfit, type IbOrder } from '@st/strategies/infinite-buying'
 import { wire } from '../src/domain/ib/day-log'
 import { storedDaysOf } from '../src/domain/ib/day-plan'
 import { backfillDayPlans, partsOfLogRow } from '../src/domain/ib/plan-backfill'
@@ -103,6 +104,72 @@ describe('backfillDayPlans', () => {
     expect(lines[0]).toContain(`run ${runId}, ${DAY}`)
     expect(lines[0]).toContain('db down')
     expect((await repos.ibDayPlanRepo.full(runId, '2026-12-02'))).toHaveLength(2)
+  })
+})
+
+describe('the limit part keeps the moment its take-profit was first sent', () => {
+  const AT_0800 = nyInstant(DAY, '08:00')
+  const AT_1012 = nyInstant(DAY, '10:12')
+  const same = ordersText(361_000n)
+  const changed = ordersText(362_000n)
+  const noTakeProfit = wire(DAY_ORDERS.filter((o) => o.kind !== 'take-profit').map(orderDto))
+  const notPlaced = wire(DAY_ORDERS.map((o) => orderDto(o.kind === 'take-profit' ? { ...o, remarks: ['above-range' as const] } : o)))
+
+  /** The fixed moments of the backfilled `limit` and `close` parts of a day sent with these rows. */
+  async function fixedAts(...rows: (Partial<NewIbDayLog> & { at: number })[]) {
+    const d = await setup()
+    for (const [i, r] of rows.entries()) await d.repos.ibDayLogRepo.insert(d.row({ kind: i === 0 ? 'morning' : 'resend', ...r }))
+    expect(await backfillDayPlans(d.repos, () => {})).toBe(2)
+    return (await d.repos.ibDayPlanRepo.full(d.runId, DAY)).map((p) => p.fixedAt)
+  }
+
+  test('a day sent again with the same orders: the limit part has the first moment, everything else the newest row', async () => {
+    const d = await setup()
+    await d.repos.ibDayLogRepo.insert(d.row({ explainJson: '["first"]', engineVersion: 4 }))
+    await d.repos.ibDayLogRepo.insert(d.row({ kind: 'resend', at: AT_1012 }))
+    await backfillDayPlans(d.repos, () => {})
+    const parts = await d.repos.ibDayPlanRepo.full(d.runId, DAY)
+    expect(parts.map((p) => [p.part, p.fixedAt])).toEqual([['limit', AT_0430], ['close', AT_1012]])
+    expect(parts.map((p) => [p.explainJson, p.engineVersion])).toEqual([['["e"]', 5], ['["e"]', 5]])
+  })
+
+  test('the series starts after the row that changed the take-profit', async () => {
+    expect(await fixedAts({ ordersJson: same, at: AT_0430 }, { ordersJson: changed, at: AT_0510 }, { ordersJson: changed, at: AT_1012 })).toEqual([AT_0510, AT_1012])
+  })
+
+  test.each([
+    ['another cycle number', { stateJson: '{"cycleSeq":1}' }],
+    ['no cycle number', { stateJson: '{}' }],
+    ['orders that cannot be read', { ordersJson: 'not json' }],
+    ['no take-profit', { ordersJson: noTakeProfit }],
+    ['another share count', { ordersJson: wire(DAY_ORDERS.map((o) => orderDto(o.kind === 'take-profit' ? { ...o, price: 361_000n, shares: o.shares + 1 } : o))) }],
+  ])('a row with %s ends the series', async (_, between) => {
+    expect(await fixedAts({ at: AT_0430 }, { at: AT_0800, ...between }, { at: AT_1012 })).toEqual([AT_1012, AT_1012])
+  })
+
+  test.each([
+    ['has no take-profit', noTakeProfit],
+    ['has a take-profit that is not placed', notPlaced],
+    ['cannot be read', 'not json'],
+  ])('a day whose every row %s keeps the newest moment', async (_, ordersJson) => {
+    expect(await fixedAts({ ordersJson, at: AT_0430 }, { ordersJson, at: AT_1012 })).toEqual([AT_1012, AT_1012])
+  })
+
+  test('the judgement of the parts is the judgement of the rows', async () => {
+    const d = await setup()
+    const takeProfit: IbOrder = { side: 'sell', type: 'limit', kind: 'take-profit', price: 115_000n, shares: 8, remarks: [] }
+    const ordersJson = wire([orderDto(takeProfit)])
+    await d.repos.ibDayLogRepo.insert(d.row({ ordersJson }))
+    await d.repos.ibDayLogRepo.insert(d.row({ kind: 'resend', ordersJson, at: AT_1012 }))
+    await backfillDayPlans(d.repos, () => {})
+    const [limit] = await d.repos.ibDayPlanRepo.full(d.runId, DAY)
+    const judge = (rows: { sentAt: number; orders: IbOrder[] }[]) => ibJudgeTakeProfit({
+      rows: rows.map((r) => ({ ...r, cycleSeq: 2 })), high: 116_000n, regularOpenAt: nyInstant(DAY, '09:30'),
+      bars: [{ startAt: AT_0800, session: 'pre', high: 116_000n }, { startAt: nyInstant(DAY, '10:00'), session: 'regular', high: 114_000n }],
+    })
+    const fromRows = judge([{ sentAt: AT_0430, orders: [takeProfit] }, { sentAt: AT_1012, orders: [takeProfit] }])
+    expect(fromRows).toMatchObject({ outcome: 'filled', seen: { by: 'candle', startAt: AT_0800 } })
+    expect(judge([{ sentAt: limit!.fixedAt, orders: ordersOf(limit!.ordersJson)! }])).toEqual(fromRows)
   })
 })
 
