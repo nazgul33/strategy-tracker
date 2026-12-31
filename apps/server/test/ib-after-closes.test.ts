@@ -114,11 +114,11 @@ describe('a changed daily close tells of an unsettled day', () => {
     await x.sendMorning()
     const old = Array.from({ length: 400 }, (_, i) => addDays(A_START, -(i + 1)))
     const marks = spyOn(x.f.repos.ibDayNoticeRepo, 'get')
-    const sent = spyOn(x.f.repos.ibDayLogRepo, 'listSent')
+    const plans = spyOn(x.f.repos.ibDayPlanRepo, 'listFrom')
     const bars = spyOn(x.f.repos.priceBarRepo, 'barsOn')
     x.hook(A_TICKER, old)
     await x.hook.idle()
-    expect([marks.mock.calls.length, sent.mock.calls.length, bars.mock.calls.length]).toEqual([0, 0, 0])
+    expect([marks.mock.calls.length, plans.mock.calls.length, bars.mock.calls.length]).toEqual([0, 0, 0])
     expect(x.messages).toEqual([])
 
     await x.close(TUE, ABOVE_MAIN, 318_000n)

@@ -27,10 +27,10 @@ describe('logStoredDay', () => {
     ticking = true
     const res = await app.request(`/api/ib/runs/${d.runId}/resend`, { method: 'POST', headers: { ...json, ...auth } })
     expect(res.status).toBe(200)
-    const row = (await d.f.repos.ibDayLogRepo.listSent(d.runId, IB_TODAY)).at(-1)!
+    const row = (await d.f.repos.ibDayLogRepo.listForDate(d.runId, IB_TODAY)).at(-1)!
     expect(readings.length).toBeGreaterThan(1)
-    expect(row.sentAt).toBeGreaterThan(readings[0]!)
-    expect(readings).toContain(row.sentAt)
+    expect(row.at).toBeGreaterThan(readings[0]!)
+    expect(readings).toContain(row.at)
   })
 
   test('Resend sends the words of the first message again, whatever the books say now', async () => {
@@ -61,7 +61,7 @@ describe('logStoredDay', () => {
     const later = plans.clock!() + 600
     await insertSentDay(f.repos, { runId, tradeDate: IB_TODAY, orders: [TAKE_PROFIT], state: await stateOfDay(run, plans), sentAt: later })
     await logStoredDay(run, 'en', plans)
-    expect((await f.repos.ibDayLogRepo.listSent(runId, IB_TODAY)).map((r) => r.sentAt)).toEqual([later, later])
+    expect((await f.repos.ibDayLogRepo.listForDate(runId, IB_TODAY)).map((r) => [r.kind, r.at])).toEqual([['morning', later], ['resend', later]])
   })
 
   test('a day with a cancel mark answers null and writes nothing', async () => {

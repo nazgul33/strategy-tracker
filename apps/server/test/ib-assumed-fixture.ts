@@ -2,6 +2,7 @@ import { defaultIbSettings, type IbOrder, type IbOrderKind, type IbOrderType, ty
 import { assumption } from '../src/domain/ib/assumed'
 import type { IbAssumedDayView, IbEarlyView } from '../src/domain/ib/assumed-views'
 import { loadIbParts, type IbParts } from '../src/domain/ib/load'
+import { backfillDayPlans } from '../src/domain/ib/plan-backfill'
 import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbCycleRow, IbSettledHow, NewIbPending } from '../src/domain/ib/repo-types'
 import type { IbAssumedSplitView, IbSplitMismatchView } from '../src/domain/ib/split-views'
@@ -49,6 +50,14 @@ export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
       stateJson: JSON.stringify(o.cycleSeq === null ? {} : { cycleSeq: o.cycleSeq ?? 1 }),
       ordersJson: typeof orders === 'string' ? orders : JSON.stringify(orders.map(orderDto)),
     })
+  /**
+   * Derives the day's parts anew from its sent rows, as the start-up backfill does for a day sent before the parts were stored: the orders of
+   * the newest row, the limit part fixed at `takeProfitSince`. For a day with several sent rows; the running app never changes a stored part.
+   */
+  const backfilled = async (day: string): Promise<void> => {
+    for (let i = f.ib.plans.length - 1; i >= 0; i--) if (f.ib.plans[i]!.runId === runId && f.ib.plans[i]!.tradeDate === day) f.ib.plans.splice(i, 1)
+    await backfillDayPlans(f.repos, (message) => { throw new Error(message) })
+  }
   const close = (day: string, price: bigint, high: bigint | null = null) => f.repos.priceHistoryRepo.upsertClose({ ticker, tradeDate: day, close: price, high })
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, orderKind: IbOrderKind | null = null, fee = 0) =>
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind, orderPrice: null })
@@ -67,7 +76,7 @@ export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
     if (image) await f.repos.captureImageRepo.insertIgnore({ captureId: row.captureId!, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
     return id!
   }
-  return { sent, close, fill, mark, partsAt, pending }
+  return { sent, backfilled, close, fill, mark, partsAt, pending }
 }
 
 /** A TQQQ run from 2026-12-01 with cycle 1, a $10,000 pool and a fee rate of 0.07%, created in `f`: its id. */

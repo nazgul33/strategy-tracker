@@ -8,7 +8,7 @@ import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
 import { buildIbDetail, buildIbSummary, cycleViews, planFor, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 import { NO_ASSUMED } from './ib-assumed-fixture'
-import { sentOrdersOfOrders } from './ib-fakes'
+import { storedDayOfOrders } from './ib-fakes'
 import { nyNow } from './ny-now-fixture'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
@@ -25,7 +25,7 @@ const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: str
 /** `assumeBefore`: the order day the test reads the parts on. */
 const parts = (over: Partial<IbParts> = {}, assumeBefore = '2026-12-07'): IbParts => ({
   run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n, high: null }], priceSplits: [],
-  sent: [], settled: [], assumeBefore, bars: [], ...over,
+  plans: [], cancelled: [], settled: [], assumeBefore, bars: [], ...over,
 })
 const MON_AM: NyNow = nyNow('2026-12-07', '10:00')
 const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', date = '2026-12-07'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: date, price, source, pricedAt: null })
@@ -140,27 +140,27 @@ describe('books', () => {
     // Cycle 1 paid 7 and 5 cents. Cycle 2 has no booked fill: on 12-09 a buy of 9 at $11.00 or less was sent and the day closed at $10.50.
     const f = [{ ...fill('buy', 9, 110_000n, '2026-12-07'), fee: 7 }, { ...fill('sell', 9, 120_000n, '2026-12-08'), fee: 5 }]
     const cycles = [cycle({ id: 1 }), cycle({ id: 2, seq: 2, startDate: '2026-12-09', openFillId: f[1]!.id, costPpm: 1000 })]
-    const sentBuy = (shares: number): IbParts['sent'] =>
-      [sentOrdersOfOrders('2026-12-09', [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares, remarks: [] }], 2)]
+    const planned = (shares: number): IbParts['plans'] =>
+      [storedDayOfOrders('2026-12-09', [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares, remarks: [] }], 2)]
     const closes = [{ date: '2026-12-09', close: 105_000n, high: null }]
-    const p = parts({ run: run({ assumeFrom: '2026-12-09' }), fills: f, cycles, sent: sentBuy(9), closes }, '2026-12-10')
+    const p = parts({ run: run({ assumeFrom: '2026-12-09' }), fills: f, cycles, plans: planned(9), closes }, '2026-12-10')
     const THU_AM: NyNow = nyNow('2026-12-10', '10:00')
     const d = detail(p, THU_AM, null)
     expect(d.books).toMatchObject({ shares: 9, runFeesCents: 7 + 5 + 9 })
     expect(d.cycle).toMatchObject({ seq: 2, feesCents: 9 })
     // A buy the pool cannot pay is a misfit: its fee is in no figure.
-    const misfit = detail({ ...p, sent: sentBuy(400_000) }, THU_AM, null)
+    const misfit = detail({ ...p, plans: planned(400_000) }, THU_AM, null)
     expect(misfit.books).toMatchObject({ shares: 0, runFeesCents: 12 })
     expect(misfit.cycle.feesCents).toBe(0)
     expect(detail({ ...p, run: run() }, THU_AM, null).books.runFeesCents).toBe(12)
   })
   test('the run\'s books include the assumed fill', () => {
     // 12-07: a buy of 9 at $11.00 or less was sent and the day closed at $10.50; the fee rate is 0.1%.
-    const sent: IbParts['sent'] = [
-      sentOrdersOfOrders('2026-12-07', [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares: 9, remarks: [] }]),
+    const plans: IbParts['plans'] = [
+      storedDayOfOrders('2026-12-07', [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares: 9, remarks: [] }]),
     ]
     const closes = [{ date: '2026-12-04', close: 100_000n, high: null }, { date: '2026-12-07', close: 105_000n, high: null }]
-    const p = parts({ run: run({ assumeFrom: '2026-12-07' }), cycles: [cycle({ costPpm: 1000 })], sent, closes }, '2026-12-08')
+    const p = parts({ run: run({ assumeFrom: '2026-12-07' }), cycles: [cycle({ costPpm: 1000 })], plans, closes }, '2026-12-08')
     const TUE_AM: NyNow = nyNow('2026-12-08', '10:00')
     const d = detail(p, TUE_AM, null)
     expect(d.books).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 200_000 - 9_450 - 9, evalCents: 9_450, valueCents: 200_000 - 9 })

@@ -87,6 +87,7 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
     s.candle(WED, '10:00', 'regular', REACHED)
     expect(await earlyAt(s)).toEqual([])
     await s.sentAt(WED, '11:00', [order('sell', 'limit', 'take-profit', TP_PRICE, 75, ['above-range'])])
+    await s.backfilled(WED)
     expect(await earlyAt(s)).toEqual([])
   })
 
@@ -121,6 +122,7 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
     const s = await setup()
     await s.sentAt(WED, '04:30', DAY_ORDERS)
     await s.sentAt(WED, '09:00', 'not json')
+    await s.backfilled(WED)
     s.candle(WED, '10:00', 'regular', REACHED)
     expect(await earlyAt(s)).toEqual([])
   })
@@ -169,6 +171,7 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
     const s = await setup()
     await s.sentAt(WED, '04:30', DAY_ORDERS)
     await s.sentAt(WED, '11:10', DAY_ORDERS)
+    await s.backfilled(WED)
     s.candle(WED, '10:00', 'regular', 355_000n)
     expect(await earlyAt(s)).toEqual([])
     s.candle(WED, '10:30', 'regular', REACHED)

@@ -20,6 +20,7 @@ describe('assumption flags', () => {
     ])
     // One order the engine could not have written spoils the whole row.
     await s.sent(A_DAY, JSON.stringify([{ side: 'buy', type: 'stop', kind: 'main', price: '314000', shares: 12, remarks: [] }]))
+    await s.backfilled(A_DAY)
     expect(assumedOf(await s.partsAt(A_NEXT)).days).toMatchObject([{ date: A_DAY, flag: 'bad-log', rows: [], fills: [] }])
   })
 
@@ -48,6 +49,7 @@ describe('assumption flags', () => {
     ])
     // A resend logged for the current cycle clears it.
     await s.sent(A_DAY, [BUY], { cycleSeq: 2 })
+    await s.backfilled(A_DAY)
     expect(assumedOf(await s.partsAt(A_NEXT)).days).toMatchObject([{ date: A_DAY, flag: null, open: true, fills: [{ side: 'buy', shares: 12 }] }])
   })
 

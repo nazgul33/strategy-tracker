@@ -1,4 +1,4 @@
-import type { IbDayLogRow, IbSentRow, NewIbDayPart } from '../src/domain/ib/repo-types'
+import type { IbDayLogRow, IbDayLogRowAt, NewIbDayPart } from '../src/domain/ib/repo-types'
 
 export const now = new Date('2026-11-20T12:00:00Z')
 
@@ -38,7 +38,7 @@ export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sw
       },
       unplanned: async (): Promise<{ id: number; runId: number; tradeDate: string; at: number }[]> => (over.unplanned ? over.unplanned() : []),
       get: async (_runId: number, _id: number): Promise<IbDayLogRow | null> => null,
-      sentForDates: async (_runId: number, _dates: readonly string[]): Promise<IbSentRow[]> => [],
+      listForDate: async (_runId: number, _date: string): Promise<IbDayLogRowAt[]> => [],
     },
     ibDayPlanRepo: { backfill: async (_parts: readonly NewIbDayPart[]): Promise<number> => 0 },
   }

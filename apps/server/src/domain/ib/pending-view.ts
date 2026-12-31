@@ -118,10 +118,10 @@ export async function ibViewRead(
   const notCountedYet = latest === undefined ? null : assumption(parts, latest).notCountedYet
   const closedOf = await fillsClosedOf(run, deps, parts)
   const settled = await deps.repos.ibFillRepo.settleWrittenIds(run.id)
-  // A fill of a market kind with no order price is a market order ("market matches market") when its day's newest sent orders hold a MOC order of
+  // A fill of a market kind with no order price is a market order ("market matches market") when its day's stored orders hold a MOC order of
   // its side and kind (the kind is LOC on later reverse days); a typed one keeps no key, so it still pairs as a typed fill, and a fill booked from
   // a screenshot keeps none either, so a second identical MOC row is never paired with the fill its twin booked.
-  const mocSent = new Set(parts.sent.flatMap((d) => (d.orders ?? []).filter((o) => o.type === 'moc').map((o) => `${d.tradeDate}:${o.side}:${o.kind}`)))
+  const mocSent = new Set(parts.plans.flatMap((d) => (d.orders ?? []).filter((o) => o.type === 'moc').map((o) => `${d.tradeDate}:${o.side}:${o.kind}`)))
   const fillKey = (f: IbFillRow): string | null =>
     orderKeyOf(f.orderPrice) === null && f.orderKind !== null && MARKET_KINDS.includes(f.orderKind) && !ownerTyped(f, settled) && f.source !== 'capture'
       && mocSent.has(`${f.filledOn}:${f.side}:${f.orderKind}`) ? MARKET : orderKeyOf(f.orderPrice)

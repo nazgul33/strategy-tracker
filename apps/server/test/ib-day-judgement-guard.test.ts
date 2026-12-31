@@ -3,24 +3,24 @@ import type { IbOrder, IbPriceSplit } from '@st/strategies/infinite-buying'
 import { judgeDay, type DayJudged } from '../src/domain/ib/day-judgement'
 import type { PriorClose } from '../src/domain/ib/candle-check'
 import type { DayBar } from '../src/domain/repo-types'
-import type { IbSentDayRow } from '../src/domain/ib/sent-orders'
 import { order } from './ib-assumed-fixture'
 import { nyAt } from './ib-candles-fixture'
+import { storedDayOfRows, type SentRow } from './ib-judge-fixture'
 
 const DAY = '2026-12-07'
 const TP = 521_000n
 const tp: IbOrder = order('sell', 'limit', 'take-profit', TP, 10)
 const main = order('buy', 'loc', 'main', 480_000n, 12)
-const row = (hhmm: string): IbSentDayRow => ({ id: 1, sentAt: nyAt(DAY, hhmm), cycleSeq: 1, orders: [main, tp], delivery: null })
+const row = (hhmm: string): SentRow => ({ id: 1, sentAt: nyAt(DAY, hhmm), cycleSeq: 1, orders: [main, tp] })
 const bar = (hhmm: string, high: bigint, close: bigint = high, session: DayBar['session'] = 'regular'): DayBar =>
   ({ startAt: nyAt(DAY, hhmm), tradeDate: DAY, session, high, close })
 const split = (effectiveOn: string, ratioNum: number, ratioDen: number, adjusted: boolean): IbPriceSplit => ({ effectiveOn, ratioNum, ratioDen, adjusted, denied: false })
 
 /** Judges the day with `console.log` spied (a drop writes its line) and answers the judgement and the lines. */
-function judged(ticker: string, rows: IbSentDayRow[], bars: DayBar[], stored: { close: bigint; high: bigint | null } | undefined, o: { splits?: IbPriceSplit[]; before?: PriorClose | null } = {}): { j: DayJudged; lines: string[] } {
+function judged(ticker: string, rows: SentRow[], bars: DayBar[], stored: { close: bigint; high: bigint | null } | undefined, o: { splits?: IbPriceSplit[]; before?: PriorClose | null } = {}): { j: DayJudged; lines: string[] } {
   const log = spyOn(console, 'log').mockImplementation(() => {})
   try {
-    const j = judgeDay({ date: DAY, rows, bars, stored, priceSplits: o.splits ?? [], ticker, before: o.before ?? null })
+    const j = judgeDay({ date: DAY, day: storedDayOfRows(DAY, rows), bars, stored, priceSplits: o.splits ?? [], ticker, before: o.before ?? null })
     return { j, lines: log.mock.calls.map((c) => String(c[0])) }
   } finally {
     log.mockRestore()

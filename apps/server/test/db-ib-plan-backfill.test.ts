@@ -21,7 +21,7 @@ describeIf('db integration: ib day plan backfill', () => {
   /** A run of its own, and the backfill over its rows only: other suites' rows are left alone. */
   const setup = (runId = Math.floor(Math.random() * 1_000_000_000) + 1) => {
     const own = {
-      ibDayLogRepo: { unplanned: async () => (await repos.ibDayLogRepo.unplanned()).filter((r) => r.runId === runId), get: repos.ibDayLogRepo.get, sentForDates: repos.ibDayLogRepo.sentForDates },
+      ibDayLogRepo: { unplanned: async () => (await repos.ibDayLogRepo.unplanned()).filter((r) => r.runId === runId), get: repos.ibDayLogRepo.get, listForDate: repos.ibDayLogRepo.listForDate },
       ibDayPlanRepo: repos.ibDayPlanRepo,
     }
     const row = (tradeDate: string, o: Partial<NewIbDayLog> = {}): NewIbDayLog => ({

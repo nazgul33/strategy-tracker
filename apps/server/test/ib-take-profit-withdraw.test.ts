@@ -32,6 +32,7 @@ async function moved(between: (t: Setup) => Promise<void> = async () => {}) {
   expect(await t.step()).toBe(1)
   await between(t)
   await t.sentAt(WED, '11:00', [order('sell', 'limit', 'take-profit', NEW_PRICE, 10)])
+  await t.backfilled(WED)
   t.f.bars.rows.length = 0
   t.candle(WED, '10:00', 'regular', LOWERED)
   t.at('11:33')
@@ -112,6 +113,7 @@ describe('a take-profit line that the stored prices no longer back', () => {
   ] as const)('a newest sent row %s: no line, the mark stays', async (_what, orders, cycleSeq) => {
     const t = await told()
     await t.sentAt(WED, '09:00', [...orders], { cycleSeq })
+    await t.backfilled(WED)
     rewrite(t, LOWERED)
     t.at('11:03')
     expect(await t.step()).toBe(0)

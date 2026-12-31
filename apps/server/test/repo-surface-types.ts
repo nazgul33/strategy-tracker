@@ -111,8 +111,8 @@ export async function _ibPins(r: HttpRepoSurface) {
   await r.ibDayCancelRepo.put(1, '2026-01-01', { cause: 'split' })
   // @ts-expect-error 'evening' is not a day log kind
   await r.ibDayLogRepo.latestForDate(1, '2026-01-01', ['evening'])
-  // @ts-expect-error listSent needs the day it starts from
-  await r.ibDayLogRepo.listSent(1)
+  // @ts-expect-error listFrom needs the day it starts from
+  await r.ibDayPlanRepo.listFrom(1)
   const fill = { runId: 1, side: 'buy' as const, shares: 1, price: 1n, fee: 0, filledOn: '2026-01-01', orderKind: null }
   // @ts-expect-error a new fill names its order price, null when it is not known
   await r.ibFillRepo.insert({ ...fill, source: 'manual' })

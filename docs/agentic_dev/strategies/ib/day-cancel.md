@@ -30,6 +30,11 @@ A resume on the same day closes the owner's hold on today, which leaves today un
 - Code: `apps/server/src/db/repos-ib-plan.ts` (`getIbPlanRepos`), `apps/server/src/domain/ib/repo-types-plan.ts` (`IbCancelWrite`, `IbDayCancelRepo`), `apps/server/src/domain/ib/cancel-day.ts` (`markCancelledLocked`, `markCancelled`, `IbCancelLogged`)
 - Tests: `apps/server/test/ib-day-plan-repo-cases.ts`, `apps/server/test/ib-split-cancel.test.ts`, `apps/server/test/ib-pause-cancel.test.ts`
 
+## A cancelled day has no orders for any reader
+The mark voids the day's stored orders for every reader of what was sent: `loadIbParts` puts the marked days from the latest cycle's start into `parts.cancelled` and leaves them out of `parts.plans` (`storedDaysOf`), and `loadDaysExpected` does the same for the days it labels. So the day is no assumed day and no early day, its candles are not read for it, no take-profit of it is told and no `take-profit` mark written, `warnDays` and `settledByFills` do not name it, it is not `notCountedYet` or `closePending`, `sent` answers `none`, and it never makes a run `unsettled`: the next morning is planned on books without its orders, with no settle. "Filled as assumed" through it books nothing for it and writes no mark for it (the days before and after it settle as before), and a settle of it by hand is refused `ib-day-not-assumed` and writes nothing. A fill the owner made before the cancel is booked with "add fill" on that day, or by confirming its screenshot row, which is labelled `no-orders` and books a fill of no order.
+- Code: `apps/server/src/domain/ib/load.ts` (`loadIbParts`, `IbParts`), `apps/server/src/domain/ib/day-plan.ts` (`storedDaysOf`), `apps/server/src/domain/ib/pending-days.ts` (`loadDaysExpected`), `apps/server/src/domain/ib/settle.ts` (`settleByHand`)
+- Tests: `apps/server/test/ib-cancelled-day-readers.test.ts`, `apps/server/test/ib-parts-readers.test.ts`
+
 ## The cancel message and its repeat
 `sendDayCancelled` builds the message from the stored parts (`renderIbDayCancelled`, kind `ib-day-cancelled`, [its text](telegram.md#the-cancel-message)), waits for its send turn, sends it to every allowed chat, ends the turn in a `finally` and writes the row's delivery (`telegram`, `web` or `none`; `none` also when building or sending threw). It never throws. Parts that cannot be read give the message that says to cancel every open order of the run sent today.
 
@@ -54,6 +59,7 @@ A ticker's splits and pending rows are read once a pass. Per run it reads the ma
 - Tests: `apps/server/test/ib-due-cancels.test.ts`
 
 ## Known limits
+- A take-profit told before its day was cancelled keeps its `take-profit` mark and no line takes it back: the day has no orders to judge.
 - After the day's last pass a cancel message that reached no chat is not repeated; the run page's plan says the orders are void.
 - A cancel message that reached no chat is not repeated once the run is closed: the passes list only active and paused runs.
 - A calendar entry or a pending split that appears after the orders went out tells the owner nothing until the split is recorded, entered or removed.

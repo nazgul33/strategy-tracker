@@ -2,21 +2,21 @@ import { describe, expect, it } from 'bun:test'
 import type { IbOrder, IbPriceSplit } from '@st/strategies/infinite-buying'
 import { judgeDay } from '../src/domain/ib/day-judgement'
 import type { DayBar } from '../src/domain/repo-types'
-import type { IbSentDayRow } from '../src/domain/ib/sent-orders'
 import { order } from './ib-assumed-fixture'
 import { nyAt } from './ib-candles-fixture'
+import { storedDayOfRows, type SentRow } from './ib-judge-fixture'
 
 const DAY = '2026-12-07'
 const TP = 521_000n
 const tp = (price = TP): IbOrder => order('sell', 'limit', 'take-profit', price, 10)
 const main = order('buy', 'loc', 'main', 480_000n, 12)
-const row = (id: number, hhmm: string, orders: IbOrder[] | null, cycleSeq: number | null = 1, day = DAY, offset = 5): IbSentDayRow =>
-  ({ id, sentAt: nyAt(day, hhmm, offset), cycleSeq, orders, delivery: null })
+const row = (id: number, hhmm: string, orders: IbOrder[] | null, cycleSeq: number | null = 1, day = DAY, offset = 5): SentRow =>
+  ({ id, sentAt: nyAt(day, hhmm, offset), cycleSeq, orders })
 const bar = (hhmm: string, session: DayBar['session'], high: bigint, day = DAY, offset = 5, close: bigint = high): DayBar =>
   ({ startAt: nyAt(day, hhmm, offset), tradeDate: day, session, high, close })
 const split = (effectiveOn: string, ratioNum: number, ratioDen: number, adjusted: boolean, denied = false): IbPriceSplit => ({ effectiveOn, ratioNum, ratioDen, adjusted, denied })
-const judge = (rows: IbSentDayRow[], bars: DayBar[], stored: { close: bigint; high: bigint | null } | undefined, priceSplits: IbPriceSplit[] = [], date = DAY) =>
-  judgeDay({ date, rows, bars, stored, priceSplits, ticker: 'TQQQ', before: null })
+const judge = (rows: SentRow[], bars: DayBar[], stored: { close: bigint; high: bigint | null } | undefined, priceSplits: IbPriceSplit[] = [], date = DAY) =>
+  judgeDay({ date, day: storedDayOfRows(date, rows), bars, stored, priceSplits, ticker: 'TQQQ', before: null })
 
 describe('judgeDay reads a candle in the day\'s own share basis', () => {
   it('a provider\'s split recorded for a later day: the candle is stored adjusted and is read multiplied back', () => {

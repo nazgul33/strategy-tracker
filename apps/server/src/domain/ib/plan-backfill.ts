@@ -3,7 +3,7 @@ import { splitOrders } from './day-plan'
 import { isLoggedRefSource, loggedPrice, loggedSeq } from './log-light'
 import { orderDto } from './order-wire'
 import type { IbDayLogRepo, IbDayLogRow, IbDayPlanRepo, IbPlanPrice, NewIbDayPart } from './repo-types'
-import { ordersOf, sentOrdersOf, takeProfitSince } from './sent-orders'
+import { ordersOf, SENT_KINDS, takeProfitSince } from './sent-orders'
 
 /** The price of a logged state's `ref`, which keeps no moment; null for a missing or unreadable one. */
 function priceOfState(stateJson: string): IbPlanPrice | null {
@@ -34,7 +34,7 @@ export function partsOfLogRow(row: IbDayLogRow, at: number, limitAt: number = at
 }
 
 export interface IbBackfillRepos {
-  ibDayLogRepo: Pick<IbDayLogRepo, 'unplanned' | 'get' | 'sentForDates'>
+  ibDayLogRepo: Pick<IbDayLogRepo, 'unplanned' | 'get' | 'listForDate'>
   ibDayPlanRepo: Pick<IbDayPlanRepo, 'backfill'>
 }
 
@@ -49,8 +49,8 @@ export async function backfillDayPlans(repos: IbBackfillRepos, log: (msg: string
     try {
       const row = await repos.ibDayLogRepo.get(runId, id)
       if (row === null) continue
-      const [day] = sentOrdersOf(await repos.ibDayLogRepo.sentForDates(runId, [tradeDate]))
-      const since = takeProfitSince(day?.rows ?? [])
+      const sent = (await repos.ibDayLogRepo.listForDate(runId, tradeDate)).filter((r) => (SENT_KINDS as readonly string[]).includes(r.kind))
+      const since = takeProfitSince(sent.map((r) => ({ sentAt: r.at, cycleSeq: loggedSeq(r.stateJson), orders: ordersOf(r.ordersJson) })))
       written += await repos.ibDayPlanRepo.backfill(partsOfLogRow(row, at, since))
     } catch (e) {
       log(`ib day plan not written: run ${runId}, ${tradeDate}: ${String(e)}`)

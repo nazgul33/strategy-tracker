@@ -1,7 +1,8 @@
 import { addDays, nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
-import type { IbParts, IbSentOrders } from '../domain/ib/load'
+import type { IbStoredDay } from '../domain/ib/day-plan'
+import type { IbParts } from '../domain/ib/load'
 import type { IbCycleRow, IbRunRow } from '../domain/ib/repo-types'
 import type { DayBar } from '../domain/repo-types'
 import type { IbSimInput, SimState } from './ib-sim-types'
@@ -29,12 +30,12 @@ export function firstCycleRow(input: IbSimInput, firstDay: ISODate): IbCycleRow 
  * `on`: the evening of `d`, its close stored and the next trading day the order day. Nothing is settled, held or corrected, and no split is recorded.
  */
 export function partsOf(
-  s: SimState, cycle: IbCycleRow, o: { through: 'before' | 'on'; d: ISODate; sent: IbSentOrders[]; bars: DayBar[] },
+  s: SimState, cycle: IbCycleRow, o: { through: 'before' | 'on'; d: ISODate; plans: IbStoredDay[]; bars: DayBar[] },
 ): IbParts {
   const from = addDays(s.cycles[0]!.startDate, -CLOSES_LEAD_DAYS)
   const closes = s.closes.filter((c) => c.date >= from && (o.through === 'before' ? c.date < o.d : c.date <= o.d))
   return {
-    run: s.run, cycles: s.cycles, fills: s.fills, corrections: [], holds: [], closes, priceSplits: [], sent: o.sent, settled: [],
+    run: s.run, cycles: s.cycles, fills: s.fills, corrections: [], holds: [], closes, priceSplits: [], plans: o.plans, cancelled: [], settled: [],
     assumeBefore: o.through === 'before' ? o.d : nextTradingDay(o.d), bars: o.bars,
   }
 }

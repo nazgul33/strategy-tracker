@@ -10,14 +10,14 @@ import { noticeBooksChanged } from './ib-after-write'
 import { afterWriteDepsOf } from './ib-books-notices'
 
 /**
- * True when one of the run's sent days is among the changed `dates`, is from the latest cycle's start, is before the order day and is not
+ * True when one of the run's days with a stored plan (a cancelled day has none) is among the changed `dates`, is from the latest cycle's start, is before the order day and is not
  * settled (`isSettled`): the not-counted-yet day and a day with no close included. The parts are read without the lock.
  */
 export async function touchesUnsettled(run: IbRunRow, deps: DayDeps, read: IbPlanDeps, dates: ReadonlySet<string>): Promise<boolean> {
   const parts = await loadIbParts(run, deps.repos, orderDay(read.now))
   const cycle = parts.cycles.at(-1)
   if (cycle === undefined) return false
-  return parts.sent.some((s) => dates.has(s.tradeDate) && s.tradeDate >= cycle.startDate && s.tradeDate < parts.assumeBefore && !isSettled(parts, s.tradeDate))
+  return parts.plans.some((s) => dates.has(s.tradeDate) && s.tradeDate >= cycle.startDate && s.tradeDate < parts.assumeBefore && !isSettled(parts, s.tradeDate))
 }
 
 /**

@@ -3,10 +3,11 @@ import { renderIbOrders } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
-import { bookedTakeProfitShares, logRow, ordersViewOf } from './day-log'
-import { partsOfPlan } from './day-plan'
+import { bookedTakeProfitShares, logRow, ordersViewOf, wire } from './day-log'
+import { splitOrders } from './day-plan'
+import { orderDto } from './order-wire'
 import { readDay } from './plan-input'
-import type { IbCycleRow, IbDayLogRepo, IbHoldRepo, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbDayLogRepo, IbHoldRepo, IbRefPriceRow, IbRunRow, NewIbDayPart } from './repo-types'
 import type { IbPlanDeps } from './runs'
 import { splitBlockFor } from './split-block'
 import { planFor, type IbPlanView } from './view'
@@ -18,6 +19,17 @@ export type IbFixAnswer =
   | { outcome: 'blocked'; run: IbRunRow; cycle: IbCycleRow; plan: IbPlanView }
   /** `already`: a part of the day exists. `inactive`: the run is gone or not active. */
   | { outcome: 'already' | 'cancelled' | 'inactive' }
+
+/** The two parts of a plan that is not blocked, both on the day's reference price, with the state and explanation `logRow` writes. */
+export function partsOfPlan(i: { runId: number; cycleSeq: number; plan: IbPlanView; ref: IbRefPriceRow; at: number }): NewIbDayPart[] {
+  const row = logRow('morning', i.runId, i.cycleSeq, i.plan)
+  const orders = splitOrders(i.plan.orders)
+  return (['limit', 'close'] as const).map((part) => ({
+    runId: i.runId, tradeDate: i.plan.date, part, cycleSeq: i.cycleSeq, ordersJson: wire(orders[part].map(orderDto)),
+    price: { price: i.ref.price, source: i.ref.source, at: i.ref.pricedAt, candle: null },
+    stateJson: row.stateJson, explainJson: row.explainJson, engineVersion: row.engineVersion, fixedAt: i.at,
+  }))
+}
 
 /** Deletes the run's day hold of `day`; call under the run lock right after writing a `morning` or `resend` row dated `day`. */
 export function liftDayHold(repos: { ibHoldRepo: Pick<IbHoldRepo, 'removeDayHold'> }, runId: number, day: ISODate): Promise<number> {

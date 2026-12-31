@@ -52,7 +52,7 @@ export interface SimState {
   /** Every daily bar of the read as stored closes (close and high), ascending. */
   closes: IbStoredClose[]
   candles: Map<ISODate, SimDayCandles>
-  nextFillId: number; nextSentId: number
+  nextFillId: number
 }
 
 export interface IbSimHead {

@@ -58,7 +58,7 @@ describe('waitingClose', () => {
     await open.sent(A_DAY, [order('buy', 'loc', 'main', 295_000n, 2), order('sell', 'limit', 'take-profit', 340_000n, 10)])
     await open.fill('sell', 10, 340_000n, A_DAY, 'take-profit')
     const p = await open.partsAt(A_NEXT)
-    expect(p.sent.map((x) => x.tradeDate)).toContain(THU)
+    expect(p.plans.map((x) => x.tradeDate)).toContain(THU)
     expect(await open.closeAt(A_NEXT)).toBeNull()
     expect(await open.ensure(A_NEXT)).toMatchObject({ waiting: true, waitingClose: null })
   })

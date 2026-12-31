@@ -36,7 +36,7 @@ interface EarlyInput {
 }
 
 /**
- * The early days of `cycle`, ascending. A day is early when it is a trading day of the cycle with orders sent for the cycle and not
+ * The early days of `cycle`, ascending. A day is early when it is a trading day of the cycle with a stored plan for the cycle (a cancelled day has none) and not
  * settled, and the candles alone (`judgeDay` with no stored close) show its take-profit reached. The fill is the order's shares at its price
  * with the cycle's fee, numbered after the assumed days' fills. The books are judged whole as for an assumed day: the booked entries, the
  * fills of the assumed days that count and the early fills so far must pass the books check, else the day is a `misfit` with no fill.
@@ -47,11 +47,11 @@ export function earlyDaysOf(i: EarlyInput): IbEarlyDay[] {
   let counted = [...i.counted]
   let nextId = i.nextId
   for (const date of i.dates) {
-    const sent = i.parts.sent.find((s) => s.tradeDate === date)
-    if (sent === undefined || sent.orders === null || (sent.cycleSeq !== null && sent.cycleSeq < i.cycle.seq)) continue
+    const plan = i.parts.plans.find((s) => s.tradeDate === date)
+    if (plan === undefined || plan.orders === null || (plan.cycleSeq !== null && plan.cycleSeq < i.cycle.seq)) continue
     if (date < i.cycle.startDate || !isTradingDay(date) || i.settled(date)) continue
     const { judgement } = judgeDay({
-      date, rows: sent.rows, bars: i.parts.bars, stored: undefined, priceSplits: i.priceSplits,
+      date, day: plan, bars: i.parts.bars, stored: undefined, priceSplits: i.priceSplits,
       ticker: i.parts.run.ticker, before: closeBefore(i.parts.closes, date),
     })
     if (judgement === null || judgement.outcome !== 'filled') continue

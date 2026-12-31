@@ -16,11 +16,6 @@ export interface IbDayLogRow {
 export type IbDayLogHead = Omit<IbDayLogRow, 'stateJson' | 'ordersJson' | 'explainJson'>
 /** `at`: the moment the row is written, in epoch seconds, from the writer's own clock; absent, the database's now. */
 export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt' | 'delivery' | 'parts'> & { at?: number; delivery?: IbDelivery | null; parts?: IbDayLogRow['parts'] }
-/**
- * What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none.
- * `sentAt`: when the row was written, in epoch seconds (the column has second precision; rows of one second tie and the id orders them).
- */
-export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null; sentAt: number; delivery: IbDelivery | null }
 /** A reference source a log row may hold: today's, and `last-close`, which rows logged before G1 hold (no code writes it any more). */
 export type IbLoggedRefSource = IbRef['source'] | 'last-close'
 
@@ -38,13 +33,6 @@ export interface IbDayLogRepo {
   get(runId: number, id: number): Promise<IbDayLogRow | null>
   /** The newest row of the given kinds dated `tradeDate`, without its texts (`IbDayLogHead`); `get` reads the whole row. */
   latestForDate(runId: number, tradeDate: ISODate, kinds: readonly IbLogKind[]): Promise<IbDayLogHead | null>
-  /**
-   * Rows of kind morning or resend with tradeDate on or after `from`, ascending id, without the state and the explanation.
-   * `cycleSeq` is the integer `cycleSeq` of the row's state; null when the state is not JSON, has no such integer, or holds another kind of value.
-   */
-  listSent(runId: number, from: ISODate): Promise<IbSentRow[]>
-  /** The same rows for the given trade dates only (every morning and resend row of those days, ascending id); none for no date. */
-  sentForDates(runId: number, tradeDates: readonly ISODate[]): Promise<IbSentRow[]>
   /** Every row of the run, ascending id. */
   listLight(runId: number): Promise<IbLogLight[]>
   /** Every row of the run dated `tradeDate`, whole, ascending id. */

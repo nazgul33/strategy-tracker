@@ -4,23 +4,24 @@ import { ibBooks, type IbBooks, type IbClose, type IbCorrection, type IbCyclePar
 import type { DayBar, PriceBarRepo, PriceSplitRepo, PriceSplitRow, SplitCalendarRepo } from '../repo-types'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbReverseChangeRow, IbRunRow, IbSettledDayRow } from './repo-types'
 import { reverseScheduleOf } from './reverse-change'
-import { sentOrdersOf, type IbSentOrders } from './sent-orders'
+import { storedDaysOf, type IbStoredDay } from './day-plan'
 import { asOfDay, closedOnOf, type ClosedRun } from './closed'
 import { assumedCorrections, priceSplitsOf, splitStates } from './splits'
 
-export type { IbSentOrders }
 /** A stored close with the day's high, null when no high is stored for that day. */
 export interface IbStoredClose extends IbClose { high: bigint | null }
 export interface IbParts {
   run: IbRunRow; cycles: IbCycleRow[]; fills: IbFillRow[]; corrections: IbCorrectionRow[]; holds: IbHoldRow[]; closes: IbStoredClose[]
   /** Every split recorded for the run's ticker. */
   priceSplits: PriceSplitRow[]
-  /** Ascending trade date, from the latest cycle's start. */
-  sent: IbSentOrders[]
+  /** The stored day plans from the latest cycle's start, ascending trade date; a cancelled day is not one of them. */
+  plans: IbStoredDay[]
+  /** The days with a cancel mark from the latest cycle's start: they have no orders for any reader. */
+  cancelled: ISODate[]
   settled: IbSettledDayRow[]
   /** The order day: no day on or after it is assumed. */
   assumeBefore: ISODate
-  /** The stored 30-minute candles of the trade dates of `sent` that are not settled and of `assumeBefore`, ascending start. */
+  /** The stored 30-minute candles of the trade dates of `plans` that are not settled and of `assumeBefore`, ascending start. */
   bars: DayBar[]
   /** The run's change rows (`ibReverseChangeRepo.listForRun`); absent: none. */
   reverseChanges?: IbReverseChangeRow[]
@@ -58,17 +59,20 @@ export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, readDay: IS
   ])
   const from = closesFromOf(cycles[0]?.startDate)
   const latest = cycles.at(-1)
-  const [rows, sentRows] = await Promise.all([
-    repos.priceHistoryRepo.listForTicker(run.ticker, from), latest === undefined ? [] : repos.ibDayLogRepo.listSent(run.id, latest.startDate),
+  const [rows, partRows, marks] = await Promise.all([
+    repos.priceHistoryRepo.listForTicker(run.ticker, from),
+    latest === undefined ? [] : repos.ibDayPlanRepo.listFrom(run.id, latest.startDate),
+    latest === undefined ? [] : repos.ibDayCancelRepo.listFrom(run.id, latest.startDate),
   ])
-  const sent = sentOrdersOf(sentRows)
-  // The candles of every day a judgement may read: the sent days not settled, and the order day, in one read.
+  const cancelled = marks.map((m) => m.tradeDate)
+  const plans = storedDaysOf(partRows, cancelled)
+  // The candles of every day a judgement may read: the planned days not settled, and the order day, in one read.
   const settledDays = new Set(settled.map((d) => d.tradeDate))
-  const barDays = [...new Set([...sent.map((d) => d.tradeDate).filter((d) => !settledDays.has(d)), assumeBefore])].filter((d) => closedOn === null || d <= closedOn)
+  const barDays = [...new Set([...plans.map((d) => d.tradeDate).filter((d) => !settledDays.has(d)), assumeBefore])].filter((d) => closedOn === null || d <= closedOn)
   const bars = await repos.priceBarRepo.barsOn(run.ticker, barDays)
   return {
     run, cycles, fills, corrections, holds: holds.filter((h) => !isDayHoldOf(h, assumeBefore)), closes: rows.filter((r) => closedOn === null || r.tradeDate <= closedOn).map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
-    sent, settled, assumeBefore, bars, reverseChanges,
+    plans, cancelled, settled, assumeBefore, bars, reverseChanges,
   }
 }
 

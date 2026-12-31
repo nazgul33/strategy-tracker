@@ -71,6 +71,7 @@ describe('a take-profit row of a day not counted yet is stored with the place of
     const twoRows = async () => {
       const s = await setup()
       await s.k.sentAt(WED, '11:10', DAY_ORDERS)
+      await s.k.backfilled(WED)
       s.k.candle(WED, '10:00', 'regular', 363_000n)
       return s
     }

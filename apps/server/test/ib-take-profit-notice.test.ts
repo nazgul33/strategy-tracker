@@ -182,9 +182,9 @@ describe('the line that tells that a take-profit price was reached', () => {
     const t = await setup()
     await t.withOrders()
     t.candle(WED, '10:00', 'regular', REACHED)
-    const list = t.f.repos.ibDayLogRepo.latestForDate
+    const list = t.f.repos.ibDayPlanRepo.listFrom
     let first = true
-    t.f.repos.ibDayLogRepo.latestForDate = async (...args) => {
+    t.f.repos.ibDayPlanRepo.listFrom = async (...args) => {
       if (first) { first = false; throw new Error('database down') }
       return list(...args)
     }

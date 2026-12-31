@@ -1,8 +1,7 @@
-import { eq, and, desc, gte, isNull, isNotNull, inArray, sql, getTableColumns } from 'drizzle-orm'
+import { eq, and, desc, isNull, isNotNull, inArray, sql, getTableColumns } from 'drizzle-orm'
 import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
 import { lightFields } from '../domain/ib/log-light'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db, DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
 import { isDuplicateKey } from './duplicate-key'
@@ -205,17 +204,6 @@ export function getIbRepos(db: DbOrTx): IbRepos {
     },
   } satisfies IbRefPriceRepo
 
-  // The state of a row lists every open assumed day: only its cycle number leaves the database, and an unreadable state is a null.
-  // The time is read as epoch seconds by the database, so that the connection's time zone and string dates do not matter.
-  const sentRows = async (where: ReturnType<typeof and>) => {
-    const seqType = sql`JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, '$.cycleSeq'))`
-    const rows = await db.select({
-      id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
-      cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
-      sentAt: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})`, delivery: s.ibDayLogs.delivery,
-    }).from(s.ibDayLogs).where(where).orderBy(s.ibDayLogs.id)
-    return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq), sentAt: Number(r.sentAt) }))
-  }
   // A field leaves the database only when the state holds it as the type named; the price strings are checked and read in JavaScript.
   const stateField = (path: string, type: 'STRING' | 'INTEGER') =>
     sql`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, ${path})) = ${type} THEN JSON_VALUE(${s.ibDayLogs.stateJson}, ${path}) END`
@@ -259,13 +247,6 @@ export function getIbRepos(db: DbOrTx): IbRepos {
     async sweepPendingDelivery() {
       const [res] = await db.update(s.ibDayLogs).set({ delivery: 'none' }).where(eq(s.ibDayLogs.delivery, 'pending'))
       return res.affectedRows
-    },
-    async listSent(runId, from) {
-      return sentRows(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
-    },
-    async sentForDates(runId, tradeDates) {
-      if (tradeDates.length === 0) return []
-      return sentRows(and(eq(s.ibDayLogs.runId, runId), inArray(s.ibDayLogs.tradeDate, [...tradeDates]), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
     },
   } satisfies IbDayLogRepo
 

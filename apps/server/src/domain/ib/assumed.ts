@@ -9,7 +9,8 @@ import { earlyDaysOf, type IbEarlyDay } from './assumed-early'
 import { daysThatGiveWay } from './assumed-fit'
 import { closeBefore, type PriorClose } from './candle-check'
 import { dayPrices, judgeDay } from './day-judgement'
-import { bookedSliceOf, type IbParts, type IbSentOrders, type IbSlice, type IbStoredClose } from './load'
+import type { IbStoredDay } from './day-plan'
+import { bookedSliceOf, type IbParts, type IbSlice, type IbStoredClose } from './load'
 import type { IbCorrectionRow, IbCycleRow } from './repo-types'
 import { closedOnOf } from './closed'
 import { priceSplitsOf } from './splits'
@@ -30,19 +31,19 @@ export interface IbAssumedDay {
   /** In the share basis of that day; null when not stored. A stored high below the close of its day is not a high: null. */
   close: bigint | null; high: bigint | null
   flag: IbAssumedFlag | null
-  /** What the close implies for each sent order, in the order sent (the day's orders as judged by its candles). Empty for bad-log, old-cycle and no-close; a misfit day keeps its rows. */
+  /** What the close implies for each order of the day, in the stored order (the day's orders as judged by its candles). Empty for bad-log, old-cycle and no-close; a misfit day keeps its rows. */
   rows: IbAssumedDayRow[]
   /** The assumed fills that count, in id order: those before the close, then those at the close, then those after it. Empty for a flagged day. */
   fills: IbFill[]
   open: boolean
   /**
-   * Every order of the day as judged, with the outcome the assumption gives it, in the order sent. The rows of an unflagged or `misfit` day; for
+   * Every order of the day as judged, with the outcome the assumption gives it, in the stored order. The rows of an unflagged or `misfit` day; for
    * `no-close` and `old-cycle` the orders judged with the day's stored close and high (none: a null close); empty for `bad-log`. It never makes a fill.
    */
   book: IbAssumedDayRow[]
 }
 /**
- * `notCountedYet`: the newest finished day, while it has sent orders and its close is not stored yet. It is not one of the days.
+ * `notCountedYet`: the newest finished day, while it has a stored plan and its close is not stored yet. It is not one of the days.
  * `early`: the days whose take-profit alone is assumed filled from the candles, before their close is counted: the `no-close` days (which keep
  * their flag), the not-counted-yet day and the order day. They are not days: `open`, `pendingCount` and the settles never see them.
  * `closePending`: the not-counted-yet day shaped as an assumed day (close and high null, no flag, no rows, no fills, not open) with its `book`; null when none.
@@ -77,7 +78,7 @@ export function isSettled(parts: SettledParts, day: ISODate): boolean {
 }
 
 interface DayInput {
-  sent: IbSentOrders; cycle: IbCycleRow; stored: IbStoredClose | undefined; priceSplits: readonly IbPriceSplit[]
+  plan: IbStoredDay; cycle: IbCycleRow; stored: IbStoredClose | undefined; priceSplits: readonly IbPriceSplit[]
   takeProfitBooked: boolean; bars: readonly DayBar[]
   ticker: string; before: PriorClose | null
 }
@@ -89,12 +90,12 @@ interface DayInput {
  * price depends on that order.
  */
 function dayOf(i: DayInput): IbAssumedDay {
-  const { sent, cycle } = i
-  const date = sent.tradeDate
+  const { plan, cycle } = i
+  const date = plan.tradeDate
   const { close, high } = dayPrices(date, i.stored, i.priceSplits)
   const flagged = (flag: IbAssumedFlag, book: IbAssumedDayRow[] = []): IbAssumedDay => ({ date, close, high, flag, rows: [], fills: [], open: true, book })
-  if (sent.orders === null) return flagged('bad-log')
-  const judged = judgeDay({ date, rows: sent.rows, bars: i.bars, stored: i.stored, priceSplits: i.priceSplits, ticker: i.ticker, before: i.before })
+  if (plan.orders === null) return flagged('bad-log')
+  const judged = judgeDay({ date, day: plan, bars: i.bars, stored: i.stored, priceSplits: i.priceSplits, ticker: i.ticker, before: i.before })
   const rows = ibAssumeDay(judged.orders!, close, high, judged.judgement).map((r): IbAssumedDayRow => {
     const { order, outcome, highReached } = r
     if (i.takeProfitBooked && order.kind === TAKE_PROFIT) return { order, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false }
@@ -102,7 +103,7 @@ function dayOf(i: DayInput): IbAssumedDay {
     if (outcome !== 'filled' || r.fillPrice === null || r.place === null) return { order, outcome, fillPrice: null, feeCents: null, place: r.place, seen: null, highReached }
     return { order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: feeCents(r.fillPrice, order.shares, cycle.costPpm), place: r.place, seen: r.seen, highReached }
   })
-  if (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq) return flagged('old-cycle', rows)
+  if (plan.cycleSeq !== null && plan.cycleSeq < cycle.seq) return flagged('old-cycle', rows)
   if (close === null) return flagged('no-close', rows)
   // The ids here only order the fills within the day; `assumption` numbers the fills that count.
   const fills = filledRows(rows).map((r, n): IbFill => ({
@@ -133,8 +134,8 @@ export function assumedFillOrders(day: IbAssumedDay): { fill: IbFill; order: IbO
 
 /**
  * The assumed days of `cycle`, oldest first; none for a cycle that is not the latest. Computed on every read, never stored.
- * A day is a trading day with sent orders, from the cycle's start, before the order day (`parts.assumeBefore`) and not settled.
- * Its fills are what the day's close and high imply for the orders sent that day; they count unless the day is flagged.
+ * A day is a trading day with a stored plan (a cancelled day has none), from the cycle's start, before the order day (`parts.assumeBefore`)
+ * and not settled. Its fills are what the day's close and high imply for the orders of that day; they count unless the day is flagged.
  * What is booked is a fact, and an assumption that contradicts it gives way. The books are judged whole: every booked fill and correction of
  * the cycle, whatever their dates, with the assumed fills of every unflagged day. When they do not fit, `daysThatGiveWay` names the days that
  * are `misfit`: the newest day on or before the first failing date, again and again, and a day dropped on the way counts again when the
@@ -185,7 +186,7 @@ function assumedDays(
   parts: IbParts, cycle: IbCycleRow, booked: () => IbSlice, settled: (day: ISODate) => boolean,
   priceSplits: readonly IbPriceSplit[], takeProfitDays: ReadonlySet<ISODate>,
 ): Pick<IbAssumption, 'days' | 'notCountedYet' | 'closePending'> {
-  const candidates = parts.sent.filter(
+  const candidates = parts.plans.filter(
     (s) => s.tradeDate >= cycle.startDate && s.tradeDate < parts.assumeBefore && isTradingDay(s.tradeDate) && !settled(s.tradeDate),
   )
   const closes = new Map(parts.closes.map((c) => [c.date, c]))
@@ -197,16 +198,16 @@ function assumedDays(
     notCountedYet = newest.tradeDate
     candidates.pop()
     const pending = dayOf({
-      sent: newest, cycle, stored: undefined, priceSplits, takeProfitBooked: takeProfitDays.has(newest.tradeDate), bars: parts.bars,
+      plan: newest, cycle, stored: undefined, priceSplits, takeProfitBooked: takeProfitDays.has(newest.tradeDate), bars: parts.bars,
       ticker: parts.run.ticker, before: closeBefore(parts.closes, newest.tradeDate),
     })
     closePending = { ...pending, flag: null, rows: [], fills: [], open: false }
   }
   if (candidates.length === 0) return { days: [], notCountedYet, closePending }
 
-  const built = candidates.map((sent) => dayOf({
-    sent, cycle, stored: closes.get(sent.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(sent.tradeDate), bars: parts.bars,
-    ticker: parts.run.ticker, before: closeBefore(parts.closes, sent.tradeDate),
+  const built = candidates.map((plan) => dayOf({
+    plan, cycle, stored: closes.get(plan.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(plan.tradeDate), bars: parts.bars,
+    ticker: parts.run.ticker, before: closeBefore(parts.closes, plan.tradeDate),
   }))
   const withFills = built.filter((d) => d.fills.length > 0)
   if (withFills.length === 0) return { days: built, notCountedYet, closePending }

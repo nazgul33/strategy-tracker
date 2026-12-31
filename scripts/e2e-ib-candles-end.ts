@@ -114,7 +114,7 @@ async function referencePrices(k: CandlesKit): Promise<void> {
     && run.msgs[0]!.includes(t('ib-ref-premarket', 'en', { price: px(BigInt(cents) * 100n) })) && !run.msgs[0]!.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.'),
   `the 04:33 run stores the 04:00 candle (${px(BigInt(cents) * 100n)}) as the reference and sends one message that replaces the provisional orders`)
   const sent = await k.sentRows(gained)
-  const stamps = (await repos.ibDayLogRepo.listSent(id, gained)).filter((r) => r.tradeDate === gained).map((r) => r.sentAt)
+  const stamps = (await repos.ibDayLogRepo.listForDate(id, gained)).filter((r) => r.kind === 'morning' || r.kind === 'resend').map((r) => r.at)
   c.ok(ref?.price === BigInt(cents) * 100n && ref.source === 'premarket' && sent.map((r) => r.kind).join() === 'morning,resend' && stamps.length === 2 && stamps[1] === slot(gained, '04:33'),
     "the reference is stored as premarket; the day has a morning row and a resend row, the resend stamped 04:33 New York")
   const again = await k.pass(gained, '05:00')

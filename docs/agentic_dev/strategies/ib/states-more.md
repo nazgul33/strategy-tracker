@@ -131,13 +131,13 @@ stateDiagram-v2
 | `pending` | `rejected` | a reject; its decision (none for a broker row); the row stays an entry of later matching ([reject](pending.md#a-reject)) | `rejectIbPending` |
 | `confirmed` or `rejected` | (none) | final: an edit or a reject is 409 `ib-not-pending`, a press that ticks the row is a stale day | `loadIbPending`, `writeDay`, `reject` |
 
-The label is worked out at every read from the day's sent orders as judged, its stored close and high, its booked fills, its other waiting rows (each order goes to one row) and the row's own values, never stored ([labels](capture.md#the-label-of-a-waiting-row)); so it moves when one of those changes:
+The label is worked out at every read from the day's stored orders as judged, its stored close and high, its booked fills, its other waiting rows (each order goes to one row) and the row's own values, never stored ([labels](capture.md#the-label-of-a-waiting-row)); so it moves when one of those changes:
 
 | Label | Its inputs | Moves when |
 | --- | --- | --- |
 | `not-checked` | orders sent, no stored close; may still name an order for its kind ([not checked](capture.md#a-day-not-checked-yet)) | the day's close is stored |
-| `no-orders` | no sent orders, or the newest sent row unreadable | a readable sent row of the day |
-| `as-expected` | matched to an order assumed filled with its shares ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | a booked fill answers that order, another row takes it, or a new sent row, candle or close judges the order otherwise |
+| `no-orders` | no stored plan (a cancelled day has none), or a part unreadable | a plan stored for the day |
+| `as-expected` | matched to an order assumed filled with its shares ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | a booked fill answers that order, another row takes it, or a candle or close judges the order otherwise |
 | `differs` | matched to an order whatever its outcome ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | as for `as-expected` |
 | `already-booked` | an order a booked fill answers would have matched it and, for a row with no order price, no unused order of its side and shares is left | that fill is deleted or no longer answers the order, or an order of its side and shares becomes free |
 | `not-expected` | none of the above | a change of the day's orders, close or booked fills that leaves it an order |

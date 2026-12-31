@@ -39,7 +39,7 @@ describe('an orders message sent while the day\'s take-profit is assumed or book
     const res = await s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])
     expect(res).toMatchObject({ status: 201, body: { orders: 'differ' } })
     expect(s.f.sent.map((m) => m.text.includes('no longer match the books'))).toEqual([true])
-    expect((await s.f.repos.ibDayLogRepo.listSent(s.runId, WED)).map((r) => r.sentAt)).toEqual([Date.parse(`${WED}T09:30:00Z`) / 1000])
+    expect((await s.f.repos.ibDayLogRepo.listForDate(s.runId, WED)).filter((r) => r.kind === 'morning' || r.kind === 'resend').map((r) => r.at)).toEqual([Date.parse(`${WED}T09:30:00Z`) / 1000])
   })
 
   it('"Resend" repeats the stored orders: no line for a take-profit assumed or typed since they were fixed', async () => {

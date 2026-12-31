@@ -1,13 +1,13 @@
 import { INFINITE_BUYING, type IbOrder, type IbSettings } from '@st/strategies/infinite-buying'
 import { normTicker } from '../src/db/repos-bars'
 import { lightFields, loggedSeq, type IbLogLightRaw } from '../src/domain/ib/log-light'
-import type { IbSentOrders } from '../src/domain/ib/sent-orders'
+import { storedDayOf, type IbStoredDay } from '../src/domain/ib/day-plan'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
   type IbClosing, type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDelivery, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
-  type IbRunRepo, type IbRunRow, type IbSentRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
+  type IbRunRepo, type IbRunRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type IbReverseRewrite, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
@@ -45,9 +45,10 @@ const idSource = () => {
 }
 const byDateThenId = <T extends { id: number }>(date: (r: T) => string) => (a: T, b: T) => (date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : a.id - b.id)
 
-/** A day's sent orders made by hand, as `sentOrdersOf` reads them from one row (id 0, written at 0). */
-export const sentOrdersOfOrders = (tradeDate: string, orders: IbOrder[] | null, cycleSeq: number | null = 1): IbSentOrders =>
-  ({ tradeDate, cycleSeq, orders, rows: [{ id: 0, sentAt: 0, cycleSeq, orders, delivery: null }] })
+/** A day's stored plan made by hand, as its two parts would hold one order list; fixed at 0 when absent. */
+export const storedDayOfOrders = (tradeDate: string, orders: IbOrder[] | null, cycleSeq: number | null = 1, fixedAt = 0): IbStoredDay =>
+  orders === null ? { tradeDate, cycleSeq, limit: { orders: [], price: null, fixedAt }, close: { orders: null, price: null, fixedAt }, orders: null }
+    : storedDayOf(tradeDate, cycleSeq, orders, fixedAt, null)
 
 /**
  * In-memory IB repositories. `otherRuns` is read on every call, so rows a test pushes later are found. The repositories carry the split
@@ -219,9 +220,6 @@ export function makeIbFakes(opts: {
     if (Number.isNaN(ms)) throw new Error(`ib day log ${r.id}: createdAt '${r.createdAt}' is not 'YYYY-MM-DD HH:MM:SS'`)
     return ms / 1000
   }
-  const sentRows = (match: (r: IbDayLogRow) => boolean): IbSentRow[] =>
-    logs.filter((r) => match(r) && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
-      .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: loggedSeq(r.stateJson), sentAt: sentAtOf(r), delivery: r.delivery }))
   const addLog = ({ at, ...row }: NewIbDayLog): number => {
     const id = logId(logs)
     logs.push({ ...row, delivery: row.delivery ?? null, parts: row.parts ?? null, id, createdAt: at === undefined ? FAKE_CREATED_AT : new Date(at * 1000).toISOString().slice(0, 19).replace('T', ' ') })
@@ -238,8 +236,6 @@ export function makeIbFakes(opts: {
       const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
       return rows[0] ? { ...rows[0] } : null
     },
-    async listSent(runId: number, from: string) { return sentRows((r) => r.runId === runId && r.tradeDate >= from) },
-    async sentForDates(runId: number, tradeDates: readonly string[]) { return sentRows((r) => r.runId === runId && tradeDates.includes(r.tradeDate)) },
     async setDelivery(id: number, delivery: IbDelivery) { const r = logs.find((x) => x.id === id); if (r) r.delivery = delivery },
     async sweepPendingDelivery() { const p = logs.filter((r) => r.delivery === 'pending'); for (const r of p) r.delivery = 'none'; return p.length },
     async listLight(runId: number): Promise<IbLogLight[]> {

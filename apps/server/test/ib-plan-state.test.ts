@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { logRow } from '../src/domain/ib/day-log'
-import { partsOfPlan } from '../src/domain/ib/day-plan'
+import { partsOfPlan } from '../src/domain/ib/fix-day'
 import { planOfState } from '../src/domain/ib/plan-state'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { A_DAY, A_NEXT, A_TICKER, assumedSetup, order } from './ib-assumed-fixture'

@@ -16,7 +16,7 @@ const cycle: IbCycleRow = {
 }
 const parts: IbParts = {
   run, cycles: [cycle], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n, high: null }], priceSplits: [],
-  sent: [], settled: [], assumeBefore: '2026-12-07', bars: [],
+  plans: [], cancelled: [], settled: [], assumeBefore: '2026-12-07', bars: [],
 }
 
 describe('planView and a last close that is no price', () => {

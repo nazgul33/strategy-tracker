@@ -126,10 +126,10 @@ describe('the notice after a past day gains candles', () => {
     t.candle(TUE, '17:30', 'post', REACHED)
     // a second run on the ticker, served first, that cannot be read
     const broken = await secondRun(t.f)
-    const listSent = t.f.repos.ibDayLogRepo.listSent.bind(t.f.repos.ibDayLogRepo)
-    t.f.repos.ibDayLogRepo.listSent = async (runId, from) => {
+    const listFrom = t.f.repos.ibDayPlanRepo.listFrom.bind(t.f.repos.ibDayPlanRepo)
+    t.f.repos.ibDayPlanRepo.listFrom = async (runId, from) => {
       if (runId === broken) throw new Error('database down')
-      return listSent(runId, from)
+      return listFrom(runId, from)
     }
     expect(await t.step()).toBe(1)
     expect(t.rows()).toEqual([['morning', TUE], ['morning', WED], ['changed', WED]])

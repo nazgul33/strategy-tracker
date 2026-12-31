@@ -3,7 +3,7 @@ Scope: every state machine of an Infinite Buying run (run status, cycle, mode, d
 Read with: [states-plan.md](states-plan.md), [states-more.md](states-more.md), [Engine](engine.md), [Assumed fills](assumed.md), [Writes](writes.md), [The 04:30 job](morning.md), [Reference price](reference.md).
 Main code: `apps/server/src/db/schema-ib.ts`, `packages/strategies/src/ib/types.ts`, `packages/strategies/src/ib/replay.ts`, `apps/server/src/domain/ib/cycles.ts`, `apps/server/src/domain/ib/entry.ts`, `apps/server/src/domain/ib/assumed.ts`
 
-No state here is a rule of its own: each table row sums a transition up and links the section that owns the rule. What is stored: the run status and `hold_reason`, the cycle rows, the holds, the answers (corrections), the recorded splits with `kept_apart`, the day marks, the sent and logged rows, the reference prices, the waiting rows and the settle records. What is worked out on every read from them: a cycle's state, the mode, a day's state, the plan's block and a waiting row's label.
+No state here is a rule of its own: each table row sums a transition up and links the section that owns the rule. What is stored: the run status and `hold_reason`, the cycle rows, the holds, the answers (corrections), the recorded splits with `kept_apart`, the day marks, the stored day plans and cancel marks, the logged rows, the reference prices, the waiting rows and the settle records. What is worked out on every read from them: a cycle's state, the mode, a day's state, the plan's block and a waiting row's label.
 
 ## Run status
 `strategy_runs.status` (`active`, `paused`, `closed`; `RunStatus`) moves along the shared `RUN_TRANSITIONS` ([run status](../../shared/runs-and-locks.md#run-status-and-its-transitions)); `PATCH /api/ib/runs/:id` moves it under the run lock ([the route](api.md#runs)). `ib_runs.hold_reason` (null or `split-suspected`) marks a paused run held for a split.
@@ -141,7 +141,7 @@ stateDiagram-v2
 - Code: `packages/strategies/src/ib/replay.ts` (`ibReplay`), `packages/strategies/src/ib/types.ts` (`IbDayKind`, `IbMode`), `packages/strategies/src/ib/math.ts` (`cmpTenths`, `reverseExitAbove`), `packages/strategies/src/ib/reverse.ts` (`reverseAboveOn`, `reverseOnPriceOn`)
 
 ## Day
-A trading day of the latest cycle with sent orders, as a read for the order day sees it: worked out from the sent rows, the stored close, the candles, the booked fills and the marks (`ib_settled_days.how`: `assumed` or `manual`). A day before the run's `assume_from` (or with it null) reads settled. `pendingCount` counts the open days: an assumed day with a counted fill, or a flagged day.
+A trading day of the latest cycle with a stored plan (a [cancelled day](day-cancel.md#a-cancelled-day-has-no-orders-for-any-reader) has none), as a read for the order day sees it: worked out from the stored plan, the stored close, the candles, the booked fills and the marks (`ib_settled_days.how`: `assumed` or `manual`). A day before the run's `assume_from` (or with it null) reads settled. `pendingCount` counts the open days: an assumed day with a counted fill, or a flagged day.
 
 ```mermaid
 stateDiagram-v2
@@ -172,7 +172,7 @@ stateDiagram-v2
 | order day | not counted yet | the day's close (`sessionCloseOf`: 16:00, 13:00 early): the next trading day is the order day and the close is not stored ([an assumed day](assumed.md#an-assumed-day)) | `orderDay` |
 | not counted yet | assumed | the close is stored: by the evening job (from 17:00), the next 04:30 job or any other daily price request | `assumption` |
 | not counted yet | flagged `no-close` | a newer day finishes while its close is still missing ([flags](assumed.md#a-day-the-app-cannot-judge-is-flagged)) | `assumption` |
-| assumed | flagged | `bad-log` (its newest sent row unreadable), `old-cycle` (its orders were sent for a cycle that has since ended), `misfit` (the fit drops it) | `assumption`, `daysThatGiveWay` |
+| assumed | flagged | `bad-log` (a part of its plan unreadable), `old-cycle` (its orders were fixed for a cycle that has since ended), `misfit` (the fit drops it) | `assumption`, `daysThatGiveWay` |
 | flagged | assumed | its close stored (`no-close`), or the books fit with it again (`misfit`) | `assumption`, `daysThatGiveWay` |
 | order day, not counted yet, flagged `no-close` | same, take-profit assumed | a stored candle shows the take-profit reached, `why` `assumed` ([the day itself](assumed.md#the-day-itself-early-take-profits)) | `earlyDaysOf` |
 | assumed | settled | "Filled as assumed", unflagged days only, mark `assumed` ([settles](settles.md#filled-as-assumed)) | `settleAsAssumed` |

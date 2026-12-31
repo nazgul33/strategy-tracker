@@ -6,12 +6,12 @@ import { assumption, countedFillsOf, type IbAssumption } from './assumed'
 import { settledByFills, warnDays } from './assumed-views'
 import { cashLanding } from './cash-rule'
 import { asOfDay, closedOnOf } from './closed'
+import { dayAgainst } from './day-plan'
 import { endedNow } from './entry'
 import type { IbExpectedSplit } from './expected-split'
 import type { IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
-import { orderDto, sameOrders } from './order-wire'
 import { reverseView } from './reverse-view'
 import { lastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
@@ -80,13 +80,15 @@ function splitHoldView(parts: IbParts): IbSplitHoldView | null {
 }
 
 /**
- * How the orders sent for the plan's day stand to the plan's orders, compared in wire form: `none` when nothing was sent for that day.
- * A sent row that cannot be read differs. A blocked plan has no orders, so a sent row with orders differs from it.
+ * How the stored orders of the plan's day stand to the plan's orders: `none` with no stored plan for that day (a cancelled day has none).
+ * `same`: every fixed part has the plan's orders of that part (`dayAgainst`) and the day is of the latest cycle; else `differs`, so a part that
+ * cannot be read differs, and a part with orders differs from a blocked plan, which has none.
  */
 export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'orders'>): 'none' | 'same' | 'differs' {
-  const sent = parts.sent.find((s) => s.tradeDate === plan.date)
-  if (sent === undefined) return 'none'
-  return sent.orders !== null && sameOrders(sent.orders.map(orderDto), plan.orders.map(orderDto)) ? 'same' : 'differs'
+  const day = parts.plans.find((s) => s.tradeDate === plan.date)
+  if (day === undefined) return 'none'
+  const sameCycle = day.cycleSeq === null || day.cycleSeq === parts.cycles.at(-1)?.seq
+  return sameCycle && dayAgainst(day, plan.orders).length === 0 ? 'same' : 'differs'
 }
 
 export function buildIbDetail(i: {

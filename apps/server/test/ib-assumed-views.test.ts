@@ -109,11 +109,11 @@ describe('assumedExplain', () => {
     ]
     await s.sent(A_DAY, orders)
     await s.close(A_DAY, 310_200n)
-    // The steps follow the rows as they were sent: the uncertain limit sell before the filled market sell.
+    // The steps follow the rows of the stored day: the close orders (the filled market sell) before the limit one (the uncertain sell).
     expect(await explained(s)).toEqual([
       { code: 'assumed-day', params: { date: A_DAY, close: '31.02', high: '', filled: 1, notFilled: 0, uncertain: 1, notPlaced: 1, flag: '' } },
-      { code: 'assumed-uncertain', params: { date: A_DAY, kind: 'take-profit', shares: 75, price: '36.20', high: '' } },
       { code: 'assumed-fill', params: { date: A_DAY, side: 'sell', type: 'moc', kind: 'reverse-sell', shares: 10, price: '', fillPrice: '31.02', place: 'close', seen: '', at: '', session: '' } },
+      { code: 'assumed-uncertain', params: { date: A_DAY, kind: 'take-profit', shares: 75, price: '36.20', high: '' } },
     ])
   })
 

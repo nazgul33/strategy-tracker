@@ -72,6 +72,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     const resent = [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12), order('sell', 'limit', 'take-profit', 350_000n, 75)]
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
     await s.sentAt(A_DAY, '11:10', resent)
+    await s.backfilled(A_DAY)
     await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     const day = await dayOf(s)
@@ -87,6 +88,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     const resent = [order('sell', 'limit', 'take-profit', 350_000n, 75)]
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
     await s.sentAt(A_DAY, '11:10', resent)
+    await s.backfilled(A_DAY)
     s.candle(A_DAY, '10:00', 'regular', 340_000n)
     s.candle(A_DAY, '11:30', 'regular', 351_000n)
     await s.close(A_DAY, 310_200n, 351_000n)
@@ -126,6 +128,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS, { cycleSeq: 1 })
     await s.sentAt(A_DAY, '09:00', 'not json', { cycleSeq: null })
     await s.sentAt(A_DAY, '11:10', [order('sell', 'limit', 'take-profit', 350_000n, 75)], { cycleSeq: 1 })
+    await s.backfilled(A_DAY)
     await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     expect(takeProfitRow(await dayOf(s))).toMatchObject({ order: { price: 350_000n }, outcome: 'uncertain' })
@@ -154,6 +157,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     const orders = [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12), DAY_ORDERS[3]!]
     await s.sentAt(A_DAY, '04:30', orders)
     await s.sentAt(A_DAY, '11:10', orders)
+    await s.backfilled(A_DAY)
     await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     await s.fill('sell', 75, 362_500n, A_DAY, 'take-profit')
@@ -169,6 +173,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     const s = await setup()
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
     await s.sentAt(A_DAY, '11:10', 'not json')
+    await s.backfilled(A_DAY)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     expect(await dayOf(s)).toMatchObject({ flag: 'bad-log', rows: [], fills: [] })
   })

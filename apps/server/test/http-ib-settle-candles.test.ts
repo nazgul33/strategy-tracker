@@ -53,6 +53,7 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
   it('a resend with another take-profit, the older price reached before it: no sale is stored, and no figure moves', async () => {
     const { s, k } = await monday(false)
     await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, price: 350_000n, shares: 70 }])
+    await k.backfilled(A_DAY)
     await k.close(A_DAY, 310_200n, 363_000n)
     k.candle(A_DAY, '10:30', 'regular', 363_000n)
     const before = await s.detail()
@@ -68,6 +69,7 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
   it('"Edit and book" puts the line of a take-profit reached before an unchanged resend first, as a limit order of the day', async () => {
     const { s, k } = await monday(false)
     await k.sentAt(A_DAY, '11:10', DAY_ORDERS)
+    await k.backfilled(A_DAY)
     await k.close(A_DAY, 310_200n, 363_000n)
     k.candle(A_DAY, '10:30', 'regular', 363_000n)
     const rows = await mondayRows(s)

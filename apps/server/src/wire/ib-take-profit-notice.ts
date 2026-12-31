@@ -8,7 +8,6 @@ import { dayPrices, judgeDay } from '../domain/ib/day-judgement'
 import { loadIbParts, type IbLoadRepos, type IbParts } from '../domain/ib/load'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closedOnOf } from '../domain/ib/closed'
 import { withRunLock } from '../domain/run-lock'
 import { priceSplitsOf } from '../domain/ib/splits'
@@ -55,22 +54,23 @@ function assumedTold(a: IbAssumption, today: ISODate): Told | null {
 /**
  * The take-profit of `today` when the day is settled by the owner (a mark, or a booked fill that is not a take-profit) and the stored prices
  * show its price reached after all. Nothing when the run does not assume that day at all (before `assumeFrom`, or never), when a take-profit
- * fill is booked for the day, or when the day's orders cannot be read or were sent for a cycle that has ended.
+ * fill is booked for the day, or when the day has no stored plan (a cancelled day has none), or its orders cannot be read or were fixed for a
+ * cycle that has ended.
  */
 async function settledTold(parts: IbParts, repos: IbLoadRepos, today: ISODate): Promise<Told | null> {
   const { run } = parts
   const cycle = parts.cycles.at(-1)
   if (cycle === undefined || run.assumeFrom === null || today < run.assumeFrom || !isSettled(parts, today)) return null
   if (parts.fills.some((f) => f.orderKind === TAKE_PROFIT && f.filledOn === today)) return null
-  const sent = parts.sent.find((s) => s.tradeDate === today)
-  // A newest row that cannot be read gives `judgeDay` no judgement; a row of an earlier cycle it would judge, so that one is left out here.
-  if (sent === undefined || (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq)) return null
+  const day = parts.plans.find((s) => s.tradeDate === today)
+  // A day that cannot be read gives `judgeDay` no judgement; a day of an earlier cycle it would judge, so that one is left out here.
+  if (day === undefined || (day.cycleSeq !== null && day.cycleSeq < cycle.seq)) return null
   const priceSplits = priceSplitsOf(parts.priceSplits, parts.corrections, closedOnOf(parts.run))
   const stored = parts.closes.find((c) => c.date === today)
   // `loadIbParts` reads no candle of a day that has a settle mark (nothing is judged for it) unless it is the order day: read today's once.
   const marked = parts.settled.some((d) => d.tradeDate === today)
   const bars = marked && today !== parts.assumeBefore ? await repos.priceBarRepo.barsOn(parts.run.ticker, [today]) : parts.bars
-  const { judgement } = judgeDay({ date: today, rows: sent.rows, bars, stored, priceSplits, ticker: run.ticker, before: closeBefore(parts.closes, today) })
+  const { judgement } = judgeDay({ date: today, day, bars, stored, priceSplits, ticker: run.ticker, before: closeBefore(parts.closes, today) })
   if (judgement === null || judgement.outcome !== 'filled' || judgement.seen === null || judgement.order.price === null) return null
   const seen = seenOf(judgement.seen, dayPrices(today, stored, priceSplits).high)
   return seen === null ? null : { price: judgement.order.price, shares: judgement.order.shares, seen, kind: 'settled' }
@@ -86,9 +86,9 @@ const toldOf = async (parts: IbParts, repos: IbLoadRepos, today: ISODate, a: IbA
  * letting the lock go and puts the mark back when no copy was recorded. A date counts only with a mark. A past day counts only when it is
  * from the latest cycle's start and not settled (a settled past day is the owner's); today counts whatever its settle state, as a sale the
  * books no longer hold is taken back whether or not the owner settled the day. The day is judged as `settledTold` judges it (`judgeDay` over
- * the day's sent rows, its stored candles and stored prices): a price still reached is no withdrawal, whatever was settled or booked
- * meanwhile. A day with no sent row, or whose newest sent row has no placed limit take-profit, is left with its mark. The line names the
- * price the mark holds (the one told); a mark without one takes the newest row's. `parts`: the run's parts for the order day when the
+ * the day's stored plan, its stored candles and stored prices): a price still reached is no withdrawal, whatever was settled or booked
+ * meanwhile. A day with no stored plan (a cancelled day has none), or whose plan has no limit take-profit, is left with its mark. The line
+ * names the price the mark holds (the one told); a mark without one takes the plan's. `parts`: the run's parts for the order day when the
  * caller has them; absent, they are read, and only when a date has a mark.
  */
 async function withdrawalsLocked(deps: DayDeps, run: IbRunRow, dates: readonly ISODate[], parts?: IbParts): Promise<Line[]> {
@@ -111,10 +111,10 @@ async function withdrawalsLocked(deps: DayDeps, run: IbRunRow, dates: readonly I
   const priceSplits = priceSplitsOf(loaded.priceSplits, loaded.corrections, closedOnOf(loaded.run))
   const lines: Line[] = []
   for (const { date, price } of due) {
-    const sent = loaded.sent.find((s) => s.tradeDate === date)
-    if (sent === undefined || (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq)) continue
+    const day = loaded.plans.find((s) => s.tradeDate === date)
+    if (day === undefined || (day.cycleSeq !== null && day.cycleSeq < cycle.seq)) continue
     const { orders, judgement } = judgeDay({
-      date, rows: sent.rows, bars, stored: loaded.closes.find((c) => c.date === date), priceSplits,
+      date, day, bars, stored: loaded.closes.find((c) => c.date === date), priceSplits,
       ticker: run.ticker, before: closeBefore(loaded.closes, date),
     })
     if (judgement?.outcome === 'filled') continue
@@ -169,14 +169,15 @@ async function sendWithdrawn(deps: DayDeps, run: IbRunRow, lines: readonly Line[
 
 /** What one run's section of the step decided under the lock: the lines withdrawn (marks removed) and today's told line (mark put). */
 async function decideRun(deps: DayDeps, run: IbRunRow, today: ISODate, order: ISODate): Promise<{ withdrawn: Line[]; line: string | null }> {
-  const { ibDayLogRepo, ibDayNoticeRepo } = deps.repos
-  if (!ibDayLogRepo || !ibDayNoticeRepo) return { withdrawn: [], line: null }
+  const { ibDayNoticeRepo } = deps.repos
+  if (!ibDayNoticeRepo) return { withdrawn: [], line: null }
   const parts = await loadIbParts(run, deps.repos, order)
   const cycle = parts.cycles.at(-1)
   if (cycle === undefined) return { withdrawn: [], line: null }
   const a = assumption(parts, cycle)
   const withdrawn = await withdrawalsLocked(deps, run, [today, ...a.days.map((d) => d.date), ...(a.notCountedYet === null ? [] : [a.notCountedYet])], parts)
-  if (!(await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) || (await ibDayNoticeRepo.has(run.id, today, TAKE_PROFIT))) return { withdrawn, line: null }
+  const fixed = parts.plans.some((d) => d.tradeDate === today && d.limit !== null)
+  if (!fixed || (await ibDayNoticeRepo.has(run.id, today, TAKE_PROFIT))) return { withdrawn, line: null }
   const found = await toldOf(parts, deps.repos, today, a)
   if (found === null) return { withdrawn, line: null }
   await ibDayNoticeRepo.put(run.id, today, TAKE_PROFIT, found.price)
@@ -184,8 +185,8 @@ async function decideRun(deps: DayDeps, run: IbRunRow, today: ISODate, order: IS
 }
 
 /**
- * After a candle run that got as far as the tickers: for each active or paused Infinite Buying run with orders sent today and no line sent
- * for today yet, one Telegram line when the stored prices first show its take-profit price reached: the assumed line when the books count the
+ * After a candle run that got as far as the tickers: for each active or paused Infinite Buying run with a limit part today (a cancelled day has
+ * none) and no line sent for today yet, one Telegram line when the stored prices first show its take-profit price reached: the assumed line when the books count the
  * sale, the settled line when the owner settled the day already and nothing is assumed. Nothing for a booked take-profit, a sale that does
  * not fit the books or a price not reached. Before that, per run, the told take-profits of today and of its unsettled assumed days that the
  * stored prices no longer show reached are taken back (`withdrawalsLocked`, with the parts loaded here). Per run, the parts, the decisions and
@@ -202,8 +203,8 @@ async function decideRun(deps: DayDeps, run: IbRunRow, today: ISODate, order: IS
 export async function notifyIbTakeProfit(deps: DayDeps, stillCurrent: () => boolean = () => true): Promise<number> {
   let told = 0
   try {
-    const { ibRunRepo, ibDayLogRepo, ibDayNoticeRepo } = deps.repos
-    if (!ibRunRepo || !ibDayLogRepo || !ibDayNoticeRepo) return 0
+    const { ibRunRepo, ibDayNoticeRepo } = deps.repos
+    if (!ibRunRepo || !ibDayNoticeRepo) return 0
     const now = nyNowOf(deps)
     const { today } = now
     const order = orderDay(now)

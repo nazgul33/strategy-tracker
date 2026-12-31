@@ -1,8 +1,7 @@
 import type { ISODate } from '@st/core'
 import { isTakeProfitLimit, type IbOrder } from '@st/strategies/infinite-buying'
-import { logRow, wire } from './day-log'
 import { orderDto, sameOrders } from './order-wire'
-import type { IbDayPartRow, IbPlanPartName, IbPlanPrice, IbRefPriceRow, IbRepos, NewIbDayPart } from './repo-types'
+import type { IbDayPartRow, IbPlanPartName, IbPlanPrice, IbRepos } from './repo-types'
 import { ordersOf } from './sent-orders'
 import type { IbPlanView } from './view'
 
@@ -15,17 +14,6 @@ export function splitOrders(orders: readonly IbOrder[]): { limit: IbOrder[]; clo
 
 /** The close orders, then the limit orders: the engine's own order (the limit take-profit comes last), so `sameOrders` holds against a plan. */
 export const unionOrders = (limit: readonly IbOrder[], close: readonly IbOrder[]): IbOrder[] => [...close, ...limit]
-
-/** The two parts of a plan that is not blocked, both on the day's reference price, with the state and explanation `logRow` writes. */
-export function partsOfPlan(i: { runId: number; cycleSeq: number; plan: IbPlanView; ref: IbRefPriceRow; at: number }): NewIbDayPart[] {
-  const row = logRow('morning', i.runId, i.cycleSeq, i.plan)
-  const orders = splitOrders(i.plan.orders)
-  return (['limit', 'close'] as const).map((part) => ({
-    runId: i.runId, tradeDate: i.plan.date, part, cycleSeq: i.cycleSeq, ordersJson: wire(orders[part].map(orderDto)),
-    price: { price: i.ref.price, source: i.ref.source, at: i.ref.pricedAt, candle: null },
-    stateJson: row.stateJson, explainJson: row.explainJson, engineVersion: row.engineVersion, fixedAt: i.at,
-  }))
-}
 
 export interface IbStoredPart { orders: IbOrder[] | null; price: IbPlanPrice | null; fixedAt: number }
 /** `orders`: the union (`unionOrders`); null when a part that exists cannot be read. */
@@ -44,6 +32,12 @@ export function storedDaysOf(rows: readonly IbDayPartRow[], cancelled: readonly 
     const unreadable = [limit, close].some((p) => p !== null && p.orders === null)
     return { tradeDate, cycleSeq: newest.cycleSeq, limit, close, orders: unreadable ? null : unionOrders(limit?.orders ?? [], close?.orders ?? []) }
   })
+}
+
+/** A day as its two parts would store it, from one order list: for a day that has no rows (the simulator's and the fakes'). */
+export function storedDayOf(tradeDate: ISODate, cycleSeq: number | null, orders: readonly IbOrder[], fixedAt: number, price: IbPlanPrice | null): IbStoredDay {
+  const { limit, close } = splitOrders(orders)
+  return { tradeDate, cycleSeq, limit: { orders: limit, price, fixedAt }, close: { orders: close, price, fixedAt }, orders: unionOrders(limit, close) }
 }
 
 /** Which parts of a day are fixed, and whether it has its cancel mark. */
