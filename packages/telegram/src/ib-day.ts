@@ -26,8 +26,8 @@ export interface IbDayCancelledView {
   name: string; ticker: string; date: string
   /** Why the orders are void; `jump`: the run is held because the price of today moved like a split. */
   by: { cause: 'split'; splitOn: string } | { cause: 'pause' } | { cause: 'jump' }
-  /** Every order sent for the day. */
-  orders: IbOrderLine[]
+  /** Every order sent for the day; null when they cannot be read. */
+  orders: IbOrderLine[] | null
 }
 
 /** The orders sent for `date` are void: cancel them at the broker. */
@@ -38,5 +38,6 @@ export function renderIbDayCancelled(v: IbDayCancelledView, lang: Lang): string 
   const head = v.by.cause === 'split'
     ? t('ib-day-cancelled-split', lang, { name, ticker, date, splitOn: v.by.splitOn })
     : t('ib-day-cancelled-jump', lang, { name, ticker, date })
-  return [head, ...v.orders.map((o) => orderLine(o, lang)), t('ib-day-cancelled-end', lang)].join('\n')
+  const list = v.orders === null ? [t('ib-day-cancelled-unreadable', lang)] : v.orders.map((o) => orderLine(o, lang))
+  return [head, ...list, t('ib-day-cancelled-end', lang)].join('\n')
 }

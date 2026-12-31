@@ -36,6 +36,8 @@ const partValues = ({ price, ...p }: NewIbDayPart) => ({
   candleSize: price?.candle?.size ?? null, candleStartAt: price?.candle?.startAt ?? null,
 })
 
+const markValues = (runId: number, tradeDate: string, by: IbCancelBy) => ({ runId, tradeDate, cause: by.cause, splitOn: by.cause === 'split' ? by.splitOn : null })
+
 const cancelRow = (r: { tradeDate: string; cause: 'split' | 'pause'; splitOn: string | null }): IbDayCancelRow => ({
   tradeDate: r.tradeDate, by: r.cause === 'split' ? { cause: 'split', splitOn: r.splitOn! } : { cause: 'pause' },
 })
@@ -43,6 +45,8 @@ const cancelRow = (r: { tradeDate: string; cause: 'split' | 'pause'; splitOn: st
 export function getIbPlanRepos(db: DbOrTx) {
   const t = s.ibDayPlans
   const c = s.ibDayCancels
+  const l = s.ibDayLogs
+  const h = s.ibHolds
   // Two writers of an empty day can lock its gap together and deadlock on their inserts; the one rolled back finds the rows on its next try.
   const retried = <T>(run: () => Promise<T>) => retryDeadlocks(run, (ms) => new Promise<void>((done) => setTimeout(done, ms)), Math.random)
   const storedParts = async (q: DbOrTx, runId: number, day: string) =>
@@ -100,12 +104,32 @@ export function getIbPlanRepos(db: DbOrTx) {
     },
     async put(runId, day, by: IbCancelBy) {
       try {
-        await db.insert(c).values({ runId, tradeDate: day, cause: by.cause, splitOn: by.cause === 'split' ? by.splitOn : null })
+        await db.insert(c).values(markValues(runId, day, by))
         return true
       } catch (e) {
         if (isDuplicateKey(e)) return false
         throw e
       }
+    },
+    async cancel({ runId, tradeDate: day, by, row, dayHoldTo, pause }) {
+      return retried(() => db.transaction(async (tx) => {
+        if (pause !== undefined) {
+          await tx.update(s.strategyRuns).set({ status: 'paused' }).where(eq(s.strategyRuns.id, runId))
+          await tx.update(s.ibRuns).set({ holdReason: 'split-suspected' }).where(eq(s.ibRuns.runId, runId))
+          await tx.insert(h).values({ runId, fromDate: day, toDate: null, reason: 'split-suspected', ...pause })
+        }
+        if (row === null) return null
+        const marked = await tx.select({ runId: c.runId }).from(c).where(and(eq(c.runId, runId), eq(c.tradeDate, day))).for('update')
+        if (marked.length === 0) await tx.insert(c).values(markValues(runId, day, by))
+        else {
+          const rows = await tx.select({ id: l.id }).from(l).where(and(eq(l.runId, runId), eq(l.tradeDate, day), eq(l.kind, 'cancelled'))).limit(1)
+          if (rows.length > 0) return null
+        }
+        const logId = await insertDayLog(tx, row)
+        const held = await tx.select({ id: h.id }).from(h).where(and(eq(h.runId, runId), eq(h.reason, 'no-data'), eq(h.fromDate, day))).limit(1)
+        if (held.length === 0) await tx.insert(h).values({ runId, fromDate: day, toDate: dayHoldTo, reason: 'no-data' })
+        return logId
+      }))
     },
   } satisfies IbDayCancelRepo
 

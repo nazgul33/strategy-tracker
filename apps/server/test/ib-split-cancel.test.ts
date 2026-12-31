@@ -4,13 +4,14 @@ import { noticeBooksChanged } from '../src/wire/ib-after-write'
 import { makeIbAfterSplit } from '../src/wire/ib-after-split'
 import { cancelForSplit } from '../src/wire/ib-day-cancel'
 import { holdSplitJumps } from '../src/wire/ib-split-jump'
+import { storedDaysOf } from '../src/domain/ib/day-plan'
 import { markCancelled } from '../src/domain/ib/cancel-day'
 import { withRunLock } from '../src/domain/run-lock'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { servedToday } from '../src/pipeline/ib-day-skip'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, silence, type Fakes } from './ib-day-fixture'
-import { fixedDay, holdingDay } from './ib-plan-fixture'
+import { fixedDay, holdingDay, insertSentDay, stateOfDay } from './ib-plan-fixture'
 
 const SPLIT = { ticker: 'TQQQ', effectiveOn: IB_TODAY }
 const FROM = { numerator: 2, denominator: 1 }
@@ -42,6 +43,36 @@ const envOf = (d: Day) => ({
   notify: { allowedChatIds: d.deps.allowedChatIds, send: d.deps.send, notificationRepo: d.f.repos.notificationRepo }, lang: 'en' as const,
 })
 const cancelRow = (f: Fakes) => f.ib.logs.find((l) => l.kind === 'cancelled')
+/** The order lines of the cancel message of the same day, one per stored order. */
+async function cancelLines(): Promise<string[]> {
+  const { sent, afterSplit } = await splitDay()
+  await afterSplit(SPLIT)
+  const lines = sent.at(-1)!.split('\n').slice(1, -1)
+  expect(lines).toHaveLength(8)
+  return lines
+}
+/** Makes `target[method]` throw the first time `when` takes its first argument, as a write that fails once. */
+function failOnce<K extends string>(target: Record<K, (...a: any[]) => Promise<any>>, method: K, when: (arg: any) => boolean = () => true): void {
+  const real = target[method].bind(target)
+  let failed = false
+  target[method] = async (...a) => {
+    if (!failed && when(a[0])) { failed = true; throw new Error('db down') }
+    return real(...a)
+  }
+}
+const BREAK = {
+  pause: (f: Fakes) => failOnce(f.repos.ibRunRepo, 'updateStatus'),
+  'split hold': (f: Fakes) => failOnce(f.repos.ibHoldRepo, 'insert', (h) => h.reason === 'split-suspected'),
+  mark: (f: Fakes) => failOnce(f.repos.ibDayCancelRepo, 'put'),
+  row: (f: Fakes) => failOnce(f.repos.ibDayLogRepo, 'insert', (r) => r.kind === 'cancelled'),
+  'day hold': (f: Fakes) => failOnce(f.repos.ibHoldRepo, 'insert', (h) => h.reason === 'no-data'),
+}
+/** A day logged as sent with `orders` for a run holding shares. */
+async function loggedDay(orders: [] | string) {
+  const d = await holdingDay()
+  await insertSentDay(d.f.repos, { runId: d.runId, tradeDate: IB_TODAY, orders, state: await stateOfDay(d.run, d.plans), delivery: 'telegram' })
+  return d
+}
 /** Whether the run's next send turn goes at once. */
 async function turnFree(f: Fakes, runId: number): Promise<boolean> {
   const turn = takeSendTurn(f.repos.ibDayLogRepo, runId)
@@ -135,7 +166,7 @@ describe('a split cancels the day', () => {
     const { f, runId, deps, sent } = await splitDay()
     const logged = await markCancelled(f.repos, runId, IB_TODAY, { cause: 'split', splitOn: IB_TODAY })
     expect(f.ib.logs.at(-1)).toMatchObject({ kind: 'cancelled', delivery: 'pending' })
-    logged!.turn.done() // the turns are in memory: they die with the process
+    logged!.turn!.done() // the turns are in memory: they die with the process
     await f.repos.ibDayLogRepo.sweepPendingDelivery()
     await runIbMorning(deps, { kind: 'retry' })
     expect(cancels(sent)).toHaveLength(1)
@@ -193,6 +224,10 @@ describe('a split cancels the day', () => {
     expect((await f.repos.ibRunRepo.get(runId))!.holdReason).toBe('split-suspected')
     expect(sent).toHaveLength(2)
     expect(sent[1]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
+    const lines = sent[1]!.split('\n')
+    const at = lines.indexOf(t('ib-split-cancel-list', 'en'))
+    expect(at).toBeGreaterThan(0)
+    expect(lines.slice(at + 1, -1)).toEqual(await cancelLines())
     expect(cancelRow(f)).toMatchObject({ delivery: 'telegram' })
     expect(await turnFree(f, runId)).toBe(true)
     expect(await runIbMorning(d.deps, { kind: 'retry' })).toBe('idle')
@@ -232,6 +267,117 @@ describe('a split cancels the day', () => {
     await holdSplitJumps(envOf(d), 'TQQQ', [run])
     expect(cancelRow(f)).toMatchObject({ delivery: 'none' })
     expect(await turnFree(f, runId)).toBe(true)
+  })
+
+  test.each(['mark', 'row', 'day hold'] as const)('a split cancel whose %s cannot be written writes nothing, and the next pass cancels and tells', async (step) => {
+    const { f, runId, deps, sent, afterSplit } = await splitDay()
+    BREAK[step](f)
+    await afterSplit(SPLIT)
+    expect([f.ib.cancels, cancelRow(f), f.ib.holds, cancels(sent)]).toEqual([[], undefined, [], []])
+    await runIbMorning(deps, { kind: 'retry' })
+    expect(f.ib.cancels).toEqual([{ runId, tradeDate: IB_TODAY, by: { cause: 'split', splitOn: IB_TODAY } }])
+    expect(cancels(sent)).toHaveLength(1)
+    expect(cancelRow(f)).toMatchObject({ delivery: 'telegram' })
+    expect(f.ib.holds.map((h) => h.reason)).toEqual(['no-data'])
+    expect(await turnFree(f, runId)).toBe(true)
+    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
+    expect(cancels(sent)).toHaveLength(1)
+  })
+
+  test.each(['pause', 'split hold', 'mark', 'row', 'day hold'] as const)('a jump hold whose %s cannot be written writes nothing, and the next pass holds and tells', async (step) => {
+    const d = await fixedDay()
+    const { f, run, runId, deps, sent } = d
+    f.ib.refs[0]!.price = 50_000n
+    BREAK[step](f)
+    expect(await holdSplitJumps(envOf(d), 'TQQQ', [run])).toEqual([])
+    expect((await f.repos.ibRunRepo.get(runId))!).toMatchObject({ status: 'active', holdReason: null })
+    expect([f.ib.cancels, cancelRow(f), f.ib.holds]).toEqual([[], undefined, []])
+    expect(sent).toHaveLength(1)
+    await runIbMorning(deps, { kind: 'retry' })
+    expect((await f.repos.ibRunRepo.get(runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect(f.ib.cancels).toHaveLength(1)
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toContain(t('ib-split-cancel-list', 'en'))
+    expect(cancelRow(f)).toMatchObject({ delivery: 'telegram' })
+    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
+    expect(sent).toHaveLength(2)
+  })
+
+  test('a mark of the order day with no cancelled row is told by the next pass, which writes the row', async () => {
+    const { f, runId, run, deps, sent } = await fixedDay()
+    await f.repos.ibDayCancelRepo.put(runId, IB_TODAY, { cause: 'split', splitOn: IB_TODAY })
+    expect(await servedToday(f.repos, run, IB_TODAY)).toBe(false)
+    await runIbMorning(deps, { kind: 'retry' })
+    expect(cancels(sent)).toHaveLength(1)
+    expect(cancelRow(f)).toMatchObject({ delivery: 'telegram' })
+    expect(f.ib.holds.map((h) => h.reason)).toEqual(['no-data'])
+    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
+    expect(cancels(sent)).toHaveLength(1)
+  })
+
+  test('a day whose orders cannot be read is told to cancel every open order', async () => {
+    const d = await loggedDay('not orders')
+    await record(d.f, 2)
+    await cancelForSplit(d.after, SPLIT, 'a recorded split')
+    expect(d.sent.at(-1)!.split('\n')).toEqual([
+      t('ib-day-cancelled-split', 'en', { name: 'Tq', ticker: 'TQQQ', splitOn: IB_TODAY, date: IB_TODAY }),
+      t('ib-day-cancelled-unreadable', 'en'), t('ib-day-cancelled-end', 'en'),
+    ])
+  })
+
+  test('a hold message of a day whose orders cannot be read says to cancel every open order', async () => {
+    const d = await loggedDay('not orders')
+    d.f.ib.refs[0]!.price = 50_000n
+    await holdSplitJumps(envOf(d), 'TQQQ', [d.run])
+    expect(d.sent.at(-1)).toContain(t('ib-day-cancelled-unreadable', 'en'))
+    expect(d.sent.at(-1)).not.toContain(t('ib-split-cancel-list', 'en'))
+    expect(cancelRow(d.f)).toMatchObject({ delivery: 'telegram' })
+  })
+
+  test('a day fixed with no orders gets the mark and the hold, and no message', async () => {
+    const d = await loggedDay([])
+    await record(d.f, 2)
+    expect(storedDaysOf(await d.f.repos.ibDayPlanRepo.forDates(d.runId, [IB_TODAY]))[0]!.orders).toEqual([])
+    expect((await cancelForSplit(d.after, SPLIT, 'a recorded split')).has(d.runId)).toBe(true)
+    expect(d.f.ib.cancels).toHaveLength(1)
+    expect(d.f.ib.holds.map((h) => h.reason)).toEqual(['no-data'])
+    expect(cancelRow(d.f)!.delivery).toBeNull()
+    expect(d.sent).toEqual([])
+    expect(await servedToday(d.f.repos, d.run, IB_TODAY)).toBe(true)
+    expect(await turnFree(d.f, d.runId)).toBe(true)
+  })
+
+  test('the hold message of a day fixed with no orders says nothing of cancelling', async () => {
+    const d = await loggedDay([])
+    d.f.ib.refs[0]!.price = 50_000n
+    await holdSplitJumps(envOf(d), 'TQQQ', [d.run])
+    expect(d.sent).toHaveLength(1)
+    expect(d.sent[0]).not.toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
+    expect(d.sent[0]).not.toContain(t('ib-split-cancel-list', 'en'))
+    expect(cancelRow(d.f)!.delivery).toBeNull()
+    expect(await turnFree(d.f, d.runId)).toBe(true)
+  })
+
+  test('a run whose latest cycle began after the split keeps its day', async () => {
+    const { f, after } = await splitDay()
+    expect((await cancelForSplit(after, { ticker: 'TQQQ', effectiveOn: IB_PREV }, 'x')).size).toBe(1)
+    const later = await splitDay()
+    later.f.ib.cycles[0]!.startDate = IB_TODAY
+    expect((await cancelForSplit(later.after, { ticker: 'TQQQ', effectiveOn: IB_PREV }, 'x')).size).toBe(0)
+    expect(later.f.ib.cancels).toEqual([])
+    expect(f.ib.cancels).toHaveLength(1)
+  })
+
+  test('a run that fails does not stop the next one', async () => {
+    const { f, deps, runId: one, after, sent } = await holdingDay()
+    const two = await addIbRun(f, 'TQQQ', 'T2')
+    await ibFill(f, two, 'buy', 10, 100_000n, IB_PREV)
+    await runIbMorning(deps, { kind: 'early' })
+    await record(f, 2)
+    const forDates = f.repos.ibDayPlanRepo.forDates.bind(f.repos.ibDayPlanRepo)
+    f.repos.ibDayPlanRepo.forDates = async (id, days) => { if (id === one) throw new Error('db down'); return forDates(id, days) }
+    expect([...await cancelForSplit(after, SPLIT, 'a recorded split')]).toEqual([two])
+    expect(cancels(sent)).toHaveLength(1)
   })
 
   test('no plain notice follows a cancel', async () => {

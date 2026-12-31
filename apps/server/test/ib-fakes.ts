@@ -227,7 +227,9 @@ export function makeIbFakes(opts: {
     logs.push({ ...row, delivery: row.delivery ?? null, parts: row.parts ?? null, id, createdAt: at === undefined ? FAKE_CREATED_AT : new Date(at * 1000).toISOString().slice(0, 19).replace('T', ' ') })
     return id
   }
-  const { ibDayPlanRepo, ibDayCancelRepo, plans, cancels, unplanned } = makeIbPlanFake({ logs, addLog, sentAtOf })
+  const { ibDayPlanRepo, ibDayCancelRepo, plans, cancels, unplanned } = makeIbPlanFake({
+    logs, addLog, sentAtOf, runs, holds, repos: () => ({ ibRunRepo, ibHoldRepo, ibDayLogRepo }),
+  })
   const ibDayLogRepo = {
     async insert(row: NewIbDayLog) { return addLog(row) },
     async unplanned() { return unplanned() },

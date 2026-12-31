@@ -5,6 +5,7 @@ import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { IbPassKind } from '../domain/ib/session-close'
 import { noticeChangedRuns } from '../wire/ib-books-notices'
+import { repeatOwedCancels } from '../wire/ib-day-cancel'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { storePassPrices } from '../wire/ib-price-today'
 import { fetchCloseOutcome, type CloseOutcome } from './close'
@@ -48,6 +49,8 @@ export function runIbMorning(deps: DayDeps, opts: { kind: IbPassKind }): Promise
 async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise<IbMorningResult> {
   const today = deps.today()
   if (!isTradingDay(today)) return 'closed'
+  // Before the runs are listed: a hold done now changes a run's status.
+  await repeatOwedCancels(deps.repos, today)
   const counts: Counts = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
   let runs: IbRunRow[]
   try {

@@ -89,9 +89,8 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     if (!paused) return 'nothing'
     const { run } = paused
     const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose, lastDate: prev, lastClose }
-    await sendHoldMessage(repos.ibDayLogRepo, paused.logged, deps.allowedChatIds.length, async () => ({
-      res: await notifyDay(deps, run.id, renderIbSplitHold(view, langOf(deps.digestLang)), 'ib-split'), saysCancel: false,
-    }))
+    await sendHoldMessage({ repos, allowedChats: deps.allowedChatIds.length, runId: run.id, day: today }, paused.logged, (sent) =>
+      notifyDay(deps, run.id, renderIbSplitHold({ ...view, sent }, langOf(deps.digestLang)), 'ib-split'))
     return 'paused'
   }
   if (lastClose === null) return afterWaiting(await skippedDay(deps, listed.id, today, 'no-data', pass.retried))

@@ -172,6 +172,10 @@ export const IB_CATALOG = {
     ko: '⚠️ {name}  {ticker} — 오늘 가격이 직전 종가에서 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
   },
   'ib-split-premarket': { en: 'Last close {lastDate} {lastClose}, today\'s price {date} {price}.', ko: '직전 종가 {lastDate} {lastClose}, 오늘 가격 {date} {price}.' },
+  'ib-split-cancel-list': {
+    en: 'Cancel these orders at your broker:',
+    ko: '증권사에서 다음 주문을 취소하세요:',
+  },
   'ib-split-sent-cancel': {
     en: 'The orders sent today at {time} New York were computed on the old share count: cancel them at your broker.',
     ko: '오늘 뉴욕 시간 {time}에 보낸 주문은 이전 보유 수량으로 계산되었습니다. 증권사에서 취소하세요.',

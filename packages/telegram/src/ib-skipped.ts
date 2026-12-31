@@ -2,16 +2,16 @@ import { t, type Lang, type MsgKey } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { chunk } from './ib-format'
 import type { IbSplitHoldView } from './ib-views'
-import { px } from './ib-words'
+import { orderLine, px } from './ib-words'
 
 /** The hold has two triggers: only with both closes known did prices move like a split; otherwise no close is stored for the two days. */
 export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
+  const cancel = sentLines(v, lang)
   if (v.trigger === 'premarket') {
     const { prevDate, prevClose, lastDate, lastClose } = v
     const line = prevDate !== null && prevClose !== null && lastDate !== null && lastClose !== null
       ? [t('ib-split-premarket', lang, { lastDate: prevDate, lastClose: px(prevClose), date: lastDate, price: px(lastClose) })]
       : []
-    const cancel = v.sentAt ? [t('ib-split-sent-cancel', lang, { time: v.sentAt })] : []
     return [t('ib-split-head-premarket', lang, { name: v.name, ticker: v.ticker }), ...line, ...cancel, t('ib-split-answer', lang)].join('\n')
   }
   const { prevDate, prevClose, lastDate, lastClose } = v
@@ -20,7 +20,15 @@ export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
   const closes: string[] = moved
     ? prevDate !== null && lastDate !== null ? [t('ib-split-closes', lang, { prevDate, prevClose: px(prevClose), lastDate, lastClose: px(lastClose) })] : []
     : [prevDate !== null && lastDate !== null ? t('ib-split-nobars', lang, { prevDate, lastDate }) : t('ib-split-nobars-nodates', lang)]
-  return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), ...closes, t('ib-split-answer', lang)].join('\n')
+  return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), ...closes, ...cancel, t('ib-split-answer', lang)].join('\n')
+}
+
+function sentLines({ sent }: IbSplitHoldView, lang: Lang): string[] {
+  if (!sent) return []
+  const list = sent.orders === null
+    ? [t('ib-day-cancelled-unreadable', lang)]
+    : [t('ib-split-cancel-list', lang), ...sent.orders.map((o) => orderLine(o, lang))]
+  return [t('ib-split-sent-cancel', lang, { time: sent.time }), ...list]
 }
 
 export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'no-price'

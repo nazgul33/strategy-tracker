@@ -1,5 +1,7 @@
+import { isDayHoldOf } from '../src/domain/ib/load'
 import type {
-  IbDayCancelRepo, IbDayCancelRow, IbDayLogRow, IbDayNoticeKind, IbDayNoticeRepo, IbDayPartFull, IbDayPartRow, IbDayPlanRepo, NewIbDayLog, NewIbDayPart,
+  IbCancelWrite, IbDayCancelRepo, IbDayCancelRow, IbDayLogRepo, IbDayLogRow, IbDayNoticeKind, IbDayNoticeRepo, IbDayPartFull, IbDayPartRow,
+  IbDayPlanRepo, IbHoldRepo, IbHoldRow, IbRunRepo, IbRunRow, NewIbDayLog, NewIbDayPart,
 } from '../src/domain/ib/repo-types'
 
 export function makeIbNoticeFake() {
@@ -22,7 +24,11 @@ export function makeIbNoticeFake() {
 const byDayThenPart = (a: IbDayPartFull, b: IbDayPartFull) => (a.tradeDate !== b.tradeDate ? (a.tradeDate < b.tradeDate ? -1 : 1) : a.part === b.part ? 0 : a.part === 'limit' ? -1 : 1)
 
 /** The day plan and its cancel marks, with the rules of `repos-ib-plan.ts`; `addLog` writes into the fake's own day log. */
-export function makeIbPlanFake(store: { logs: IbDayLogRow[]; addLog: (row: NewIbDayLog) => number; sentAtOf: (row: IbDayLogRow) => number }) {
+export function makeIbPlanFake(store: {
+  logs: IbDayLogRow[]; addLog: (row: NewIbDayLog) => number; sentAtOf: (row: IbDayLogRow) => number
+  runs: IbRunRow[]; holds: IbHoldRow[]
+  repos: () => { ibRunRepo: Pick<IbRunRepo, 'updateStatus'>; ibHoldRepo: Pick<IbHoldRepo, 'insert'>; ibDayLogRepo: Pick<IbDayLogRepo, 'insert'> }
+}) {
   const plans: IbDayPartFull[] = []
   const cancels: (IbDayCancelRow & { runId: number })[] = []
   let lastId = 0
@@ -71,6 +77,33 @@ export function makeIbPlanFake(store: { logs: IbDayLogRow[]; addLog: (row: NewIb
       if (markOf(runId, day)) return false
       cancels.push({ runId, tradeDate: day, by: { ...by } })
       return true
+    },
+    // One transaction, as the database has it. It writes through the repository objects, so that a test can make one write fail, and it
+    // refuses the row kind and the date that the columns refuse.
+    async cancel({ runId, tradeDate: day, by, row, dayHoldTo, pause }: IbCancelWrite) {
+      const { ibRunRepo, ibHoldRepo, ibDayLogRepo } = store.repos()
+      const run = store.runs.find((r) => r.id === runId)
+      const kept = { holds: store.holds.length, logs: store.logs.length, cancels: cancels.length, status: run?.status, holdReason: run?.holdReason }
+      try {
+        if (pause !== undefined) {
+          await ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
+          await ibHoldRepo.insert({ runId, fromDate: day, toDate: null, reason: 'split-suspected', ...pause })
+        }
+        if (row === null) return null
+        if (!markOf(runId, day)) await ibDayCancelRepo.put(runId, day, by)
+        else if (store.logs.some((r) => r.runId === runId && r.tradeDate === day && r.kind === 'cancelled')) return null
+        if (!['morning', 'resend', 'provisional', 'skipped', 'paused', 'changed', 'cancelled'].includes(row.kind)) throw new Error(`ib day log kind '${row.kind}' is refused`)
+        const logId = await ibDayLogRepo.insert(row)
+        if (!/^\d{4}-\d\d-\d\d$/.test(dayHoldTo)) throw new Error(`date '${dayHoldTo}' is refused`)
+        if (!store.holds.some((x) => x.runId === runId && isDayHoldOf(x, day))) await ibHoldRepo.insert({ runId, fromDate: day, toDate: dayHoldTo, reason: 'no-data' })
+        return logId
+      } catch (e) {
+        store.holds.length = kept.holds
+        store.logs.length = kept.logs
+        cancels.length = kept.cancels
+        if (run) Object.assign(run, { status: kept.status, holdReason: kept.holdReason })
+        throw e
+      }
     },
   } satisfies IbDayCancelRepo
 

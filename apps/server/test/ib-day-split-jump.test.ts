@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { renderIbDayCancelled } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
+import { storedDaysOf } from '../src/domain/ib/day-plan'
 import { holdSplitJumps } from '../src/wire/ib-split-jump'
 import { storePassPrices } from '../src/wire/ib-price-today'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput } from './ib-day-fixture'
@@ -59,9 +61,13 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     expect(s.f.ib.cancels).toEqual([{ runId: s.runId, tradeDate: IB_TODAY, by: { cause: 'split', splitOn: IB_TODAY } }])
     expect(s.sent).toHaveLength(1)
     const lines = s.sent[0]!.split('\n')
-    expect(lines).toHaveLength(4)
     expect(lines[2]).toBe(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    expect(lines[3]).toBe(t('ib-split-answer', 'en'))
+    expect(lines[3]).toBe(t('ib-split-cancel-list', 'en'))
+    const stored = storedDaysOf(await s.f.repos.ibDayPlanRepo.forDates(s.runId, [IB_TODAY]))[0]!.orders!
+    expect(stored.length).toBeGreaterThan(0)
+    const cancel = renderIbDayCancelled({ name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, by: { cause: 'jump' }, orders: stored.map((o) => ({ ...o, remarks: [...o.remarks] })) }, 'en')
+    expect(lines.slice(4, -1)).toEqual(cancel.split('\n').slice(1, -1))
+    expect(lines.at(-1)).toBe(t('ib-split-answer', 'en'))
     expect(await s.pass('06:00')).toEqual(NONE)
     expect(s.sent).toHaveLength(1)
   })

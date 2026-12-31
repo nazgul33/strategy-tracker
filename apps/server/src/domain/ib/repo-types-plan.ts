@@ -1,4 +1,5 @@
 import type { ISODate } from '@st/core'
+import type { IbHoldEvidence } from './repo-types'
 import type { NewIbDayLog } from './repo-types-log'
 
 export type IbPlanPartName = 'limit' | 'close'
@@ -30,9 +31,25 @@ export interface IbDayPlanRepo {
 /** Why the day's sent orders are void: a split of `splitOn`, or the owner's own pause (decision 17). */
 export type IbCancelBy = { cause: 'split'; splitOn: ISODate } | { cause: 'pause' }
 export interface IbDayCancelRow { tradeDate: ISODate; by: IbCancelBy }
+/** What a cancel writes at once (`IbDayCancelRepo.cancel`). */
+export interface IbCancelWrite {
+  runId: number; tradeDate: ISODate; by: IbCancelBy
+  /** The `cancelled` row; null when the day has nothing fixed, and then no mark, row or day hold is written. */
+  row: NewIbDayLog | null
+  /** The end of the day hold that starts on `tradeDate`. */
+  dayHoldTo: ISODate
+  /** With it the run is also paused `split-suspected`, with an open hold from `tradeDate` carrying this evidence. */
+  pause?: IbHoldEvidence
+}
 export interface IbDayCancelRepo {
   listFrom(runId: number, from: ISODate): Promise<IbDayCancelRow[]>
   get(runId: number, day: ISODate): Promise<IbDayCancelRow | null>
   /** False when the day has its mark already: the first cause stands. */
   put(runId: number, day: ISODate, by: IbCancelBy): Promise<boolean>
+  /**
+   * One transaction, all or nothing: the pause (when given), and the day's mark, its `cancelled` row and its day hold. A mark that is there is
+   * kept (the first cause stands); the row is written only while the day has no `cancelled` row, and the day hold with it unless there is one.
+   * Answers the row's id, null when no row was written. Only on the top-level repositories, never inside an open transaction.
+   */
+  cancel(write: IbCancelWrite): Promise<number | null>
 }

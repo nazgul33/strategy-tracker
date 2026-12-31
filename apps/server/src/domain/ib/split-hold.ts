@@ -46,9 +46,10 @@ export async function logPaused(repos: IbLoadRepos, run: IbRunRow, today: ISODat
 }
 
 /**
- * Pauses the run for a suspected split: status, an open hold from today with the evidence, a paused log row. With orders fixed for today the day
- * is cancelled in the same lock section (`markCancelledLocked`), so that no run stays paused with orders nobody was told to cancel. Null when the
- * run is not active any more; else the run as it was and what the cancel logged (null: nothing was cancelled), whose send turn the caller ends.
+ * Pauses the run for a suspected split: status, an open hold from today with the evidence, a paused log row. Status and hold are written in one
+ * write with the cancel of the orders fixed for today (`markCancelledLocked`), so that no run is paused with orders nobody is told to cancel.
+ * Null when the run is not active any more; else the run as it was and what the cancel logged (null: nothing was cancelled), whose send turn
+ * the caller ends.
  */
 export function pauseForSplit(
   repos: IbLoadRepos, id: number, today: ISODate, evidence: IbHoldEvidence,
@@ -56,14 +57,12 @@ export function pauseForSplit(
   return withRunLock(id, async () => {
     const run = await repos.ibRunRepo.get(id)
     if (!run || run.status !== 'active') return null
-    await repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-    await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: null, reason: 'split-suspected', ...evidence })
-    const logged = await markCancelledLocked(repos, id, today, { cause: 'split', splitOn: today })
+    const logged = await markCancelledLocked(repos, id, today, { cause: 'split', splitOn: today }, evidence)
     try {
       await logPaused(repos, { ...run, status: 'paused', holdReason: 'split-suspected' }, today)
     } catch (e) {
       // No sender gets the turn: it is let go, and the row is left for the passes.
-      if (logged !== null) {
+      if (logged?.turn) {
         logged.turn.done()
         await repos.ibDayLogRepo.setDelivery(logged.logId, 'none')
       }

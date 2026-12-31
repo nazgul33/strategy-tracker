@@ -1,6 +1,8 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
+import { createApp } from '../src/http/app'
 import { logStoredDay } from '../src/wire/ib-stored-send'
+import { json, loginAs, makeDeps } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertSentDay, stateOfDay } from './ib-plan-fixture'
 import { order } from './ib-assumed-fixture'
@@ -8,6 +10,29 @@ import { order } from './ib-assumed-fixture'
 const TAKE_PROFIT = order('sell', 'limit', 'take-profit', 115_000n, 8)
 
 describe('logStoredDay', () => {
+  test('the Resend route stamps its row with the moment of the insert, not the request\'s', async () => {
+    const d = await fixedDay()
+    const first = Date.parse(`${IB_TODAY}T15:00:00Z`)
+    const readings: number[] = []
+    let ticking = false
+    // A clock that moves 7 seconds a reading once the orders are asked for.
+    const now = () => {
+      if (!ticking) return new Date(first)
+      const ms = first + 7000 * readings.length
+      readings.push(ms / 1000)
+      return new Date(ms)
+    }
+    const app = createApp({ ...makeDeps(d.f), now, today: () => IB_TODAY })
+    const auth = await loginAs(app)
+    ticking = true
+    const res = await app.request(`/api/ib/runs/${d.runId}/resend`, { method: 'POST', headers: { ...json, ...auth } })
+    expect(res.status).toBe(200)
+    const row = (await d.f.repos.ibDayLogRepo.listSent(d.runId, IB_TODAY)).at(-1)!
+    expect(readings.length).toBeGreaterThan(1)
+    expect(row.sentAt).toBeGreaterThan(readings[0]!)
+    expect(readings).toContain(row.sentAt)
+  })
+
   test('Resend sends the words of the first message again, whatever the books say now', async () => {
     const { f, runId, run, plans, sent } = await fixedDay()
     await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)

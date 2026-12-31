@@ -20,7 +20,7 @@ afterEach(() => restore())
 /** The mark, its row, told: the state a day is in once the owner has the cancel message. */
 async function cancelled(d: Awaited<ReturnType<typeof holdingDay>>) {
   const logged = (await markCancelled(d.f.repos, d.runId, IB_TODAY, BY))!
-  logged.turn.done()
+  logged.turn!.done()
   await d.f.repos.ibDayLogRepo.setDelivery(logged.logId, 'telegram')
 }
 

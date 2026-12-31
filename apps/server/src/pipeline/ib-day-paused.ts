@@ -38,9 +38,8 @@ export async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): P
 export async function holdForJump(deps: DayDeps, id: number, today: ISODate, block: Extract<IbSplitBlock, { kind: 'jump' }>): Promise<IbOutcome> {
   const held = await pauseForJump(deps.repos, id, today, block)
   if (!held) return 'nothing'
-  await sendHoldMessage(deps.repos.ibDayLogRepo, held.logged, deps.allowedChatIds.length, async () => ({
-    res: await notifyDay(deps, id, renderIbSplitHold(held.view, langOf(deps.digestLang)), 'ib-split'), saysCancel: false,
-  }))
+  await sendHoldMessage({ repos: deps.repos, allowedChats: deps.allowedChatIds.length, runId: id, day: today }, held.logged, (sent) =>
+    notifyDay(deps, id, renderIbSplitHold({ ...held.view, sent }, langOf(deps.digestLang)), 'ib-split'))
   return 'paused'
 }
 
