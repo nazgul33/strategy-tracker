@@ -23,7 +23,7 @@ An Infinite Buying run is *blocked by an expected split* when the split calendar
 
 ## Nothing sends orders while blocked
 Every path that sends orders reads the plan with `expectedSplitFor`'s answer set (the 04:30 job and the waiting orders' sender through `readDay` in `fixDayLocked`, the others through `readForPlan`: `readLocked`, `expectedSplitFor`, the day's stored reference and the split block, see [the plan's split block](split-holds.md#the-plans-split-block)), so while the plan is blocked none of them plans or sends new orders ("Resend" plans nothing and is not held back: [it repeats the stored orders](day-plan.md#resend-repeats-the-stored-orders)):
-- `resendIfChanged` (the candle steps, the start-up check and an amended split) answers null;
+- `resendIfChanged` (an amended split) answers null;
 - the 04:30 job plans nothing ([below](#the-0430-job-waits));
 - the run page shows the block line in place of the orders, with no "Resend" button, and `ib.ordersSentBefore` when orders were sent for the day (`IbOrdersPanel`).
 

@@ -1,5 +1,5 @@
 import { defaultIbSettings, type IbOrder } from '@st/strategies/infinite-buying'
-import { resendAfterCandles } from '../src/wire/ib-after-candles'
+import { noticeAfterCandles } from '../src/wire/ib-after-candles'
 import { A_COST_PPM, A_START, A_TICKER, DAY_ORDERS, assumedRun } from './ib-assumed-fixture'
 import { candlesKit, nyAt, stamp } from './ib-candles-fixture'
 import { fixSent } from './ib-plan-fixture'
@@ -44,7 +44,7 @@ export async function setup(o: { tuesday?: IbOrder[]; ref?: boolean } = {}) {
     row.createdAt = stamp(nyAt(WED, '04:30'))
     return logged
   }
-  const step = (gained: Record<string, string[]> = { [A_TICKER]: [TUE] }, current?: () => boolean) => resendAfterCandles(day.deps, gained, current)
+  const step = (gained: Record<string, string[]> = { [A_TICKER]: [TUE] }, current?: () => boolean) => noticeAfterCandles(day.deps, gained, current)
   const rows = () => f.ib.logs.filter((r) => r.runId === runId).map((r) => [r.kind, r.tradeDate])
   return { ...k, ...day, runId, clock, at, messages, sendMorning, step, rows }
 }

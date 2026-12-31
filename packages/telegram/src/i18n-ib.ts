@@ -104,10 +104,6 @@ export const IB_CATALOG = {
     en: '{name}  {ticker} — No orders yet today ({date}): the cycle looks finished, but the close of {day} is not stored yet. "Edit and book" on the run page can settle that day now; "Filled as assumed" can once its close is stored. The next cycle\'s orders go out once the day is settled or its close is stored.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않았습니다. 런 페이지의 "수정 후 기록"으로 그날을 지금 확정할 수 있고, "가정대로 체결"은 종가가 저장된 뒤에 사용할 수 있습니다. 다음 사이클의 주문은 그날이 확정되거나 종가가 저장되면 나갑니다.',
   },
-  'ib-waiting-after-candles': {
-    en: '{name}  {ticker} — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for {date} were made before that and belong to the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.',
-    ko: '{name}  {ticker} — 이전 날짜의 새 가격 데이터로 보면 사이클이 끝났을 수 있습니다: 가정한 익절이 마지막 주식을 매도했습니다. {date}에 보낸 주문은 그 이전에 만들어졌고 끝난 것으로 보이는 사이클에 속합니다. 익절이 체결되었다면 증권사에서 그 주문을 취소하세요. 런 페이지에서 체결 여부를 가정하고 있는 날을 확정하면 다음 사이클이 시작됩니다. 익절이 체결되지 않았다면 그곳의 "수정 후 기록"을 사용하세요.',
-  },
   'ib-skipped-split-pending': {
     en: '{name}  {ticker} — No orders yet today ({date}): the provider reports a split, but the price history could not be refreshed. The orders go out by themselves once the split is recorded.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 가격 제공처가 분할을 보고했지만 저장된 가격을 새로 받지 못했습니다. 분할이 기록되면 주문이 자동으로 나갑니다.',

@@ -14,15 +14,15 @@ afterEach(() => { errors.mockRestore(); logs.mockRestore() })
 type Setup = Awaited<ReturnType<typeof servedAndSkipped>>
 
 /** The sender again and a later pass: no message and no row more. */
-async function nothingMore({ s, b, sender }: Setup) {
+async function nothingMore({ s, b, sender }: Setup, hhmm = '10:00') {
   const before = { sent: s.sent.length, a: s.kinds(), b: s.kinds(b) }
   expect(await sendWaitingOrders(sender, 'TQQQ')).toEqual(new Set())
-  await s.pass('10:00', true)
+  await s.pass(hhmm, true)
   expect({ sent: s.sent.length, a: s.kinds(), b: s.kinds(b) }).toEqual(before)
 }
 
 describe('two runs on one ticker: the waiting orders\' sender stores the price after a dismissal', () => {
-  test.each(['05:10', '09:30'])('at %s: B gets its orders once; A gets nothing by itself and reads differs', async (hhmm) => {
+  test.each(['05:10', '09:30'])('at %s: B gets its orders once; A is sent no orders, the next pass tells it once that they differ', async (hhmm) => {
     const runs = await servedAndSkipped()
     const { s, b, dismiss } = runs
     expect(s.kinds()).toEqual(['morning'])
@@ -35,7 +35,11 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     expect(replaced(s.sent[1]!)).toBe(false)
     expect(s.sent[1]).toContain('T2  TQQQ')
     expect(await s.sentNow()).toBe('differs')
-    await nothingMore(runs)
+    await s.pass('10:00', true)
+    expect(s.kinds()).toEqual(['morning', 'changed'])
+    expect(s.sent).toHaveLength(3)
+    expect(s.sent[2]).toContain('no longer match the books')
+    await nothingMore(runs, '10:30')
   })
 
   test('a jump price: A is paused with the cancel line and no replacement; B, with no shares, gets its orders', async () => {

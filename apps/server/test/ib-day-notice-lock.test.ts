@@ -29,7 +29,7 @@ function probePut(repo: IbDayNoticeRepo): boolean[] {
   return held
 }
 
-test('the settle-waiting mark is written under the run lock (#251.7)', async () => {
+test('the books-changed mark is claimed under the run lock (#251.7)', async () => {
   const t = await setup({ tuesday: [order('sell', 'limit', 'take-profit', TP_PRICE, 100)] })
   await t.sentAt(WED, '04:30', [order('buy', 'loc', 'main', 310_000n, 12)])
   t.candle('2026-12-08', '17:30', 'post', REACHED)

@@ -4,6 +4,7 @@ import { normTicker } from '../db/repos-bars'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { IbPassKind } from '../domain/ib/session-close'
+import { noticeChangedRuns } from '../wire/ib-books-notices'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { storePassPrices } from '../wire/ib-price-today'
 import { fetchCloseOutcome, type CloseOutcome } from './close'
@@ -36,7 +37,8 @@ export type IbMorningResult = 'closed' | 'idle' | 'over' | 'market-closed' | Cou
  * The first pass that finds a run blocked writes its skipped day (one row, a day hold for the reasons that hold the day, one message); later
  * passes count it `waiting` and write nothing (`failed` is an error or a run unblocked twice). A `retry` or `final` pass (from 07:00) serves only the runs not served yet (`servedToday`),
  * asks the provider only for their tickers, and answers `idle` with none left; `early` passes (04:30, 05:00, 06:00) list every run.
- * The `final` pass, after serving, sends `ib-unsent-final` to each run still holding its day (`unsentAtFinal`). A run's error message and the
+ * The `final` pass, after serving, sends `ib-unsent-final` to each run still holding its day (`unsentAtFinal`). Last, every pass that serves or
+ * finds every run served raises the plain notice (`noticeChangedRuns`), for one that reached no chat before. A run's error message and the
  * list's go once a day (`noticeOnce`); every failure is logged.
  */
 export function runIbMorning(deps: DayDeps, opts: { kind: IbPassKind }): Promise<IbMorningResult> {
@@ -62,6 +64,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
     for (const run of runs) if (!(await servedOrUnknown(deps, run, today))) open.push(run)
     if (open.length === 0) {
       if (opts.kind === 'final') await unsentAtFinal(deps, listed, today)
+      await noticeChangedRuns(deps, listed)
       return 'idle'
     }
     runs = open
@@ -79,6 +82,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
     if (outcome !== 'nothing') counts[outcome]++
   }
   if (opts.kind === 'final') await unsentAtFinal(deps, listed, today)
+  await noticeChangedRuns(deps, listed)
   return counts
 }
 

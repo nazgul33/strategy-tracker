@@ -3,7 +3,7 @@ import type { BarSize } from '@st/market-data/intraday'
 import { simBarTickers } from '../domain/bar-tickers'
 import type { BarSource, PriceBarRepo } from '../domain/repo-types'
 import type { CollectDeps, CollectOutcome, CollectRange } from '../market/price-bars'
-import { resendAfterCandles } from '../wire/ib-after-candles'
+import { noticeAfterCandles } from '../wire/ib-after-candles'
 import { notifyIbTakeProfit } from '../wire/ib-take-profit-notice'
 import { notifyPriceBars } from '../wire/price-bars-notice'
 import { notifySplitDecisions } from '../wire/split-decisions-notice'
@@ -26,7 +26,7 @@ export interface PriceBarsDeps {
   settings: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
   /** The step after the collector's messages (`notifyIbTakeProfit` when absent); a test injects another to see what a failing one changes. `stillCurrent`: false once the job run was taken over. */
   takeProfit?: (deps: DayDeps, stillCurrent: () => boolean) => Promise<number>
-  /** The step after that one, with the past days that gained candles in the run (`resendAfterCandles` when absent); injected like `takeProfit`. */
+  /** The step after that one, with the past days that gained candles in the run (`noticeAfterCandles` when absent); injected like `takeProfit`. */
   afterCandles?: (deps: DayDeps, gained: Record<string, ISODate[]>, stillCurrent: () => boolean) => Promise<number>
 }
 
@@ -177,11 +177,11 @@ async function tellTakeProfits(deps: DayDeps, current: () => boolean): Promise<v
   }
 }
 
-// The step after that one: the orders of the day sent again when a past day that gained candles moved them. Caught like the one before it
-// (`resendAfterCandles` never throws itself; a seam that does is logged under the step's own prefix).
+// The step after that one: the plain notice when a past day that gained candles moved the books. Caught like the one before it
+// (`noticeAfterCandles` never throws itself; a seam that does is logged under the step's own prefix).
 async function sendAfterCandles(deps: DayDeps, gained: Record<string, ISODate[]>, current: () => boolean): Promise<void> {
   try {
-    await (deps.priceBars?.afterCandles ?? resendAfterCandles)(deps, gained, current)
+    await (deps.priceBars?.afterCandles ?? noticeAfterCandles)(deps, gained, current)
   } catch (e) {
     console.error('[ib-after-candles] step failed:', String(e))
   }
@@ -191,8 +191,8 @@ async function sendAfterCandles(deps: DayDeps, gained: Record<string, ISODate[]>
  * Collects the candles of every live ticker (active and paused runs of all three strategies) and of the owner's list, in that
  * order, one request at a time. No run lock, no change to any run or order; its only message is the once-a-day notice of
  * candles that fell behind or are not being stored (`notifyPriceBars`), the messages of newly opened decisions (`notifySplitDecisions`), the
- * line that tells once per run and day that a take-profit price was reached (`notifyIbTakeProfit`) and, last, the orders of the day sent
- * again when a past day that gained candles in this run moved them (`resendAfterCandles`, only where orders were sent for that day). Never throws; a ticker that
+ * line that tells once per run and day that a take-profit price was reached (`notifyIbTakeProfit`) and, last, the notice that the day's sent
+ * orders no longer match the books after a past day gained candles in this run (`noticeAfterCandles`). Never throws; a ticker that
  * goes wrong is logged and counted as failed, and the others go on. One run at a time: a call while one is going answers
  * 'busy', unless that run is more than 30 minutes old: it is then taken over (one error line, a new token), and the old run, if
  * it ever resumes, stops before its next ticker and before the notice. The crons call it at 34 minutes of the trading day;

@@ -18,16 +18,17 @@ async function nothingMore({ s, b }: TwoRuns, hhmm = '07:30') {
 }
 
 describe('two runs on one ticker: run A\'s orders out at 04:30, run B still open when a later pass stores the price', () => {
-  test.each(['07:00', '09:30'])('%s: B gets its orders once; A gets nothing by itself and reads differs', async (hhmm) => {
+  test.each(['07:00', '09:30'])('%s: B gets its orders once; A is sent no orders, is told once that they differ and reads differs', async (hhmm) => {
     const runs = await servedAndOpen()
     const { s, b } = runs
     s.price.value = 101_000n
     expect(await s.pass(hhmm, true)).toEqual({ ...NONE, sent: 1 })
-    expect(s.kinds()).toEqual(['morning'])
+    expect(s.kinds()).toEqual(['morning', 'changed'])
     expect(s.kinds(b)).toEqual(['morning'])
-    expect(s.sent).toHaveLength(1)
+    expect(s.sent).toHaveLength(2)
     expect(replaced(s.sent[0]!)).toBe(false)
     expect(s.sent[0]).toContain('T2  TQQQ')
+    expect(s.sent[1]).toContain('no longer match the books')
     expect(await s.sentNow()).toBe('differs')
     await nothingMore(runs, '10:00')
   })

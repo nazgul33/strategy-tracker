@@ -16,7 +16,7 @@ export type IbAfterWriteDeps = IbWaitingSendDeps
 /** `sent`: the write gave the day skipped today its first orders; `differ`: the orders sent no longer match the books. */
 export type IbOrdersAnswer = 'sent' | 'differ' | null
 
-const CHANGED = 'books-changed'
+export const BOOKS_CHANGED_MARK = 'books-changed'
 
 /** To every allowed chat. True when a chat got the whole notice, or, with no chat allowed, when its web copy was recorded. */
 async function tellChanged(run: IbRunRow, deps: IbAfterWriteDeps, { plan, cycleSeq, day }: IbDayChange): Promise<boolean> {
@@ -54,9 +54,9 @@ async function compareAndTell(run: IbRunRow, deps: IbAfterWriteDeps, opts: { sti
     const change = await withRunLock(run.id, async () => {
       const found = await dayChangeLocked(run, read)
       differs = found !== null
-      if (found === null || (await repos.ibDayNoticeRepo.has(run.id, found.day.tradeDate, CHANGED))) return null
+      if (found === null || (await repos.ibDayNoticeRepo.has(run.id, found.day.tradeDate, BOOKS_CHANGED_MARK))) return null
       if (opts.stillCurrent?.() === false) return null
-      await repos.ibDayNoticeRepo.put(run.id, found.day.tradeDate, CHANGED)
+      await repos.ibDayNoticeRepo.put(run.id, found.day.tradeDate, BOOKS_CHANGED_MARK)
       return found
     })
     if (change === null) return { differs, told: false }
@@ -67,7 +67,7 @@ async function compareAndTell(run: IbRunRow, deps: IbAfterWriteDeps, opts: { sti
     } finally {
       if (!told) {
         try {
-          await withRunLock(run.id, () => repos.ibDayNoticeRepo.remove(run.id, day.tradeDate, CHANGED))
+          await withRunLock(run.id, () => repos.ibDayNoticeRepo.remove(run.id, day.tradeDate, BOOKS_CHANGED_MARK))
         } catch (e) {
           console.error('[ib-orders-changed] mark not removed, the notice is not tried again for the day:', { runId: run.id, tradeDate: day.tradeDate }, String(e))
         }

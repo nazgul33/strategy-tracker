@@ -191,7 +191,9 @@ describe('an undelivered orders message is sent again by the passes', () => {
       await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)
       chats.down = false
       expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
-      expect(sent.at(-1)).toBe(firstText)
+      // the stored orders first, then the plain notice that the books moved since
+      expect(sent.at(-2)).toBe(firstText)
+      expect(sent.at(-1)).toContain('no longer match the books')
       expect(f.ib.plans).toHaveLength(2)
     } finally {
       restore()

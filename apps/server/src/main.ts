@@ -19,11 +19,11 @@ import { makeSplitRecorder } from './market/splits'
 import { crossCheckOncePerDay } from './pipeline/cross-check'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { runIbStartupPass } from './pipeline/ib-startup'
-import { runIbStartupResend } from './pipeline/ib-startup-resend'
 import { answerRefusal } from './pipeline/split-calendar-refusal'
 import { makeAfterSplitAnswer, makeSplitHoldStart } from './pipeline/split-hold-jobs'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
+import { clearUntoldBooksMarks } from './wire/ib-books-notices'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { drainReads, limitWithin, makeCaptureInflight } from './wire/capture-inflight'
 import { captureRouteDepsOf } from './wire/capture-deps'
@@ -77,6 +77,7 @@ async function main(): Promise<void> {
 
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
   const swept = await runBootSweeps(repos, new Date())
+  await clearUntoldBooksMarks(repos, new Date())
 
   // The one settings cache: every saved PUT refreshes it (`settingsSaved`), and `GET /api/settings` answers from it.
   const live = makeLiveSettings({
@@ -193,15 +194,8 @@ async function main(): Promise<void> {
   afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`), live.refresh)
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
-  // After it, whatever it answered or if it throws, the orders that changed while the server was down are sent again (neither should reject; a throw is logged).
   const logJob = (m: string): void => console.log(`[jobs] ${m}`)
-  void (async () => {
-    try {
-      await runIbStartupPass(dayDeps, logJob)
-    } finally {
-      await runIbStartupResend(dayDeps, logJob)
-    }
-  })().catch((e) => console.error('[main] IB start-up failed:', e))
+  void runIbStartupPass(dayDeps, logJob).catch((e) => console.error('[main] IB start-up failed:', e))
   broker.start()
 
   const app = createApp({

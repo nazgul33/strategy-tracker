@@ -71,7 +71,7 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     expect(await s.sentNow()).toBe('same')
   })
 
-  test('a run created at 04:45 on the ticker: the 05:00 pass stores the price and plans it on it, the served run is sent nothing', async () => {
+  test('a run created at 04:45 on the ticker: the 05:00 pass stores the price and plans it on it, the served run is sent no orders, only told that they differ', async () => {
     const s = await premarketSetup()
     await sentOnLastClose(s, s.runId)
     s.at('04:45')
@@ -80,10 +80,11 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     s.price.value = 101_000n
     expect(await s.pass('05:00')).toEqual({ ...NONE, sent: 1 })
     expect(s.preCalls.length - before).toBe(1)
-    expect(s.kinds(s.runId)).toEqual(['morning'])
+    expect(s.kinds(s.runId)).toEqual(['morning', 'changed'])
     expect(s.kinds(b)).toEqual(['morning'])
     expect(lastState(s.f, b).provisional).toBe(false)
-    expect(s.sent).toHaveLength(1)
+    expect(s.sent).toHaveLength(2)
+    expect(s.sent[1]).toContain('no longer match the books')
   })
 
   test('two tickers, a price for one only: that ticker\'s price is stored, the other\'s is not', async () => {

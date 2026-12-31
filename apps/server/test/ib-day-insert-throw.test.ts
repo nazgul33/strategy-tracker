@@ -87,7 +87,8 @@ describe('a throw between a row insert and its send turn writes none, so the nex
 
       s.hold.failing = false
       expect(await s.pass('retry', '10:30')).toEqual({ ...ZERO, sent: 1 })
-      expect(s.rows()).toEqual([['morning', 'telegram'], ['resend', 'none'], ['resend', 'telegram']])
+      // the books moved since the parts were fixed: the pass sends the stored orders, then the plain notice
+      expect(s.rows()).toEqual([['morning', 'telegram'], ['resend', 'none'], ['resend', 'telegram'], ['changed', null]])
     } finally {
       restore()
     }

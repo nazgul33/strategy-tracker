@@ -38,7 +38,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [morning-resend.md](morning-resend.md) | Changed orders, order day | `apps/server/src/domain/ib/resend.ts` |
 | [reference.md](reference.md) | The reference price | `apps/server/src/wire/ib-price-today.ts` |
 | [telegram.md](telegram.md) | Orders, reply | `packages/telegram/src/ib.ts` |
-| [telegram-gained.md](telegram-gained.md) | After gained candles | `apps/server/src/wire/ib-after-candles.ts` |
+| [telegram-gained.md](telegram-gained.md) | The notice after gained candles or closes | `apps/server/src/wire/ib-after-candles.ts` |
 | [telegram-days.md](telegram-days.md) | Day messages | `apps/server/src/pipeline/ib-day-skip.ts` |
 | [telegram-take-profit.md](telegram-take-profit.md) | The take-profit line | `apps/server/src/wire/ib-take-profit-notice.ts` |
 | [telegram-buttons.md](telegram-buttons.md) | The buttons | `apps/server/src/wire/ib-actions.ts` |

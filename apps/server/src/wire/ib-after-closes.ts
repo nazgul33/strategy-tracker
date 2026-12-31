@@ -2,7 +2,7 @@ import type { ISODate } from '@st/calendar'
 import { normTicker } from '../db/repos-bars'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { DayDeps } from '../pipeline/day'
-import { resendAfterCandles } from './ib-after-candles'
+import { noticeAfterCandles } from './ib-after-candles'
 import { withdrawTakeProfits } from './ib-take-profit-notice'
 
 export interface DailyChangedHook {
@@ -30,7 +30,7 @@ async function datesFrom(deps: DayDeps, mine: readonly IbRunRow[], dates: ISODat
   }
 }
 
-/** The run list of a step, read once for the withdrawals and the resend; undefined when it could not be read (the resend then reads it itself). */
+/** The run list of a step, read once for the withdrawals and the notice; undefined when it could not be read (the notice step then reads it itself). */
 async function withdrawFor(deps: DayDeps, ticker: string, dates: ISODate[]): Promise<{ runs: IbRunRow[]; dates: ISODate[] } | undefined> {
   const { ibRunRepo } = deps.repos
   if (!ibRunRepo) return undefined
@@ -58,7 +58,7 @@ async function withdrawFor(deps: DayDeps, ticker: string, dates: ISODate[]): Pro
 /**
  * The hook the daily price writers call (`onDailyChanged`): each call queues one step behind the earlier ones. A step first takes back the
  * told take-profits of the changed dates that the stored prices no longer show reached (`withdrawTakeProfits`, for every active or paused run
- * on the ticker), then serves the runs on the ticker whose orders sent for the order day the changed dates may move (`resendAfterCandles` with
+ * on the ticker), then serves the runs on the ticker whose orders sent for the order day the changed dates may move (`noticeAfterCandles` with
  * `daily`), both only on the dates from the earliest latest-cycle start of those runs (`datesFrom`). The writer never waits for a step and a step never throws: one that goes wrong is logged and the next runs.
  */
 export function makeDailyChangedHook(deps: DayDeps): DailyChangedHook {
@@ -68,7 +68,7 @@ export function makeDailyChangedHook(deps: DayDeps): DailyChangedHook {
       try {
         const read = await withdrawFor(deps, ticker, dates)
         const from = read?.dates ?? dates
-        if (from.length > 0) await resendAfterCandles(deps, { [ticker]: from }, () => true, { daily: true, runs: read?.runs })
+        if (from.length > 0) await noticeAfterCandles(deps, { [ticker]: from }, () => true, { daily: true, runs: read?.runs })
       } catch (e) {
         console.error('[ib-after-closes] step failed:', String(e))
       }

@@ -73,13 +73,3 @@ export function resendIfChanged(
   })
 }
 
-/**
- * The order day's plan when it waits to be settled (`unsettled`: the cycle looks ended on an assumption) while orders were sent for that day,
- * those orders being out at the broker; null for any other plan. Read inside the run lock, as `resendIfChanged` reads it.
- */
-export function unsettledWithSent(run: IbRunRow, deps: IbPlanDeps): Promise<IbPlanView | null> {
-  return withRunLock(run.id, async () => {
-    const read = await orderDayPlan(run, deps)
-    return read.plan.blocked === 'unsettled' && sentAgainst(read.parts, read.plan) !== 'none' ? read.plan : null
-  })
-}

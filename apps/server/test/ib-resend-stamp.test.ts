@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { resendIfChanged } from '../src/domain/ib/resend'
-import { resendAfterCandles } from '../src/wire/ib-after-candles'
-import { runIbMorning } from '../src/pipeline/ib-day'
 import { createApp } from '../src/http/app'
 import { json, loginAs, makeDeps, makeFakes } from './http-fakes'
-import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, ibRunInput, seedCloses, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 import { logStoredDay } from '../src/wire/ib-stored-send'
 import { fixSent } from './ib-plan-fixture'
@@ -91,28 +89,6 @@ describe('a resend row is stamped with the moment of its insert', () => {
       expect(readings.length).toBeGreaterThan(1)
       expect(row!.sentAt).toBeGreaterThan(readings[0]!)
       expect(readings).toContain(row!.sentAt)
-    } finally {
-      restore()
-    }
-  })
-
-  test('resendAfterCandles stamps the insert\'s moment, not the read\'s', async () => {
-    const restore = silence()
-    try {
-      const s = await ibDaySetup()
-      s.deps.now = () => new Date(`${IB_TODAY}T15:00:00Z`)
-      await seedCloses(s.f, 'TQQQ', [[IB_PREV, 100_000n]])
-      expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ sent: 1 })
-      await ibFill(s.f, s.runId, 'buy', 9, 100_000n, IB_PREV)
-      const first = Date.parse(`${IB_TODAY}T15:00:00Z`) + 1000
-      const readings: number[] = []
-      let n = 0
-      s.deps.now = () => { const ms = first + 7000 * n++; readings.push(ms / 1000); return new Date(ms) }
-      expect(await resendAfterCandles(s.deps, { TQQQ: [IB_PREV] })).toBe(1)
-      const rows = await s.f.repos.ibDayLogRepo.listSent(s.runId, IB_TODAY)
-      expect(rows).toHaveLength(2)
-      expect(rows[1]!.sentAt).toBeGreaterThan(readings[0]!)
-      expect(readings).toContain(rows[1]!.sentAt)
     } finally {
       restore()
     }

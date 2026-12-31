@@ -10,7 +10,7 @@ export { renderIbCycleEnds, renderIbCycleEndBlocked, type IbCycleEndView, type I
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 export { formatPct } from './ib-format'
 export type { IbOrderLine, IbOrdersEarly, IbOrdersView, IbSplitMismatchLine, IbSplitHoldView, IbStatusView } from './ib-views'
-export { renderIbSplitHold, renderIbSkipped, renderIbWaiting, renderIbUnsentFinal, renderIbWaitingAfterCandles } from './ib-skipped'
+export { renderIbSplitHold, renderIbSkipped, renderIbWaiting, renderIbUnsentFinal } from './ib-skipped'
 export type { IbSkipReason, IbExpectedSplitLine, IbSplitBlockLine } from './ib-skipped'
 export { renderIbStatus, renderIbPausedDay } from './ib-status'
 

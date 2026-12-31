@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { renderIbBooksChanged, renderIbWaitingAfterCandles, type IbAssumedDayLine } from '../src/ib'
+import { renderIbBooksChanged, renderIbWaiting, type IbAssumedDayLine } from '../src/ib'
 
 const DAY: IbAssumedDayLine = {
   date: '2026-12-08', close: 310_200n, high: 318_000n, flag: null,
@@ -25,7 +25,7 @@ describe('renderIbBooksChanged', () => {
 
   test('the assumed days follow as a waiting message words them', () => {
     const lines = renderIbBooksChanged({ ...v, ended: true, assumedDays: [DAY] }, 'en').join('\n').split('\n')
-    const waiting = renderIbWaitingAfterCandles({ ...v, runId: 1, assumedSplits: [], assumedDays: [DAY] }, 'en').join('\n').split('\n')
+    const waiting = renderIbWaiting({ ...v, runId: 1, assumedSplits: [], assumedDays: [DAY] }, 'en').join('\n').split('\n')
     expect(lines.slice(2)).toEqual(waiting.slice(1))
     expect(lines.length).toBeGreaterThan(2)
   })

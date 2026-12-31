@@ -65,13 +65,13 @@ stateDiagram-v2
   [*] --> none
   none --> final: price stored
   final --> diff: the books change after the orders were sent
-  diff --> final: a later send of changed orders
+  diff --> final: an amended split's changed orders
 ```
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | no row | row stored | the first insert of the day, first writer wins: a pass or the waiting orders' sender ([after a recorded split and other unblocking events](split-after.md#the-waiting-orders-sender)); never the last close ([who stores](reference.md#who-stores-the-reference-and-readings-that-never-store)) | `storeReference` |
-| row stored | orders sent | a `morning` row (the 04:30 job, the waiting orders' sender), or a `resend` row ("Resend", changed orders, the retry of an undelivered message) | `fixDayLocked`, `logPlan`, `logStoredDay` |
+| row stored | orders sent | a `morning` row (the 04:30 job, the waiting orders' sender), or a `resend` row ("Resend", the changed orders of an amended split, the retry of an undelivered message) | `fixDayLocked`, `logPlan`, `logStoredDay` |
 | row stored | run held | the price moved like a whole-number split on a run that holds shares ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps` |
 - Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`), `apps/server/src/wire/ib-price-today.ts` (`storePassPrices`, `serveStoredPrice`), `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/domain/ib/resend.ts` (`logPlan`), `apps/server/src/domain/ib/fix-day.ts` (`fixDayLocked`), `apps/server/src/wire/ib-stored-send.ts` (`logStoredDay`), `apps/server/src/domain/ib/view.ts` (`sentAgainst`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)
 
