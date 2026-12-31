@@ -97,7 +97,7 @@ describe('IbSettleUndo', () => {
     await h.clickId('ibSettleUndoButton');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Undo this settle?');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
-      'The 3 fills it booked are deleted and 2026-12-07, 2026-12-08 run on assumed fills again. If the orders of the order day change, they are sent again.',
+      'The 3 fills it booked are deleted and 2026-12-07, 2026-12-08 run on assumed fills again. Orders already sent for the order day stay as sent.',
     );
     await h.clickId('ibSettleUndoCancel');
     expect(h.dialogOpen()).toBe(false);

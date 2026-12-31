@@ -108,7 +108,7 @@ export async function sendChangedOrders(
       fresh.turn.done()
     }
   } catch (e) {
-    console.error('ib orders after a settle failed:', { runId: run.id }, String(e))
+    console.error('ib changed orders not sent:', { runId: run.id }, String(e))
     return null
   }
 }

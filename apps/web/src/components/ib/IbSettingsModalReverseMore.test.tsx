@@ -46,9 +46,9 @@ describe('IbSettingsModal reverse threshold, more', () => {
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
     const hold = holdNext('POST', '/api/ib/runs/5/settings');
-    await press('Enter reverse mode now and resend orders');
+    await press('Enter reverse mode now');
     const buttons = [...elementByTestId('ibReverseChoice').querySelectorAll('button')];
-    expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now and resend orders']);
+    expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now']);
     expect(buttons.map((b) => b.disabled)).toEqual([true, true, true]);
     expect(calls).toHaveLength(1);
     hold.release();
@@ -90,7 +90,7 @@ describe('IbSettingsModal reverse threshold, more', () => {
       'With the new settings, the plan for 2026-12-09 enters reverse mode (T is 10.000).',
     );
     const buttons = [...elementByTestId('ibReverseChoice').querySelectorAll('button')];
-    expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now and resend orders']);
+    expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now']);
     await press('Start from the next trading day');
     expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true, reverseFrom: 'next' });
   });

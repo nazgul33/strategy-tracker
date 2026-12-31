@@ -77,7 +77,7 @@ describe('the IB Pending tab on the two-sided view', () => {
     await h.clickId(`ibEditAndBook-${D07}`);
     await h.submit();
     expect(ids(/^(ibAssumedResult|ibSettleUndoLine|ibReview)$/)).toEqual(['ibAssumedResult', 'ibSettleUndoLine', 'ibReview']);
-    expect(text('ibAssumedResult')).toContain('The orders of today were sent to Telegram.');
+    expect(text('ibAssumedResult')).toContain('Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".');
   });
 
   it('a day with rows whose close is not stored yet says that booking a row other than a take-profit settles it now', async () => {
@@ -157,7 +157,7 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(query('ibPendingOrders')!.getAttribute('role')).toBe('status');
     tab.tab.press.answers = [{ days: [dayResult(D07, [D07], 'done', { booked: 1 })], ask: null, orders: 'sent' }];
     await confirmChecked();
-    expect(text('ibPendingOrders')).toBe('The orders of today were sent to Telegram.');
+    expect(text('ibPendingOrders')).toBe('Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".');
     // A press that sent nothing again says nothing, and drops what the press before it said.
     tab.tab.press.answers = [{ days: [dayResult(D07, [D07], 'done', { booked: 1 })], ask: null, orders: null }];
     await confirmChecked();

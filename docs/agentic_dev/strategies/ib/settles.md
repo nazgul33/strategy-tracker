@@ -27,7 +27,7 @@ The write itself is `settleByHandLocked(read, day, parsed, deps, accept?, delete
 
 On the web [the dialog lists the day's orders](web-pending.md#edit-and-book-lists-every-order-of-the-day) (`book`) with how likely each filled; the lines it sends are the fills the owner leaves.
 
-Each line's place follows the typed rule, its box included. The fills that answer a limit order of that day are stored before the others and those after the close last (`limitFirst`), as the assumption counts them; the day's orders are the day's as judged ([A day's orders as judged](assumed-candles.md#a-days-orders-as-judged)), or, where the day keeps no rows (`bad-log`, `old-cycle`, `no-close` and the day not counted yet), the newest sent row's, unjudged. The answer is 201 `{ ids, resent, delivered }`, `ids` the owner's own fills.
+Each line's place follows the typed rule, its box included. The fills that answer a limit order of that day are stored before the others and those after the close last (`limitFirst`), as the assumption counts them; the day's orders are the day's as judged ([A day's orders as judged](assumed-candles.md#a-days-orders-as-judged)), or, where the day keeps no rows (`bad-log`, `old-cycle`, `no-close` and the day not counted yet), the newest sent row's, unjudged. The answer is 201 `{ ids, orders }`, `ids` the owner's own fills.
 - Code: `apps/server/src/domain/ib/settle.ts` (`settleByHand`, `settleByHandLocked`, `limitFirst`), `apps/server/src/domain/ib/booking.ts` (`parseIbFill`, `checkEarlyLoss`), `apps/server/src/domain/ib/repo-types-settle.ts` (`IbDayChangedError`)
 - Tests: `apps/server/test/ib-settle-locked.test.ts`, `apps/server/test/http-ib-early-lost-confirm.test.ts`, `apps/server/test/http-ib-settle-by-hand.test.ts`, `apps/server/test/http-ib-settle-by-hand-order.test.ts`, `apps/server/test/http-ib-settle-by-hand-pending.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-07-ib-assumptions-design.md` (decision 2)
@@ -103,7 +103,6 @@ The Pending tab shows one line for `lastSettle` (`apps/web/src/components/ib/IbS
 - `ib_settled_days.how` also held `fill` and `capture` before migration `0038`, which turned them into `manual`: a `manual` mark with no `settle_id` need not come from "Edit and book".
 
 ## Known limits
-- A typed fill's change to the orders of a day already sent is not sent by itself: it goes out with the next send of changed orders for that day (for example the start-up check of the next start, decision 1 of the G6 design).
 - "Filled as assumed" books the assumption as it stands when it is pressed, which after a late candle can differ from what the message above it showed: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
 - No Undo of a settle older than the latest, of one made before migration `0038` or of one that ended its cycle, and no Telegram text speaks of the Undo: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
 - The Undo of a settle that deleted fills (`deleteIds`) brings the day back as assumed but not the deleted fills: the record keeps no copy of them, so the owner books them again by hand: `docs/superpowers/followups/2026-12-14-confirm-checked-followups.md`.

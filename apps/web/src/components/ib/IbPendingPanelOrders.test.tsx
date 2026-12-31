@@ -30,7 +30,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const SENT = 'The orders of today were sent to Telegram.';
+const SENT = 'Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".';
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], orders: null } as unknown };
 
 describe('IbPendingPanel after an "Edit and book"', () => {

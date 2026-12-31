@@ -211,7 +211,7 @@ describe('after a corrected ratio the changed orders are sent again', () => {
     try {
       const { s, second, amend, sentRows, hooks } = await sentOnTwoForOne({ secondRun: true })
       const real = hooks.send
-      // a failing send is caught and logged inside `sendChangedOrders` (`ib orders after a settle failed:`), not by `resendAfterAmendment`
+      // a failing send is caught and logged inside `sendChangedOrders` (`ib changed orders not sent:`), not by `resendAfterAmendment`
       const free = async (id: number) => Promise.race([withRunLock(id, async () => true), new Promise<boolean>((r) => setTimeout(() => r(false), 200))])
       const lockFree: boolean[] = []
       let calls = 0

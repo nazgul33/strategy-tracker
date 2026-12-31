@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { runIbMorning } from '../src/pipeline/ib-day'
+import { makeIbActions } from '../src/wire/ib-actions'
 import { afterWrite } from '../src/wire/ib-after-write'
 import { order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, seedCloses, silence } from './ib-day-fixture'
@@ -116,19 +117,93 @@ describe('the writes of the owner end in afterWrite', () => {
 
   test('a fill added, edited or deleted raises the notice; the answers do not change', async () => {
     const { f, runId, req, sent } = await fixedDay()
+    const held = f.ib.fills[0]!.id
     const fill = { side: 'buy', shares: 5, price: '9.00', filledOn: IB_PREV }
     const told = async () => {
-      await f.repos.ibDayNoticeRepo.remove(runId, IB_TODAY, 'books-changed')
-      return notices(sent).length
+      const count = notices(sent).length
+      await f.repos.ibDayNoticeRepo.remove(runId, IB_TODAY, 'books-changed') // once per run and day: cleared so that the next write is heard
+      return count
     }
     const added = await req('POST', `/api/ib/runs/${runId}/fills`, fill)
     expect(added).toEqual({ status: 201, body: { id: expect.any(Number) } })
     expect(await told()).toBe(1)
     expect(await req('PUT', `/api/ib/runs/${runId}/fills/${added.body.id}`, { ...fill, shares: 6 })).toEqual({ status: 204, body: null })
     expect(await told()).toBe(2)
-    await f.repos.ibRunRepo.get(runId)
-    expect(await req('DELETE', `/api/ib/runs/${runId}/fills/${added.body.id}`)).toEqual({ status: 204, body: null })
-    expect(notices(sent)).toHaveLength(2) // the books are as the orders were sent again
+    // The fill the orders were sent on goes: the books stay different from them.
+    expect(await req('DELETE', `/api/ib/runs/${runId}/fills/${held}`)).toEqual({ status: 204, body: null })
+    expect(await told()).toBe(3)
     expect(f.ib.plans).toHaveLength(2)
+  })
+
+  test('a cash correction raises the notice', async () => {
+    const { runId, req, sent } = await fixedDay({ held: false }) // cash is taken only before the cycle's first buy
+    expect((await req('POST', `/api/ib/runs/${runId}/corrections`, { kind: 'cash', amountCents: 1_000_000 })).status).toBe(201)
+    expect(notices(sent)).toHaveLength(1)
+  })
+
+  test('a correction deleted after the orders went out on it raises the notice', async () => {
+    const { f, deps, runId, req, sent } = await holdingDay({ premarket: 50_500n })
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
+    await seedCloses(f, 'TQQQ', [['2026-12-04', 50_000n], [IB_PREV, 50_000n]])
+    // "Fix shares and price" says 19 shares; taken back, the 20 of the split as recorded are assumed again.
+    const id = await f.repos.ibCorrectionRepo.insert({
+      runId, kind: 'manual', effectiveOn: IB_TODAY, ratioNum: null, ratioDen: null, shares: 19, avgPrice: 50_000n, amountCents: null, note: null,
+    })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
+    expect((await req('DELETE', `/api/ib/runs/${runId}/corrections/${id}`)).status).toBe(204)
+    expect(notices(sent)).toHaveLength(1)
+  })
+
+  test('a reverse change taken back raises the notice of books that no longer match', async () => {
+    const { f, runId, req, sent } = await fixedDay()
+    expect((await req('POST', `/api/ib/runs/${runId}/settings`, { reverseAboveTenths: 174, reverseFrom: 'next' })).status).toBe(204)
+    expect(notices(sent)).toEqual([])
+    // Booked behind the routes, so that nothing has told it yet.
+    await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)
+    const date = f.ib.reverseChanges[0]!.effectiveOn
+    expect((await req('DELETE', `/api/ib/runs/${runId}/reverse-changes/${date}`)).status).toBe(204)
+    expect(notices(sent)).toHaveLength(1)
+  })
+
+  test('a decided pair raises the notice', async () => {
+    const { f, deps, runId, req, sent } = await holdingDay({ held: false })
+    f.ib.cycles[0]!.startDate = '2026-12-01'
+    await ibFill(f, runId, 'buy', 15, 100_000n, '2026-12-02')
+    await seedCloses(f, 'TQQQ', [['2026-12-02', 100_000n], ['2026-12-03', 100_000n]])
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
+    await f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 })
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 2, denominator: 1 }, [])
+    expect((await req('POST', `/api/ib/runs/${runId}/splits/2026-12-03/merge`, { action: 'merge' })).status).toBe(204)
+    expect(notices(sent)).toHaveLength(1)
+  })
+
+  test('the Telegram split answer raises the notice after its reply', async () => {
+    const { f, deps, runId, sent } = await holdingDay({ premarket: 50_500n })
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
+    await seedCloses(f, 'TQQQ', [['2026-12-04', 50_000n], [IB_PREV, 50_000n]])
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
+    // Booked behind the routes: the answer "as assumed" itself changes no figure.
+    await ibFill(f, runId, 'buy', 5, 45_000n, IB_PREV)
+    const actions = makeIbActions({ repos: f.repos, allowedChatIds: deps.allowedChatIds, lang: 'en', today: deps.today, now: () => new Date(`${IB_TODAY}T14:40:00Z`), send: deps.send })
+    const before = sent.length
+    await actions.onIbAction('c1', `ib:s:${runId}:${IB_TODAY}`)
+    expect(f.ib.corrections).toMatchObject([{ kind: 'split' }])
+    expect(notices(sent.slice(before))).toHaveLength(1)
+    expect(sent.at(-1)).toContain(CHANGED)
+  })
+
+  test('first orders that reach no chat answer sent, and the run page reads undelivered', async () => {
+    const off = silence()
+    try {
+      const { f, deps, runId, run, after, at, req, chats } = await assumedRun([order('sell', 'loc', 'quarter', 95_000n, 10)])
+      await runIbMorning(deps, { kind: 'early' })
+      at('15:59')
+      await settleAsAssumed(run, IB_PREV, { repos: f.repos, now: nyNow(IB_TODAY, '15:59') }, { acceptCycleEnd: true })
+      chats.down = true
+      expect(await afterWrite(run, after, 'a settle')).toBe('sent')
+      expect((await req('GET', `/api/ib/runs/${runId}`)).body.undelivered).toBe(true)
+    } finally {
+      off()
+    }
   })
 })

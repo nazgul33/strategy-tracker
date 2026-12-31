@@ -109,7 +109,7 @@ describe('IbPendingPanel Undo', () => {
     await h.clickId('ibSettleUndoConfirm');
     expect([...byId('ibUndoDone')!.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
       'The settle was undone.',
-      'The orders of today were sent to Telegram.',
+      'Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".',
     ]);
   });
 

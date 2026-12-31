@@ -229,7 +229,7 @@ describe('IbRunPage Pending tab', () => {
 
     await h.click('Open Pending', byId('ibAssumedBanner')!);
     expect(byId('ibPendingPanel')).toBe(panel);
-    expect(byId('ibAssumedResult')!.textContent).toContain('The orders of today were sent to Telegram.');
+    expect(byId('ibAssumedResult')!.textContent).toContain('Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".');
     expect(detailGets).toBe(before);
     expect(byId('ibTab-pending')!.className).toContain('bg-primary');
   });

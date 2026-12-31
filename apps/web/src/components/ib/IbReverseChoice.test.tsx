@@ -60,26 +60,26 @@ describe('IbReverseChoice', () => {
   it('words the entering question with the three buttons', async () => {
     await mount(CHECK);
     expect(container.textContent).toContain('With 17.4, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
-    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now and resend orders']);
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now']);
   });
 
   it('words the leaving question and its button', async () => {
     await mount({ ...CHECK, flip: 'leaves', aboveTenths: 190 });
     expect(container.textContent).toContain('With 19.0, the plan for 2026-12-09 leaves reverse mode (T is 17.500).');
-    expect(byText('Leave reverse mode now and resend orders')).toBeDefined();
+    expect(byText('Leave reverse mode now')).toBeDefined();
   });
 
   it('without the next-day button when deferring would not avoid the flip (deferrable false or missing)', async () => {
     await mount({ ...CHECK, deferrable: false });
-    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Enter reverse mode now and resend orders']);
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Enter reverse mode now']);
     const { deferrable: _gone, ...old } = CHECK;
     await mount(old as IbSettingsCheckDto);
-    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Enter reverse mode now and resend orders']);
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Enter reverse mode now']);
   });
 
   it('each button calls its own handler', async () => {
     await mount(CHECK);
-    await act(async () => byText('Enter reverse mode now and resend orders').click());
+    await act(async () => byText('Enter reverse mode now').click());
     await act(async () => byText('Start from the next trading day').click());
     await act(async () => byText('Cancel').click());
     expect(log).toEqual(['now', 'next', 'cancel']);

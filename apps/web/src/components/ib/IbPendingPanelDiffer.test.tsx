@@ -36,7 +36,7 @@ afterAll(() => {
 });
 
 const DIFFER = 'The orders sent today no longer match the books. They stay as sent; changes apply from the next trading morning.';
-const SENT = 'The orders of today were sent to Telegram.';
+const SENT = 'Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".';
 const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
 const CHANGED = { orders: 'differ' };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], ...CHANGED } as unknown };
@@ -107,7 +107,7 @@ describe('IbSettingsModal and what the save did about the orders of today', () =
     modal.save.json = CHANGED;
     await modal.type('ibLadderRowsInput', '25');
     await modal.press('Save');
-    expect(modal.statusText()).toBe(`Settings saved. ${DIFFER}`);
+    expect(modal.statusText()).toBe('Settings saved. The orders sent today no longer match them and stay as sent. Splits, the accepted volatility range and the pool apply from the next cycle; the rest applies from the next trading morning.');
     modal.stop();
     modal.start();
     modal.save.json = { orders: 'sent' };
