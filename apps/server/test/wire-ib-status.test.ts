@@ -145,7 +145,7 @@ describe('IB blocks in /status', () => {
 
 describe('/status reads the stored day plan', () => {
   test('T and the mode come from today\'s stored part, and an unreadable one is no error', async () => {
-    const { f } = await fixedDay()
+    const { f, runId } = await fixedDay()
     expect((await ibStatusBlocks(f.repos, 'en', PLAN_DAY, PLAN_DAY))[0]).toContain('T: 1.000')
     f.ib.plans.forEach((p) => { p.stateJson = '{' })
     const errors = captureErrors()
@@ -156,7 +156,7 @@ describe('/status reads the stored day plan', () => {
     } finally {
       errors.restore()
     }
-    expect(errors.calls).toEqual([])
+    expect(errors.calls.map((c) => c.slice(0, 2))).toEqual([['ib status: the stored state cannot be read:', { runId }]])
   })
 })
 

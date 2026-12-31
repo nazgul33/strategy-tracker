@@ -15,8 +15,8 @@ export const IB_DAY_CATALOG = {
     ko: '이제 사이클이 끝난 것으로 보입니다: 오늘 보낸 주문은 끝난 사이클에 속합니다.',
   },
   'ib-orders-cancelled-split': {
-    en: 'The orders of {date} are void after a stock split: cancel them at your broker.',
-    ko: '{date} 주문은 주식 분할로 무효가 되었습니다. 증권사에서 주문을 취소하세요.',
+    en: 'The orders of {date} are void after a stock split or a price move like one: cancel them at your broker.',
+    ko: '{date} 주문은 주식 분할 또는 분할처럼 보이는 가격 변동으로 무효가 되었습니다. 증권사에서 주문을 취소하세요.',
   },
   'ib-orders-cancelled-pause': {
     en: 'The orders of {date} are void because you paused the run: cancel them at your broker.',

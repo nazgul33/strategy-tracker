@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import type { IbOrder } from '@st/strategies/infinite-buying'
 import { dayChange } from '../src/domain/ib/day-change'
 import { loadIbDetail, setIbStatus } from '../src/domain/ib/runs'
+import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
-import { fixedDay, holdingDay, insertLimitOnly } from './ib-plan-fixture'
+import { fixedDay, holdingDay, insertLimitOnly, insertSentDay } from './ib-plan-fixture'
 
 const TAKE_PROFIT: IbOrder = { side: 'sell', type: 'limit', kind: 'take-profit', price: 115_000n, shares: 8, remarks: [] }
 
@@ -63,10 +64,41 @@ describe('the run detail\'s fixed day', () => {
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: null, sent: 'none' })
   })
 
-  test('a paused run\'s day is held against no plan: nothing differs, and sent keeps its old answer', async () => {
+  test('a paused run with parts and no mark is held against no plan: same; with no part: none', async () => {
     const { f, run, runId, view } = await fixedDay()
     await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
-    expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: [], cancelled: null }, sent: 'differs', plan: { blocked: 'paused' } })
+    expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: [], cancelled: null }, sent: 'same', plan: { blocked: 'paused' } })
+    const bare = await holdingDay()
+    await bare.f.repos.ibRunRepo.updateStatus(bare.runId, 'paused', null)
+    expect(await loadIbDetail(bare.run, bare.view)).toMatchObject({ fixed: null, sent: 'none' })
+  })
+
+  test('a run closed during the session with its orders out is held against no plan: same', async () => {
+    const { f, run, runId, view } = await fixedDay()
+    await f.repos.ibRunRepo.updateStatus(runId, 'closed', null, IB_TODAY)
+    expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: [] }, sent: 'same' })
+  })
+
+  test('split-pending: sent, differs and the notice agree that nothing changed', async () => {
+    const { f, run, runId, view, plans } = await fixedDay()
+    await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)
+    await f.repos.priceSplitPendingRepo.put([{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1, quiet: false }])
+    expect(await dayChange(run, plans)).toBeNull()
+    expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: [] }, sent: 'same', plan: { blocked: 'split-pending' } })
+  })
+
+  test('unsettled after the day was fixed: sent, differs and the notice agree on a change', async () => {
+    // The 10 shares are of 12-04, so that 12-07, with no booked fill, can be assumed.
+    const { f, deps, run, runId, view, plans } = await holdingDay({ held: false })
+    await ibFill(f, runId, 'buy', 10, 100_000n, '2026-12-04')
+    await runIbMorning(deps, { kind: 'early' })
+    f.ib.runs[0]!.assumeFrom = IB_PREV
+    expect(await dayChange(run, plans)).toBeNull()
+    const sellAll: IbOrder = { side: 'sell', type: 'moc', kind: 'reverse-sell', price: null, shares: 10, remarks: [] }
+    await insertSentDay(f.repos, { runId, tradeDate: IB_PREV, orders: [sellAll] })
+    const change = await dayChange(run, plans)
+    expect(change).toMatchObject({ differs: ['limit', 'close'], plan: { blocked: 'unsettled' } })
+    expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: ['limit', 'close'] }, sent: 'differs', plan: { blocked: 'unsettled' } })
   })
 
   test('a day cancelled by a split: fixed.cancelled names the cause, sent is none', async () => {

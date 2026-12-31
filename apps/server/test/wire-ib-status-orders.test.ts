@@ -1,11 +1,13 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import type { DayBar } from '../src/domain/repo-types'
 import { nyAt } from './ib-candles-fixture'
 import { makeCapture } from './wire-capture-fakes'
 import { MORNING, TODAY, buy, seedIb, sellMarket, type Harness } from './wire-ib-status-fixture'
+import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { t } from '@st/telegram/i18n'
 import { setIbStatus } from '../src/domain/ib/runs'
-import { ibOrdersBlocks, ibStatusBlocks } from '../src/wire/ib-status'
+import { pauseForSplit } from '../src/domain/ib/split-hold'
+import { ibOrdersBlocks } from '../src/wire/ib-status'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertLogRow } from './ib-plan-fixture'
 
@@ -223,7 +225,6 @@ describe('/orders reads the stored day plan', () => {
       expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, orderDate)).toEqual([
         `IB run #${runId} TQQQ\n${t('ib-orders-cancelled-split', 'en', { date: IB_TODAY })}`,
       ])
-      expect((await ibStatusBlocks(f.repos, 'en', IB_TODAY, orderDate))[0]).not.toContain('11.50')
     })
 
     test(`a day cancelled by the owner's pause shows the line, paused and resumed (order day ${orderDate})`, async () => {
@@ -231,9 +232,38 @@ describe('/orders reads the stored day plan', () => {
       const line = () => [`IB run #${runId} TQQQ\n${t('ib-orders-cancelled-pause', 'en', { date: IB_TODAY })}`]
       await setIbStatus(run, 'paused', plans)
       expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, orderDate)).toEqual(line())
-      expect((await ibStatusBlocks(f.repos, 'en', IB_TODAY, orderDate))[0]).not.toContain('11.50')
       await setIbStatus(run, 'active', plans)
       expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, orderDate)).toEqual(line())
     })
   }
+
+  test('a suspected split\'s hold voids the orders in words that fit a price move', async () => {
+    const { f, runId } = await fixedDay()
+    const paused = await pauseForSplit(f.repos, runId, IB_TODAY, { splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: 50_000n })
+    paused!.logged?.turn?.done()
+    expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, IB_TODAY)).toEqual([
+      `IB run #${runId} TQQQ\nThe orders of ${IB_TODAY} are void after a stock split or a price move like one: cancel them at your broker.`,
+    ])
+  })
+
+  test('a day fixed with no orders and then cancelled adds nothing', async () => {
+    const { f, runId } = await holdingDay()
+    await insertLimitOnly(f.repos, { runId, tradeDate: IB_TODAY, limit: [] })
+    await f.repos.ibDayCancelRepo.put(runId, IB_TODAY, { cause: 'pause' })
+    expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, IB_TODAY)).toEqual([])
+  })
+
+  test('a run whose stored part cannot be read is logged and left out; the other run is listed', async () => {
+    const { f, runId } = await fixedDay()
+    const other = await f.repos.ibRunRepo.create({ ...defaultIbSettings('SOXL', 200_000), ticker: 'SOXL', name: 'S', costPpm: 0, startDate: IB_TODAY })
+    await insertLimitOnly(f.repos, { runId: other, tradeDate: IB_TODAY, limit: [{ side: 'sell', type: 'limit', kind: 'take-profit', price: 115_000n, shares: 8, remarks: [] }] })
+    f.ib.plans.find((p) => p.runId === runId && p.part === 'close')!.ordersJson = '{'
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, IB_TODAY)).toEqual([`IB run #${other} SOXL\nOrders for ${IB_TODAY}:\nSell 8 sh @ $11.50 (limit, take-profit)`])
+      expect(errors.mock.calls.map((c) => c.slice(0, 2))).toEqual([['ib orders block failed:', { runId }]])
+    } finally {
+      errors.mockRestore()
+    }
+  })
 })

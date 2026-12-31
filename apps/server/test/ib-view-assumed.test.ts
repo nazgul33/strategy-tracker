@@ -126,11 +126,11 @@ describe('the run detail and summary with assumed days', () => {
     expect(after.sent).toBe('differs')
   })
 
-  it('a paused run whose orders went out that morning: its blocked plan has no orders, so what was sent differs', async () => {
+  it('a paused run whose orders went out that morning, with no cancel mark, is held against no plan', async () => {
     const s = await tuesdaySent()
     await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
     const d = await detailOf(s)
-    expect(d).toMatchObject({ sent: 'differs', plan: { blocked: 'paused', orders: [] } })
+    expect(d).toMatchObject({ sent: 'same', plan: { blocked: 'paused', orders: [] } })
     expect(JSON.parse(s.f.ib.logs.at(-1)!.ordersJson).length).toBeGreaterThan(0)
   })
 

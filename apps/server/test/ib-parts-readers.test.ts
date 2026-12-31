@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { endsCycleAfter, horizonOf } from '../src/domain/ib/cycle-end'
 import { judgeDay } from '../src/domain/ib/day-judgement'
-import { storedDayOf } from '../src/domain/ib/day-plan'
-import { sentAgainst } from '../src/domain/ib/view'
+import { fixedDayOf, storedDayOf } from '../src/domain/ib/day-plan'
+import { sentOf } from '../src/domain/ib/view'
 import { settleByHand } from '../src/domain/ib/settle'
 import type { IbCancelBy } from '../src/domain/ib/repo-types'
 import { touchesUnsettled } from '../src/wire/ib-after-candles'
@@ -28,6 +28,14 @@ async function monday(closed = true) {
 const limitOnly = (s: Awaited<ReturnType<typeof monday>>, day: string = A_DAY) =>
   insertLimitOnly(s.f.repos, { runId: s.runId, tradeDate: day, limit: [LIMIT] })
 const daysOf = async (s: Awaited<ReturnType<typeof monday>>) => assumedOf(await s.partsAt(A_NEXT)).days
+
+/** The run page's `sent` for A_DAY against a plan of `orders` that nothing blocks. */
+async function sentAgainstPlan(s: Awaited<ReturnType<typeof monday>>, orders: typeof DAY_ORDERS) {
+  const [rows, mark, cycle] = await Promise.all([
+    s.f.repos.ibDayPlanRepo.forDates(s.runId, [A_DAY]), s.f.repos.ibDayCancelRepo.get(s.runId, A_DAY), s.f.repos.ibCycleRepo.latest(s.runId),
+  ])
+  return sentOf(fixedDayOf(rows, mark, A_DAY, { plan: { blocked: null, orders }, cycleSeq: cycle!.seq }))
+}
 
 describe('the assumption reads the stored plan', () => {
   test('two parts: the whole day is assumed', async () => {
@@ -93,11 +101,11 @@ describe('the other readers of a day', () => {
 
   test('the run page compares the plan with the parts: none, then the limit part alone, then both', async () => {
     const s = await monday()
-    const against = async () => sentAgainst(await s.partsAt(A_DAY), { date: A_DAY, orders: DAY_ORDERS })
+    const against = async (orders = DAY_ORDERS) => sentAgainstPlan(s, orders)
     expect(await against()).toBe('none')
     await limitOnly(s)
     expect(await against()).toBe('same')
-    expect(sentAgainst(await s.partsAt(A_DAY), { date: A_DAY, orders: DAY_ORDERS.map((o) => (o.kind === 'take-profit' ? { ...o, shares: 1 } : o)) })).toBe('differs')
+    expect(await against(DAY_ORDERS.map((o) => (o.kind === 'take-profit' ? { ...o, shares: 1 } : o)))).toBe('differs')
     await s.f.repos.ibDayCancelRepo.put(s.runId, A_DAY, { cause: 'pause' })
     expect(await against()).toBe('none')
   })
@@ -107,7 +115,7 @@ describe('the other readers of a day', () => {
     await s.sent(A_DAY, DAY_ORDERS)
     const first = (await s.f.repos.ibCycleRepo.latest(s.runId))!
     await s.f.repos.ibCycleRepo.open({ ...first, seq: 2, startDate: A_DAY })
-    expect(sentAgainst(await s.partsAt(A_DAY), { date: A_DAY, orders: DAY_ORDERS })).toBe('differs')
+    expect(await sentAgainstPlan(s, DAY_ORDERS)).toBe('differs')
   })
 
   test('the take-profit is told from the parts: both and the limit part alone; not for a cancelled day, which gets no mark', async () => {

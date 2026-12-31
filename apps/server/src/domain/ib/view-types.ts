@@ -86,10 +86,7 @@ export interface IbRunDetail {
   pendingCount: number
   /** The run's waiting screenshot rows. */
   waitingCount: number
-  /**
-   * How the stored orders of the plan's day stand to the plan's orders: no plan stored (a cancelled day has none), the same, or not the same.
-   * `differs` whenever `fixed.differs` names a part, else `sentAgainst`'s answer.
-   */
+  /** How the plan's day stands (`sentOf`): no part fixed or the day cancelled, else whether `fixed.differs` names a part. */
   sent: 'none' | 'same' | 'differs'
   /** `fixedDayOf`'s for the plan's day: null when no part is fixed and the day has no cancel mark. */
   fixed: IbFixedDay | null

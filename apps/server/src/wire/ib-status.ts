@@ -33,7 +33,8 @@ async function todaysState(repos: IbRepos, runId: number, today: ISODate): Promi
   if (newest === undefined) return null
   try {
     return JSON.parse(newest.stateJson)
-  } catch {
+  } catch (e) {
+    console.error('ib status: the stored state cannot be read:', { runId }, String(e))
     return null
   }
 }
@@ -61,7 +62,7 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
 
 /**
  * The stored orders of the order day, else of today, per run (`storedDaysOf`: the parts' union). A day with its cancel mark says that its
- * orders are void and lists none. A run with no part on either day, or with no orders, adds nothing; a day that cannot be read is a failed
+ * orders are void and lists none (one fixed with no orders adds nothing). A run with no part on either day, or with no orders, adds nothing; a day that cannot be read is a failed
  * block. Delivery is not read: this is the owner's fallback. When the day is today, the block ends with the line the orders message has for a
  * take-profit of today that the app counts (the parts read as `/status` reads them, the next cycle opened first).
  */
@@ -69,8 +70,9 @@ export function ibOrdersBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
   return liveBlocks(repos, 'orders', async (run) => {
     for (const date of new Set([orderDate, today])) {
       const [rows, mark] = await Promise.all([repos.ibDayPlanRepo.forDates(run.id, [date]), repos.ibDayCancelRepo.get(run.id, date)])
-      if (mark !== null) return renderIbOrdersCancelled({ runId: run.id, ticker: run.ticker, date, cause: mark.by.cause }, lang)
       const [day] = storedDaysOf(rows)
+      // A day fixed with no orders has nothing to cancel at the broker.
+      if (mark !== null) return day?.orders?.length === 0 ? null : renderIbOrdersCancelled({ runId: run.id, ticker: run.ticker, date, cause: mark.by.cause }, lang)
       if (day === undefined) continue
       if (day.orders === null) throw new Error(`the stored orders of ${date} cannot be read`)
       if (day.orders.length === 0) return null

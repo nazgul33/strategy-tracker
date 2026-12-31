@@ -3,8 +3,8 @@ import { logRow } from '../src/domain/ib/day-log'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { readDay } from '../src/domain/ib/plan-input'
 import type { IbLogKind } from '../src/domain/ib/repo-types'
-import { orderDayPlan } from '../src/domain/ib/day-change'
-import { planFor, sentAgainst } from '../src/domain/ib/view'
+import { loadIbDetail } from '../src/domain/ib/runs'
+import { planFor } from '../src/domain/ib/view'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 import { IB_PREV, IB_TODAY, ibDaySetup, priceOfToday, seedCloses } from './ib-day-fixture'
@@ -34,8 +34,7 @@ export async function premarketSetup() {
   }
   const kinds = (id: number = runId): IbLogKind[] => f.ib.logs.filter((l) => l.runId === id && l.tradeDate === IB_TODAY).map((l) => l.kind)
   const sentNow = async (id: number = runId): Promise<'none' | 'same' | 'differs'> => {
-    const read = await orderDayPlan((await f.repos.ibRunRepo.get(id))!, { repos: f.repos, now: nyNowOf(deps) })
-    return sentAgainst(read.parts, read.plan)
+    return (await loadIbDetail((await f.repos.ibRunRepo.get(id))!, { repos: f.repos, now: nyNowOf(deps) })).sent
   }
   return { f, deps, runId, sent, preCalls, price, clock, at, pass, candle, kinds, sentNow, day: IB_TODAY as ISODate }
 }

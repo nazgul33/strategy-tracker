@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { addDays } from '@st/calendar'
 import { nyNowOf } from '../src/domain/ib/order-day'
-import { orderDayPlan } from '../src/domain/ib/day-change'
-import { sentAgainst } from '../src/domain/ib/view'
+import { loadIbDetail } from '../src/domain/ib/runs'
 import * as afterCandles from '../src/wire/ib-after-candles'
 import { makeDailyChangedHook } from '../src/wire/ib-after-closes'
 import { A_START, A_TICKER, order } from './ib-assumed-fixture'
@@ -20,8 +19,7 @@ async function hooked(o: Parameters<typeof setup>[0] = {}) {
   const x = await setup(o)
   const hook = makeDailyChangedHook(x.deps)
   const sentOf = async () => {
-    const read = await orderDayPlan((await x.f.repos.ibRunRepo.get(x.runId))!, { repos: x.f.repos, now: nyNowOf(x.deps) })
-    return sentAgainst(read.parts, read.plan)
+    return (await loadIbDetail((await x.f.repos.ibRunRepo.get(x.runId))!, { repos: x.f.repos, now: nyNowOf(x.deps) })).sent
   }
   return { ...x, hook, sentOf }
 }
