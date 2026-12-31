@@ -43,6 +43,14 @@ export function dayPlanRepoCases(make: () => Promise<DayPlanSetup>) {
     expect(await repos.ibDayPlanRepo.fix([part('limit')], log)).toBeNull()
   })
 
+  test('the limit part is never fixed beside a stored close part', async () => {
+    const { repos, runId, part, log } = await setup()
+    await repos.ibDayPlanRepo.backfill([part('close')])
+    expect(await repos.ibDayPlanRepo.fix([part('limit')], log)).toBeNull()
+    expect((await repos.ibDayPlanRepo.listFrom(runId, '2026-12-08')).map((r) => r.part)).toEqual(['close'])
+    expect(await repos.ibDayLogRepo.listForDate(runId, '2026-12-08')).toHaveLength(0)
+  })
+
   test('no part is fixed on a day with a cancel mark, and the mark is written once', async () => {
     const { repos, runId, part, log } = await setup()
     expect(await repos.ibDayCancelRepo.put(runId, '2026-12-08', { cause: 'split', splitOn: '2026-12-08' })).toBe(true)
