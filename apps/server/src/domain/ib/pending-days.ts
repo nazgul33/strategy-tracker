@@ -14,10 +14,9 @@ export type IbDayRepos = Pick<IbLoadRepos, 'ibDayLogRepo' | 'priceHistoryRepo' |
 
 /**
  * What each of the given days expected, from the sent rows (morning or resend) of that trade date, whatever cycle they were sent in, the day's
- * stored 30-minute candles and the stored close and high of the run's ticker in that day's share basis: the day's orders are the newest row's
- * as judged (`judgeDay`), so an earlier row's take-profit that was reached is one of them. A day with no sent row, no order in it, or a newest
- * row that cannot be read has no orders; a day with orders and no stored close is not checked, and carries the orders as judged by its candles
- * alone. The sent rows and the candles of all the days are read once each. It never throws on stored content.
+ * stored 30-minute candles and the stored close and high of the run's ticker in that day's share basis: the day's orders are the newest row's,
+ * and `judgeDay` judges their take-profit. A day with no sent row, no order in it, or a newest row that cannot be read has no orders; a day
+ * with orders and no stored close is not checked, and carries the judgement of its candles alone. The sent rows and the candles of all the days are read once each. It never throws on stored content.
  */
 export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[], repos: IbDayRepos): Promise<Map<ISODate, IbDayExpected>> {
   const days = [...new Set(dates)].sort()

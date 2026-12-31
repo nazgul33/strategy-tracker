@@ -1,7 +1,7 @@
 # IB: Engine
-Scope: what an Infinite Buying run's position, T and mode are replayed from, a stored close read through the recorded splits, the running T and K, the daily budget, reverse mode (entry, stay, exit and its orders), the engine version and the cycle's fee rate.
+Scope: what an Infinite Buying run's position, T and mode are replayed from, a stored close read through the recorded splits, the running T and K, the daily budget, reverse mode (entry, stay, exit and its orders), the take-profit judgement, the engine version and the cycle's fee rate.
 Read with: [Reverse settings](reverse.md), [Day log](day-log.md), [Assumed fills](assumed.md), [States](states.md#mode).
-Main code: `packages/strategies/src/ib/replay.ts`, `packages/strategies/src/ib/books.ts`, `packages/strategies/src/ib/math.ts`, `packages/strategies/src/ib/orders.ts`, `packages/strategies/src/ib/explain.ts`, `packages/strategies/src/ib/types.ts`, `apps/server/src/domain/ib/load.ts`, `apps/server/src/domain/ib/cycles.ts`
+Main code: `packages/strategies/src/ib/replay.ts`, `packages/strategies/src/ib/books.ts`, `packages/strategies/src/ib/math.ts`, `packages/strategies/src/ib/orders.ts`, `packages/strategies/src/ib/explain.ts`, `packages/strategies/src/ib/take-profit.ts`, `packages/strategies/src/ib/types.ts`, `apps/server/src/domain/ib/load.ts`, `apps/server/src/domain/ib/cycles.ts`
 
 ## Position, T and mode are replayed, never stored
 An IB run's position, T and mode are never stored. They are replayed from `ib_fills`, `ib_corrections`, `ib_holds`, the stored closes and the splits recorded for its ticker, morning by morning, within the cycle frozen in `ib_cycles`. The T above which a morning enters reverse mode, and whether the price trigger applies to it, come from [the cycle's schedule](reverse.md#the-cycles-schedule). The daily log is never read back as books ([what the log records](day-log.md#what-the-log-records-and-what-reads-it-back)).
@@ -85,6 +85,18 @@ A reverse day's buy is `cash / 4`, at most `cash / (N − T)`, whatever the trig
 - Code: `packages/strategies/src/ib/replay.ts` (`ibReplay`, `skipsTradingDay`), `packages/strategies/src/ib/orders.ts` (`reverseDay`, `budget`), `packages/strategies/src/ib/math.ts` (`reverseStarPrice`), `apps/server/src/domain/ib/view-plan.ts` (`planView`)
 - Tests: `packages/strategies/test/ib-orders-reverse.test.ts`, `packages/strategies/test/ib-replay-closes.test.ts`, `apps/server/test/ib-sim.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-28-ib-v4-method.md` (11.7)
+
+## The take-profit judgement takes one limit part
+`ibJudgeTakeProfit` judges one take-profit from one limit part (the moment it was fixed, `fixedAt` in epoch seconds, and its orders), the day's candles of every session, the daily high and 09:30 New York of the day (`regularOpenAt`). It is null when the part holds no placed limit take-profit (type `limit`, kind take-profit, a price, no range remark). The window is every candle of the day that ends after `fixedAt` (`fixedAt < start + 30 minutes`): the candle running at the moment of the fix counts, one that ended at or before it does not. In this order, the first that holds decides:
+1. The earliest `pre` or `regular` candle of the window has a high at or above the price: filled at that price with the order's shares, place before the close, `seen` the candle (its start and session).
+2. The daily high is at or above the price, and the part was fixed before 09:30 or no `regular` candle is stored at all: filled, before the close, `seen` the day's high. So for a part fixed from 09:30 on with regular candles stored the day's high does not count. The high is read even when candles are stored, because the regular candles' highest high measured below the daily bar's high on many days.
+3. The earliest `post` candle of the window reaches the price: filled, place after the close, `seen` the candle.
+4. Otherwise `uncertain` with no `seen`: the stored prices do not show the price reached while the order was live, and the app does not say "not filled".
+
+What the server hands it: [a take-profit is judged by the candles](assumed-candles.md#a-take-profit-is-judged-by-the-candles).
+- Code: `packages/strategies/src/ib/take-profit.ts` (`ibJudgeTakeProfit`, `IbJudgeInput`, `IbTakeProfitJudgement`)
+- Tests: `packages/strategies/test/ib-take-profit.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("Which candles judge a take-profit")
 
 ## The engine version
 `IB_ENGINE_VERSION` is 6 (`packages/strategies/src/ib/types.ts`): version 5 changed what T and the budget are computed from, version 6 made a split that takes the last shares a sale that ends the cycle and writes off their cost. Every log row stores the version it was written with (`engineVersion`); a row of another version is [not checkable](day-log.md#the-log-check): after the bump every row written before it (versions 5 and older) is listed as logged and its check answers 409 `ib-log-not-checkable`; only the web's log listing and the check read the version. A new row and a new sim store the current one; nothing stored is migrated, and a stored sim keeps its own version and figures. The bump changes no stored books: a run's books are replayed on every read, so a run that holds a `split` answer taking its last shares with no sale is read differently from the first read after the deploy (its cycle ends on the split's morning, the next cycle opens with the cash, and realized drops by the written-off cost); a split that leaves shares is read as before.

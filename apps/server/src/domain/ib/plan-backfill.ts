@@ -1,10 +1,9 @@
-import { isTakeProfitLimit, type IbOrder } from '@st/strategies/infinite-buying'
 import { wire } from './day-log'
 import { splitOrders } from './day-plan'
 import { isLoggedRefSource, loggedPrice, loggedSeq } from './log-light'
 import { orderDto } from './order-wire'
-import type { IbDayLogRepo, IbDayLogRow, IbDayPlanRepo, IbPlanPrice, IbSentRow, NewIbDayPart } from './repo-types'
-import { ordersOf } from './sent-orders'
+import type { IbDayLogRepo, IbDayLogRow, IbDayPlanRepo, IbPlanPrice, NewIbDayPart } from './repo-types'
+import { ordersOf, sentOrdersOf, takeProfitSince } from './sent-orders'
 
 /** The price of a logged state's `ref`, which keeps no moment; null for a missing or unreadable one. */
 function priceOfState(stateJson: string): IbPlanPrice | null {
@@ -17,28 +16,6 @@ function priceOfState(stateJson: string): IbPlanPrice | null {
   } catch {
     return null
   }
-}
-
-// What the take-profit judgement folds rows by (`partsOf` in `packages/strategies/src/ib/take-profit.ts`): the placed limit take-profit.
-const placedTakeProfit = (orders: readonly IbOrder[] | null): IbOrder | null =>
-  orders?.find((o) => isTakeProfitLimit(o) && o.price !== null && !o.remarks.includes('above-range') && !o.remarks.includes('below-range')) ?? null
-
-/**
- * Since when the newest row's take-profit has been at the broker: the moment of the first row of the unbroken series, ending at the newest, of
- * one cycle number and an equal placed take-profit (side, type, price, shares), as `partsOf` in `take-profit.ts` folds them. A row with no
- * placed take-profit, or that cannot be read, is in no series. `rows`: the day's sent rows, ascending id. Undefined with no series.
- */
-export function takeProfitSince(rows: readonly Pick<IbSentRow, 'sentAt' | 'cycleSeq' | 'ordersJson'>[]): number | undefined {
-  const newest = rows.at(-1)
-  const kept = newest && placedTakeProfit(ordersOf(newest.ordersJson))
-  if (!newest || !kept) return undefined
-  let since = newest.sentAt
-  for (const row of [...rows].reverse()) {
-    const own = placedTakeProfit(ordersOf(row.ordersJson))
-    if (row.cycleSeq !== newest.cycleSeq || own === null || own.side !== kept.side || own.price !== kept.price || own.shares !== kept.shares) break
-    since = row.sentAt
-  }
-  return since
 }
 
 /**
@@ -72,7 +49,8 @@ export async function backfillDayPlans(repos: IbBackfillRepos, log: (msg: string
     try {
       const row = await repos.ibDayLogRepo.get(runId, id)
       if (row === null) continue
-      const since = takeProfitSince(await repos.ibDayLogRepo.sentForDates(runId, [tradeDate]))
+      const [day] = sentOrdersOf(await repos.ibDayLogRepo.sentForDates(runId, [tradeDate]))
+      const since = takeProfitSince(day?.rows ?? [])
       written += await repos.ibDayPlanRepo.backfill(partsOfLogRow(row, at, since))
     } catch (e) {
       log(`ib day plan not written: run ${runId}, ${tradeDate}: ${String(e)}`)

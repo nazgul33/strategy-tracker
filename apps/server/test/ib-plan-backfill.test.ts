@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { ibJudgeTakeProfit, type IbOrder } from '@st/strategies/infinite-buying'
+import { judgeDay } from '../src/domain/ib/day-judgement'
 import { wire } from '../src/domain/ib/day-log'
 import { storedDaysOf } from '../src/domain/ib/day-plan'
 import { backfillDayPlans, partsOfLogRow } from '../src/domain/ib/plan-backfill'
 import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbDayLogRow, NewIbDayLog } from '../src/domain/ib/repo-types'
-import { ordersOf } from '../src/domain/ib/sent-orders'
+import { ordersOf, sentOrdersOf } from '../src/domain/ib/sent-orders'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 import { runBootSweeps } from '../src/wire/boot-sweeps'
 import { makeRepos, now } from './boot-sweeps-fixture'
@@ -163,13 +164,18 @@ describe('the limit part keeps the moment its take-profit was first sent', () =>
     await d.repos.ibDayLogRepo.insert(d.row({ kind: 'resend', ordersJson, at: AT_1012 }))
     await backfillDayPlans(d.repos, () => {})
     const [limit] = await d.repos.ibDayPlanRepo.full(d.runId, DAY)
-    const judge = (rows: { sentAt: number; orders: IbOrder[] }[]) => ibJudgeTakeProfit({
-      rows: rows.map((r) => ({ ...r, cycleSeq: 2 })), high: 116_000n, regularOpenAt: nyInstant(DAY, '09:30'),
-      bars: [{ startAt: AT_0800, session: 'pre', high: 116_000n }, { startAt: nyInstant(DAY, '10:00'), session: 'regular', high: 114_000n }],
-    })
-    const fromRows = judge([{ sentAt: AT_0430, orders: [takeProfit] }, { sentAt: AT_1012, orders: [takeProfit] }])
+    const bars = [
+      { startAt: AT_0800, tradeDate: DAY, session: 'pre' as const, high: 116_000n, close: 110_000n },
+      { startAt: nyInstant(DAY, '10:00'), tradeDate: DAY, session: 'regular' as const, high: 114_000n, close: 110_000n },
+    ]
+    const [sentDay] = sentOrdersOf(await d.repos.ibDayLogRepo.sentForDates(d.runId, [DAY]))
+    const fromRows = judgeDay({
+      date: DAY, rows: sentDay!.rows, bars, stored: { close: 110_000n, high: 116_000n }, priceSplits: [], ticker: 'TQQQ', before: null,
+    }).judgement
     expect(fromRows).toMatchObject({ outcome: 'filled', seen: { by: 'candle', startAt: AT_0800 } })
-    expect(judge([{ sentAt: limit!.fixedAt, orders: ordersOf(limit!.ordersJson)! }])).toEqual(fromRows)
+    expect(ibJudgeTakeProfit({
+      limit: { fixedAt: limit!.fixedAt, orders: ordersOf(limit!.ordersJson)! }, bars, high: 116_000n, regularOpenAt: nyInstant(DAY, '09:30'),
+    })).toEqual(fromRows)
   })
 })
 

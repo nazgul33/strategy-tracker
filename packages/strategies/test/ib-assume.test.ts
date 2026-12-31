@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test'
-import { ibAssumeDay, ibJudgedOrders, ibJudgeTakeProfit } from '@st/strategies/infinite-buying'
+import { ibAssumeDay, ibJudgeTakeProfit } from '@st/strategies/infinite-buying'
 import type {
-  IbAssumedOutcome, IbAssumedRow, IbDayBar, IbDayPlace, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen, IbSentDay, IbTakeProfitJudgement,
+  IbAssumedOutcome, IbAssumedRow, IbDayBar, IbDayPlace, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen, IbTakeProfitJudgement,
 } from '@st/strategies/infinite-buying'
 
 const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
@@ -169,14 +169,14 @@ test('a null close: the limit take-profit is the judgement\'s, else uncertain, a
   expect(ibAssumeDay([o], null, 370_000n)).toEqual([none(o, 'uncertain')])
 })
 
-test('highReached: an uncertain take-profit whose price the day\'s high reached while another row was live', () => {
+test('highReached: an uncertain take-profit whose price the day\'s high reached before the order was at the broker', () => {
   const T = (h: number, m: number): number => Date.UTC(2026, 11, 7, h + 5, m) / 1000
   const tp = (price: bigint): IbOrder => order('sell', 'limit', 'take-profit', price, 10)
   const bar = (h: number, m: number, high: bigint): IbDayBar => ({ startAt: T(h, m), session: 'regular', high })
-  const rows: IbSentDay[] = [[4, 30, 500_000n], [10, 0, 510_000n]].map(([h, m, p]) => ({ sentAt: T(h as number, m as number), cycleSeq: 1, orders: [tp(p as bigint)] }))
+  const limit = { fixedAt: T(10, 0), orders: [tp(510_000n)] }
   const day = (bars: IbDayBar[], high: bigint, assumedHigh: bigint | null = high) => {
-    const j = ibJudgeTakeProfit({ rows, bars, high, regularOpenAt: T(9, 30) })!
-    return { judged: j.outcome, row: ibAssumeDay(ibJudgedOrders(rows, j), 505_000n, assumedHigh, j)[0] }
+    const j = ibJudgeTakeProfit({ limit, bars, high, regularOpenAt: T(9, 30) })!
+    return { judged: j.outcome, row: ibAssumeDay(limit.orders, 505_000n, assumedHigh, j)[0] }
   }
   const unreached = [bar(9, 30, 498_000n)]
   expect(day(unreached, 514_000n)).toMatchObject({ judged: 'uncertain', row: { outcome: 'uncertain', highReached: true } })

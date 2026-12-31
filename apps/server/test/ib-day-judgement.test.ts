@@ -62,6 +62,22 @@ describe('judgeDay maps the sent rows and the daily high', () => {
     }
   })
 
+  it('two rows with an equal take-profit are judged from the first row\'s moment', () => {
+    // 09:00 reached the price before the 11:10 re-send; the order was at the broker since 04:30.
+    const rows = [row(1, '04:30', [main, tp()]), row(2, '11:10', [tp()])]
+    const j = judge(rows, [bar('09:00', 'pre', TP)], { close: 480_000n, high: 500_000n })
+    expect(j.judgement).toEqual({ order: tp(), outcome: 'filled', place: 'before-close', seen: { by: 'candle', startAt: nyAt(DAY, '09:00'), session: 'pre' } })
+    expect(j.orders).toEqual([tp()])
+  })
+
+  it('two rows with different take-profits judge the newest one from the newest row\'s moment', () => {
+    // 10:00 reached the new price (50.00) before the 11:10 row sent it, and not the old one (52.10).
+    const rows = [row(1, '04:30', [main, tp()]), row(2, '11:10', [main, tp(500_000n)])]
+    const j = judge(rows, [bar('10:00', 'regular', 510_000n)], { close: 480_000n, high: 510_000n })
+    expect(j.judgement).toEqual({ order: tp(500_000n), outcome: 'uncertain', place: null, seen: null })
+    expect(j.orders).toEqual([main, tp(500_000n)])
+  })
+
   it('the newest row that cannot be read: no orders and no judgement', () => {
     expect(judge([row(1, '04:30', [tp()]), row(2, '11:10', null)], [bar('10:00', 'regular', TP)], { close: 480_000n, high: 485_000n })).toEqual({ orders: null, judgement: null, candles: 'none' })
     expect(judge([], [], undefined)).toEqual({ orders: null, judgement: null, candles: 'none' })
@@ -105,11 +121,11 @@ describe('judgeDay maps the sent rows and the daily high', () => {
     expect(judge([row(1, '09:30', [tp()], 1, half)], regular(half, 5), stored, [], half).judgement?.outcome).toBe('uncertain')
   })
 
-  it('a row whose cycle cannot be read closes the window before it: it is never a row of another cycle', () => {
-    // 04:30 (cycle 4, take-profit 52.10), an unreadable row at 09:00 with no cycle, 11:10 (cycle 4, take-profit 50.00); 10:00 reached 52.10.
-    const rows = [row(1, '04:30', [tp(521_000n)], 4), row(2, '09:00', null, null), row(3, '11:10', [tp(500_000n)], 4)]
-    const j = judge(rows, [bar('10:00', 'regular', 521_000n)], { close: 480_000n, high: 515_000n })
-    expect(j.judgement).toEqual({ order: tp(500_000n), outcome: 'uncertain', place: null, seen: null })
-    expect(j.orders).toEqual([tp(500_000n)])
+  it('a row whose cycle cannot be read ends the unbroken series: the take-profit counts from the row after it', () => {
+    // 04:30 and 11:10 (cycle 4) with one take-profit, an unreadable row at 09:00 with no cycle between them; 10:00 reached the price.
+    const rows = [row(1, '04:30', [tp()], 4), row(2, '09:00', null, null), row(3, '11:10', [tp()], 4)]
+    const j = judge(rows, [bar('10:00', 'regular', TP)], { close: 480_000n, high: 515_000n })
+    expect(j.judgement).toEqual({ order: tp(), outcome: 'uncertain', place: null, seen: null })
+    expect(j.orders).toEqual([tp()])
   })
 })

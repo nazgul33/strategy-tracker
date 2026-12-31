@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { IbOrder, IbOrderKind, IbOrderType, IbRemark } from '@st/strategies/infinite-buying'
+import { isTakeProfitLimit, type IbOrder, type IbOrderKind, type IbOrderType, type IbRemark } from '@st/strategies/infinite-buying'
 import type { IbDelivery, IbSentRow } from './repo-types'
 
 /** The log rows that say a day's orders went out, and that carry an orders message: the job's own and a resend. */
@@ -74,4 +74,26 @@ export function sentOrdersOf(rows: readonly IbSentRow[]): IbSentOrders[] {
       const newest = byId.at(-1)!
       return { tradeDate, cycleSeq: newest.cycleSeq, orders: newest.orders, rows: byId }
     })
+}
+
+// The order the take-profit judgement is about: the placed limit take-profit (as in `packages/strategies/src/ib/take-profit.ts`).
+const placedTakeProfit = (orders: readonly IbOrder[] | null): IbOrder | null =>
+  orders?.find((o) => isTakeProfitLimit(o) && o.price !== null && !o.remarks.includes('above-range') && !o.remarks.includes('below-range')) ?? null
+
+/**
+ * Since when the newest row's take-profit has been at the broker: the moment of the first row of the unbroken series, ending at the newest, of
+ * one cycle number and an equal placed take-profit (side, type, price, shares). A row with no placed take-profit, or that cannot be read, is
+ * in no series. `rows`: the day's sent rows, ascending id. Undefined with no series.
+ */
+export function takeProfitSince(rows: readonly Pick<IbSentDayRow, 'sentAt' | 'cycleSeq' | 'orders'>[]): number | undefined {
+  const newest = rows.at(-1)
+  const kept = newest && placedTakeProfit(newest.orders)
+  if (!newest || !kept) return undefined
+  let since = newest.sentAt
+  for (const row of [...rows].reverse()) {
+    const own = placedTakeProfit(row.orders)
+    if (row.cycleSeq !== newest.cycleSeq || own === null || own.side !== kept.side || own.price !== kept.price || own.shares !== kept.shares) break
+    since = row.sentAt
+  }
+  return since
 }

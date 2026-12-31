@@ -56,7 +56,7 @@ const withHighReached = (r: IbAssumedRow, high: bigint | null): IbAssumedRow =>
  * What the close (and the high, when stored) of a day implies for each order sent that day. Rows come back in the order given.
  * A null close (the day's close is not stored) is assumed as `assume` says; the day's own caller never passes one.
  * With a take-profit judgement (from the day's candles) the limit take-profit row is the judgement's; every other row is judged as without.
- * The list handed in must then be `ibJudgedOrders(rows, judgement)`: the judgement applies to the list's one limit take-profit order.
+ * The list handed in must then hold the orders the judgement was made from: it applies to the list's one limit take-profit order.
  */
 export function ibAssumeDay(orders: readonly IbOrder[], close: bigint | null, high: bigint | null, takeProfit?: IbTakeProfitJudgement | null): IbAssumedRow[] {
   const target = takeProfit ? orders.find(isTakeProfitLimit) : undefined

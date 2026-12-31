@@ -165,10 +165,10 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
     }
   })
 
-  it('the first sent row\'s take-profit is the day\'s when its price was reached before the next row was written', async () => {
+  it('a resend with the same orders keeps the take-profit\'s moment: a price reached before the resend was written is assumed', async () => {
     const s = await setup()
     await s.sentAt(WED, '04:30', DAY_ORDERS)
-    await s.sentAt(WED, '11:10', [order('sell', 'limit', 'take-profit', 350_000n, 75)])
+    await s.sentAt(WED, '11:10', DAY_ORDERS)
     s.candle(WED, '10:00', 'regular', 355_000n)
     expect(await earlyAt(s)).toEqual([])
     s.candle(WED, '10:30', 'regular', REACHED)
