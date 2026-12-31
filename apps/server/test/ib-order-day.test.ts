@@ -38,14 +38,21 @@ describe('fillDay', () => {
 })
 
 describe('pauseFrom', () => {
-  test('a trading day with no morning row starts today', () => {
+  test('before the close it starts today, whether the close part is fixed or not', () => {
     expect(pauseFrom(at('2026-12-08', '10:00'), false)).toBe('2026-12-08')
+    expect(pauseFrom(at('2026-12-08', '10:00'), true)).toBe('2026-12-08')
   })
-  test('a trading day with a morning row starts on the next trading day', () => {
-    expect(pauseFrom(at('2026-12-08', '10:00'), true)).toBe('2026-12-09')
+  test('after the close it starts today only while the close part is not fixed', () => {
+    expect(pauseFrom(at('2026-12-08', '16:00'), true)).toBe('2026-12-09')
+    expect(pauseFrom(at('2026-12-08', '16:00'), false)).toBe('2026-12-08')
   })
   test('a Saturday starts on Monday', () => {
     expect(pauseFrom(at('2026-12-05', '10:00'), false)).toBe('2026-12-07')
+    expect(pauseFrom(at('2026-12-05', '10:00'), true)).toBe('2026-12-07')
+  })
+  test('an early close ends the day at 13:00', () => {
+    expect(pauseFrom(at('2026-11-27', '12:59'), true)).toBe('2026-11-27')
+    expect(pauseFrom(at('2026-11-27', '13:00'), true)).toBe('2026-11-30')
   })
 })
 

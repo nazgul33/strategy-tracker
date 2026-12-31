@@ -33,11 +33,10 @@ export interface IbDayCancelledView {
 /** The orders sent for `date` are void: cancel them at the broker. */
 export function renderIbDayCancelled(v: IbDayCancelledView, lang: Lang): string {
   const { name, ticker, date } = v
-  // Nothing writes a pause mark, so it has no text.
-  if (v.by.cause === 'pause') throw new Error('ib day cancelled: no text for a pause')
+  const paused = v.by.cause === 'pause'
   const head = v.by.cause === 'split'
     ? t('ib-day-cancelled-split', lang, { name, ticker, date, splitOn: v.by.splitOn })
-    : t('ib-day-cancelled-jump', lang, { name, ticker, date })
+    : t(paused ? 'ib-day-cancelled-pause' : 'ib-day-cancelled-jump', lang, { name, ticker, date })
   const list = v.orders === null ? [t('ib-day-cancelled-unreadable', lang)] : v.orders.map((o) => orderLine(o, lang))
-  return [head, ...list, t('ib-day-cancelled-end', lang)].join('\n')
+  return [head, ...list, t(paused ? 'ib-day-cancelled-end-pause' : 'ib-day-cancelled-end', lang)].join('\n')
 }

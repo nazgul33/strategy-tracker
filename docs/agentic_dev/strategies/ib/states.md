@@ -24,7 +24,7 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | `active` | `POST /api/ib/runs`: the run, its `ib_runs` row and cycle 1 in one transaction | `ibRunRepo.create` |
-| `active` | `paused` | the owner's pause, which opens an `owner` hold ([hold](states-more.md#hold)) | `setIbStatus` |
+| `active` | `paused` | the owner's pause, which opens an `owner` hold ([hold](states-more.md#hold)) and [cancels the day](day-cancel.md#the-owners-pause-cancels-the-day) whose orders are still open | `setIbStatus` |
 | `paused` | `active` | the owner's resume, which closes the open hold; refused 409 `ib-split-hold` while held | `setIbStatus` |
 | `active` | held | a [split hold](split-holds.md#a-split-hold-and-what-raised-it) (`closes`, `missing` or `premarket`) | `pauseForSplit` |
 | held | `active` | an answer that [covers](split-holds.md#which-answer-covers-a-hold) the hold, or a recorded split that [explains](split-holds.md#a-recorded-split-releases-the-holds-it-explains) it | `releaseSplitHold`, `releaseExplainedHold` |

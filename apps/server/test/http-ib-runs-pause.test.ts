@@ -12,26 +12,31 @@ describe('pause intervals', () => {
     expect(s.f.ib.runs[0]!.status).toBe('paused')
     expect(s.f.ib.holds).toEqual([{ id: expect.any(Number), runId: id, fromDate: '2026-12-08', toDate: null, reason: 'owner' }])
   })
-  test('pausing after the morning was sent starts on the next trading day', async () => {
+  const holdsOf = (s: Awaited<ReturnType<typeof ibSetup>>) => s.f.ib.holds.map((h) => [h.reason, h.fromDate, h.toDate]).sort()
+  const morning = (runId: number) => ({ runId, tradeDate: '2026-12-08', kind: 'morning' as const, stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
+  test('pausing before the close with the day fixed starts today and holds the day too', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
-    await insertLogRow(s.f.repos, { runId: id, tradeDate: '2026-12-08', kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
+    await insertLogRow(s.f.repos, morning(id))
     await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
-    expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-09', toDate: null, reason: 'owner' })
+    expect(holdsOf(s)).toEqual([['no-data', '2026-12-08', '2026-12-09'], ['owner', '2026-12-08', null]])
+    expect(s.f.ib.cancels).toEqual([{ runId: id, tradeDate: '2026-12-08', by: { cause: 'pause' } }])
   })
-  test('a day served only by a resend row counts as sent: pausing starts the hold on the next trading day', async () => {
-    const s = await ibSetup(TUE_AM)
+  test('pausing after the close with the day fixed starts on the next trading day', async () => {
+    const s = await ibSetup('2026-12-08T22:00:00Z')
     const id = await newIbRun(s)
-    await s.f.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-12-08', kind: 'resend', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
+    await insertLogRow(s.f.repos, morning(id))
     await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
-    expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-09', toDate: null, reason: 'owner' })
+    expect(holdsOf(s)).toEqual([['owner', '2026-12-09', null]])
+    expect(s.f.ib.cancels).toEqual([])
   })
-  test('a log row of another kind does not count as the morning', async () => {
+  test('a log row alone fixes nothing: pausing starts today and cancels nothing', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
-    await s.f.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-12-08', kind: 'provisional', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
+    await s.f.repos.ibDayLogRepo.insert({ ...morning(id), kind: 'provisional' })
     await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
-    expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-08' })
+    expect(holdsOf(s)).toEqual([['owner', '2026-12-08', null]])
+    expect(s.f.ib.cancels).toEqual([])
   })
   test('resuming on a trading morning ends the interval today', async () => {
     const s = await ibSetup(TUE_AM)

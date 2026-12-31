@@ -86,8 +86,9 @@ export function makeIbPlanFake(store: {
       const kept = { holds: store.holds.length, logs: store.logs.length, cancels: cancels.length, status: run?.status, holdReason: run?.holdReason }
       try {
         if (pause !== undefined) {
-          await ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
-          await ibHoldRepo.insert({ runId, fromDate: day, toDate: null, reason: 'split-suspected', ...pause })
+          const held = pause === 'owner' ? null : 'split-suspected'
+          await ibRunRepo.updateStatus(runId, 'paused', held)
+          await ibHoldRepo.insert({ runId, fromDate: day, toDate: null, reason: held ?? 'owner', ...(pause === 'owner' ? {} : pause) })
         }
         if (row === null) return null
         if (!markOf(runId, day)) await ibDayCancelRepo.put(runId, day, by)

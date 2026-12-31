@@ -6,9 +6,11 @@ import { normTicker } from '../ticker'
 import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
 import { RUN_TRANSITIONS } from '../run-transitions'
 import { withRunLock } from '../run-lock'
+import { markCancelledLocked, type IbCancelLogged } from './cancel-day'
 import { isInt32, INT32_MAX } from '../int32'
 import { asOfDay, refuseClosed } from './closed'
 import { ensureCycle } from './cycles'
+import { dayStateOf } from './day-plan'
 import { dayDelivery } from './delivery'
 import { endedNoFunds, endedNow } from './entry'
 import { expectedSplitFor } from './expected-split'
@@ -16,7 +18,6 @@ import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { reverseChoiceApplies } from './plan-blocked'
 import { withChange, type IbReverseCarried } from './reverse-change'
-import { SENT_KINDS } from './sent-orders'
 import { splitBlockFor } from './split-block'
 import type { IbRepos, IbRunRow, NewIbRun } from './repo-types'
 import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } from './view'
@@ -174,14 +175,22 @@ export async function loadIbSummaries(deps: IbViewDeps): Promise<IbRunSummary[]>
   })))
 }
 
-export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps): Promise<'ok' | 'invalid-transition' | 'split-hold'> {
+/** `cancelled`: a pause that voided the orders sent today; the caller sends its message after the lock (`sendDayCancelled`). */
+export type IbStatusAnswer = 'ok' | 'invalid-transition' | 'split-hold' | { cancelled: IbCancelLogged }
+
+export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps): Promise<IbStatusAnswer> {
   const { repos, now } = deps
   return withRunLock(run.id, async () => {
     const current = (await repos.ibRunRepo.get(run.id)) ?? run
     if (!(RUN_TRANSITIONS[current.status] ?? []).includes(status)) return 'invalid-transition'
     if (status === 'paused') {
-      const sent = (await repos.ibDayLogRepo.latestForDate(current.id, now.today, SENT_KINDS)) !== null
-      await repos.ibHoldRepo.insert({ runId: current.id, fromDate: pauseFrom(now, sent), toDate: null, reason: 'owner' })
+      const day = await dayStateOf(repos, current.id, now.today)
+      // Until today's close the day's orders are open at the broker: the pause and their cancel are one write. A marked day is cancelled already.
+      if (orderDay(now) === now.today && (day.limit || day.close) && !day.cancelled) {
+        const cancelled = await markCancelledLocked(repos, current.id, now.today, { cause: 'pause' }, 'owner')
+        return cancelled === null ? 'ok' : { cancelled }
+      }
+      await repos.ibHoldRepo.insert({ runId: current.id, fromDate: pauseFrom(now, day.close), toDate: null, reason: 'owner' })
     } else {
       if (status === 'active' && current.holdReason !== null) return 'split-hold'
       await repos.ibHoldRepo.closeOpen(current.id, orderDay(now))

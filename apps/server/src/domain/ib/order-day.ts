@@ -39,7 +39,8 @@ export function fillDay(now: NyNow): ISODate {
   return isTradingDay(now.today) && now.time >= sessionCloseOf(now.today) ? now.today : prevTradingDay(now.today)
 }
 
-/** First day with no orders when the owner pauses now. */
-export function pauseFrom(now: NyNow, morningSentToday: boolean): ISODate {
-  return isTradingDay(now.today) && !morningSentToday ? now.today : nextTradingDay(now.today)
+/** First day with no orders when the owner pauses now: today until its close, and after it while the day's close part is not fixed. */
+export function pauseFrom(now: NyNow, closeFixedToday: boolean): ISODate {
+  const today = isTradingDay(now.today) && (now.time < sessionCloseOf(now.today) || !closeFixedToday)
+  return today ? now.today : nextTradingDay(now.today)
 }

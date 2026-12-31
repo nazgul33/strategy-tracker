@@ -118,6 +118,37 @@ export function dayPlanRepoCases(make: () => Promise<DayPlanSetup>) {
     expect(await stored()).toEqual(NOTHING)
   })
 
+  const byPause = { cause: 'pause' } as const
+  const OWNER_HOLD = ['owner', '2026-12-08', null]
+
+  test("a cancel with the owner's pause writes the mark, the row, both holds and the status at once, with no hold reason", async () => {
+    const { repos, runId, write, stored } = await cancelSetup()
+    expect(await repos.ibDayCancelRepo.cancel({ ...write, by: byPause, pause: 'owner' })).toBeGreaterThan(0)
+    const after = await stored()
+    expect({ ...after, holds: [...after.holds].sort() }).toEqual({ mark: byPause, rows: [['cancelled', 'pending']], holds: [DAY_HOLD, OWNER_HOLD], run: 'paused' })
+    expect((await repos.ibRunRepo.get(runId))!.holdReason).toBeNull()
+  })
+
+  test("the owner's pause of a day that is cancelled already writes the status and the owner hold only", async () => {
+    const { repos, write, stored } = await cancelSetup()
+    await repos.ibDayCancelRepo.cancel(write)
+    expect(await repos.ibDayCancelRepo.cancel({ ...write, by: byPause, pause: 'owner' })).toBeNull()
+    const after = await stored()
+    expect({ ...after, holds: [...after.holds].sort() }).toEqual({ mark: by, rows: [['cancelled', 'pending']], holds: [DAY_HOLD, OWNER_HOLD], run: 'paused' })
+  })
+
+  test("a cancel with the owner's pause that fails writes nothing, and the next one writes it all", async () => {
+    const { repos, row, write, stored } = await cancelSetup()
+    const paused = { ...write, by: byPause, pause: 'owner' as const }
+    // the row is the write after the status, the owner hold and the mark; the day hold is the last
+    await expect(repos.ibDayCancelRepo.cancel({ ...paused, row: { ...row, kind: 'nope' as 'cancelled' } })).rejects.toThrow()
+    expect(await stored()).toEqual(NOTHING)
+    await expect(repos.ibDayCancelRepo.cancel({ ...paused, dayHoldTo: 'nope' })).rejects.toThrow()
+    expect(await stored()).toEqual(NOTHING)
+    expect(await repos.ibDayCancelRepo.cancel(paused)).toBeGreaterThan(0)
+    expect((await stored()).run).toBe('paused')
+  })
+
   test('a candle price keeps its size and start', async () => {
     const { repos, runId, part, log } = await setup()
     const price = { price: 99_000n, source: 'candle' as const, at: 1_796_742_000, candle: { size: '30m' as const, startAt: 1_796_740_200 } }

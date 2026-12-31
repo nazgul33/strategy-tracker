@@ -76,7 +76,8 @@ describe('the daily log rows', () => {
     expect(entries[0]).toMatchObject({ id: second, tradeDate: '2026-12-08', checkable: true, laterSplits: [] })
     expect(entries[1]).toMatchObject({ id: first, tradeDate: '2026-12-03', checkable: false, laterSplits: [LATER] })
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
-    expect((await listLog(s, id)).map((e: { checkable: boolean }) => e.checkable)).toEqual([true, false])
+    // the pause of a day with no orders writes its `cancelled` row, the newest one, which holds nothing to check
+    expect((await listLog(s, id)).map((e: { kind: string; checkable: boolean }) => [e.kind, e.checkable])).toEqual([['cancelled', false], ['morning', true], ['morning', false]])
   })
   test('another strategy’s run, an unknown run and a malformed id answer 404', async () => {
     const s = await ibSetup(TUE_AM)
@@ -218,9 +219,11 @@ describe('POST /api/ib/runs/:id/resend', () => {
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
     await saveLog(s, id, '2026-12-08')
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
+    // the pause cancelled the day: its row and message are all there is
+    const sent = s.f.sent.length
     expect(await s.req('POST', `/api/ib/runs/${id}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
-    expect(s.f.ib.logs).toHaveLength(1)
-    expect(s.f.sent).toEqual([])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning', 'cancelled'])
+    expect(s.f.sent).toHaveLength(sent)
   })
   test('a run with no close answers 409 and writes nothing', async () => {
     const s = await ibSetup(TUE_AM)

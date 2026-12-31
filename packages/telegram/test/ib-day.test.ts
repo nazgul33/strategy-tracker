@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { renderIbBooksChanged, renderIbWaiting, type IbAssumedDayLine } from '../src/ib'
+import { renderIbBooksChanged, renderIbDayCancelled, renderIbWaiting, type IbAssumedDayLine } from '../src/ib'
 
 const DAY: IbAssumedDayLine = {
   date: '2026-12-08', close: 310_200n, high: 318_000n, flag: null,
@@ -28,5 +28,21 @@ describe('renderIbBooksChanged', () => {
     const waiting = renderIbWaiting({ ...v, runId: 1, assumedSplits: [], assumedDays: [DAY] }, 'en').join('\n').split('\n')
     expect(lines.slice(2)).toEqual(waiting.slice(1))
     expect(lines.length).toBeGreaterThan(2)
+  })
+})
+
+describe('renderIbDayCancelled', () => {
+  test("the owner's pause: its own head and last line around the unreadable-orders line", () => {
+    const view = { name: 'Soxl', ticker: 'SOXL', date: '2026-12-09', by: { cause: 'pause' }, orders: null } as const
+    expect(renderIbDayCancelled(view, 'en').split('\n')).toEqual([
+      '⚠️ Soxl  SOXL — You paused this run. Cancel at your broker the orders sent today (2026-12-09):',
+      'The orders cannot be read back; cancel every open order of this run sent today.',
+      'Nothing more is sent for this day, even if you resume the run today.',
+    ])
+    expect(renderIbDayCancelled(view, 'ko').split('\n')).toEqual([
+      '⚠️ Soxl  SOXL — 이 런을 일시정지했습니다. 오늘(2026-12-09) 보낸 주문을 증권사에서 취소하세요:',
+      '주문 내용을 다시 읽을 수 없습니다. 이 런이 오늘 보낸 미체결 주문을 모두 취소하세요.',
+      '오늘 런을 다시 시작해도 이 날에는 더 이상 주문을 보내지 않습니다.',
+    ])
   })
 })

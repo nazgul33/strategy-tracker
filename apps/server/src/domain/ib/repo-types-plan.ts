@@ -38,8 +38,8 @@ export interface IbCancelWrite {
   row: NewIbDayLog | null
   /** The end of the day hold that starts on `tradeDate`. */
   dayHoldTo: ISODate
-  /** With it the run is also paused `split-suspected`, with an open hold from `tradeDate` carrying this evidence. */
-  pause?: IbHoldEvidence
+  /** With it the run is also paused, with an open hold from `tradeDate`: the owner's own, or `split-suspected` with this evidence. */
+  pause?: IbHoldEvidence | 'owner'
 }
 export interface IbDayCancelRepo {
   listFrom(runId: number, from: ISODate): Promise<IbDayCancelRow[]>

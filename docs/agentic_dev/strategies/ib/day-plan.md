@@ -1,6 +1,6 @@
 # IB: Day plan
 Scope: the tables of a day's stored orders (`ib_day_plans`) and of its cancel mark (`ib_day_cancels`), their repositories, the one writer of a day, "Resend" and the retry of an undelivered message from the stored parts, the notice that the sent orders no longer match (and the start-up clearing of its mark), what a log row says of the parts it carried, and the order day and the New York clock.
-Read with: [Day cancel](day-cancel.md) (the split that voids a day's sent orders: the mark, the message, its repeat), [Day log](day-log.md), [The 04:30 job](morning.md), [After a split](split-after.md), [Split holds](split-holds.md), [the migration](../../shared/migrations.md).
+Read with: [Day cancel](day-cancel.md) (the split or the owner's pause that voids a day's sent orders: the mark, the message, its repeat), [Day log](day-log.md), [The 04:30 job](morning.md), [After a split](split-after.md), [Split holds](split-holds.md), [the migration](../../shared/migrations.md).
 Main code: `apps/server/src/domain/ib/fix-day.ts`, `apps/server/src/wire/ib-books-notices.ts`, `apps/server/src/wire/ib-stored-send.ts`, `apps/server/src/domain/ib/plan-state.ts`, `apps/server/src/domain/ib/day-plan.ts`, `apps/server/src/domain/ib/day-change.ts`, `apps/server/src/wire/ib-after-write.ts`, `apps/server/src/domain/ib/order-day.ts`, `apps/server/src/domain/ib/session-close.ts`, `apps/server/src/domain/ib/repo-types-plan.ts`, `apps/server/src/db/repos-ib-plan.ts`, `apps/server/src/db/schema-ib.ts`
 
 ## The two tables
@@ -8,7 +8,7 @@ Main code: `apps/server/src/domain/ib/fix-day.ts`, `apps/server/src/wire/ib-book
 
 `fix` writes the parts of one run and day and the log row in one transaction, and answers the log row's id. It answers null and writes nothing when one of the parts exists, the day has a cancel mark, a `limit` part is given while a `close` part exists, or a `close` part is given with no `limit` part stored or given. A duplicate key also answers null, and a deadlock of two first writers is tried again. `backfill` writes the parts of a day that has none, with no log row, and answers how many.
 
-`ib_day_cancels` is the mark that a day's sent orders are void: one row per run and trade date, `cause` `split` (with the split's day in `split_on`) or `pause`. `put` answers false when the day has its mark, and the first cause stands. A cancel writes the mark with its row and the day hold through `cancel` ([one write](day-cancel.md#one-write-for-mark-row-and-hold)).
+`ib_day_cancels` is the mark that a day's sent orders are void: one row per run and trade date, `cause` `split` (with the split's day in `split_on`) or `pause` ([the owner's pause](day-cancel.md#the-owners-pause-cancels-the-day)). `put` answers false when the day has its mark, and the first cause stands. A cancel writes the mark with its row and the day hold through `cancel` ([one write](day-cancel.md#one-write-for-mark-row-and-hold)).
 - Code: `apps/server/src/db/schema-ib.ts` (`ibDayPlans`, `ibDayCancels`), `apps/server/src/domain/ib/repo-types-plan.ts` (`IbDayPlanRepo`, `IbDayCancelRepo`, `IbCancelBy`), `apps/server/src/db/repos-ib-plan.ts` (`getIbPlanRepos`)
 - Tests: `apps/server/test/ib-day-plan-repo-cases.ts`, `apps/server/test/db-ib-day-plans.test.ts`, `apps/server/test/ib-day-plan-repo-fake.test.ts`
 
@@ -62,7 +62,7 @@ At start-up, after the sweeps and before the bot and the jobs exist, `clearUntol
 | an entered split, a removed owner's split | [`cancelForSplit`](day-cancel.md#a-split-cancels-the-day), then `sendWaitingOrders` for the ticker |
 | any settings save, a reverse change taken back | `afterWrite`; the save with `reverseFrom: 'now'` answers `orders` |
 
-A screenshot's rows, a pending row's edit or reject, a status change and "Resend" call neither. A cancelled day gets nothing from any of them.
+A screenshot's rows, a pending row's edit or reject, a status change and "Resend" call neither; a pause that [cancels the day](day-cancel.md#the-owners-pause-cancels-the-day) sends its cancel message. A cancelled day gets nothing from any of the writes above.
 - Code: `apps/server/src/wire/ib-after-write.ts` (`afterWrite`, `afterSplitAnswer`, `IbOrdersAnswer`), `apps/server/src/http/routes/ib-entries.ts` (`httpAfterWriteDeps`, `ibRouteHelpers`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/http/routes/ib-settings.ts` (`ibSettingsRouter`), `apps/server/src/wire/ib-actions.ts` (`makeIbActions`)
 - Tests: `apps/server/test/ib-after-write.test.ts`, `apps/server/test/http-ib-settle-notice.test.ts`, `apps/server/test/wire-ib-actions-fills-orders.test.ts`
 
