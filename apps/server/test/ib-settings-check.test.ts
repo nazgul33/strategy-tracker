@@ -2,13 +2,13 @@ import { describe, test, expect } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { orderDto } from '../src/domain/ib/order-wire'
 import { checkIbSettings } from '../src/domain/ib/settings-check'
-import { IbBadInput } from '../src/domain/ib/runs'
+import { IbBadInput, patchIbSettings } from '../src/domain/ib/runs'
 import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buying'
 import { makeFakes } from './http-fakes'
 import { order } from './ib-assumed-fixture'
 import { ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { insertLogRow, insertSentDay } from './ib-plan-fixture'
 
 const AM = nyNow('2026-12-08', '05:00')
 const base = (over: Partial<IbSettings> = {}): IbSettings => ({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ...over })
@@ -29,8 +29,8 @@ async function setup(o: { shares?: number; reverse?: number; status?: 'paused' }
 describe('checkIbSettings', () => {
   test('174 -> enters; 175 -> null (T is not above 17.5)', async () => {
     const s = await setup()
-    expect(await s.check(base({ reverseAboveTenths: 174 }))).toEqual({ flip: 'enters', deferrable: true, date: '2026-12-08', t: '17.500', reverseDay: 1, aboveTenths: 174 })
-    expect(await s.check(base({ reverseAboveTenths: 175 }))).toEqual({ flip: null, deferrable: false, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 175 })
+    expect(await s.check(base({ reverseAboveTenths: 174 }))).toEqual({ flip: 'enters', deferrable: true, date: '2026-12-08', closeFixed: false, t: '17.500', reverseDay: 1, aboveTenths: 174 })
+    expect(await s.check(base({ reverseAboveTenths: 175 }))).toEqual({ flip: null, deferrable: false, date: '2026-12-08', closeFixed: false, t: '17.500', reverseDay: 0, aboveTenths: 175 })
   })
 
   test('the reverse choice is offered in the evening, when the next day has no price yet', async () => {
@@ -47,7 +47,7 @@ describe('checkIbSettings', () => {
 
   test('a run in reverse at 174, the check with null -> leaves (the run never enters reverse that morning)', async () => {
     const s = await setup({ reverse: 174 })
-    expect(await s.check(base({ reverseAboveTenths: null }))).toEqual({ flip: 'leaves', deferrable: true, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 190 })
+    expect(await s.check(base({ reverseAboveTenths: null }))).toEqual({ flip: 'leaves', deferrable: true, date: '2026-12-08', closeFixed: false, t: '17.500', reverseDay: 0, aboveTenths: 190 })
   })
 
   test('a value that does not fit the latest cycle\'s splits or the saved ones is refused', async () => {
@@ -132,8 +132,8 @@ describe('checkIbSettings', () => {
     const s = await setup({ shares: 100 })
     await seedCloses(s.f, 'TQQQ', [['2026-12-07', 84_000n]])
     const res = await s.check(base({ reverseOnPrice: true }))
-    expect(res).toEqual({ flip: 'enters', deferrable: true, date: '2026-12-08', t: '10.000', reverseDay: 1, aboveTenths: 190 })
-    expect(Object.keys(res).sort()).toEqual(['aboveTenths', 'date', 'deferrable', 'flip', 'reverseDay', 't'])
+    expect(res).toEqual({ flip: 'enters', deferrable: true, date: '2026-12-08', closeFixed: false, t: '10.000', reverseDay: 1, aboveTenths: 190 })
+    expect(Object.keys(res).sort()).toEqual(['aboveTenths', 'closeFixed', 'date', 'deferrable', 'flip', 'reverseDay', 't'])
     expect(await s.check(base())).toMatchObject({ flip: null, reverseDay: 0 })
   })
 
@@ -144,6 +144,16 @@ describe('checkIbSettings', () => {
     await seedCloses(f, 'TQQQ', [['2026-12-03', 84_000n], ['2026-12-04', 100_000n], ['2026-12-07', 100_000n]])
     const check = async (costPpm: number) => checkIbSettings((await f.repos.ibRunRepo.get(runId))!, base(), costPpm, { repos: f.repos, now: AM })
     expect(await check(0)).toMatchObject({ flip: 'leaves', deferrable: false })
+  })
+
+  test('with today\'s close orders fixed the flip is judged on the next trading day, against that day without the save', async () => {
+    const s = await setup()
+    await insertSentDay(s.f.repos, { runId: s.runId, tradeDate: '2026-12-08', orders: [] })
+    expect(await s.check(base({ reverseAboveTenths: 174 }))).toEqual({ flip: 'enters', deferrable: false, date: '2026-12-09', closeFixed: true, t: '17.500', reverseDay: 1, aboveTenths: 174 })
+    expect(await s.check(base({ reverseAboveTenths: 175 }))).toMatchObject({ flip: null, date: '2026-12-09' })
+    // A change already dated that day is that day's plan: saving it again flips nothing, though today's plan is not reverse.
+    await patchIbSettings(s.runId, { reverseAboveTenths: 174 }, { repos: s.f.repos, now: AM })
+    expect(await s.check(base({ reverseAboveTenths: 174 }))).toMatchObject({ flip: null, date: '2026-12-09', reverseDay: 1 })
   })
 
   test('nothing is written: change rows, the run row, the cycles and the log as before', async () => {

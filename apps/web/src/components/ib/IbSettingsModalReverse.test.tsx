@@ -154,6 +154,22 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
   });
 
+  it('the "now" option is replaced by one line when today\'s close orders are fixed', async () => {
+    check.json = { ...ENTERS, deferrable: false, closeFixed: true };
+    save.status = 204;
+    await type('ibReverseAboveInput', '17.4');
+    await press('Save');
+    const question = elementByTestId('ibReverseChoice');
+    expect(question.textContent).toContain(lookup('en', 'ib.reverseFixedDay', { date: '2026-12-09' }));
+    expect([...question.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
+    expect(document.querySelector('[data-testid="ibReverseNow"]')).toBeNull();
+    await press('Save');
+    expect(calls[1]!.url).toBe('/api/ib/runs/5/settings');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174 });
+    expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
+    expect(saved).toBe(1);
+  });
+
   it('a failure of the save from the question is worded on the question and its buttons come back', async () => {
     check.json = ENTERS;
     save.status = 422;

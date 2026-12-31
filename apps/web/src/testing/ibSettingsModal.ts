@@ -10,7 +10,7 @@ import { flush } from './flush';
 import type { FetchCalls } from './fetchStub';
 import { IB_RUN, IB_SETTINGS } from './ib';
 
-export const ENTERS: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
+export const ENTERS: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', closeFixed: false, t: '17.500', reverseDay: 0, aboveTenths: 174 };
 /** What a save of an untouched form carries: nothing, since only the fields the owner changed are sent. */
 export const BASE_BODY = {};
 

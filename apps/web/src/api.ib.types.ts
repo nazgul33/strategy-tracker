@@ -51,7 +51,10 @@ export interface IbSettingsCheckDto {
   flip: 'enters' | 'leaves' | null;
   /** True when dating the threshold change the next trading day avoids the flip; "Start from the next trading day" is offered only then (absent reads as false). */
   deferrable: boolean;
+  /** The day the change would apply from. */
   date: string;
+  /** Today's close orders are fixed: the change applies from `date`, with no day to choose. */
+  closeFixed: boolean;
   t: string;
   reverseDay: number;
   aboveTenths: number;

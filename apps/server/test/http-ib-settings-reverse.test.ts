@@ -39,9 +39,9 @@ const rows = (s: IbSetup) => s.f.ib.reverseChanges.map((r) => [r.effectiveOn, r.
 
 describe('POST /api/ib/runs/:id/settings/check', () => {
   test('answers the flip; 400 invalid reverseAboveTenths for 200; 404 for no run', async () => {
-    const { s, id } = await seeded()
+    const { s, id } = await seeded({ sent: false })
     expect(await s.req('POST', `/api/ib/runs/${id}/settings/check`, await bodyOf(s, id, { reverseAboveTenths: 174 })))
-      .toEqual({ status: 200, body: { flip: 'enters', deferrable: true, date: DAY, t: '17.500', reverseDay: 1, aboveTenths: 174 } })
+      .toEqual({ status: 200, body: { flip: 'enters', deferrable: true, date: DAY, closeFixed: false, t: '17.500', reverseDay: 1, aboveTenths: 174 } })
     expect(await s.req('POST', `/api/ib/runs/${id}/settings/check`, await bodyOf(s, id, { reverseAboveTenths: 175 })))
       .toMatchObject({ status: 200, body: { flip: null } })
     expect(await s.req('POST', `/api/ib/runs/${id}/settings/check`, await bodyOf(s, id, { reverseAboveTenths: 200 })))
@@ -50,20 +50,25 @@ describe('POST /api/ib/runs/:id/settings/check', () => {
     expect(s.f.ib.reverseChanges).toEqual([])
     expect(s.f.sent).toEqual([])
   })
+
+  test('with today\'s close orders sent: the next trading day, closeFixed and no choice', async () => {
+    const { s, id } = await seeded()
+    expect(await s.req('POST', `/api/ib/runs/${id}/settings/check`, await bodyOf(s, id, { reverseAboveTenths: 174 })))
+      .toEqual({ status: 200, body: { flip: 'enters', deferrable: false, date: NEXT, closeFixed: true, t: '17.500', reverseDay: 1, aboveTenths: 174 } })
+  })
 })
 
 describe('POST /api/ib/runs/:id/settings with reverseFrom', () => {
-  test('"now": 200 { orders: differ }, one plain notice, a changed row, and the sent orders stay', async () => {
+  test('"now" with today\'s close orders sent: the change is dated the next trading day, 200 { orders: null }, no row, no message', async () => {
     const { s, id } = await seeded()
     const plans = structuredClone(s.f.ib.plans)
     expect(await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 174, reverseFrom: 'now' })))
-      .toEqual({ status: 200, body: { orders: 'differ' } })
-    expect(rows(s)).toEqual([[DAY, 174]])
-    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', DAY], ['changed', DAY]])
-    expect(s.f.sent).toHaveLength(1)
-    expect(s.f.sent[0]!.text).toContain('no longer match the books')
+      .toEqual({ status: 200, body: { orders: null } })
+    expect(rows(s)).toEqual([[NEXT, 174]])
+    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', DAY]])
+    expect(s.f.sent).toEqual([])
     expect(s.f.ib.plans).toEqual(plans)
-    expect(await planOf(s, id)).toMatchObject({ plan: { kind: 'reverse' }, sent: 'differs' })
+    expect(await planOf(s, id)).toMatchObject({ plan: { kind: 'second-half' }, sent: 'same' })
   })
 
   test('"now" and no orders sent today: 200 { orders: null }, no row, no message; the page shows the orders as not sent', async () => {
@@ -89,12 +94,14 @@ describe('POST /api/ib/runs/:id/settings with reverseFrom', () => {
     expect(await planOf(s, id)).toMatchObject({ plan: { date: NEXT, kind: 'reverse', reverseAboveTenths: 174 } })
   })
 
-  test('absent: 204 and the change dated the order day, the plain notice', async () => {
-    const { s, id } = await seeded()
-    expect(await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 174 }))).toEqual({ status: 204, body: null })
-    expect(rows(s)).toEqual([[DAY, 174]])
-    expect(s.f.sent.map((m) => m.text.includes('no longer match the books'))).toEqual([true])
-    expect(await planOf(s, id)).toMatchObject({ plan: { kind: 'reverse' }, sent: 'differs' })
+  test('absent: 204; dated the order day with nothing sent today, the next trading day once it is', async () => {
+    for (const sent of [false, true]) {
+      const { s, id } = await seeded({ sent })
+      expect(await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 174 }))).toEqual({ status: 204, body: null })
+      expect(rows(s)).toEqual([[sent ? NEXT : DAY, 174]])
+      expect(s.f.sent).toEqual([])
+      expect(await planOf(s, id)).toMatchObject(sent ? { plan: { kind: 'second-half' }, sent: 'same' } : { plan: { kind: 'reverse' }, sent: 'none' })
+    }
   })
 
   test('a paused run saved with "now": 200 { orders: null }, nothing sent, the change dated the order day', async () => {

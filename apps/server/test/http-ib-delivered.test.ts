@@ -141,9 +141,9 @@ describe('a settings save "now"', () => {
     const { plan, cycle } = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(DAY, '04:30') })
     await insertLogRow(s.f.repos, logRow('morning', id, cycle.seq, plan))
     const { run: shown } = (await s.req('GET', `/api/ib/runs/${id}`)).body
-    const body = { ...shown.settings, costPpm: shown.costPpm, reverseAboveTenths: 174, reverseFrom: 'now' }
+    const body = { ...shown.settings, costPpm: shown.costPpm, takeProfitPpm: 200_000, reverseFrom: 'now' }
     expect(await s.req('POST', `/api/ib/runs/${id}/settings`, body)).toEqual({ status: 200, body: { orders: 'differ' } })
-    const again = await s.req('POST', `/api/ib/runs/${id}/settings`, { ...body, reverseAboveTenths: 174 })
+    const again = await s.req('POST', `/api/ib/runs/${id}/settings`, body)
     expect(again.body).toEqual({ orders: 'differ' })
     expect(s.f.sent).toHaveLength(1)
   })

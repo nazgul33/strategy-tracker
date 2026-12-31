@@ -108,7 +108,7 @@ export function IbSettingsModal({
     });
   };
 
-  const choose = (from: 'now' | 'next') => {
+  const choose = (from?: 'now' | 'next') => {
     if (busy || ask === null) return;
     setError(null);
     void guarded(() => persist(ask.body, from));
@@ -144,6 +144,7 @@ export function IbSettingsModal({
             busy={busy}
             onNow={() => choose('now')}
             onNext={() => choose('next')}
+            onSave={() => choose()}
             onCancel={() => {
               setError(null);
               setAsk(null);

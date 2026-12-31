@@ -49,6 +49,9 @@ export function storedDaysOf(rows: readonly IbDayPartRow[], cancelled: readonly 
 /** Which parts of a day are fixed, and whether it has its cancel mark. */
 export interface IbDayState { limit: boolean; close: boolean; cancelled: boolean }
 
+/** Whether the day's close orders are fixed, so that a reverse change no longer applies to it: the close part, or the day's cancel mark. */
+export const closeFixedOf = (s: IbDayState): boolean => s.close || s.cancelled
+
 export async function dayStateOf(repos: Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo'>, runId: number, day: ISODate): Promise<IbDayState> {
   const [rows, mark] = await Promise.all([repos.ibDayPlanRepo.forDates(runId, [day]), repos.ibDayCancelRepo.get(runId, day)])
   return { limit: rows.some((r) => r.part === 'limit'), close: rows.some((r) => r.part === 'close'), cancelled: mark !== null }

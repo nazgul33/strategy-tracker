@@ -22,7 +22,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const CHECK: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
+const CHECK: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', closeFixed: false, t: '17.500', reverseDay: 0, aboveTenths: 174 };
 
 describe('IbReverseChoice', () => {
   let container: HTMLDivElement;
@@ -38,6 +38,7 @@ describe('IbReverseChoice', () => {
           busy,
           onNow: () => log.push('now'),
           onNext: () => log.push('next'),
+          onSave: () => log.push('save'),
           onCancel: () => log.push('cancel'),
         }),
       ),

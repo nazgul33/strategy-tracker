@@ -589,6 +589,7 @@
   "ib.reverseChoice.next": "다음 거래일부터 적용",
   "ib.reverseChoice.nowEnter": "지금 리버스 모드에 들어가기",
   "ib.reverseChoice.nowLeave": "지금 리버스 모드에서 나오기",
+  "ib.reverseFixedDay": "오늘 주문이 이미 나갔으므로 변경 사항은 {date}부터 적용됩니다.",
   "ib.reverseOnPriceLabel": "직전 종가가 평단가 × (1 − 허용 변동폭) 아래로 내려가도 리버스 모드에 들어가기",
   "ib.rowKind.average": "평단 매수",
   "ib.rowKind.ladder": "사다리 매수",

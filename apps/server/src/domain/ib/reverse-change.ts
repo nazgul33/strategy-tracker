@@ -1,7 +1,9 @@
+import { nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { IbReverseSchedule } from '@st/strategies/infinite-buying'
 import type { IbParts } from './load'
 import type { IbCycleRow, IbReverseChangeRow, IbReverseRewrite, NewIbReverseChange } from './repo-types'
+import type { IbReverseFrom } from './runs'
 
 /**
  * The cycle's reverse schedule: the threshold and price trigger it opened with and its own change rows, in the order given
@@ -31,6 +33,14 @@ export function rawOnPriceOn(schedule: IbReverseSchedule | undefined, day: ISODa
   let onPrice = schedule?.openOnPrice ?? false
   for (const c of schedule?.changes ?? []) if (c.from <= day) onPrice = c.onPrice
   return onPrice
+}
+
+/**
+ * The day a reverse change applies from: the trading day after the order day `target` when its close orders are fixed, or when the owner
+ * chose `next-day` and the choice is honoured; else `target`.
+ */
+export function reverseDayFor(i: { target: ISODate; closeFixed: boolean; choice?: IbReverseFrom; honoured: boolean }): ISODate {
+  return i.closeFixed || (i.choice === 'next-day' && i.honoured) ? nextTradingDay(i.target) : i.target
 }
 
 /** The keys a save carries; a present key is carried (tenths null: N − 1). */
