@@ -10,7 +10,7 @@
 ## What the earlier PRs give
 
 - `GET /api/ib/runs/:id`:
-  - from PR 1: `fixed: { date, parts: [{ part: 'limit'|'close', orders: IbOrderDto[] | null, price: { price: string, source: 'premarket'|'regular'|'candle'|'last-close'|'provisional-close', at: number | null, candle: { size: '30m'|'1h', startAt: number } | null } | null, fixedAt: number }], differs: ('limit'|'close')[], cancelledFor: string | null } | null`; `sent`, `undelivered`, `marketClosed`; `plan.blocked` with `no-price` and `cancelled`
+  - from PR 1: `fixed: { date, parts: [{ part: 'limit'|'close', orders: IbOrderDto[] | null, price: { price: string, source: 'premarket'|'regular'|'candle'|'last-close'|'provisional-close', at: number | null, candle: { size: '30m'|'1h', startAt: number } | null } | null, fixedAt: number }], differs: ('limit'|'close')[], cancelled: { cause: 'split', splitOn: string } | { cause: 'pause' } | null } | null`; `sent`, `undelivered`, `marketClosed`; `plan.blocked` with `no-price` and `cancelled`
   - from PR 2: `day: { date, limit: 'waiting'|'fixed'|'paused'|'off', close: 'waiting'|'fixed'|'missed'|'paused'|'off', why: IbNotClear[] | null, nextTry: string | null, retryUntil: string | null }`; `run.holdReason: 'split-suspected' | 'day-not-clear' | null`; `dayPause: { since: string, causes: IbNotClear[], until: string | null } | null` (also on each row of `GET /api/ib/runs`)
 - `POST /api/ib/runs/:id/day/retry` → `{ outcome: 'sent'|'waiting-candle'|'not-clear'|'over'|'resumed', fixed: ('limit'|'close')[], why: IbNotClear[] }`, 409 `ib-not-due`
 - `PUT /api/ib/runs/:id/day-pause` `{ until: string | null }` → 204; 400 `invalid until`; 409 `ib-not-day-paused`
