@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { dayChange } from '../src/domain/ib/day-change'
-import { dayAgainst, storedDaysOf } from '../src/domain/ib/day-plan'
+import { dayAgainst, differsFrom, storedDaysOf } from '../src/domain/ib/day-plan'
 import { logContextOf, logStanding, wire } from '../src/domain/ib/day-log'
 import { loadIbParts } from '../src/domain/ib/load'
 import { orderDto } from '../src/domain/ib/order-wire'
@@ -66,6 +66,20 @@ describe('dayChange', () => {
     expect(await dayChange((await f.repos.ibRunRepo.get(runId))!, plans)).toBeNull()
   })
 
+  // A paused plan is blocked `paused`, but a finished cycle is told whatever the block: only the status check answers null here.
+  test('a paused run whose sale ended the cycle gets no answer', async () => {
+    const { f, runId, plans } = await fixedDay()
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await ibFill(f, runId, 'sell', 10, 115_000n, IB_PREV)
+    expect(await dayChange((await f.repos.ibRunRepo.get(runId))!, plans)).toBeNull()
+  })
+
+  test('a stored day with no cycle number is compared on its orders alone', async () => {
+    const { f, run, plans } = await fixedDay()
+    for (const p of f.ib.plans) p.cycleSeq = null
+    expect(await dayChange(run, plans)).toBeNull()
+  })
+
   test('no part, or a cancel mark: no answer', async () => {
     const a = await holdingDay()
     expect(await dayChange(a.run, a.plans)).toBeNull()
@@ -94,6 +108,16 @@ test('stored days ascend, leave out the cancelled ones, and an unreadable part d
   expect(days.map((d) => [d.tradeDate, d.orders?.length ?? null])).toEqual([[IB_PREV, 1], [IB_TODAY, null]])
   expect(days[0]!.close).toBeNull()
   expect(dayAgainst(days[1]!, [TAKE_PROFIT])).toEqual(['close'])
+})
+
+test('another cycle or a cycle that looks finished differs in every part, whatever the orders say', () => {
+  const [day] = storedDaysOf([row('limit', IB_TODAY, wire([orderDto(TAKE_PROFIT)])), row('close', IB_TODAY, '[]')])
+  const same = { blocked: null, orders: [TAKE_PROFIT] }
+  expect(differsFrom(day!, same, 1)).toEqual([])
+  expect(differsFrom(day!, same, 2)).toEqual(['limit', 'close'])
+  for (const blocked of ['unsettled', 'no-funds'] as const) expect(differsFrom(day!, { ...same, blocked }, 1)).toEqual(['limit', 'close'])
+  expect(differsFrom(day!, { blocked: 'no-close', orders: [] }, 1)).toEqual([])
+  expect(differsFrom({ ...day!, cycleSeq: null }, same, 2)).toEqual([])
 })
 
 test('a row of a notice is not checkable', async () => {

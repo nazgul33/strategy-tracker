@@ -58,10 +58,17 @@ export function dayAgainst(day: IbStoredDay, planOrders: readonly IbOrder[]): Ib
 }
 
 /**
- * The one rule of "the orders sent no longer match", for the notice, the cancel and the run page: every fixed part when the plan's cycle is not the
- * day's or the plan is blocked `unsettled` or `no-funds` (the cycle looks finished); none for any other block; else `dayAgainst`.
+ * The cycle of the day's orders looks finished: the plan is of another cycle than the day names (a day with no number names none), or is blocked
+ * `unsettled` or `no-funds`.
+ */
+export const looksFinished = (day: Pick<IbStoredDay, 'cycleSeq'>, plan: Pick<IbPlanView, 'blocked'>, cycleSeq: number): boolean =>
+  (day.cycleSeq !== null && day.cycleSeq !== cycleSeq) || plan.blocked === 'unsettled' || plan.blocked === 'no-funds'
+
+/**
+ * The one rule of "the orders sent no longer match", for the notice, the cancel and the run page: every fixed part when the cycle looks finished
+ * (`looksFinished`); none for any other block; else `dayAgainst`.
  */
 export function differsFrom(day: IbStoredDay, plan: Pick<IbPlanView, 'blocked' | 'orders'>, cycleSeq: number): IbPlanPartName[] {
-  if (cycleSeq !== day.cycleSeq || plan.blocked === 'unsettled' || plan.blocked === 'no-funds') return PARTS.filter((name) => day[name] !== null)
+  if (looksFinished(day, plan, cycleSeq)) return PARTS.filter((name) => day[name] !== null)
   return plan.blocked === null ? dayAgainst(day, plan.orders) : []
 }

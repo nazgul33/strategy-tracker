@@ -54,6 +54,36 @@ describe('noticeBooksChanged', () => {
     expect(notices(sent)).toHaveLength(1)
   })
 
+  test('a stored day with no cycle number and the same orders is told nothing', async () => {
+    const { f, run, after, sent } = await fixedDay()
+    for (const p of f.ib.plans) p.cycleSeq = null
+    expect(await noticeBooksChanged(run, after)).toBe(false)
+    expect(notices(sent)).toEqual([])
+  })
+
+  test('a stored day with no cycle number whose orders differ is not called finished', async () => {
+    const { f, run, after, sent } = await lateFill()
+    for (const p of f.ib.plans) p.cycleSeq = null
+    expect(await noticeBooksChanged(run, after)).toBe(true)
+    expect(sent.at(-1)).toContain(CHANGED)
+    expect(sent.at(-1)).not.toContain('finished cycle')
+  })
+
+  test('a mark that cannot be removed is logged with its run and day', async () => {
+    const { f, runId, run, after, chats } = await lateFill()
+    f.repos.ibDayNoticeRepo.remove = async () => { throw new Error('database down') }
+    chats.down = true
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await noticeBooksChanged(run, after)).toBe(false)
+      expect(errors.mock.calls).toContainEqual([
+        '[ib-orders-changed] mark not removed, the notice is not tried again for the day:', { runId, tradeDate: IB_TODAY }, 'Error: database down',
+      ])
+    } finally {
+      errors.mockRestore()
+    }
+  })
+
   test('with no Telegram chat the recorded web copy counts as told', async () => {
     const { run, after } = await lateFill({ allowedChatIds: [] })
     expect([await noticeBooksChanged(run, after), await noticeBooksChanged(run, after)]).toEqual([true, false])

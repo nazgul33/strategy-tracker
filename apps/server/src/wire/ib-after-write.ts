@@ -2,6 +2,7 @@ import { renderIbBooksChanged } from '@st/telegram/ib'
 import { langOf } from '@st/telegram/i18n'
 import { dayChangeLocked, type IbDayChange } from '../domain/ib/day-change'
 import { assumedLinesOf, logRow } from '../domain/ib/day-log'
+import { looksFinished } from '../domain/ib/day-plan'
 import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
@@ -17,8 +18,7 @@ const CHANGED = 'books-changed'
 /** To every allowed chat. True when a chat got the whole notice, or, with no chat allowed, when its web copy was recorded. */
 async function tellChanged(run: IbRunRow, deps: IbAfterWriteDeps, { plan, cycleSeq, day }: IbDayChange): Promise<boolean> {
   const lang = langOf(deps.lang)
-  // A cycle that looks finished: the plan is of a later one, or waits to be settled or for funds.
-  const ended = cycleSeq !== day.cycleSeq || plan.blocked === 'unsettled' || plan.blocked === 'no-funds'
+  const ended = looksFinished(day, plan, cycleSeq)
   const unsettled = plan.blocked === 'unsettled'
   const view = { name: run.name, ticker: run.ticker, date: day.tradeDate, ended, ...(unsettled ? assumedLinesOf(plan) : {}) }
   const chunks = renderIbBooksChanged(view, lang)
@@ -55,7 +55,13 @@ export async function noticeBooksChanged(run: IbRunRow, deps: IbAfterWriteDeps, 
     try {
       told = await tellChanged(run, deps, change)
     } finally {
-      if (!told) await withRunLock(run.id, () => repos.ibDayNoticeRepo.remove(run.id, day.tradeDate, CHANGED))
+      if (!told) {
+        try {
+          await withRunLock(run.id, () => repos.ibDayNoticeRepo.remove(run.id, day.tradeDate, CHANGED))
+        } catch (e) {
+          console.error('[ib-orders-changed] mark not removed, the notice is not tried again for the day:', { runId: run.id, tradeDate: day.tradeDate }, String(e))
+        }
+      }
     }
     if (!told) return false
     try {
