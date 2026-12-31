@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { ISODate } from '@st/core'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/mr/pool-edit'
-import type { OHLCBar } from '@st/market-data'
+import type { OHLCBar, PriceOfToday } from '@st/market-data'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import type { CaptureReadRepo, VisionCallRepo, VisionDecisionRepo } from '../domain/vision-records-types'
@@ -94,7 +94,7 @@ export interface HttpDeps {
   /** optional: the 04:30 pass's split step for a ticker (`askTickerSplits` over the job's deps); without it POST /api/ib/runs/:id/reference answers 503 off */
   askSplits?: (ticker: string, today: string) => Promise<boolean>
   /** optional: the provider's pre-market price, as the 04:30 job reads it */
-  fetchPreMarketPrice?: (ticker: string, date: string) => Promise<bigint | null>
+  fetchPriceOfToday?: (ticker: string, date: string) => Promise<PriceOfToday | null>
   /** optional: the owner's answer to a refused split calendar (`answerRefusal` over the job's deps); without it POST /api/split-calendar/refusal answers 503 off */
   answerRefusal?: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
   /** optional: what follows an answer to a run's split (`afterSplitAnswer` of the wiring: the run's orders or ladder sent again); a throw is logged and the answer stands */

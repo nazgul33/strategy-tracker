@@ -83,7 +83,7 @@ export function ibRouteHelpers(deps: HttpDeps) {
   // (`sendWaitingOrders` takes the run lock itself and never rejects). Answers the ids sent.
   const sendWaiting = (run: IbRunRow, label: string): Promise<Set<number>> => sendWaitingOrders({
     repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.live.lang, today: deps.today, now: deps.now,
-    fetchPreMarketPrice: deps.fetchPreMarketPrice,
+    fetchPriceOfToday: deps.fetchPriceOfToday,
   }, run.ticker, [], label)
   return { readDeps, readBody, route, resendAfter, sendWaiting }
 }

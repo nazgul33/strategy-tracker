@@ -4,9 +4,10 @@ import { logIbPlan } from '../src/domain/ib/resend'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { IB_PREV, IB_TODAY, addIbRun, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibFill, seedCloses, silence, priceOfToday } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
 import { lastState, premarketSetup } from './ib-premarket-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
@@ -38,7 +39,7 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
     if (source === 'provider') s.price.value = 101_000n
     else s.candle(101_000n) // no pre-market price: the close of the stored 04:00 candle is taken
     expect(await s.pass('05:00')).toEqual(NONE)
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(s.kinds()).toEqual(['morning', 'resend'])
     expect(lastState(s.f, s.runId).provisional).toBe(false)
     expect(s.sent).toHaveLength(2)
@@ -96,9 +97,9 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
     await seedCloses(s.f, 'SOXL', [[IB_PREV, 100_000n]])
     await s.pass('04:30')
     expect(s.sent).toHaveLength(2)
-    s.deps.fetchPreMarketPrice = async (tk) => (tk === 'TQQQ' ? 101_000n : null)
+    s.deps.fetchPriceOfToday = async (tk, d) => (tk === 'TQQQ' ? priceOfToday(101_000n, d) : null)
     expect(await s.pass('05:00')).toEqual(NONE)
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(s.kinds(s.runId)).toEqual(['morning', 'resend'])
     expect(s.kinds(soxl)).toEqual(['morning'])
     expect(s.sent).toHaveLength(3)
@@ -185,7 +186,7 @@ describe('inside a pass only the step before the loop stores the day\'s price', 
 
     later = true
     expect(await s.pass('05:00')).toEqual(NONE)
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(s.sent).toHaveLength(4)
     for (const text of s.sent.slice(2)) {
       const lines = text.split('\n')
@@ -207,13 +208,13 @@ describe('inside a pass only the step before the loop stores the day\'s price', 
     try {
       const s = await waiting({ premarket: null })
       let calls = 0
-      s.deps.fetchPreMarketPrice = async () => (++calls === 1 ? null : 505_000n)
+      s.deps.fetchPriceOfToday = async (_t, d) => (++calls === 1 ? null : priceOfToday(505_000n, d))
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, skipped: 1 })
       expect(calls).toBe(1)
       expect(s.f.ib.refs).toEqual([])
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, waiting: 1 })
       expect(calls).toBe(2)
-      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     } finally {
       restore()
     }

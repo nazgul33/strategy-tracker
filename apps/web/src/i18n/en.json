@@ -577,6 +577,7 @@
   "ib.refSource.premarket": "pre-market price",
   "ib.refSource.premarket1h": "04:00 open, 1-hour candle",
   "ib.refSource.provisionalClose": "last close (provisional)",
+  "ib.refSource.regular": "regular-session price",
   "ib.remark.aboveRange": "above order price acceptance range",
   "ib.remark.belowRange": "below order price acceptance range",
   "ib.remark.bigNumber": "big number (rows above it merged)",

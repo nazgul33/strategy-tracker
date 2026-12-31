@@ -77,7 +77,7 @@ On the web `IbSplitBanner` shows `ib.splitAssumed.breaks` above the split a `boo
 ## The pre-market jump
 `splitJumpOf` is a jump when all of these hold:
 - the plan's day is New York's today and the order day;
-- the day's stored reference exists with source `premarket` (the provider's price and the stored 04:00 candle's close are both stored so; no other source is stored);
+- the day's stored reference exists, of either source (`premarket` or `regular`);
 - the morning's `lastClose` (the replay's, read through the recorded splits and the run's answers, so a split recorded for today agrees with the price) is above 0;
 - `splitBand(lastClose, price)` is not null;
 - the run has no split, manual or no-split correction dated today (`isSplitAnswerOn`);
@@ -100,7 +100,7 @@ It runs from:
 ## The fractional notice
 `splitFraction(prev, last)` (read only when `splitBand` finds nothing) tells 3-for-2, 2-for-3, 5-for-4, 4-for-5, 5-for-2 and 2-for-5, tried in that order (`last × n × 100` within `prev × d × [98, 102]`, bigint, a tolerance of 2%; null for a price of 0 or below). `tellSplitFraction` sends one notice for a ticker and split day to the runs it names, each run once, `ib-split-fraction` (kind `ib-split-fraction` through `broadcastNotice` with no run id), and holds nothing: the orders still go out. It is called from two comparisons:
 - `noticeSplitFractions`: once per pass for each distinct ticker of the active and paused runs it lists, after `askForSplits` and before `finalizePass`, on the stored closes of the two trading days before today, the later one being the split day. A ticker with a pending split or a missing close is left alone.
-- `noticePremarketFraction`: the stored close of the previous trading day against the stored `premarket` reference, the split day being today, called right after `holdSplitJumps` in `serveStoredReference`.
+- `noticePremarketFraction`: the stored close of the previous trading day against the stored reference of either source, the split day being today, called right after `holdSplitJumps` in `serveStoredReference`.
 
 A recorded split of the ticker, of either source, dated after the earlier price's day up to the split day, and an open calendar entry `near` the split day suppress it. It names the active and paused runs on the ticker that have no non-cash correction dated on or after the split day, whose books (`sliceOf` of the latest cycle) hold shares on the morning of the split day and that have no `ib_day_notices` mark `split-fraction` for that day; each is judged under its own lock. With none to name nothing is sent. A mark per named run is written only when the broadcast recorded a copy, so that the next morning's comparison of the same split says nothing and a notice that recorded no copy is tried again.
 - Code: `packages/strategies/src/ib/math.ts` (`splitFraction`), `apps/server/src/wire/ib-split-fraction.ts` (`tellSplitFraction`, `noticeSplitFractions`, `noticePremarketFraction`), `apps/server/src/pipeline/ib-day.ts` (`noticeSplitFractions`)

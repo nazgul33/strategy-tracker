@@ -166,7 +166,7 @@ describe('the split and jump hold messages after provisional orders', () => {
         const s = await premarketSetup()
         await ibFill(s.f, s.runId, 'buy', 10, 100_000n, IB_PREV)
         s.at('04:00')
-        s.f.ib.refs.push({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 50_500n, source: 'premarket' })
+        s.f.ib.refs.push({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 50_500n, source: 'premarket', pricedAt: null })
         return s
       }
 

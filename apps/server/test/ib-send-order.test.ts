@@ -4,7 +4,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendWaitingOrders, type IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { json, loginAs, makeDeps } from './http-fakes'
 import { A_DAY, A_START, DAY_ORDERS, assumedKit, assumedRun } from './ib-assumed-fixture'
-import { IB_TODAY, ibDaySetup, silence } from './ib-day-fixture'
+import { IB_TODAY, ibDaySetup, silence, priceOfToday } from './ib-day-fixture'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
 import { deferred, tick } from './deferred'
 
@@ -24,7 +24,7 @@ function gatedFirst() {
 }
 
 const sender = (s: Setup): IbWaitingSendDeps => ({
-  repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: () => AT_09_40(), fetchPreMarketPrice: async () => PRE,
+  repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: () => AT_09_40(), fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
 })
 
 describe('one run\'s messages arrive in the order of their rows', () => {

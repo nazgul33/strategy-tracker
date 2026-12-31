@@ -3,9 +3,10 @@ import { fetchIbReference } from '../src/domain/ib/fetch-reference'
 import type { NyNow } from '../src/domain/ib/order-day'
 import { orderDayPlan } from '../src/domain/ib/resend'
 import { A_DAY, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
-import { IB_PREV, IB_TODAY, ibRunInput, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, ibRunInput, seedCloses, priceOfToday } from './ib-day-fixture'
 import { makeFakes } from './http-fakes'
 import { nyNow } from './ny-now-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const SIX: NyNow = nyNow(IB_TODAY, '06:00')
 const FIVE_PM: NyNow = nyNow(IB_TODAY, '17:00')
@@ -18,10 +19,10 @@ async function setup(now: NyNow = SIX) {
   const price = { value: 101_000n as bigint | null | 'throw' }
   const deps = {
     repos: f.repos, now,
-    fetchPreMarketPrice: async (ticker: string, date: string) => {
+    fetchPriceOfToday: async (ticker: string, date: string) => {
       calls.push([ticker, date])
       if (price.value === 'throw') throw new Error('provider down')
-      return price.value
+      return price.value === null ? null : priceOfToday(price.value, date)
     },
   }
   const run = async () => (await f.repos.ibRunRepo.get(runId))!
@@ -43,7 +44,7 @@ describe('fetchIbReference', () => {
     const s = await setup()
     expect(await s.plan()).toMatchObject({ provisional: true, blocked: null })
     expect(await s.fetch()).toBe('stored')
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(s.calls).toEqual([['TQQQ', IB_TODAY]])
     expect(await s.plan()).toMatchObject({ provisional: false, ref: { price: 101_000n, source: 'premarket' } })
   })
@@ -53,7 +54,7 @@ describe('fetchIbReference', () => {
     s.price.value = null
     candle(s.f, 105_000n)
     expect(await s.fetch()).toBe('stored')
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 105_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 105_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
   })
 
   test('no price and no candle: no-price, nothing stored (never the last close)', async () => {
@@ -81,7 +82,7 @@ describe('fetchIbReference', () => {
     const s = await setup()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 102_000n, source: 'premarket' })
     expect(await s.fetch()).toBe('final')
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 102_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 102_000n, source: 'premarket', pricedAt: null }])
     expect(s.calls).toEqual([])
   })
 
@@ -117,7 +118,7 @@ describe('fetchIbReference', () => {
     await k.sent(A_DAY, [sell])
     await k.close(A_DAY, 320_000n)
     const calls: string[] = []
-    const deps = { repos: k.f.repos, now: SIX, fetchPreMarketPrice: async (t: string) => { calls.push(t); return 101_000n } }
+    const deps = { repos: k.f.repos, now: SIX, fetchPriceOfToday: async (t: string) => { calls.push(t); return priceOfToday(101_000n) } }
     const run = (await k.f.repos.ibRunRepo.get(k.runId))!
     expect((await orderDayPlan(run, deps)).plan).toMatchObject({ blocked: 'unsettled' })
     expect(await fetchIbReference(run, deps)).toBe('blocked')

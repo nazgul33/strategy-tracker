@@ -6,7 +6,7 @@ import { runIbStartupPass, runIbSlot } from '../src/pipeline/ib-startup'
 import { makeIbAfterSplit } from '../src/wire/ib-after-split'
 import { sendWaitingOrders, type IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { bar, waiting, type Setup } from './ib-expected-split-fixture'
-import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence, priceOfToday } from './ib-day-fixture'
 
 /** 2026-12-24: the NYSE closes at 13:00, so the retry cutoff is 12:00; the previous trading day is 2026-12-23. */
 const EVE = '2026-12-24'
@@ -31,7 +31,7 @@ async function eveWaiting(now = '11:30'): Promise<Setup> {
 
 /** The sender of a dismissal or a calendar read, at `time` New York on 2026-12-24. */
 const sender = (s: Setup, time: string): IbWaitingSendDeps => ({
-  repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => EVE, now: at(time), fetchPreMarketPrice: async () => PRE,
+  repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => EVE, now: at(time), fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
 })
 
 describe('an early-close day: the passes', () => {
@@ -138,7 +138,7 @@ describe('an early-close day: the close guard', () => {
       const preCalls: [string, string][] = []
       const after = makeIbAfterSplit({
         repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => EVE, now: at('13:30'),
-        fetchPreMarketPrice: async (ticker: string, date: string) => { preCalls.push([ticker, date]); return 505_000n },
+        fetchPriceOfToday: async (ticker: string, date: string) => { preCalls.push([ticker, date]); return priceOfToday(505_000n, date) },
       })
       const record = makeSplitRecorder({
         cycleStarts: async () => [],
@@ -198,7 +198,7 @@ describe('a full day keeps 15:00 as the final pass', () => {
 
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
       const deps: IbWaitingSendDeps = {
-        repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: at15('15:30'), fetchPreMarketPrice: async () => PRE,
+        repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: at15('15:30'), fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
       }
       expect(await sendWaitingOrders(deps, 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
       expect(kinds(s)).toEqual(['skipped', 'resend'])

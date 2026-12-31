@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { referenceAfterCandles } from '../src/wire/ib-premarket'
-import { noticeSplitFractions, tellSplitFraction, type IbFractionMove } from '../src/wire/ib-split-fraction'
+import { noticeSplitFractions, tellSplitFraction, type IbFractionMove, noticePremarketFraction } from '../src/wire/ib-split-fraction'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput, noneCorrection, seedCloses } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const FRI = '2026-12-04'
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -73,7 +74,7 @@ describe('a fractional move is told once and holds nothing', () => {
     await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
     s.price.value = 800_000n
     expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1 })
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 800_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 800_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(s.sent).toHaveLength(2)
     expect(s.sent[0]).toBe(text(`#${s.runId} Tq`, { date: IB_TODAY }))
     expect(s.f.ib.notices).toEqual([{ runId: s.runId, tradeDate: IB_TODAY, kind: 'split-fraction' }])
@@ -150,6 +151,14 @@ describe('what suppresses it and whom it names', () => {
     expect(await tell(s)).toBe(true)
     expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq, #${paused} Pa`)])
     expect(s.f.ib.notices.map((n) => n.runId)).toEqual([s.runId, paused])
+  })
+
+  test('a stored reference of the regular session is compared too', async () => {
+    const s = await holding()
+    await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 800_000n, source: 'regular' })
+    await noticePremarketFraction(envOf(s), 'TQQQ', await runsOf(s), IB_TODAY)
+    expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq`, { date: IB_TODAY })])
   })
 
   test('a call whose broadcast reached nobody writes no mark: a second call tells again, a third says nothing', async () => {

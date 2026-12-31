@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import type { ISODate } from '@st/calendar'
 import { createApp } from '../src/http/app'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { IB_TODAY, silence } from './ib-day-fixture'
+import { IB_TODAY, silence, priceOfToday } from './ib-day-fixture'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
 import { json, loginAs, makeDeps } from './http-fakes'
 
@@ -13,7 +13,7 @@ const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 async function skippedRun() {
   const s = await waiting({ premarket: PRE })
   expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
-  const app = createApp({ ...makeDeps(s.f), today: () => IB_TODAY, now: AT_09_40, fetchPreMarketPrice: async () => PRE })
+  const app = createApp({ ...makeDeps(s.f), today: () => IB_TODAY, now: AT_09_40, fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d) })
   const headers = await loginAs(app)
   const decide = (id: number, action: string) =>
     app.request(`/api/split-calendar/${id}/decision`, { method: 'POST', headers: { ...json, ...headers }, body: JSON.stringify({ action }) })
@@ -87,7 +87,7 @@ describe('dismissing an expected split', () => {
       s.f.ib.cycles[0]!.startDate = '2026-12-01'
       s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-02' as ISODate }])
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
-      const app = createApp({ ...makeDeps(s.f), today: () => IB_TODAY, now: AT_09_40, fetchPreMarketPrice: async () => PRE })
+      const app = createApp({ ...makeDeps(s.f), today: () => IB_TODAY, now: AT_09_40, fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d) })
       const headers = await loginAs(app)
       const today = s.f.cal.rows.find((r) => r.effectiveOn === IB_TODAY)!
       const res = await app.request(`/api/split-calendar/${today.id}/decision`, { method: 'POST', headers: { ...json, ...headers }, body: '{"action":"dismiss"}' })

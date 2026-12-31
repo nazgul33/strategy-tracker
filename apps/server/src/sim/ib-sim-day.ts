@@ -47,7 +47,7 @@ export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning
   const day = s.candles.get(d) ?? NO_CANDLES
   const refPrice = simReferencePrice(d, day)
   const storedRef: IbRefPriceRow | null = refPrice !== null
-    ? { ticker: run.ticker, tradeDate: d, price: refPrice, source: 'premarket' }
+    ? { ticker: run.ticker, tradeDate: d, price: refPrice, source: 'premarket', pricedAt: null }
     : null
   const plan = planView({
     run, cycle, morning, storedRef, date: d, waiting: false, assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit: null,

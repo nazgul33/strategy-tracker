@@ -4,7 +4,7 @@ import type { IbLogKind } from '../src/domain/ib/repo-types'
 import { orderDayPlan } from '../src/domain/ib/resend'
 import { sentAgainst } from '../src/domain/ib/view'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { IB_PREV, IB_TODAY, ibDaySetup, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, ibDaySetup, priceOfToday, seedCloses } from './ib-day-fixture'
 
 /**
  * A run on TQQQ since IB_PREV (close 100_000n stored) and a New York clock the test sets (winter: New York is UTC-5). The pre-market fetch
@@ -14,12 +14,12 @@ export async function premarketSetup() {
   const clock = { now: new Date(`${IB_TODAY}T09:30:00Z`) }
   const price: { value: bigint | null | 'throw' } = { value: null }
   const preCalls: [string, string][] = []
-  const fetchPreMarketPrice = async (tk: string, d: string): Promise<bigint | null> => {
+  const fetchPriceOfToday = async (tk: string, d: string) => {
     preCalls.push([tk, d])
     if (price.value === 'throw') throw new Error('pre-market down')
-    return price.value
+    return price.value === null ? null : priceOfToday(price.value, d)
   }
-  const base = await ibDaySetup({ now: () => clock.now, fetchPreMarketPrice }, { premarket: 'absent' })
+  const base = await ibDaySetup({ now: () => clock.now, fetchPriceOfToday }, { premarket: 'absent' })
   const { f, deps, runId, sent } = base
   await seedCloses(f, 'TQQQ', [[IB_PREV, 100_000n]])
   const at = (hhmm: string, date: string = IB_TODAY): void => { clock.now = new Date(`${date}T${hhmm}:00-05:00`) }

@@ -8,7 +8,7 @@ import { loadSplitHold, type HeldSplit } from '../domain/run-split-hold'
 import { renderClosed, renderReminder } from '@st/telegram/digest'
 import { langOf, t } from '@st/telegram/i18n'
 import type { LangSource } from '@st/telegram/i18n'
-import type { CloseBar, SplitEvent } from '@st/market-data'
+import type { CloseBar, PriceOfToday, SplitEvent } from '@st/market-data'
 import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
 import { anyLiveRun, catchUpCloses } from './close-catchup'
@@ -45,7 +45,7 @@ export interface DayDeps {
   /** optional: the clock the VR hold ages Telegram questions with, and the evening close job's 16:30 guard reads; the real time by default */
   now?: () => Date
   /** optional: the pre-market price an IB run's reference price is read from; absent, null or a throw: the day's stored 04:00 candle, else the plan is provisional on the last close and nothing is stored */
-  fetchPreMarketPrice?: (ticker: string, date: ISODate) => Promise<bigint | null>
+  fetchPriceOfToday?: (ticker: string, date: ISODate) => Promise<PriceOfToday | null>
   /** optional: records a reported split together with a refresh of the stored prices; while one is pending the close counts as missing */
   recordSplits?: RecordSplits
   /** optional: the candle collector's job; absent, `runPriceBars` answers 'off' */

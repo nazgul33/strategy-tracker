@@ -5,6 +5,7 @@ import { holdSplitJumps } from '../src/wire/ib-split-jump'
 import { referenceAfterCandles } from '../src/wire/ib-premarket'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const JUMP = 50_500n // $5.05 against the last close of $10.00: a 2-for-1 split band
@@ -36,7 +37,7 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     const s = await holding()
     s.price.value = JUMP
     expect(await s.pass('04:30')).toEqual(NONE)
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(s.f.ib.holds).toHaveLength(1)
     expect(s.f.ib.holds[0]).toMatchObject({ runId: s.runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: JUMP })
@@ -72,7 +73,7 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     s.at('10:03')
     s.candle(JUMP)
     expect(await referenceAfterCandles(s.deps, STORED, yes)).toBe(0)
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(s.f.ib.holds[0]).toMatchObject({ splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: JUMP })
     expect(s.sent).toHaveLength(1)
@@ -104,7 +105,7 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     const spaced = await s.f.repos.ibRunRepo.create(ibRunInput(' tqqq ', 'T2'))
     await ibFill(s.f, spaced, 'buy', 10, 100_000n, IB_PREV)
     s.at('04:30')
-    s.f.ib.refs.push({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket' })
+    s.f.ib.refs.push({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket', pricedAt: null })
     expect(await holdSplitJumps(envOf(s), 'TQQQ', await s.f.repos.ibRunRepo.list())).toEqual([spaced])
     expect((await status(s, spaced)).status).toBe('paused')
   })
@@ -117,13 +118,13 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     let reads = 0
     s.f.repos.splitCalendarRepo.listForTicker = async (ticker) => { reads++; return list(ticker) }
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    s.f.ib.refs.push({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket' })
+    s.f.ib.refs.push({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket', pricedAt: null })
     expect(await holdSplitJumps(envOf(s), 'TQQQ', [run])).toEqual([])
     expect(reads).toBe(1)
     expect((await status(s)).status).toBe('active')
     expect(s.f.ib.holds).toEqual([])
     expect(s.sent).toEqual([])
-    s.f.ib.refs.splice(0, 1, { ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
+    s.f.ib.refs.splice(0, 1, { ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: null })
     reads = 0
     expect(await holdSplitJumps(envOf(s), 'TQQQ', [run])).toEqual([])
     expect(reads).toBe(0)
@@ -132,7 +133,7 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
   test('after 16:00 the order day is not today: the run is not held', async () => {
     const s = await holding()
     s.at('17:00')
-    s.f.ib.refs.push({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket' })
+    s.f.ib.refs.push({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket', pricedAt: null })
     expect(await holdSplitJumps(envOf(s), 'TQQQ', [(await s.f.repos.ibRunRepo.get(s.runId))!])).toEqual([])
     expect((await status(s)).status).toBe('active')
   })

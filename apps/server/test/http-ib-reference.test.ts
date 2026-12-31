@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
 import { deferred, tick } from './deferred'
+import { priceOfToday } from './ib-day-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const DAY = '2026-12-08'
 const SIX = '2026-12-08T11:00:00Z' // 06:00 New York
@@ -12,7 +14,7 @@ async function seeded(over: Parameters<typeof ibSetup>[1] = {}, at = SIX) {
   const price = { value: 105_000n as bigint | null }
   const s = await ibSetup(at, {
     askSplits: async (ticker, today) => { calls.push(`splits:${ticker}:${today}`); return false },
-    fetchPreMarketPrice: async (ticker) => { calls.push(`price:${ticker}`); return price.value },
+    fetchPriceOfToday: async (ticker, date) => { calls.push(`price:${ticker}`); return price.value === null ? null : priceOfToday(price.value, date) },
     morningIdle: async () => { calls.push('idle') },
     ...over,
   })
@@ -36,7 +38,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
     const { s, id } = await seeded()
     await sentAtMorning(s, id)
     expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: true, delivered: true } })
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket', pricedAt: nyInstant(DAY, '04:30') }])
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', DAY], ['resend', DAY]])
     expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '105000', source: 'premarket' } })
     expect(s.f.sent).toHaveLength(1)
@@ -53,7 +55,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
     expect(s.f.ib.refs).toEqual([])
     expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: true, delivered: true } })
     expect(calls).toEqual(['idle', `splits:TQQQ:${DAY}`, 'price:TQQQ'])
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket', pricedAt: nyInstant(DAY, '04:30') }])
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning', 'resend'])
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.sent[0]!.text).toContain('These replace the orders sent earlier today.')
@@ -100,7 +102,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
     const { s, id, calls } = await seeded()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 102_000n, source: 'premarket' })
     expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'final', resent: false, delivered: false } })
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 102_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 102_000n, source: 'premarket', pricedAt: null }])
     expect(calls).not.toContain('price:TQQQ')
   })
 
@@ -113,7 +115,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
 
   test('a reported split pending: 409 ib-split-pending, nothing stored or fetched', async () => {
     const calls: string[] = []
-    const { s, id } = await seeded({ askSplits: async () => true, fetchPreMarketPrice: async () => { calls.push('price'); return 105_000n } })
+    const { s, id } = await seeded({ askSplits: async () => true, fetchPriceOfToday: async () => { calls.push('price'); return priceOfToday(105_000n, DAY) } })
     expect(await press(s, id)).toEqual({ status: 409, body: { error: 'ib-split-pending' } })
     expect(s.f.ib.refs).toEqual([])
     expect(calls).toEqual([])
@@ -134,7 +136,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
     release()
     expect(await pending).toEqual({ status: 200, body: { outcome: 'final', resent: false, delivered: false } })
     expect(order).toEqual(['idle-start', 'idle-end', 'splits'])
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 101_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 101_000n, source: 'premarket', pricedAt: null }])
     expect(s.f.sent).toEqual([])
   })
 

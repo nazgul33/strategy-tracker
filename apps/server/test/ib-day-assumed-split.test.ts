@@ -6,6 +6,7 @@ import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const FRI = '2026-12-04'
 const SPLIT: SplitEvent = { date: IB_TODAY, numerator: 2, denominator: 1 }
@@ -224,7 +225,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     expect(s.sent[1]!.split('\n')[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 sh at $50.00, was 10 at $100.00.')
     expect(s.sent[1]).toContain('Last close: $50.00')
     expect(s.sent[1]).toContain('Reference price: $50.50 (pre-market price')
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
     expect(s.f.ib.holds).toEqual([])
     expect(stateOf(s, 1)).toMatchObject({ shares: 20, avg: '500000', lastClose: '500000' })

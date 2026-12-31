@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
-import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@st/market-data'
+import { fetchDailyBarsAndSplits, fetchLastClose, fetchPriceOfToday } from '@st/market-data'
 import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { mysqlConnect, takeServerLock } from './db/server-lock'
@@ -106,7 +106,7 @@ async function main(): Promise<void> {
     send,
     chatAction: makeChatAction(() => bot?.api ?? null),
   })
-  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) })
 
   // The orders that follow a split answer need `dayDeps`, built after the bot: a press made before then waits for it (`afterSplitAnswer.ready`).
   const afterSplitAnswer = lateAfterSplitAnswer()
@@ -155,7 +155,7 @@ async function main(): Promise<void> {
       makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt }),
       (split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx),
       makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang }),
-      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
+      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) }),
     ]),
   })
 
@@ -173,7 +173,7 @@ async function main(): Promise<void> {
     persistMissingCloses: (ticker, rows) => repos.priceHistoryRepo.insertMissingCloses(ticker, rows),
     latestStoredCloseDate: (ticker) => repos.priceHistoryRepo.latestDate(ticker),
     storedCloseDates: async (ticker, from) => (await repos.priceHistoryRepo.listForTicker(ticker, from)).map((r) => r.tradeDate),
-    fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date),
+    fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date),
     priceBars: makePriceBarsDeps({ repos, recordSplits, today: todayEt }),
     splitCalendar: {
       fetch: (from) => fetchSplitCalendar(from),
@@ -225,7 +225,7 @@ async function main(): Promise<void> {
     brokerPanel: broker.panel,
     collectBars: dayDeps.priceBars!.collect,
     askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
-    fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
+    fetchPriceOfToday: dayDeps.fetchPriceOfToday,
     answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
     afterSplitAnswer: afterSplitAnswer.run,
   })

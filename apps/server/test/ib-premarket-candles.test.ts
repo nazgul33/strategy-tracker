@@ -7,11 +7,12 @@ import { referenceAfterCandles } from '../src/wire/ib-premarket'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 import { deferred } from './deferred'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const STORED: Record<string, CollectOutcome> = { TQQQ: 'stored' }
 const yes = () => true
 const epoch = (hhmm: string): number => Date.parse(`${IB_TODAY}T${hhmm}:00-05:00`) / 1000
-const REF = { ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' } as const
+const REF = { ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') } as const
 
 let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
 let logs: ReturnType<typeof spyOn<typeof console, 'log'>>
@@ -128,7 +129,7 @@ describe('the candle job stores the day\'s reference price from the 04:00 candle
     const s = await afterProvisional()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 102_000n, source: 'premarket' })
     expect(await referenceAfterCandles(s.deps, STORED, yes)).toBe(0)
-    expect(s.f.ib.refs).toEqual([{ ...REF, price: 102_000n }])
+    expect(s.f.ib.refs).toEqual([{ ...REF, price: 102_000n, pricedAt: null }])
     expect(s.kinds()).toEqual(['morning'])
     expect(s.sent).toHaveLength(1)
     expect(await s.sentNow()).toBe('differs')

@@ -8,7 +8,7 @@ import { addIbRun, IB_PREV, IB_TODAY, ibFill, seedCloses } from './ib-day-fixtur
 
 const SPLIT_DAY = '2026-12-08'
 const ORDER_DAY = '2026-12-11'
-const NO_BAND: IbRefPriceRow = { ticker: 'TQQQ', tradeDate: IB_TODAY, price: 1_010_000n, source: 'premarket' }
+const NO_BAND: IbRefPriceRow = { ticker: 'TQQQ', tradeDate: IB_TODAY, price: 1_010_000n, source: 'premarket', pricedAt: null }
 const JUMP: IbRefPriceRow = { ...NO_BAND, price: 505_000n }
 
 /** A run since 2026-12-01 with 10 shares bought at 100.0000 on 12-02 and a sale of `sold` shares on 12-10; `morning` is the healthy run's own, read on 12-08. */

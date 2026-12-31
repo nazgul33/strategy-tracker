@@ -2,7 +2,7 @@ import type { OHLCBar, SplitEvent } from '@st/market-data'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { makeIbAfterSplit } from '../src/wire/ib-after-split'
-import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, priceOfToday, seedCloses } from './ib-day-fixture'
 
 export const FRI = '2026-12-04'
 export const SPLIT: SplitEvent = { date: IB_TODAY, numerator: 2, denominator: 1 }
@@ -38,10 +38,10 @@ export async function skippedForSplit(o: { jobPremarket?: SetupOpts['premarket']
   const after = makeIbAfterSplit({
     repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: () => o.at ?? AT_09_40(),
     ...(o.afterPremarket === undefined ? {} : {
-      fetchPreMarketPrice: async (ticker: string, date: string) => {
+      fetchPriceOfToday: async (ticker: string, date: string) => {
         preCalls.push([ticker, date])
         if (o.afterPremarket === 'throw') throw new Error('pre-market down')
-        return o.afterPremarket!
+        return o.afterPremarket === null ? null : priceOfToday(o.afterPremarket!, date)
       },
     }),
   })

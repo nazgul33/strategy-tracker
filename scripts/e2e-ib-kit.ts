@@ -15,6 +15,7 @@ import { makeSplitRecorder } from '../apps/server/src/market/splits'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { runEveningCloses } from '../apps/server/src/pipeline/evening-closes'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
+import { nyInstant } from '../apps/server/src/sim/ib-sim-prices'
 import { cycleStartsOf } from '../apps/server/src/wire/split-cycles'
 import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import { inOrder, makeIbAfterSplit } from '../apps/server/src/wire/ib-after-split'
@@ -77,6 +78,8 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
   /** A price of `date` (from `table`, the closes by default) as the provider answers it on the morning of `day`. */
   const provided = (date: ISODate, day: ISODate, table: Record<string, string> = CLOSE): bigint =>
     reported(day).reduce((price, s) => (date < s.date ? roundDiv(price * BigInt(s.denominator), BigInt(s.numerator)) : price), usd(table[date]!))
+  /** The provider's price of the morning of `date`, as of 04:30 New York; null for a morning without one. */
+  const priceOfToday = (date: ISODate) => (PRE[date] === undefined ? null : { price: usd(PRE[date]!), at: nyInstant(date, '04:30'), session: 'pre' as const })
   const highOf = (date: ISODate, day: ISODate): bigint | undefined => (HIGH[date] === undefined ? undefined : provided(date, day, HIGH))
   const bar = (date: ISODate, close: bigint, day: ISODate): OHLCBar => ({ date, open: close, high: highOf(date, day) ?? close, low: close, close })
   // Every message of the job that went out with something attached (the buttons under an orders message).
@@ -98,7 +101,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
       if (CLOSE[date] === undefined) throw new Error(`no close for ${date}`)
       return { date, close: provided(date, day), high: highOf(date, day), splits: reported(day) }
     },
-    fetchPreMarketPrice: async (_ticker, date) => (PRE[date] === undefined ? null : usd(PRE[date]!)),
+    fetchPriceOfToday: async (_ticker, date) => priceOfToday(date),
     // As main.ts stores a close: the close and, when the answer carried one, the day's high.
     persistClose: (tk, tradeDate, close, high) => repos.priceHistoryRepo.upsertClose({ ticker: tk, tradeDate, close, high }),
     // The real recorder over the scratch database, wired as main.ts wires it: a recorded split is announced to the owner.
@@ -116,7 +119,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     if (!options.afterSplit) return notice
     const after = makeIbAfterSplit({
       repos, allowedChatIds: dayDeps.allowedChatIds, send: sendOf, lang: 'en', today: () => day, now: () => http.now!(),
-      fetchPreMarketPrice: async (_ticker, date) => (PRE[date] === undefined ? null : usd(PRE[date]!)),
+      fetchPriceOfToday: async (_ticker, date) => priceOfToday(date),
     })
     return inOrder('[splits] what follows a recorded split failed:', [notice, after])
   }

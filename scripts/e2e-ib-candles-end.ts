@@ -13,7 +13,7 @@
  *              orders sent, the plan provisional, no candle stored): the button
  *              "Try fetching the current price" (`POST /reference`) asks the provider for splits as a pass does, stores the pre-market price the
  *              fake has (`stored`, nothing sent, the plan final with the orders not sent), answers `final` the second time, and "Resend" then
- *              sends the orders once. The story's HTTP deps get `askSplits` and `fetchPreMarketPrice` for the step's length only.
+ *              sends the orders once. The story's HTTP deps get `askSplits` and `fetchPriceOfToday` for the step's length only.
  */
 import { renderIbPausedDay } from '../packages/telegram/src/ib'
 import { t } from '../packages/telegram/src/i18n'
@@ -162,9 +162,9 @@ async function fetchReference(k: CandlesKit): Promise<void> {
   const day = S(13)
   const route = `/ib/runs/${id}/reference`
   const askSplits = http.askSplits
-  const fetchPreMarketPrice = http.fetchPreMarketPrice
+  const fetchPriceOfToday = http.fetchPriceOfToday
   http.askSplits = (ticker, today) => askTickerSplits(k.deps(today), ticker, today)
-  http.fetchPreMarketPrice = (ticker, date) => k.deps(date).fetchPreMarketPrice!(ticker, date)
+  http.fetchPriceOfToday = (ticker, date) => k.deps(date).fetchPriceOfToday!(ticker, date)
   try {
     await k.closeDay(S(12))
     k.clock(day, '04:00')
@@ -201,6 +201,6 @@ async function fetchReference(k: CandlesKit): Promise<void> {
     c.ok((await k.sentRows(day)).map((r) => r.kind).join() === 'resend' && (await k.detail()).sent === 'same', 'the day has one resend row and the orders stand as sent')
   } finally {
     http.askSplits = askSplits
-    http.fetchPreMarketPrice = fetchPreMarketPrice
+    http.fetchPriceOfToday = fetchPriceOfToday
   }
 }

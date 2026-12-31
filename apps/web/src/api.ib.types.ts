@@ -19,7 +19,7 @@ export type IbOrderKind = 'main' | 'average' | 'ladder' | 'quarter' | 'take-prof
 export type IbOrderType = 'loc' | 'moc' | 'limit';
 export type IbRemark = 'above-range' | 'below-range' | 'forced-minimum' | 'big-number';
 export type IbWarning = 'forced-minimum' | 'no-cash' | 'ref-fallback' | 'missing-close' | 'short-closes' | 'gap-closes';
-export type IbRefSource = 'premarket' | 'last-close' | 'provisional-close' | 'premarket-1h';
+export type IbRefSource = 'premarket' | 'last-close' | 'provisional-close' | 'premarket-1h' | 'regular';
 export type IbExplainCode =
   | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'reverse-stay-test' | 'returned' | 't' | 't-running' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'

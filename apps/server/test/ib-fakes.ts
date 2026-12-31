@@ -200,13 +200,13 @@ export function makeIbFakes(opts: {
       const r = refs.find((x) => x.ticker === normTicker(ticker) && x.tradeDate === tradeDate)
       return r ? { ...r } : null
     },
-    async insertIfAbsent(row: IbRefPriceRow) {
+    async insertIfAbsent(row: Parameters<IbRefPriceRepo['insertIfAbsent']>[0]) {
       // A round trip, as the real repository makes one: another insert can start before this one is stored. The check and the store stay one step, as one INSERT IGNORE is.
       await Promise.resolve()
       const ticker = normTicker(row.ticker)
       const hit = refs.find((x) => x.ticker === ticker && x.tradeDate === row.tradeDate)
       if (hit) return { row: { ...hit }, inserted: false }
-      const stored = { ticker, tradeDate: row.tradeDate, price: row.price, source: row.source }
+      const stored = { ticker, tradeDate: row.tradeDate, price: row.price, source: row.source, pricedAt: row.pricedAt ?? null }
       refs.push(stored)
       return { row: { ...stored }, inserted: true }
     },

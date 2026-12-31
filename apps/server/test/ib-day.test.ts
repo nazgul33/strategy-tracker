@@ -9,6 +9,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { NO_ASSUMED } from './ib-assumed-fixture'
 import { setup } from './vr-day-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, silence } from './ib-day-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
@@ -22,7 +23,7 @@ describe('the IB 04:30 job: a new run', () => {
     expect(sent[0]).toContain('$11.11')
     expect(sent[0]).toContain('pre-market')
     expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-    expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+    expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(f.notifications).toHaveLength(1)
     expect(f.notifications[0]).toMatchObject({ runId, chatId: 'c1', text: sent[0] })
 

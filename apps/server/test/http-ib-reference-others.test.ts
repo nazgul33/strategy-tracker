@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
+import { priceOfToday } from './ib-day-fixture'
 
 const DAY = '2026-12-08'
 const FIVE_TEN = '2026-12-08T10:10:00Z' // 05:10 New York
@@ -10,7 +11,7 @@ const NINE_FORTY = '2026-12-08T14:40:00Z' // 09:40 New York
 async function twoRuns(at: string) {
   const s = await ibSetup(at, {
     askSplits: async () => false,
-    fetchPreMarketPrice: async () => 105_000n,
+    fetchPriceOfToday: async (_t, d) => priceOfToday(105_000n, d),
     morningIdle: async () => {},
   })
   const a = await newIbRun(s, { name: 'A', costPpm: 0 })

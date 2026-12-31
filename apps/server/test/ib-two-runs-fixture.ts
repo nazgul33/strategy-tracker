@@ -45,11 +45,11 @@ export async function servedAndSkipped(o: Holding = {}) {
   await s.pass('04:30')
   const sender: IbWaitingSendDeps = {
     repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: s.deps.now,
-    fetchPreMarketPrice: s.deps.fetchPreMarketPrice,
+    fetchPriceOfToday: s.deps.fetchPriceOfToday,
   }
   const dismiss = async (hhmm: string) => {
     s.at(hhmm)
-    const app = createApp({ ...makeDeps(s.f), today: () => IB_TODAY, now: s.deps.now, send: s.deps.send, allowedChatIds: ['c1'], fetchPreMarketPrice: s.deps.fetchPreMarketPrice })
+    const app = createApp({ ...makeDeps(s.f), today: () => IB_TODAY, now: s.deps.now, send: s.deps.send, allowedChatIds: ['c1'], fetchPriceOfToday: s.deps.fetchPriceOfToday })
     const headers = await loginAs(app)
     return app.request(`/api/split-calendar/${entry!.id}/decision`, { method: 'POST', headers: { ...json, ...headers }, body: '{"action":"dismiss"}' })
   }

@@ -28,7 +28,7 @@ const parts = (over: Partial<IbParts> = {}, assumeBefore = '2026-12-07'): IbPart
   sent: [], settled: [], assumeBefore, bars: [], ...over,
 })
 const MON_AM: NyNow = nyNow('2026-12-07', '10:00')
-const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', date = '2026-12-07'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: date, price, source })
+const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', date = '2026-12-07'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: date, price, source, pricedAt: null })
 
 function detail(p: IbParts, now: NyNow, storedRef: IbRefPriceRow | null) {
   const latest = p.cycles.at(-1)!

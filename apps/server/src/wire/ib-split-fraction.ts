@@ -122,7 +122,7 @@ export async function noticeSplitFractions(deps: DayDeps, runs: readonly IbRunRo
 }
 
 /**
- * After a store of the day's reference (`storedNow`): the stored close of the trading day before `today` against the stored `premarket`
+ * After a store of the day's reference (`storedNow`): the stored close of the trading day before `today` against the stored
  * reference, told as a split of `today` when `splitBand` finds nothing (a jump in a band is `holdSplitJumps`'s). Never throws.
  */
 export async function noticePremarketFraction(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
@@ -131,7 +131,7 @@ export async function noticePremarketFraction(env: ReplaceEnv, ticker: string, r
     const prev = prevTradingDay(today)
     const [ref, closes] = await Promise.all([env.repos.ibRefPriceRepo.get(symbol, today), env.repos.priceHistoryRepo.listForTicker(symbol)])
     const before = closeOn(closes, prev)
-    if (ref === null || ref.source !== 'premarket' || before === null) return
+    if (ref === null || before === null) return
     await tellSplitFraction(env, symbol, runs, { before, after: ref.price, from: prev, day: today })
   } catch (e) {
     console.error('[ib-split-fraction] pre-market comparison failed:', ticker, String(e))

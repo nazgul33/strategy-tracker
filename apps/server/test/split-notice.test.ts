@@ -211,7 +211,7 @@ test('main gives the split recorder the merge step first, then the MR and VR hol
   const merge = 'makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt })'
   const hold = '(split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx)'
   const notice = 'makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang })'
-  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })'
+  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) })'
   expect(src).toContain(`onRecorded: inOrder('[splits] what follows a recorded split failed:', [\n      ${merge},\n      ${hold},\n      ${notice},\n      ${after},\n    ])`)
 })
 

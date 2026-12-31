@@ -24,7 +24,7 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     if (nyNowOf(deps).time < MORNING_PASS_AT) return c.json({ outcome: 'too-early', ...NOT_RESENT })
     await (deps.morningIdle ?? ibMorningIdle)()
     if (await deps.askSplits(run.ticker, nyNowOf(deps).today)) return c.json({ error: 'ib-split-pending' }, 409)
-    const { outcome, storedNow } = await fetchIbReferenceResult(run, { repos: deps.repos, ...ibNowOf(deps), fetchPreMarketPrice: deps.fetchPreMarketPrice })
+    const { outcome, storedNow } = await fetchIbReferenceResult(run, { repos: deps.repos, ...ibNowOf(deps), fetchPriceOfToday: deps.fetchPriceOfToday })
     // The price is the day's for every run on the ticker: when this press stored it, the runs it shows a split on are held before anything
     // is sent, and the others' provisional orders are replaced too (before 09:30).
     const held = storedNow ? (await serveStoredReference(httpReplaceEnv(deps), run.ticker, await deps.repos.ibRunRepo.list(), [run.id])).held : []

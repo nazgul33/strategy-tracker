@@ -1,4 +1,5 @@
 import type { ISODate } from '@st/core'
+import type { PriceOfToday } from '@st/market-data'
 import { langOf, type LangSource } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { expectedSplitNow } from '../domain/ib/expected-split'
@@ -22,7 +23,7 @@ export interface IbWaitingSendDeps {
   today: () => string
   now?: () => Date
   /** The 04:30 job's pre-market fetch; left out, only the day's stored 04:00 candle can give the day's reference price, and with none the orders go out provisional on the last close. */
-  fetchPreMarketPrice?: (ticker: string, date: ISODate) => Promise<bigint | null>
+  fetchPriceOfToday?: (ticker: string, date: ISODate) => Promise<PriceOfToday | null>
 }
 
 /** Every active run on the ticker with a skipped row dated today and no sent row today, whatever the skip reason; both rows are read under the run lock. */
@@ -100,8 +101,8 @@ export async function sendWaitingOrders(
       console.log(`ib orders after ${label}: a split of the ticker is pending, nothing is sent:`, { ticker: normTicker(ticker) })
       return sent
     }
-    const ref = await storeReference({ repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, ticker, day)
-    if (ref === null) console.log(`ib orders after ${label}: no pre-market price for the day, the plan is provisional:`, { ticker: normTicker(ticker), day })
+    const ref = await storeReference({ repos, fetchPriceOfToday: deps.fetchPriceOfToday, at: now.at }, ticker, day)
+    if (ref === null) console.log(`ib orders after ${label}: no price of today, the plan is provisional:`, { ticker: normTicker(ticker), day })
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
     if (ref?.storedNow) {
       try {

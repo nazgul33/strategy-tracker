@@ -6,6 +6,7 @@ import { IB_TODAY, addIbRun, silence } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
 import { nyNow } from './ny-now-fixture'
 import { deferred } from './deferred'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 
@@ -176,7 +177,7 @@ describe('after a split is recorded: rows that came after the skip', () => {
       expect(kinds(s)).toEqual(['skipped', 'provisional'])
       expect(s.f.ib.refs).toEqual([])
       await record()
-      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(kinds(s)).toEqual(['skipped', 'provisional', 'resend'])
       expect(JSON.parse(s.f.ib.logs[2]!.stateJson)).toMatchObject({ provisional: false, blocked: null })
       expect(s.sent).toHaveLength(2)

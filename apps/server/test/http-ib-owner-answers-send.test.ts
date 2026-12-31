@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
-import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence, priceOfToday } from './ib-day-fixture'
 import { json, loginAs, makeDeps } from './http-fakes'
 
 const PRE = 1_010_000n
@@ -14,7 +14,7 @@ const ordersSent = (s: Setup) => s.sent.filter((t) => t.includes('Infinite Buyin
 /** The web app over the morning's fakes: the owner answers at `at` (09:40 by default) and the messages land in the morning's `sent`. */
 async function webOver(s: Setup, at: () => Date = AT_09_40) {
   const app = createApp({
-    ...makeDeps(s.f), send: s.deps.send, allowedChatIds: ['c1'], now: at, today: () => IB_TODAY, fetchPreMarketPrice: async () => PRE,
+    ...makeDeps(s.f), send: s.deps.send, allowedChatIds: ['c1'], now: at, today: () => IB_TODAY, fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
   })
   const auth = await loginAs(app)
   return async (method: string, path: string, body?: unknown) => {

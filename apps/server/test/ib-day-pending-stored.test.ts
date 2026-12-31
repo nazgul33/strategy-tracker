@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { askTickerSplits, runIbMorning } from '../src/pipeline/ib-day'
-import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, seedCloses, priceOfToday } from './ib-day-fixture'
 import { bar, FRI, SPLIT } from './ib-expected-split-fixture'
 import { ibSetup, newIbRun, seedClose } from './ib-http-fixture'
 
@@ -71,7 +71,7 @@ describe('the IB passes read the stored pending splits when the provider cannot 
     let asked: (ticker: string, today: string) => Promise<boolean> = async () => false
     const s = await ibSetup(`${IB_TODAY}T11:00:00Z`, {
       askSplits: (ticker, today) => asked(ticker, today),
-      fetchPreMarketPrice: async () => 505_000n,
+      fetchPriceOfToday: async (_t, d) => priceOfToday(505_000n, d),
       morningIdle: async () => {},
     })
     const day = await ibDaySetup({ repos: s.f.repos, fetchLastClose: async () => { throw new Error('provider unreachable') } }, { runs: 0 })

@@ -191,15 +191,14 @@ export function getIbRepos(db: DbOrTx): IbRepos {
 
   const refWhere = (ticker: string, tradeDate: string) => and(eq(s.ibReferencePrices.ticker, normTicker(ticker)), eq(s.ibReferencePrices.tradeDate, tradeDate))
   async function getRef(ticker: string, tradeDate: string): Promise<IbRefPriceRow | null> {
-    const { pricedAt: _pricedAt, ...columns } = getTableColumns(s.ibReferencePrices)
-    const rows = await db.select(columns).from(s.ibReferencePrices).where(refWhere(ticker, tradeDate))
+    const rows = await db.select().from(s.ibReferencePrices).where(refWhere(ticker, tradeDate))
     return rows[0] ?? null
   }
   const ibRefPriceRepo = {
     get: getRef,
     async insertIfAbsent(row): Promise<{ row: IbRefPriceRow; inserted: boolean }> {
       const ticker = normTicker(row.ticker)
-      const [res] = await db.insert(s.ibReferencePrices).ignore().values({ ticker, tradeDate: row.tradeDate, price: row.price, source: row.source })
+      const [res] = await db.insert(s.ibReferencePrices).ignore().values({ ticker, tradeDate: row.tradeDate, price: row.price, source: row.source, pricedAt: row.pricedAt ?? null })
       const stored = await getRef(ticker, row.tradeDate)
       if (!stored) throw new Error(`reference price missing after insert: ${ticker} ${row.tradeDate}`)
       return { row: stored, inserted: res.affectedRows === 1 }

@@ -22,7 +22,7 @@ const parts: IbParts = {
 describe('planView and a last close that is no price', () => {
   test('a last close of 0 or below is no close: blocked no-close with no orders, whatever the stored reference', () => {
     const m = ibReplay({ ...sliceOf(parts, cycle), target: '2026-12-07' })
-    const stored = { ticker: 'TQQQ', tradeDate: '2026-12-07', price: 101_000n, source: 'premarket' as const }
+    const stored = { ticker: 'TQQQ', tradeDate: '2026-12-07', price: 101_000n, source: 'premarket' as const, pricedAt: null }
     for (const lastClose of [0n, -1n]) {
       for (const storedRef of [null, stored]) {
         expect(planView({ run, cycle, morning: { ...m, lastClose }, storedRef, ...NO_ASSUMED })).toMatchObject({ blocked: 'no-close', orders: [] })

@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendWaitingOrders, type IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
-import { IB_PREV, IB_TODAY, seedCloses, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, seedCloses, silence, priceOfToday } from './ib-day-fixture'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 const PRE = 1_010_000n
@@ -10,7 +10,7 @@ const CLOSE_LINE = "ib waiting orders: the day's close has passed or the order d
 
 /** The sender's deps, at `at` (09:40 by default). */
 const sender = (s: Setup, at: Date = AT_09_40(), today = IB_TODAY): IbWaitingSendDeps => ({
-  repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => today, now: () => at, fetchPreMarketPrice: async () => PRE,
+  repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => today, now: () => at, fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
 })
 
 /** A run skipped `split-expected` by the 07:00 pass, then the calendar's entry dismissed: nothing blocks it any more. */

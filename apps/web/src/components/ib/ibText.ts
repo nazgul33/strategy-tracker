@@ -64,6 +64,7 @@ const REF_SOURCE_KEY: Record<IbRefSource, string> = {
   'last-close': 'ib.refSource.lastClose',
   'provisional-close': 'ib.refSource.provisionalClose',
   'premarket-1h': 'ib.refSource.premarket1h',
+  regular: 'ib.refSource.regular',
 };
 
 /** The day's mode in words: first buy, first half, second half, "Reverse day N", paused, cycle ended. */

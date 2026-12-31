@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { IB_ENGINE_VERSION } from '@st/strategies/infinite-buying'
 import { t } from '@st/telegram/i18n'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { priceOfToday } from './ib-day-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const DAY = '2026-12-08'
 const PREV = '2026-12-07'
@@ -18,7 +20,7 @@ async function holding(at = SIX) {
   const price = { value: JUMP as bigint | null }
   const s = await ibSetup(at, {
     askSplits: async () => false,
-    fetchPreMarketPrice: async (ticker) => { calls.push(`price:${ticker}`); return price.value },
+    fetchPriceOfToday: async (ticker, date) => { calls.push(`price:${ticker}`); return price.value === null ? null : priceOfToday(price.value, date) },
     morningIdle: async () => {},
   })
   const id = await newIbRun(s, { costPpm: 0 })
@@ -43,7 +45,7 @@ describe('the reference route and a jump price', () => {
   test('the button stores a jump price: { outcome: split-held, resent: false }, the run is held, the message sent', async () => {
     const { s, id } = await holding()
     expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'split-held', resent: false, delivered: false } })
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: JUMP, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: JUMP, source: 'premarket', pricedAt: nyInstant(DAY, '04:30') }])
     expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(s.f.ib.holds).toMatchObject([{ runId: id, fromDate: DAY, toDate: null, splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: JUMP }])
     expect(s.f.sent).toHaveLength(1)

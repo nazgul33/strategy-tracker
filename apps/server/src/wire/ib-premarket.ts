@@ -60,14 +60,15 @@ export async function serveStoredReference(
 }
 
 /**
- * Stores the ticker's reference price for New York's today (a pre-market price, else the day's stored 04:00 candle) and, only when this
+ * Stores the ticker's reference price for New York's today (the price of today, else the day's newest finished candle) and, only when this
  * call's own insert stored it (a call that finds the row stored sends nothing: the price is the one cause this step answers for), serves
  * the runs of `runs` on the ticker with it (`serveStoredReference`). It runs inside a pass of the 04:30 job and never waits for one.
  * Answers the number of runs sent orders. Never throws.
  */
 export async function finalizeReference(deps: DayDeps, ticker: string, runs: readonly IbRunRow[]): Promise<number> {
   try {
-    const stored = await storeReference(deps, ticker, nyNowOf(deps).today)
+    const { today, at } = nyNowOf(deps)
+    const stored = await storeReference({ repos: deps.repos, fetchPriceOfToday: deps.fetchPriceOfToday, at }, ticker, today)
     if (stored === null || !stored.storedNow) return 0
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
     const env = { repos: deps.repos, today: deps.today, now: deps.now, notify, lang: langOf(deps.digestLang) }
@@ -81,7 +82,7 @@ export async function finalizeReference(deps: DayDeps, ticker: string, runs: rea
 /**
  * The candle job's step, after a run's collector, notices and take-profit line: for each distinct ticker (`normTicker`) of an active or paused
  * IB run whose 30-minute outcome in `outcomes` (upper-case keys, as the job writes them) is `stored`, `finalizeReference` with the runs: the
- * day's 04:00 candle is stored as the reference as soon as it is there, and the active runs whose provisional orders it changes are sent the
+ * day's first finished candle is stored as the reference as soon as it is there, and the active runs whose provisional orders it changes are sent the
  * replacement before 09:30. A paused run's ticker is stored too (its resumed plan is final at once); only active runs are sent. 0 at once
  * when the order day is not today (after the day's close) or the repositories have no IB. It does not wait for a running pass of the 04:30 job: the
  * send turns keep a replacement behind the message it replaces (`takeSendTurn`). `stillCurrent` is asked before each ticker. Never throws.

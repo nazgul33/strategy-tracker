@@ -3,6 +3,7 @@ import type { OHLCBar, SplitEvent } from '@st/market-data'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { makeSplitRecorder } from '../src/market/splits'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 import type { DayDeps } from '../src/pipeline/day'
 import { makeFakes } from './http-fakes'
 
@@ -10,6 +11,9 @@ export type Fakes = ReturnType<typeof makeFakes>
 
 export const IB_TODAY = '2026-12-08'
 export const IB_PREV = '2026-12-07'
+
+/** The fetched price of `day` as the fixtures' provider answers it: stamped 04:30 New York, in the pre-market. */
+export const priceOfToday = (price: bigint, day: string = IB_TODAY) => ({ price, at: nyInstant(day, '04:30'), session: 'pre' as const })
 
 interface Opts {
   ticker?: string
@@ -55,10 +59,10 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
     persistClose: async (tk, d, c) => { await f.repos.priceHistoryRepo.upsertMany([{ ticker: tk, tradeDate: d, close: c }]) },
     recordSplits: makeSplitRecorder({ cycleStarts: async () => [], fetchBars: async () => ({ bars: o.refreshed ?? [], splits: [] }), repos: f.repos, today: () => deps.today() }),
     ...(premarket === 'absent' ? {} : {
-      fetchPreMarketPrice: async (tk: string, d: string) => {
+      fetchPriceOfToday: async (tk: string, d: string) => {
         preCalls.push([tk, d])
         if (premarket === 'throw') throw new Error('pre-market down')
-        return premarket
+        return premarket === null ? null : priceOfToday(premarket, d)
       },
     }),
     ...over,
