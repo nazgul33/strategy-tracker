@@ -7,15 +7,16 @@ import { logKindText } from './ibEntryText';
 import { seenParams } from './ibSeenText';
 import { simFilledText } from './sim/ibSimText';
 
-/** The Sent column: a morning row by its time, a resend as "resent HH:MM"; a day with no sent row says what its head row was. */
-export function runSentText(t: Translate, day: Pick<IbRunDayDto, 'sent' | 'headKind'>): string {
+/** The Sent column: the times the day's parts were fixed, each once, and the word for a cancelled day; a day with no part says what its head row was. */
+export function runSentText(t: Translate, day: Pick<IbRunDayDto, 'sent' | 'headKind' | 'cancelled'>): string {
   if (day.sent.length === 0) return day.headKind === null ? '—' : logKindText(t, day.headKind);
-  return day.sent.map((s) => (s.kind === 'resend' ? t('ib.cycles.sent.resend', { time: nyClock(s.at) }) : nyClock(s.at))).join(' · ');
+  const times = [...new Set(day.sent.map((s) => nyClock(s.at)))];
+  return [...times, ...(day.cancelled ? [t('ib.cycles.sent.cancelled')] : [])].join(' · ');
 }
 
 /**
  * The Filled column: booked fills, then what is assumed, an early take-profit and the day whose close is not counted yet. Where none of those
- * says anything, the order day with orders out reads "orders out" and any other day with a sent row "nothing filled".
+ * says anything, the order day with orders out reads "orders out" and any other day with a stored part "nothing filled".
  */
 export function runFilledText(t: Translate, day: Pick<IbRunDayDto, 'filled' | 'sent'>): string {
   const { booked, assumed, flag, early, notCountedYet, orderDay } = day.filled;

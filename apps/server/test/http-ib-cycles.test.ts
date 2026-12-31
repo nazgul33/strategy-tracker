@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import { wire } from '../src/domain/ib/day-log'
-import type { IbLogKind } from '../src/domain/ib/repo-types'
+import type { IbCancelBy, IbLogKind } from '../src/domain/ib/repo-types'
+import { cancelForSplit } from '../src/wire/ib-day-cancel'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
-import { nyAt } from './ib-candles-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { candlesKit, nyAt } from './ib-candles-fixture'
+import { A_DAY, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
+import { assumedHttp } from './ib-assumed-http-fixture'
+import { IB_TODAY, ibFill } from './ib-day-fixture'
+import { pause, record, resume, type Day } from './ib-pause-fixture'
+import { fixedDay, insertLogRow, insertSentDay } from './ib-plan-fixture'
 
 const NOW = '2026-12-10T15:00:00Z'
 const D1 = '2026-12-07'
@@ -73,11 +78,29 @@ describe('GET /api/ib/runs/:id/cycles/:seq/days', () => {
     expect(await s.req('GET', '/api/ib/runs/99999/cycles/1/days')).toEqual({ status: 404, body: { error: 'not found' } })
   })
 
-  test('a day\'s sent times are ISO instants: morning and resend', async () => {
+  test('a day\'s sent times are ISO instants: the moments its parts were fixed; a resend adds none', async () => {
     const { s, id } = await twoCycles()
     const day = (await s.req('GET', `/api/ib/runs/${id}/cycles/1/days`)).body.days.find((d: any) => d.date === D1)
-    expect(day.sent).toEqual([{ kind: 'morning', at: '2026-12-07T09:30:00.000Z' }, { kind: 'resend', at: '2026-12-07T16:00:00.000Z' }])
-    expect(day).toMatchObject({ cycleSeq: 1, headKind: 'resend', kind: 'first-buy', t: '0.000' })
+    const at = '2026-12-07T09:30:00.000Z'
+    expect(day.sent).toEqual([{ part: 'limit', at, price: null, source: null }, { part: 'close', at, price: null, source: null }])
+    expect(day).toMatchObject({ cycleSeq: 1, headKind: 'resend', kind: 'first-buy', t: '0.000', cancelled: false })
+  })
+
+  test('an ended cycle\'s days read their parts and their cancel marks', async () => {
+    const s = await ibSetup(NOW)
+    const id = await newIbRun(s, { splits: 20, costPpm: 0 })
+    const first = '2026-12-04'
+    startCycleOn(s, id, first)
+    await seedIbFill(s, id, 'buy', 9, 110_000n, first)
+    await seedIbFill(s, id, 'sell', 9, 120_000n, D1)
+    await s.req('GET', `/api/ib/runs/${id}`)
+    expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
+    for (const tradeDate of [first, D1]) await insertSentDay(s.f.repos, { runId: id, tradeDate, orders: [] })
+    await s.f.repos.ibDayCancelRepo.put(id, first, { cause: 'pause' })
+    const { days } = (await s.req('GET', `/api/ib/runs/${id}/cycles/1/days`)).body
+    expect(days.map((d: any) => d.date)).toEqual([D1, first])
+    expect(days[0]).toMatchObject({ cancelled: false, sent: [{ part: 'limit' }, { part: 'close' }] })
+    expect(days[1]).toMatchObject({ cancelled: true })
   })
 
   test('an ended cycle\'s days answer the same after the stored prices are rewritten', async () => {
@@ -143,5 +166,85 @@ describe('GET /api/ib/runs/:id/cycles/:seq/days/:date', () => {
     expect(await s.req('GET', `/api/ib/runs/99999/cycles/1/days/${D1}`)).toEqual(notFound)
     const other = await newIbRun(s, { name: 'other' })
     expect(await s.req('GET', `/api/ib/runs/${other}/cycles/1/days/${D1}`)).toEqual(notFound)
+  })
+})
+
+/** The close of `IB_TODAY` with a high, on the basis `half` says, and the clock past that day's close: its orders are judged. */
+async function evening(d: Day, half: boolean) {
+  d.at('18:00')
+  const [close, high] = half ? [50_000n, 100_000n] : [100_000n, 200_000n]
+  await d.f.repos.priceHistoryRepo.upsertClose({ ticker: 'TQQQ', tradeDate: IB_TODAY, close, high })
+}
+const todayRow = async (d: Day) => (await d.req('GET', `/api/ib/runs/${d.runId}/cycles/1/days`)).body.days.find((x: any) => x.date === IB_TODAY)
+const todayDetail = async (d: Day) => (await d.req('GET', `/api/ib/runs/${d.runId}/cycles/1/days/${IB_TODAY}`)).body
+const SENT = ['limit', 'close'].map((part) => ({ part, at: '2026-12-08T09:30:00.000Z', price: '101000', source: 'premarket' }))
+
+const CANCELS: [string, IbCancelBy, (d: Day) => Promise<void>][] = [
+  ['a split', { cause: 'split', splitOn: IB_TODAY }, async (d) => {
+    await record(d.f)
+    await cancelForSplit(d.after, { ticker: 'TQQQ', effectiveOn: IB_TODAY }, 'a recorded split')
+  }],
+  ["the owner's pause", { cause: 'pause' }, async (d) => {
+    d.at('11:00')
+    expect((await pause(d)).status).toBe(200)
+    d.at('11:05')
+    expect((await resume(d)).status).toBe(200)
+  }],
+]
+
+describe('a cancelled day in the cycle view', () => {
+  test('the close and high used here would fill the day\'s buys and reach its take-profit', async () => {
+    for (const half of [false, true]) {
+      const d = await fixedDay()
+      if (half) await record(d.f)
+      await evening(d, half)
+      const day = await todayRow(d)
+      expect(day.cancelled).toBe(false)
+      expect(day.filled.assumed.bought).toBeGreaterThan(0)
+      expect(day.filled.assumed.takeProfit).not.toBeNull()
+    }
+  })
+
+  test.each(CANCELS)('cancelled by %s: the row says sent and cancelled with nothing assumed, the detail names the cause, a booked fill shows', async (_, by, cancel) => {
+    const d = await fixedDay()
+    await cancel(d)
+    await evening(d, by.cause === 'split')
+    const day = await todayRow(d)
+    expect(day).toMatchObject({ cancelled: true, headKind: 'morning', sent: SENT, shares: by.cause === 'split' ? 20 : 10, cashCents: 190_000 })
+    expect(day.filled).toEqual({ booked: null, assumed: null, flag: null, early: null, notCountedYet: false, orderDay: false })
+
+    const detail = await todayDetail(d)
+    expect(detail.fixed).toMatchObject({ date: IB_TODAY, differs: [], cancelled: by })
+    expect(detail.fixed.parts.map((p: any) => p.part)).toEqual(['limit', 'close'])
+    expect(detail.rows.map((r: any) => r.kind)).toEqual(['morning', 'cancelled'])
+    expect([detail.headId, detail.assumed, detail.open]).toEqual([detail.rows[0].id, null, false])
+
+    await ibFill(d.f, d.runId, 'sell', 2, 113_500n, IB_TODAY)
+    expect((await todayRow(d)).filled).toEqual({ booked: { bought: 0, sold: 2 }, assumed: null, flag: null, early: null, notCountedYet: false, orderDay: false })
+    expect((await todayDetail(d)).fills).toMatchObject([{ side: 'sell', shares: 2, filledOn: IB_TODAY }])
+  })
+
+  test('cancelled on the order day itself: no orders out', async () => {
+    const d = await fixedDay()
+    expect((await todayRow(d)).filled.orderDay).toBe(true)
+    d.at('11:00')
+    await pause(d)
+    expect(await todayRow(d)).toMatchObject({ cancelled: true, filled: { orderDay: false } })
+  })
+})
+
+describe('a day sent before the stored plan, re-sent at 10:12', () => {
+  const OTHER = [order('buy', 'loc', 'main', 300_000n, 10), ...DAY_ORDERS.slice(1)]
+
+  test.each([['other close orders', OTHER, false], ['the same orders', DAY_ORDERS, true]] as const)('with %s: sent from the backfilled parts, the two rows listed', async (_, again, same) => {
+    const s = await assumedHttp()
+    await s.hold(100)
+    await candlesKit(s.f, s.runId, A_TICKER).oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['10:12', again])
+    const day = (await s.req('GET', `/api/ib/runs/${s.runId}/cycles/1/days`)).body.days.find((x: any) => x.date === A_DAY)
+    const at = (hhmm: string) => new Date(nyAt(A_DAY, hhmm) * 1000).toISOString()
+    expect(day.sent).toEqual([{ part: 'limit', at: at('04:30'), price: null, source: null }, { part: 'close', at: at('10:12'), price: null, source: null }])
+    const { rows } = (await s.req('GET', `/api/ib/runs/${s.runId}/cycles/1/days/${A_DAY}`)).body
+    expect(rows.map((r: any) => r.kind)).toEqual(['morning', 'resend'])
+    expect(JSON.stringify(rows[0].orders) === JSON.stringify(rows[1].orders)).toBe(same)
   })
 })

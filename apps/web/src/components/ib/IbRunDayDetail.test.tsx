@@ -82,6 +82,22 @@ describe('IbRunDayDetail', () => {
     expect(entries()).toEqual(['32']);
   });
 
+  it('a repeated message with the same orders replaced nothing: each row is titled with its time alone', async () => {
+    const [first, second] = IB_RUN_DAY_DETAIL.rows as [IbRunDayDetailDto['rows'][number], IbRunDayDetailDto['rows'][number]];
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [{ ...first, orders: second.orders.map((o) => ({ ...o })) }, second] });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 ET');
+    await h.click('show the 04:30 ET row');
+    expect(q('ibRunDayRowTitle-31')!.textContent).toBe('Sent 04:30 ET');
+  });
+
+  it('a day sent twice with other orders says which were replaced', async () => {
+    const [first, second] = IB_RUN_DAY_DETAIL.rows as [IbRunDayDetailDto['rows'][number], IbRunDayDetailDto['rows'][number]];
+    // Only one share count differs.
+    const other = second.orders.map((o, i) => (i === 0 ? { ...o, shares: o.shares + 1 } : o));
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [{ ...first, orders: second.orders }, { ...second, orders: other, at: '2026-12-01T15:12:00.000Z' }] });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 10:12 ET (replaced the 04:30 ET orders)');
+  });
+
   it('says how many earlier rows there are when there are several', async () => {
     const third = { ...IB_RUN_DAY_DETAIL.rows[0]!, id: 33, kind: 'resend' as const, at: '2026-12-01T17:00:00.000Z' };
     await mount({ ...IB_RUN_DAY_DETAIL, rows: [...IB_RUN_DAY_DETAIL.rows, third], headId: 33 });

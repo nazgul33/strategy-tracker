@@ -3,11 +3,13 @@ import { IB_ENGINE_VERSION, type IbOrder } from '@st/strategies/infinite-buying'
 import { logRow, wire } from '../src/domain/ib/day-log'
 import { fixDay, type IbLoggedDay } from '../src/domain/ib/fix-day'
 import { loggedSeq } from '../src/domain/ib/log-light'
-import { splitOrders } from '../src/domain/ib/day-plan'
+import { splitOrders, storedDaysOf } from '../src/domain/ib/day-plan'
+import { cycleDays } from '../src/domain/ib/cycle-days'
+import type { IbParts } from '../src/domain/ib/load'
 import { partsOfLogRow } from '../src/domain/ib/plan-backfill'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { orderDto } from '../src/domain/ib/order-wire'
-import type { IbDelivery, IbPlanPartName, IbPlanPrice, IbRepos, IbRunRow, NewIbDayLog } from '../src/domain/ib/repo-types'
+import type { IbCycleRow, IbDelivery, IbLogLight, IbPlanPartName, IbPlanPrice, IbRepos, IbRunRow, NewIbDayLog } from '../src/domain/ib/repo-types'
 import { orderDayPlan } from '../src/domain/ib/day-change'
 import { ordersOf } from '../src/domain/ib/sent-orders'
 import type { IbPlanDeps, IbViewDeps } from '../src/domain/ib/runs'
@@ -166,4 +168,13 @@ export async function insertLogRow(repos: SentRepos, row: NewIbDayLog): Promise<
 export async function stateOfDay(run: IbRunRow, plans: IbPlanDeps): Promise<Record<string, unknown>> {
   const { cycle, plan } = await orderDayPlan(run, plans)
   return JSON.parse(logRow('morning', run.id, cycle.seq, plan).stateJson)
+}
+
+/** `cycleDays` of `cycle` on what is stored from its start, read as the days route reads it; `lights` when the test cuts the log. */
+export async function cycleDaysOf(
+  repos: Pick<IbRepos, 'ibDayLogRepo' | 'ibDayPlanRepo' | 'ibDayCancelRepo'>, runId: number, parts: IbParts, cycle: IbCycleRow, lights?: readonly IbLogLight[],
+) {
+  const [rows, marks] = await Promise.all([repos.ibDayPlanRepo.listFrom(runId, cycle.startDate), repos.ibDayCancelRepo.listFrom(runId, cycle.startDate)])
+  const stored = { plans: storedDaysOf(rows), cancelled: marks.map((m) => m.tradeDate) }
+  return cycleDays(parts, lights ?? await repos.ibDayLogRepo.listLight(runId), stored, cycle)
 }

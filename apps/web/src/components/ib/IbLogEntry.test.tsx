@@ -265,4 +265,16 @@ describe('IbLogEntry', () => {
     expect(tableRows('ibCheckLogged')).toHaveLength(7);
     expect(tableRows('ibCheckNow')).toHaveLength(1);
   });
+
+  it('a notice row of the current cycle has no check and no not-checkable note; a sent row keeps its check', async () => {
+    for (const kind of ['changed', 'cancelled'] as const) {
+      // As the server answers it: not checkable, with no orders.
+      await mount(ibLog({ kind, checkable: false, orders: [], explain: [] }));
+      expect(container.querySelector('[data-testid="ibLogEntry"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="ibLogCheck"]')).toBeNull();
+      expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();
+    }
+    await mount(ibLog({ kind: 'morning' }));
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).not.toBeNull();
+  });
 });

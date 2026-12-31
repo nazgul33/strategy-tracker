@@ -105,18 +105,25 @@ describe('IbRunCyclesPanel', () => {
     expect(q('ibRunCycleLine-2')!.textContent).toContain('The stock split 2-for-1 on 2026-12-05, after this cycle.');
   });
 
-  it('the day row has the Sent column: "04:30 · resent 11:00"', () => {
+  it('the day row has the Sent column: the moments of the parts, each once', () => {
     const heads = [...q('ibRunCycleDays-3')!.querySelectorAll('thead th')].map((th) => th.textContent);
     expect(heads).toEqual(['Day', 'Mode', 'T', 'Reference', 'Close', 'Sent', 'Filled', 'Shares', 'Average price', 'Cash']);
-    expect(cells('ibRunDay-2026-12-01').slice(5, 7)).toEqual(['04:30 ET · resent 11:00 ET', 'assumed bought 6']);
+    expect(cells('ibRunDay-2026-12-01').slice(5, 7)).toEqual(['04:30 ET · 11:00 ET', 'assumed bought 6']);
     expect(cells('ibRunDay-2026-11-30').slice(5, 7)).toEqual(['04:30 ET', 'booked bought 6']);
     expect(cells('ibRunDay-2026-12-02').slice(4, 7)).toEqual(['—', '04:30 ET', 'not counted yet']);
+  });
+
+  it('a cancelled day says so in the Sent column, with nothing filled', async () => {
+    days.json = { days: [{ ...IB_RUN_DAYS[2]!, cancelled: true }], total: 1 };
+    await mount();
+    expect(cells('ibRunDay-2026-11-30').slice(5, 7)).toEqual(['04:30 ET · cancelled', 'booked bought 6']);
+    days.json = { days: IB_RUN_DAYS, total: 29 };
   });
 
   it('opening a day reads its detail', async () => {
     restoreFetch(); // the beforeEach stub is replaced, so afterEach restores the real fetch, not the first stub
     installFetchStub([
-      { url: '/cycles/3/days/2026-11-30', json: { date: '2026-11-30', cycleSeq: 3, rows: [], headId: null, assumed: null, open: false, fills: [], notCountedYet: false } },
+      { url: '/cycles/3/days/2026-11-30', json: { date: '2026-11-30', cycleSeq: 3, rows: [], headId: null, assumed: null, open: false, fills: [], notCountedYet: false, fixed: null } },
       days,
       list,
     ]);

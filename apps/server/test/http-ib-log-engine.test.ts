@@ -1,7 +1,10 @@
 import { describe, test, expect } from 'bun:test'
 import { IB_ENGINE_VERSION } from '@st/strategies/infinite-buying'
 import { ibSetup, newIbRun, type IbSetup } from './ib-http-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { noticeBooksChanged } from '../src/wire/ib-after-write'
+import { IB_PREV, ibFill } from './ib-day-fixture'
+import { pause } from './ib-pause-fixture'
+import { fixedDay, insertLogRow } from './ib-plan-fixture'
 
 const THU_AM = '2026-12-03T15:00:00Z'
 const DAY = '2026-12-03'
@@ -30,5 +33,20 @@ describe('a log row of another engine version', () => {
     const rows = await dayRows(s, id)
     expect(rows.map((r) => [r.id, r.checkable])).toEqual([[old, false], [fresh, true]])
     expect((await s.req('GET', `/api/ib/runs/${id}/log/${fresh}/check`)).status).toBe(200)
+  })
+})
+
+describe('a notice row', () => {
+  test('changed and cancelled rows are not checkable', async () => {
+    const d = await fixedDay()
+    await ibFill(d.f, d.runId, 'buy', 5, 90_000n, IB_PREV)
+    expect(await noticeBooksChanged(d.run, d.after)).toBe(true)
+    d.at('11:00')
+    expect((await pause(d)).status).toBe(200)
+    for (const kind of ['changed', 'cancelled'] as const) {
+      const row = d.f.ib.logs.find((l) => l.kind === kind)!
+      const res = await d.req('GET', `/api/ib/runs/${d.runId}/log/${row.id}/check`)
+      expect([res.status, res.body]).toEqual([409, { error: 'ib-log-not-checkable' }])
+    }
   })
 })

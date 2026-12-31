@@ -387,7 +387,7 @@
   "ib.cycles.filled.ordersOut": "주문 전송됨",
   "ib.cycles.filled.sold": "{n}주 매도",
   "ib.cycles.running": "진행 중",
-  "ib.cycles.sent.resend": "{time} 재전송",
+  "ib.cycles.sent.cancelled": "취소됨",
   "ib.cyclesEmpty": "아직 사이클이 없습니다.",
   "ib.early.assumed": "{time}부터 30분 사이({session})에 가격에 도달했습니다. 체결된 것으로 가정합니다.",
   "ib.early.misfit": "{time}부터 30분 사이({session})에 가격에 도달했지만, 이 런의 체결과 맞지 않아 아무것도 가정하지 않습니다.",

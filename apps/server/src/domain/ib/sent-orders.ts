@@ -7,6 +7,9 @@ export const SENT_KINDS = ['morning', 'resend'] as const
 /** Whether a log row of `kind` is one of `SENT_KINDS`. */
 export const isSentKind = (kind: IbLogKind): kind is (typeof SENT_KINDS)[number] => (SENT_KINDS as readonly string[]).includes(kind)
 
+/** Whether a log row of `kind` only tells something about a day's orders and carries none: the plain notice's and a cancel's. */
+export const isNoticeKind = (kind: IbLogKind): boolean => kind === 'changed' || kind === 'cancelled'
+
 /** A sent row of a day as `takeProfitSince` reads it: when it was written (epoch seconds), its cycle number and its orders (null when they cannot be read). */
 export interface IbSentMoment { sentAt: number; cycleSeq: number | null; orders: IbOrder[] | null }
 

@@ -1,7 +1,8 @@
-import { ibReplay, reverseFits, scheduleFixedOn } from '@st/strategies/infinite-buying'
+import { ibReplay, reverseFits, scheduleFixedOn, type IbOrder } from '@st/strategies/infinite-buying'
 import { assumption, type IbAssumption } from './assumed'
 import { endsOnAssumption, waitingClose } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
+import { splitOrders } from './day-plan'
 import type { IbExpectedSplit } from './expected-split'
 import { isDayHoldOf, type IbParts } from './load'
 import { loggedSeq } from './log-light'
@@ -61,6 +62,9 @@ export function loggedSplitBlock(state: unknown): IbSplitBlock | null {
   return null
 }
 
+// The orders of `orders` that a row's message carried: those of the part it names, all of them for `both` and for a row that names none.
+const carriedBy = (parts: IbDayLogRow['parts'], orders: IbOrder[]): IbOrder[] => (parts === 'limit' || parts === 'close' ? splitOrders(orders)[parts] : orders)
+
 // Of what is assumed now, the part the plan of `day` stands on: what is dated before it.
 const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
   days: a.days.filter((d) => d.date < day), notCountedYet: a.notCountedYet !== null && a.notCountedYet < day ? a.notCountedYet : null,
@@ -69,7 +73,7 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
 
 /**
  * Replays the day of a log row in the cycle that holds it, with the fills, corrections, holds and closes stored now and the fills assumed now,
- * and compares the result with the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run
+ * and compares the result with the row (of the orders, those of the parts the row carried: `carriedBy`). The run is taken as active: whether the day was held comes from the holds, not from the status the run
  * has today. Reads only.
  * A row is judged by the reference it was sent with, as its state holds it: the day's stored reference is not read, because it can be stored
  * after a row was sent on the last close (a row whose state says `provisional-close`, or holds no usable price, is replayed from the last close;
@@ -104,6 +108,6 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const now = { ...planned, assumedSplits: planned.assumedSplits.filter((s) => s.effectiveOn <= row.tradeDate) }
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)
-  const ordersChanged = !sameOrders(JSON.parse(row.ordersJson), now.orders.map(orderDto))
+  const ordersChanged = !sameOrders(JSON.parse(row.ordersJson), carriedBy(row.parts, now.orders).map(orderDto))
   return { same: fields.length === 0 && !ordersChanged, fields, ordersChanged, now }
 }

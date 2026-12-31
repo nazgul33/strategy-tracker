@@ -5,6 +5,7 @@ import { DEFAULT_PAGE, MAX_PAGE, parseId, wholeIn } from '../params'
 import { ibRunParam } from './ib-entries'
 import { cycleDayDetail } from '../../domain/ib/cycle-day-detail'
 import { cycleDays, cycleList } from '../../domain/ib/cycle-days'
+import { storedDaysOf } from '../../domain/ib/day-plan'
 import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import { openedParts } from '../../domain/ib/read-open'
 import { realDay } from '../../sim/ib-sim-run'
@@ -41,7 +42,12 @@ export function ibCyclesRouter(deps: HttpDeps): Hono {
     const read = seq === null ? null : await partsOf(c.req.param('id'))
     const cycle = read === null ? undefined : read.parts.cycles.find((x) => x.seq === seq)
     if (!read || !cycle) return c.json(NOT_FOUND, 404)
-    const days = cycleDays(read.parts, await deps.repos.ibDayLogRepo.listLight(read.run.id), cycle)
+    // Read from the shown cycle's start: `parts.plans` and `parts.cancelled` start at the latest cycle's.
+    const [lights, plans, marks] = await Promise.all([
+      deps.repos.ibDayLogRepo.listLight(read.run.id), deps.repos.ibDayPlanRepo.listFrom(read.run.id, cycle.startDate),
+      deps.repos.ibDayCancelRepo.listFrom(read.run.id, cycle.startDate),
+    ])
+    const days = cycleDays(read.parts, lights, { plans: storedDaysOf(plans), cancelled: marks.map((m) => m.tradeDate) }, cycle)
     return c.json(jsonBig({
       days: days.slice(offset, offset + limit).map((d) => ({ ...d, sent: d.sent.map((s) => ({ ...s, at: isoOf(s.at) })) })),
       total: days.length,
@@ -54,7 +60,11 @@ export function ibCyclesRouter(deps: HttpDeps): Hono {
     const read = seq === null || !realDay(date) ? null : await partsOf(c.req.param('id'))
     const cycle = read === null ? undefined : read.parts.cycles.find((x) => x.seq === seq)
     if (!read || !cycle) return c.json(NOT_FOUND, 404)
-    const detail = cycleDayDetail(read.parts, await deps.repos.ibDayLogRepo.listForDate(read.run.id, date), cycle, date)
+    const [rows, parts, cancel] = await Promise.all([
+      deps.repos.ibDayLogRepo.listForDate(read.run.id, date), deps.repos.ibDayPlanRepo.forDates(read.run.id, [date]),
+      deps.repos.ibDayCancelRepo.get(read.run.id, date),
+    ])
+    const detail = cycleDayDetail(read.parts, rows, { parts, cancel }, cycle, date)
     if (detail === null) return c.json(NOT_FOUND, 404)
     return c.json(jsonBig({ ...detail, rows: detail.rows.map((row) => ({ ...row, at: isoOf(row.at) })) }))
   })

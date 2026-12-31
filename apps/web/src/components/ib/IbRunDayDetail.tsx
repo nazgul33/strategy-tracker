@@ -20,6 +20,8 @@ type Row = IbLogDto & { at: string };
 
 const isSent = (row: Row): boolean => row.kind === 'morning' || row.kind === 'resend';
 
+const ordersText = (row: Row): string => JSON.stringify(row.orders.map((o) => [o.side, o.type, o.kind, o.price, o.shares, o.remarks]));
+
 function Fills({ fills }: { fills: IbFillDto[] }) {
   const t = useT();
   return (
@@ -70,7 +72,8 @@ function Opened({ runId, day, early, onOpenPending }: { runId: number; day: IbRu
     if (head !== null && row.id > head.id) return t('ib.cycles.detail.later', { kind: logKindText(t, row.kind), time: nyClock(row.at) });
     if (!isSent(row)) return logKindText(t, row.kind);
     const before = day.rows.filter((r) => isSent(r) && r.id < row.id).at(-1);
-    return before === undefined
+    // "Replaced" only for other orders: a repeated message carries the same ones.
+    return before === undefined || ordersText(before) === ordersText(row)
       ? t('ib.cycles.detail.sent', { time: nyClock(row.at) })
       : t('ib.cycles.detail.sentReplaced', { time: nyClock(row.at), earlier: nyClock(before.at) });
   };

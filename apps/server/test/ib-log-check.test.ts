@@ -4,9 +4,12 @@ import { checkLog } from '../src/domain/ib/log-check'
 import { lightFields } from '../src/domain/ib/log-light'
 import { loadIbParts } from '../src/domain/ib/load'
 import type { IbDayLogRow } from '../src/domain/ib/repo-types'
+import { patchIbSettings } from '../src/domain/ib/runs'
 import { runIbMorning } from '../src/pipeline/ib-day'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, type Fakes } from './ib-day-fixture'
+import { holdingDay, insertLimitOnly, stateOfDay } from './ib-plan-fixture'
 
 // A run that started on Wednesday 2026-12-02, with the morning of 2026-12-08 already logged.
 async function morningLogged() {
@@ -214,5 +217,27 @@ describe('checkLog', () => {
     expect(then).toMatchObject({ same: true, fields: [], ordersChanged: false })
     expect(then.now.ref?.price).toBe(now.now.ref?.price)
     expect(then.now.orders).toEqual(now.now.orders)
+  })
+
+  test('the check of a row that carried one part compares that part', async () => {
+    const { f, runId, run, plans } = await holdingDay()
+    await insertLimitOnly(f.repos, { runId, tradeDate: IB_TODAY, limit: [order('sell', 'limit', 'take-profit', 115_000n, 8)], state: await stateOfDay(run, plans) })
+    await patchIbSettings(runId, { ladderMaxRows: 2 }, plans)
+    const row = f.ib.logs[0]!
+    const parts = await loadIbParts((await f.repos.ibRunRepo.get(runId))!, f.repos, IB_TODAY)
+    expect(row.parts).toBe('limit')
+    expect(checkLog(row, parts)).toMatchObject({ same: true, ordersChanged: false })
+    // The same row read as having carried the close part, or both, differs.
+    for (const carried of ['close', 'both', null] as const) expect(checkLog({ ...row, parts: carried }, parts)).toMatchObject({ ordersChanged: true })
+  })
+
+  test('a row on a regular-session price replays on it', async () => {
+    const at1012 = nyInstant(IB_TODAY, '10:12')
+    const s = await holdingDay({ premarket: null, fetchPriceOfToday: async () => ({ price: 99_000n, at: at1012, session: 'regular' as const }) })
+    s.at('10:12')
+    expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ sent: 1 })
+    const row = s.f.ib.logs[0]!
+    const parts = await loadIbParts((await s.f.repos.ibRunRepo.get(s.runId))!, s.f.repos, IB_TODAY)
+    expect(checkLog(row, parts)).toMatchObject({ same: true, now: { ref: { price: 99_000n, source: 'regular' } } })
   })
 })

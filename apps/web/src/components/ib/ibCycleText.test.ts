@@ -9,24 +9,39 @@ const tr = (lang: Lang) => (key: string, params?: Record<string, string | number
 const t = tr('en');
 
 const NONE: IbRunDayFilledDto = { booked: null, assumed: null, flag: null, early: null, notCountedYet: false, orderDay: false };
-const M = { kind: 'morning', at: '2026-12-01T09:30:00.000Z' } as const;
-const R = { kind: 'resend', at: '2026-12-01T16:00:00.000Z' } as const;
+const sentPart = (part: 'limit' | 'close', at: string) => ({ part, at, price: '384000', source: 'premarket' as const });
+const M = sentPart('limit', '2026-12-01T09:30:00.000Z');
+const BOTH = [M, sentPart('close', M.at)];
+const TWO = [sentPart('limit', '2026-12-01T09:31:00.000Z'), sentPart('close', '2026-12-01T15:03:00.000Z')];
 const CANDLE = { by: 'candle', at: '2026-12-01T15:00:00.000Z', session: 'regular' } as const;
 
 describe('runSentText', () => {
-  it('lists the first row by its time and each later one as resent, in New York time', () => {
-    expect(runSentText(t, { sent: [M, R], headKind: 'resend' })).toBe('04:30 ET · resent 11:00 ET');
-    expect(runSentText(t, { sent: [M], headKind: 'morning' })).toBe('04:30 ET');
+  const day = { cancelled: false, headKind: 'morning' } as const;
+
+  it('shows the moment of two parts fixed at once one time, in New York time', () => {
+    expect(runSentText(t, { ...day, sent: BOTH })).toBe('04:30 ET');
+    expect(runSentText(t, { ...day, sent: [M] })).toBe('04:30 ET');
   });
 
-  it('a day with no sent row says what its head row was, or "—" with none', () => {
-    expect(runSentText(t, { sent: [], headKind: 'skipped' })).toBe('Skipped: no orders');
-    expect(runSentText(t, { sent: [], headKind: 'paused' })).toBe('Paused');
-    expect(runSentText(t, { sent: [], headKind: null })).toBe('—');
+  it('shows both moments of two parts fixed apart', () => {
+    expect(runSentText(t, { ...day, sent: TWO })).toBe('04:31 ET · 10:03 ET');
+  });
+
+  it('a cancelled day says so after its times', () => {
+    expect(runSentText(t, { ...day, sent: BOTH, cancelled: true })).toBe('04:30 ET · cancelled');
+    expect(runSentText(t, { ...day, sent: TWO, cancelled: true })).toBe('04:31 ET · 10:03 ET · cancelled');
+  });
+
+  it('a day with no part says what its head row was, or "—" with none', () => {
+    expect(runSentText(t, { ...day, sent: [], headKind: 'skipped' })).toBe('Skipped: no orders');
+    expect(runSentText(t, { ...day, sent: [], headKind: 'paused' })).toBe('Paused');
+    expect(runSentText(t, { ...day, sent: [], headKind: null })).toBe('—');
   });
 
   it('is in Korean for Korean', () => {
-    expect(runSentText(tr('ko'), { sent: [M, R], headKind: 'resend' })).not.toBe('04:30 ET · resent 11:00 ET');
+    const text = runSentText(tr('ko'), { ...day, sent: BOTH, cancelled: true });
+    expect(text).toBe(`04:30 ET · ${lookup('ko', 'ib.cycles.sent.cancelled')}`);
+    expect(text).not.toContain('cancelled');
   });
 });
 

@@ -6,6 +6,7 @@ import type { IbParts } from './load'
 import { loggedSeq } from './log-light'
 import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow, IbDayLogRow, IbFillRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
+import { isNoticeKind } from './sent-orders'
 import type { IbSplitBlockDto } from './split-block'
 import type { IbAssumedSplitView } from './split-views'
 import { cycleViews, type IbCycleView, type IbLaterSplit, type IbPlanView } from './view'
@@ -51,8 +52,7 @@ export const cycleOfLog = <C extends { startDate: string; seq: number }>(cycles:
  */
 export function logStanding(r: Pick<IbDayLogRow, 'kind' | 'tradeDate' | 'engineVersion' | 'stateJson'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
   const cycle = cycleOfLog(ctx.cycles, { tradeDate: r.tradeDate, cycleSeq: loggedSeq(r.stateJson) })
-  const notice = r.kind === 'changed' || r.kind === 'cancelled'
-  return { checkable: !notice && !ctx.runClosed && cycle?.ended === false && r.engineVersion === IB_ENGINE_VERSION, laterSplits: cycle?.laterSplits ?? [] }
+  return { checkable: !isNoticeKind(r.kind) && !ctx.runClosed && cycle?.ended === false && r.engineVersion === IB_ENGINE_VERSION, laterSplits: cycle?.laterSplits ?? [] }
 }
 
 export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
