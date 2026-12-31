@@ -32,9 +32,9 @@ afterAll(() => {
 });
 
 const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
-const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-06'], fills: 1, resent: false } as unknown };
-const del13 = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/13', status: 200, json: { days: ['2026-12-09'], fills: 2, resent: false } as unknown };
-const book = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], resent: false } as unknown };
+const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-06'], fills: 1, orders: null } as unknown };
+const del13 = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/13', status: 200, json: { days: ['2026-12-09'], fills: 2, orders: null } as unknown };
+const book = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], orders: null } as unknown };
 // Row 41's screenshot is gone, so a reject of it asks nothing.
 const ROW = { ...IB_PENDING_BY_LABEL['as-expected'], hasImage: false };
 const L41 = 'ibReviewBox-2026-12-07#L41';
@@ -69,7 +69,7 @@ describe('IbPendingPanel Undo', () => {
   beforeEach(() => {
     localStorage.removeItem('st-lang');
     del.status = 200;
-    del.json = { days: ['2026-12-06'], fills: 1, resent: false };
+    del.json = { days: ['2026-12-06'], fills: 1, orders: null };
     changed = 0;
     afterRead = undefined;
     resetIbTab();
@@ -104,12 +104,12 @@ describe('IbPendingPanel Undo', () => {
     expect([...byId('ibUndoDone')!.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['The settle was undone.']);
     expect(changed).toBe(1);
 
-    del.json = { days: ['2026-12-06'], fills: 1, resent: true, delivered: true };
+    del.json = { days: ['2026-12-06'], fills: 1, orders: 'sent' };
     await h.clickId('ibSettleUndoButton');
     await h.clickId('ibSettleUndoConfirm');
     expect([...byId('ibUndoDone')!.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
       'The settle was undone.',
-      'The orders changed and were sent to Telegram.',
+      'The orders of today were sent to Telegram.',
     ]);
   });
 

@@ -1,4 +1,4 @@
-// IbPendingPanel after a settle: the line that the changed orders were sent, and the refusals that mean the page is stale.
+// IbPendingPanel after a settle: the line that the orders of today were sent, and the refusals that mean the page is stale.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -30,8 +30,8 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const RESENT = 'The orders changed and were sent to Telegram.';
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], resent: false } as unknown };
+const SENT = 'The orders of today were sent to Telegram.';
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], orders: null } as unknown };
 
 describe('IbPendingPanel after an "Edit and book"', () => {
   let container: HTMLDivElement;
@@ -49,7 +49,7 @@ describe('IbPendingPanel after an "Edit and book"', () => {
   beforeEach(() => {
     localStorage.removeItem('st-lang');
     put.status = 201;
-    put.json = { ids: [31], resent: false };
+    put.json = { ids: [31], orders: null };
     changed = 0;
     resetIbTab();
     installFetchStub([put, ...ibTabRoutes]);
@@ -66,16 +66,16 @@ describe('IbPendingPanel after an "Edit and book"', () => {
   });
 
   it('"Edit and book" says it on the page when the answer says so', async () => {
-    put.json = { ids: [31], resent: true, delivered: true };
+    put.json = { ids: [31], orders: 'sent' };
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
     await h.clickId('ibEditAndBook-2026-12-07');
     await h.submit();
     expect(h.dialogOpen()).toBe(false);
-    expect(resultLines()).toEqual([RESENT]);
+    expect(resultLines()).toEqual([SENT]);
     expect(changed).toBe(1);
   });
 
-  it('"Edit and book" says nothing of the orders when none were sent', async () => {
+  it('"Edit and book" says nothing of the orders when the answer says nothing of them', async () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
     await h.clickId('ibEditAndBook-2026-12-07');
     await h.submit();

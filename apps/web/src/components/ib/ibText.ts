@@ -1,4 +1,5 @@
 // Pure IB text helpers shared by the create form, the runs list and the run page.
+import type { IbOrdersAnswer } from '../../api.ib.assumed.types';
 import type {
   IbBlocked,
   IbDayKind,
@@ -207,9 +208,6 @@ export function parseIbSettingsText(s: IbSettingsText): { settings: IbSettingsDt
   };
 }
 
-/** What an answer says of the orders it changed: logged again (`resent`), and a chat got them (`delivered`). */
-export type IbResent = { resent: boolean; delivered: boolean };
-
-/** null when nothing was resent; `ib.assumed.resultResent` when delivered; `ib.assumed.resultLogged` when logged and not delivered. */
-export const resentText = (t: Translate, r: IbResent): string | null =>
-  !r.resent ? null : t(r.delivered ? 'ib.assumed.resultResent' : 'ib.assumed.resultLogged');
+/** null when the write did nothing about today's orders. */
+export const ordersAnswerText = (t: Translate, answer: IbOrdersAnswer): string | null =>
+  answer === null ? null : t(answer === 'sent' ? 'ib.assumed.resultSent' : 'ib.assumed.resultDiffer');

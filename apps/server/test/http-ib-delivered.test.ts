@@ -40,8 +40,12 @@ const sentOrders = async (s: AssumedHttp) => (await s.req('POST', `/api/ib/runs/
 const quiet = () => spyOn(console, 'error').mockImplementation(() => {})
 const lastDelivery = (s: AssumedHttp) => s.f.ib.logs.at(-1)!.delivery
 
-describe('a settle whose changed orders reach no chat', () => {
-  test('a settle whose changed orders reach no chat answers resent true, delivered false; the resend row reads none', async () => {
+/** The plain notices that reached a chat, one per chat. */
+const notices = (got: readonly string[]) => got.filter((m) => m.endsWith(':Tq  TQQQ — The order')).length
+const rowsOf = (s: AssumedHttp, kind: string) => s.f.ib.logs.filter((l) => l.kind === kind)
+
+describe('a settle after which the orders sent no longer match', () => {
+  test('the notice reaches no chat: orders is differ, nothing is sent again, and a later write tells it', async () => {
     const t = flakySend()
     const s = await threeDays({ allowedChatIds: CHATS, send: t.send })
     expect((await sentOrders(s)).delivered).toBe(true)
@@ -51,29 +55,35 @@ describe('a settle whose changed orders reach no chat', () => {
     try {
       const res = await s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])
       expect(res.status).toBe(201)
-      expect(res.body).toMatchObject({ resent: true, delivered: false })
+      expect(res.body).toMatchObject({ orders: 'differ' })
     } finally {
       errors.mockRestore()
     }
-    expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.delivery)).toEqual(['telegram', 'none'])
+    expect(rowsOf(s, 'resend').map((l) => l.delivery)).toEqual(['telegram'])
+    expect(rowsOf(s, 'changed')).toEqual([])
+    t.down.on = false
+    expect((await s.req('POST', `/api/ib/runs/${s.runId}/assumed`, { through: A_NEXT })).body).toMatchObject({ orders: 'differ' })
+    expect(notices(t.got)).toBe(CHATS.length)
+    expect(rowsOf(s, 'changed')).toHaveLength(1)
   })
 
-  test('the same settle with a working chat answers resent true, delivered true; a settle that changed nothing answers both false', async () => {
+  test('with a working chat: differ, then null once the Undo brings the books back, and null for a settle that changes nothing', async () => {
     const t = flakySend()
     const s = await threeDays({ allowedChatIds: CHATS, send: t.send })
     await sentOrders(s)
     const res = await s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])
-    expect(res.body).toMatchObject({ resent: true, delivered: true })
-    expect(lastDelivery(s)).toBe('telegram')
+    expect(res.body).toMatchObject({ orders: 'differ' })
+    expect(notices(t.got)).toBe(CHATS.length)
     const undone = await s.req('DELETE', `/api/ib/runs/${s.runId}/settles/${s.f.ib.settles.at(-1)!.id}`)
-    expect(undone.body).toMatchObject({ resent: true, delivered: true })
+    expect(undone.body).toMatchObject({ orders: null })
     const again = await s.req('POST', `/api/ib/runs/${s.runId}/assumed`, { through: A_NEXT })
-    expect(again.body).toMatchObject({ resent: false, delivered: false })
+    expect(again.body).toMatchObject({ orders: null })
+    expect(notices(t.got)).toBe(CHATS.length)
   })
 })
 
-describe('IB settles on the web: a chat got the orders but no notice row was recorded', () => {
-  test('answers resent and delivered, like a recorded send that reached a chat', async () => {
+describe('IB settles on the web: a chat got the first orders but no notice row was recorded', () => {
+  test('answers orders: sent, and the row reads telegram', async () => {
     const s = await assumedHttp(TUE_AM, { allowedChatIds: ['42'] })
     await s.fill('buy', 10, 300_000n, A_START)
     await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
@@ -84,12 +94,12 @@ describe('IB settles on the web: a chat got the orders but no notice row was rec
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await acceptEnd((a) => s.settle(A_DAY, a))
-      expect(res).toMatchObject({ status: 200, body: { resent: true, delivered: true } })
+      expect(res).toMatchObject({ status: 200, body: { orders: 'sent' } })
     } finally {
       errors.mockRestore()
     }
     expect(s.f.sent).toHaveLength(1)
-    expect(s.f.ib.logs.at(-1)).toMatchObject({ kind: 'resend', delivery: 'telegram' })
+    expect(s.f.ib.logs.at(-1)).toMatchObject({ kind: 'morning', delivery: 'telegram' })
   })
 })
 
@@ -120,7 +130,7 @@ describe('a settings save "now"', () => {
   const DAY = '2026-12-08'
   const AM = '2026-12-08T10:00:00Z' // 05:00 New York
 
-  test('a settings save "now" answers delivered true when the chat got the orders, false beside resent false', async () => {
+  test('a settings save "now" that changes the sent orders answers differ, told once', async () => {
     const s = await ibSetup(AM)
     const id = await newIbRun(s, { costPpm: 0, splits: 20 })
     startCycleOn(s, id, '2026-12-07')
@@ -132,8 +142,9 @@ describe('a settings save "now"', () => {
     await insertLogRow(s.f.repos, logRow('morning', id, cycle.seq, plan))
     const { run: shown } = (await s.req('GET', `/api/ib/runs/${id}`)).body
     const body = { ...shown.settings, costPpm: shown.costPpm, reverseAboveTenths: 174, reverseFrom: 'now' }
-    expect(await s.req('POST', `/api/ib/runs/${id}/settings`, body)).toEqual({ status: 200, body: { resent: true, delivered: true } })
+    expect(await s.req('POST', `/api/ib/runs/${id}/settings`, body)).toEqual({ status: 200, body: { orders: 'differ' } })
     const again = await s.req('POST', `/api/ib/runs/${id}/settings`, { ...body, reverseAboveTenths: 174 })
-    expect(again.body).toEqual({ resent: false, delivered: false })
+    expect(again.body).toEqual({ orders: 'differ' })
+    expect(s.f.sent).toHaveLength(1)
   })
 })

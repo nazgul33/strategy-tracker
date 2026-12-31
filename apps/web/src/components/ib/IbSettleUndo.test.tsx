@@ -30,7 +30,7 @@ afterAll(() => {
 });
 
 const LAST: IbLastSettleDto = { id: 12, how: 'assumed', days: ['2026-12-07', '2026-12-08'], fills: 3, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
-const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-07', '2026-12-08'], fills: 3, resent: true, delivered: true } as unknown };
+const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-07', '2026-12-08'], fills: 3, orders: 'sent' } as unknown };
 
 describe('IbSettleUndo', () => {
   let container: HTMLDivElement;
@@ -48,7 +48,7 @@ describe('IbSettleUndo', () => {
         last,
         disabled,
         onBusyChange: (busy: boolean) => events.push(`busy ${busy}`),
-        onDone: (r: { resent: boolean }) => events.push(`done ${r.resent}`),
+        onDone: (r: { orders: string | null }) => events.push(`done ${r.orders}`),
         onFailed: (message: string) => events.push(`failed: ${message}`),
       }),
     );
@@ -61,7 +61,7 @@ describe('IbSettleUndo', () => {
   beforeEach(() => {
     localStorage.removeItem('st-lang');
     del.status = 200;
-    del.json = { days: ['2026-12-07', '2026-12-08'], fills: 3, resent: true, delivered: true };
+    del.json = { days: ['2026-12-07', '2026-12-08'], fills: 3, orders: 'sent' };
     events = [];
     disabled = false;
     calls = installFetchStub([del]);
@@ -123,7 +123,7 @@ describe('IbSettleUndo', () => {
     await h.clickId('ibSettleUndoConfirm');
     expect([...calls]).toEqual([{ method: 'DELETE', url: '/api/ib/runs/5/settles/12', body: {} }]);
     expect(h.dialogOpen()).toBe(false);
-    expect(events).toEqual(['busy true', 'done true', 'busy false']);
+    expect(events).toEqual(['busy true', 'done sent', 'busy false']);
   });
 
   it('on a refusal closes the question and hands the worded error to the page', async () => {

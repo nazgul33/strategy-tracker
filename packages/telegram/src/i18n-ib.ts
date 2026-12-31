@@ -89,8 +89,8 @@ export const IB_CATALOG = {
     ko: '오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다.',
   },
   'ib-unsent-final': {
-    en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run\'s page still sends them.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 {until}). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. {close} 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.',
+    en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. If you clear what blocks the run before {close} (a settle, for example), the orders go out then; otherwise none go out today.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 {until}). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. {close} 전에 막힌 것을 풀면(예: 정산) 그때 주문을 보냅니다. 그러지 않으면 오늘은 주문을 보내지 않습니다.',
   },
   'ib-skipped-no-funds': {
     en: '{name}  {ticker} — No orders today ({date}): there is not enough cash to start a new cycle. The day counts as a skipped day. Close this run and start a new one.',

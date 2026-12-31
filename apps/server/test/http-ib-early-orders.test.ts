@@ -33,19 +33,13 @@ async function wednesday(o: { sent?: boolean } = {}) {
 }
 
 describe('an orders message sent while the day\'s take-profit is assumed or booked', () => {
-  it('a settle at 11:00 sends orders that replace the morning\'s and say the take-profit is already assumed', async () => {
+  it('a settle at 11:00 raises the plain notice: the morning\'s orders stay as sent', async () => {
     const s = await wednesday()
     expect((await s.detail()).plan.early).toMatchObject([{ date: WED, why: 'assumed' }])
     const res = await s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])
-    expect(res).toMatchObject({ status: 201, body: { resent: true } })
-    expect(s.f.sent).toHaveLength(1)
-    const lines = s.f.sent[0]!.text.split('\n')
-    expect(lines[1]).toBe('These replace the orders sent earlier today.')
-    const price = (BigInt(s.tp.price!) / 100n).toString()
-    expect(lines[2]).toStartWith(`${LINE}${s.tp.shares} @ $${price.slice(0, -2)}.${price.slice(-2)}) is already assumed filled: the price was reached in the half hour from 10:00 New York (regular session).`)
-    // The resend row is stamped with the HTTP clock.
-    const rows = await s.f.repos.ibDayLogRepo.listSent(s.runId, WED)
-    expect(rows.map((r) => r.sentAt)).toEqual([Date.parse(`${WED}T09:30:00Z`) / 1000, Date.parse(WED_1100) / 1000])
+    expect(res).toMatchObject({ status: 201, body: { orders: 'differ' } })
+    expect(s.f.sent.map((m) => m.text.includes('no longer match the books'))).toEqual([true])
+    expect((await s.f.repos.ibDayLogRepo.listSent(s.runId, WED)).map((r) => r.sentAt)).toEqual([Date.parse(`${WED}T09:30:00Z`) / 1000])
   })
 
   it('"Resend" repeats the stored orders: no line for a take-profit assumed or typed since they were fixed', async () => {

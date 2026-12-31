@@ -56,7 +56,7 @@ describe('IbApi waiting screenshot fills', () => {
   });
 
   test('undoSettle resolves to what the server answers and keeps a refusal\'s code', async () => {
-    const answer = { days: ['2026-12-07'], fills: 2, resent: true, delivered: true };
+    const answer = { days: ['2026-12-07'], fills: 2, orders: 'sent' as const };
     await expect(recorder(200, answer).api.undoSettle(5, 12)).resolves.toEqual(answer);
     await expect(recorder(409, { error: 'ib-settle-has-later' }).api.undoSettle(5, 12)).rejects.toMatchObject({ status: 409, code: 'ib-settle-has-later' });
     await expect(recorder(422, { error: 'ib-undo-ends-cycle' }).api.undoSettle(5, 12)).rejects.toMatchObject({ status: 422, code: 'ib-undo-ends-cycle' });

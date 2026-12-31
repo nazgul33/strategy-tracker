@@ -36,24 +36,27 @@ async function threeDays() {
   return s
 }
 
-describe('IB settles on the web send the orders that changed', () => {
-  it('a waiting run settled through POST /assumed: the orders of cycle 2 are logged and sent to every allowed chat, and the day is assumed next morning', async () => {
+const CHANGED = 'no longer match the books'
+
+describe('IB settles on the web: first orders of a skipped day, else the plain notice', () => {
+  it('a waiting run settled through POST /assumed: the first orders of cycle 2 are fixed and sent to every allowed chat, and the day is assumed next morning', async () => {
     const s = await soldOutOnMonday()
     expect(await s.flags('2026-12-08')).toEqual([[A_DAY, null]])
     const res = await acceptEnd((a) => s.settle(A_DAY, a))
     expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [], resent: true })
+    expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [], orders: 'sent' })
     expect(s.f.ib.cycles).toHaveLength(2)
-    expect(logRows(s)).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['resend', A_NEXT]])
+    expect(logRows(s)).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['morning', A_NEXT]])
     const row = s.f.ib.logs.at(-1)!
-    expect(JSON.parse(row.stateJson)).toMatchObject({ cycleSeq: 2, provisional: false, kind: 'first-buy' })
+    expect(JSON.parse(row.stateJson)).toMatchObject({ cycleSeq: 2, kind: 'first-buy' })
     const orders = JSON.parse(row.ordersJson)
     expect(orders.length).toBeGreaterThan(0)
     // The same text to each chat, recorded once for each.
     expect(s.f.sent.map((m) => m.chatId)).toEqual(CHATS)
     expect(s.f.sent[0]!.text).toContain('Infinite Buying orders for 2026-12-08 (cycle 2)')
     expect(s.f.sent[1]!.text).toBe(s.f.sent[0]!.text)
-    // Nothing had been sent for that day: these are its first orders, and nothing is replaced.
+    // Nothing had been sent for that day: these are its first orders, fixed in the two parts, and nothing is replaced.
+    expect(s.f.ib.plans.filter((p) => p.tradeDate === A_NEXT).map((p) => p.cycleSeq)).toEqual([2, 2])
     expect(s.f.sent[0]!.text).not.toContain('replace')
     expect(s.f.notifications.map((n) => [n.runId, n.chatId, n.text])).toEqual(CHATS.map((c) => [s.runId, c, s.f.sent[0]!.text]))
 
@@ -66,40 +69,41 @@ describe('IB settles on the web send the orders that changed', () => {
     expect((await s.books()).shares).toBe(day.fills.reduce((n, f) => n + f.shares, 0))
   })
 
-  it('orders that replace the ones sent earlier today say so, on a press and on an edit; orders that replace nothing do not', async () => {
+  it('a settle that changes the orders sent today sends the plain notice once, on a press and on an edit, and never the orders again', async () => {
     const s = await threeDays()
     await fixSent(s.f.repos, s.runId, '2026-12-09')
-    expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
-    expect(s.f.sent).toHaveLength(2)
-    expect(s.f.sent.some((m) => m.text.includes('replace'))).toBe(false)
+    const plans = structuredClone(s.f.ib.plans)
     // Monday is booked with another fill than the one assumed: the plan of Wednesday is not the one sent.
     const res = await s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])
-    expect(res).toMatchObject({ status: 201, body: { resent: true } })
-    expect(s.f.sent).toHaveLength(4)
-    for (const m of s.f.sent.slice(2)) expect(m.text.split('\n')[1]).toBe('These replace the orders sent earlier today.')
+    expect(res).toMatchObject({ status: 201, body: { orders: 'differ' } })
+    expect(s.f.sent.map((m) => [m.chatId, m.text.includes(CHANGED)])).toEqual(CHATS.map((c) => [c, true]))
+    expect((await s.settle(A_NEXT)).body.orders).toBe('differ')
+    expect(s.f.sent).toHaveLength(CHATS.length)
+    expect(s.f.ib.logs.filter((l) => l.kind === 'resend')).toEqual([])
+    expect(s.f.ib.logs.filter((l) => l.kind === 'changed')).toHaveLength(1)
+    expect(s.f.ib.plans).toEqual(plans)
   })
 
-  it('PUT /assumed/:date sends them too', async () => {
+  it('PUT /assumed/:date sends the first orders too', async () => {
     const s = await soldOutOnMonday()
     const res = await acceptEnd((a) => s.settleByHand(A_DAY, [
       { side: 'sell', shares: 7, price: '34', fee: '0', orderKind: 'take-profit' }, { side: 'sell', shares: 3, price: '34.5', fee: '0', orderKind: 'quarter' },
     ], a))
     expect(res.status).toBe(201)
-    expect(res.body).toMatchObject({ resent: true })
+    expect(res.body).toMatchObject({ orders: 'sent' })
     expect(res.body.ids).toHaveLength(2)
-    expect(logRows(s)).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['resend', A_NEXT]])
+    expect(logRows(s)).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['morning', A_NEXT]])
     expect(s.f.sent.map((m) => m.chatId)).toEqual(CHATS)
   })
 
-  it('a settle that changes nothing sends nothing: resent is false and no row is written', async () => {
+  it('a settle that changes nothing sends nothing: orders is null and no row is written', async () => {
     const s = await threeDays()
     await fixSent(s.f.repos, s.runId, '2026-12-09')
-    expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
     const sentBefore = s.f.sent.length
     const logsBefore = s.f.ib.logs.length
     const res = await s.settle(A_NEXT)
     expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 1 }, { date: A_NEXT, fills: 0 }], resent: false })
+    expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 1 }, { date: A_NEXT, fills: 0 }], orders: null })
     expect(s.f.sent).toHaveLength(sentBefore)
     expect(s.f.ib.logs).toHaveLength(logsBefore)
     expect(s.f.notifications).toHaveLength(sentBefore)
@@ -108,21 +112,21 @@ describe('IB settles on the web send the orders that changed', () => {
   it('a press that settles no day sends nothing', async () => {
     const s = await threeDays()
     const res = await s.settle('2026-11-01')
-    expect(res).toMatchObject({ status: 200, body: { days: [], left: [], fillIds: [], resent: false } })
+    expect(res).toMatchObject({ status: 200, body: { days: [], left: [], fillIds: [], orders: null } })
     expect(s.f.sent).toEqual([])
-    expect(s.f.ib.logs.filter((l) => l.kind === 'resend')).toEqual([])
+    expect(s.f.ib.logs.filter((l) => l.kind === 'morning')).toHaveLength(2)
   })
 
-  it('a send that fails for one chat: the orders are logged and recorded, so resent is true', async () => {
+  it('a send that fails for one chat: the first orders are logged and recorded, so orders is sent', async () => {
     const s = await soldOutOnMonday({ allowedChatIds: CHATS, send: async (chatId) => { if (chatId === CHATS[0]) throw new Error('telegram is down') } })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await acceptEnd((a) => s.settle(A_DAY, a))
-      expect(res).toMatchObject({ status: 200, body: { resent: true } })
+      expect(res).toMatchObject({ status: 200, body: { orders: 'sent' } })
     } finally {
       errors.mockRestore()
     }
-    expect(logRows(s)).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['resend', A_NEXT]])
+    expect(logRows(s)).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['morning', A_NEXT]])
     expect(s.f.notifications.map((n) => n.chatId)).toEqual(CHATS)
   })
 })

@@ -5,6 +5,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import type { IbOrdersAnswer } from '../../api.ib.assumed.types';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_DAY_FILLED, IB_DAY_QUIET } from '../../testing/ibAssumed';
 import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT, CYCLE_END_TEXT, CYCLE_ENDS_BODY } from '../../testing/ibCycleEnd';
@@ -38,11 +39,11 @@ describe('IbAssumedDialog asks', () => {
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
   let closed = 0;
-  let saved: { resent: boolean; delivered: boolean }[] = [];
+  let saved: IbOrdersAnswer[] = [];
 
   const mount = async (day = IB_DAY_FILLED) => {
     await act(async () =>
-      root.render(d(IbAssumedDialog, { runId: 5, day, costPpm: 700, takeProfitType: 'loc', onClose: () => (closed += 1), onSaved: (o: { resent: boolean; delivered: boolean }) => saved.push(o) })),
+      root.render(d(IbAssumedDialog, { runId: 5, day, costPpm: 700, takeProfitType: 'loc', onClose: () => (closed += 1), onSaved: (o: IbOrdersAnswer) => saved.push(o) })),
     );
     await h.flush();
   };
@@ -76,13 +77,13 @@ describe('IbAssumedDialog asks', () => {
     expect([saved.length, closed]).toEqual([0, 0]);
 
     put.status = 201;
-    put.json = { ids: [31], resent: true, delivered: true };
+    put.json = { ids: [31], orders: 'sent' };
     await h.click('Accept');
     expect(calls).toHaveLength(2);
     expect(body(1).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
     expect(body(1).fills).toEqual(body(0).fills);
     expect(warning()).toBeNull();
-    expect(saved).toEqual([{ resent: true, delivered: true }]);
+    expect(saved).toEqual(['sent']);
     expect(closed).toBe(1);
   });
 
@@ -118,12 +119,12 @@ describe('IbAssumedDialog asks', () => {
     expect(document.querySelector('[data-testid="error"]')).toBeNull();
 
     put.status = 201;
-    put.json = { ids: [31], resent: true, delivered: true };
+    put.json = { ids: [31], orders: 'sent' };
     await h.clickId('ibEarlyLossAccept');
     expect(calls).toHaveLength(2);
     expect(body(1)).toEqual({ ...body(0), acceptEarlyLoss: true });
     expect(step()).toBeNull();
-    expect(saved).toEqual([{ resent: true, delivered: true }]);
+    expect(saved).toEqual(['sent']);
     expect(closed).toBe(1);
   });
 
@@ -149,7 +150,7 @@ describe('IbAssumedDialog asks', () => {
     expect(body(1)).toEqual({ fills: [], acceptCycleEnd: CYCLE_ENDS_BODY.token });
     expect(step()).not.toBeNull();
     put.status = 201;
-    put.json = { ids: [], resent: false, delivered: false };
+    put.json = { ids: [], orders: null };
     await h.clickId('ibEarlyLossAccept');
     expect(body(2)).toEqual({ fills: [], acceptCycleEnd: CYCLE_ENDS_BODY.token, acceptEarlyLoss: true });
     expect(closed).toBe(1);

@@ -10,7 +10,9 @@ const INVALID = { status: 422, body: { error: 'invalid-body' } }
 const CHATS = ['42', '43']
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
-const NO_RESEND = { resent: false, delivered: false }
+const NOT_TOLD = { orders: null }
+/** The plain notices sent, one per chat told. */
+const notices = (s: { f: { sent: { text: string }[] } }) => s.f.sent.filter((m) => m.text.includes('no longer match the books')).length
 
 /** 100 shares booked; 12-07's close of $30.00 fills both buys of 12 (assumed); 12-08 fills nothing. Wednesday's plan is final and was sent. */
 async function twoDays() {
@@ -46,29 +48,30 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     expect(bad.status).toBe(422)
   })
 
-  test('200 with days, ask, resent and delivered', async () => {
+  test('200 with days, ask and orders', async () => {
     const s = await twoDays()
     const res = await s.post({ [A_DAY]: { settle: [0] } })
     expect(res).toEqual({
       status: 200,
-      body: { days: [{ day: A_DAY, groups: [A_DAY], status: 'done', booked: 1, deleted: 0, cleared: 0, applied: 0, settled: 1, refused: [] }], ask: null, resent: true, delivered: true },
+      body: { days: [{ day: A_DAY, groups: [A_DAY], status: 'done', booked: 1, deleted: 0, cleared: 0, applied: 0, settled: 1, refused: [] }], ask: null, orders: 'differ' },
     })
     expect(s.f.ib.fills.find((f) => f.filledOn === A_DAY && f.source === 'manual')).toMatchObject({ side: 'buy', shares: 12, price: 300_000n, orderKind: 'main' })
     expect(s.marks()).toEqual([[A_DAY, 'manual']])
   })
 
-  test('a "Nothing filled" press books and deletes nothing and still sends the changed orders again, once', async () => {
+  test('a "Nothing filled" press books and deletes nothing and raises the plain notice, once', async () => {
     const s = await twoDays()
     const sentBefore = s.f.sent.length, resendsBefore = s.resends()
     const res = await s.post({ [A_DAY]: { settle: [] }, [A_NEXT]: { settle: [] } })
     const nothing = { status: 'done', booked: 0, deleted: 0, settled: 1 }
     expect(res.body.days).toMatchObject([{ day: A_DAY, ...nothing }, { day: A_NEXT, ...nothing }])
-    expect(res.body).toMatchObject({ resent: true, delivered: true })
-    expect(s.resends()).toBe(resendsBefore + 1)
+    expect(res.body).toMatchObject({ orders: 'differ' })
+    expect(s.resends()).toBe(resendsBefore)
+    expect(notices(s)).toBe(CHATS.length)
     expect(s.f.sent).toHaveLength(sentBefore + CHATS.length)
   })
 
-  test('a database error while an assumed day is settled answers 500, not a refusal, after the changed orders are sent', async () => {
+  test('a database error while an assumed day is settled answers 500, not a refusal, after the plain notice is sent', async () => {
     const s = await twoDays()
     const sentBefore = s.f.sent.length, resendsBefore = s.resends()
     const body = await s.bodyFor({ [A_DAY]: { settle: [] }, [A_NEXT]: { settle: [] } })
@@ -83,7 +86,8 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     }
     expect(calls).toBe(2)
     expect(s.marks()).toEqual([[A_DAY, 'manual']])
-    expect(s.resends()).toBe(resendsBefore + 1)
+    expect(s.resends()).toBe(resendsBefore)
+    expect(notices(s)).toBe(CHATS.length)
     expect(s.f.sent).toHaveLength(sentBefore + CHATS.length)
   })
 
@@ -113,7 +117,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
         { date: A_DAY, fills: [] },
       ],
     })
-    expect(res.body).toMatchObject(NO_RESEND)
+    expect(res.body).toMatchObject(NOT_TOLD)
     expect(s.f.sent).toHaveLength(sentBefore)
     expect(s.stored()).toEqual(before)
 

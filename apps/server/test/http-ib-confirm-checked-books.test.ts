@@ -6,7 +6,9 @@ import { press } from './ib-press-http-fixture'
 import { fixSent } from './ib-plan-fixture'
 
 const CHATS = ['42', '43']
-const NO_RESEND = { resent: false, delivered: false }
+const NOT_TOLD = { orders: null }
+/** The plain notices sent, one per chat told. */
+const notices = (s: { f: { sent: { text: string }[] } }) => s.f.sent.filter((m) => m.text.includes('no longer match the books')).length
 
 /** 100 shares booked; Monday's close of $30.00 fills the main buy and the average buy of 12 (assumed); Tuesday fills nothing. Wednesday's plan is final. */
 async function twoBuys(over: Parameters<typeof assumedHttp>[1] = { allowedChatIds: CHATS }) {
@@ -31,23 +33,23 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', 
   test('with nothing to book it answers no days and sends nothing, even when the orders differ from the ones sent', async () => {
     const s = await twoBuys()
     expect(await sentOrders(s)).toBe(true)
-    // A fill typed since changes Wednesday's plan: a resend would now send orders. The press books nothing, so it sends none.
+    // A fill typed since changes Wednesday's plan: the typed fill has told so already. The press books nothing, so it tells nothing.
     expect((await s.addFill({ side: 'buy', shares: 5, price: '31', fee: '0', filledOn: A_NEXT })).status).toBe(201)
     expect((await s.detail()).sent).toBe('differs')
     const sentBefore = s.f.sent.length
     const logsBefore = s.f.ib.logs.length
     const before = s.stored()
-    expect(await s.req('POST', s.url, { groups: [] })).toEqual({ status: 200, body: { days: [], ask: null, ...NO_RESEND } })
+    expect(await s.req('POST', s.url, { groups: [] })).toEqual({ status: 200, body: { days: [], ask: null, ...NOT_TOLD } })
     // Rows that are not ticked are not booked and send nothing either.
     await s.pending({ side: 'sell', shares: 3, price: 315_000n })
     await s.pending({ shares: 5, price: 320_000n, dateRead: false }, false)
-    expect((await s.post({ [A_DAY]: {}, [A_NEXT]: {} })).body).toMatchObject({ resent: false })
+    expect((await s.post({ [A_DAY]: {}, [A_NEXT]: {} })).body).toMatchObject(NOT_TOLD)
     expect(s.stored()).toEqual(before)
     expect(s.f.sent).toHaveLength(sentBefore)
     expect(s.f.ib.logs).toHaveLength(logsBefore)
   })
 
-  test('books the ticked rows, answers the day, and resends the orders once', async () => {
+  test('books the ticked rows, answers the day, and raises the plain notice once', async () => {
     const s = await twoBuys()
     expect(await sentOrders(s)).toBe(true)
     const sentBefore = s.f.sent.length
@@ -57,29 +59,29 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', 
     const average = await s.pending({ shares: 12, price: 299_000n, orderPrice: 305_500n }, false)
     const res = await s.postAll()
     expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ days: [{ day: A_DAY, status: 'done', booked: 2, refused: [] }], ask: null, resent: true, delivered: true })
-    expect(Object.keys(res.body).sort()).toEqual(['ask', 'days', 'delivered', 'resent'])
+    expect(res.body).toMatchObject({ days: [{ day: A_DAY, status: 'done', booked: 2, refused: [] }], ask: null, orders: 'differ' })
+    expect(Object.keys(res.body).sort()).toEqual(['ask', 'days', 'orders'])
     for (const id of [main, average]) expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('confirmed')
     expect(s.f.ib.fills.filter((f) => f.source === 'capture').map((f) => [f.orderKind, f.orderPrice])).toEqual([['main', 314_000n], ['average', 305_500n]])
     expect(s.f.captureImages).toHaveLength(0)
     expect(s.marks()).toEqual([])
     expect(s.f.sent.length).toBe(sentBefore + CHATS.length)
-    expect(s.resends()).toBe(logsBefore + 1)
-    for (const m of s.f.sent.slice(sentBefore)) expect(m.text.split('\n')[1]).toBe('These replace the orders sent earlier today.')
+    expect(s.resends()).toBe(logsBefore)
+    expect(notices(s)).toBe(CHATS.length)
   })
 
-  test('resent is false when the rows booked did not change the orders; nothing is sent', async () => {
+  test('orders is null when the rows booked did not change the orders; nothing is sent', async () => {
     const s = await twoBuys()
     expect(await sentOrders(s)).toBe(true)
     const sentBefore = s.f.sent.length
     // Exactly what was assumed for Monday: the two buys at the close, with the fee of the cycle's rate.
     await s.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n, fee: 25 })
     await s.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n, fee: 25 }, false)
-    expect(await s.postAll()).toMatchObject({ status: 200, body: { days: [{ booked: 2 }], resent: false, delivered: false } })
+    expect(await s.postAll()).toMatchObject({ status: 200, body: { days: [{ booked: 2 }], orders: null } })
     expect(s.f.sent).toHaveLength(sentBefore)
   })
 
-  test('a day that is refused after a day that booked: the orders go out for the first day, the refused rows wait', async () => {
+  test('a day that is refused after a day that booked: the notice goes out for the first day, the refused rows wait', async () => {
     const s = await twoBuys()
     expect(await sentOrders(s)).toBe(true)
     const sentBefore = s.f.sent.length
@@ -88,7 +90,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', 
     const res = await s.postAll()
     expect(res.body.days.map((d: { day: string; status: string }) => [d.day, d.status])).toEqual([[A_DAY, 'done'], [A_NEXT, 'refused']])
     expect(res.body.days[1].refused).toEqual([{ key: `L${zero}`, error: 'invalid-price' }])
-    expect(res.body.resent).toBe(true)
+    expect(res.body.orders).toBe('differ')
     expect((await s.f.repos.ibPendingRepo.get(s.runId, ok))!.status).toBe('confirmed')
     expect((await s.f.repos.ibPendingRepo.get(s.runId, zero))!.status).toBe('pending')
     expect(s.f.sent.length).toBe(sentBefore + CHATS.length)
@@ -96,10 +98,11 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', 
 
   test('a send that throws does not fail the press', async () => {
     const s = await twoBuys({ allowedChatIds: CHATS, send: async () => { throw new Error('telegram is down') } })
+    expect(await sentOrders(s)).toBe(true)
     const id = await s.pending({ shares: 12, price: 299_000n, orderPrice: 314_000n })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      expect(await s.postAll()).toMatchObject({ status: 200, body: { days: [{ booked: 1 }], resent: true, delivered: false } })
+      expect(await s.postAll()).toMatchObject({ status: 200, body: { days: [{ booked: 1 }], orders: 'differ' } })
     } finally {
       errors.mockRestore()
     }
@@ -108,7 +111,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', 
 })
 
 describe('after an error that is not a refusal', () => {
-  test('a repository that throws on the second day: the first day stays booked, the orders are sent once, the answer is 500', async () => {
+  test('a repository that throws on the second day: the first day stays booked, the notice is sent once, the answer is 500', async () => {
     const s = await twoBuys()
     expect(await sentOrders(s)).toBe(true)
     // Both days are booked at $29.90 instead of the assumed close of $30.00: Wednesday's plan is not the one sent.
@@ -133,9 +136,9 @@ describe('after an error that is not a refusal', () => {
     expect((await s.f.repos.ibPendingRepo.get(s.runId, first))!.status).toBe('confirmed')
     expect((await s.f.repos.ibPendingRepo.get(s.runId, second))!.status).toBe('pending')
     expect(s.f.ib.fills.filter((f) => f.source === 'capture').map((f) => f.filledOn)).toEqual([A_DAY])
-    expect(s.resends()).toBe(resendsBefore + 1)
+    expect(s.resends()).toBe(resendsBefore)
+    expect(notices(s)).toBe(CHATS.length)
     expect(s.f.sent.length).toBe(sentBefore + CHATS.length)
-    for (const m of s.f.sent.slice(sentBefore)) expect(m.text.split('\n')[1]).toBe('These replace the orders sent earlier today.')
   })
 
   test('an error before any day is booked sends nothing', async () => {

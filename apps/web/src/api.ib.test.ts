@@ -97,8 +97,8 @@ describe('IbApi reverse threshold', () => {
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ ...SAVE, reverseAboveTenths: null, reverseFrom: 'next' });
   });
 
-  test('saveSettings resolves { resent } on a 200 and undefined on a 204', async () => {
-    await expect(recorder(200, { resent: true, delivered: true }).api.saveSettings(5, SAVE, 'now')).resolves.toEqual({ resent: true, delivered: true });
+  test('saveSettings resolves { orders } on a 200 and undefined on a 204', async () => {
+    await expect(recorder(200, { orders: 'sent' }).api.saveSettings(5, SAVE, 'now')).resolves.toEqual({ orders: 'sent' });
     await expect(recorder(204).api.saveSettings(5, SAVE, 'now')).resolves.toBeUndefined();
   });
 });

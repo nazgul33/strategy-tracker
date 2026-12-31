@@ -1,5 +1,5 @@
 # IB: Confirm checked
-Scope: the IB side of the shared pending review: the view of a run's waiting rows and assumed days against its booked fills, one group per day, and the press that writes a day: a screenshot day, an assumed day settled oldest first, a delete-only day; the route and the one resend after it.
+Scope: the IB side of the shared pending review: the view of a run's waiting rows and assumed days against its booked fills, one group per day, and the press that writes a day: a screenshot day, an assumed day settled oldest first, a delete-only day; the route and what follows it.
 Read with: [the shared view and press](../../shared/pending-review.md), [pending.md](pending.md), [assumed.md](assumed.md), [settles.md](settles.md), [writes.md](writes.md), [writes-ends.md](writes-ends.md).
 Main code: `apps/server/src/domain/ib/pending-view.ts`, `apps/server/src/domain/ib/pending-view-assumed.ts`, `apps/server/src/domain/ib/confirm-checked.ts`, `apps/server/src/domain/ib/confirm-checked-names.ts`, `apps/server/src/domain/ib/confirm-checked-assumed.ts`, `apps/server/src/http/routes/ib-pending.ts`
 
@@ -66,9 +66,9 @@ A group with a `settle` (`{ filled }`: the book indexes ticked, `[]` for "Nothin
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D-IB4, D-IB5, D-IB6, decision 7, decision 12)
 
 ## The route and the resend
-`POST /api/ib/runs/:id/pending/confirm-checked` reads the body with `readPressBody(raw, 'ib')` (422 `invalid-body`; 404 for an unknown or malformed id or a run of another strategy). A closed run is not 409: a row after its close is greyed, and every write is still judged (`ib-run-closed-after`). The answer is 200 `{ days, ask, resent, delivered }` through `jsonBig` (a price in the cycle-end ask's `book` is a decimal string). After the last day, when any day booked, deleted or settled, `resendAfter(run, rd)` sends the orders once (`resent`, `delivered`), else `NOT_RESENT`. An error that is no refusal (`PressAborted`) sends them first when a day wrote, then answers 500 with the cause.
-- Code: `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/http/routes/ib-entries.ts` (`ibRouteHelpers`, `NOT_RESENT`), `apps/server/src/domain/pending-press.ts` (`readPressBody`, `PressAborted`)
-- Tests: `apps/server/test/http-ib-confirm-checked.test.ts`, `apps/server/test/http-ib-confirm-checked-books.test.ts` (the resend after a booked day, a send that fails, an error after a written day, scoping and the 401)
+`POST /api/ib/runs/:id/pending/confirm-checked` reads the body with `readPressBody(raw, 'ib')` (422 `invalid-body`; 404 for an unknown or malformed id or a run of another strategy). A closed run is not 409: a row after its close is greyed, and every write is still judged (`ib-run-closed-after`). The answer is 200 `{ days, ask, orders }` through `jsonBig` (a price in the cycle-end ask's `book` is a decimal string). After the last day, when any day booked, deleted or settled, [`afterWrite`](day-plan.md#what-a-write-of-the-owners-sends) runs once and `orders` is its answer, else null. On `PressAborted` it runs first when a day wrote; then 500.
+- Code: `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/http/routes/ib-entries.ts` (`ibRouteHelpers`), `apps/server/src/domain/pending-press.ts` (`readPressBody`, `PressAborted`)
+- Tests: `apps/server/test/http-ib-confirm-checked.test.ts`, `apps/server/test/http-ib-confirm-checked-books.test.ts` (the notice after a booked day, a send that fails, an error after a written day, scoping and the 401)
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D19, D20, D21, D-IB7)
 
 ## Known limits

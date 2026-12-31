@@ -1,6 +1,5 @@
 import { Hono } from 'hono'
 import { DomainError } from '@st/core'
-import { langOf } from '@st/telegram/i18n'
 import type { HttpDeps } from '../app'
 import { IbNotFoundError } from '../../domain/ib/entry'
 import { ibNowOf } from '../../domain/ib/order-day'
@@ -8,8 +7,8 @@ import { takeBackReverseChange } from '../../domain/ib/reverse-take-back'
 import { IbBadInput, parseIbSettingsPatch, patchIbSettings, type IbSettingsSaved } from '../../domain/ib/runs'
 import { checkIbSettings } from '../../domain/ib/settings-check'
 import { realDay } from '../../sim/ib-sim-run'
-import { sendChangedOrders } from '../../wire/ib-orders'
-import { httpNotify, ibRunParam, resendAnswer } from './ib-entries'
+import { afterWrite } from '../../wire/ib-after-write'
+import { httpAfterWriteDeps, ibRunParam } from './ib-entries'
 
 const NOT_FOUND = { error: 'not found' }
 
@@ -36,7 +35,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     const reverseFrom = body?.reverseFrom
     if (reverseFrom !== undefined && reverseFrom !== 'now' && reverseFrom !== 'next') return c.json({ error: 'invalid reverseFrom' }, 400)
-    // One clock reading for the whole request: the judgement, the save and the resend share one order day.
+    // One clock reading for the judgement and the save.
     const read = readDeps()
     // Whether the choice meant anything is judged by the save, under its own lock, from the run as it stood before the save.
     let saved: IbSettingsSaved | null
@@ -48,9 +47,8 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
       throw e
     }
     if (!saved) return c.json(NOT_FOUND, 404)
-    if (reverseFrom !== 'now') return c.body(null, 204)
-    const sent = saved.honoured ? await sendChangedOrders(run, langOf(deps.live.lang), { ...read, notify: httpNotify(deps) }, { onlyReplace: true }) : null
-    return c.json(resendAnswer(sent))
+    const orders = await afterWrite(run, httpAfterWriteDeps(deps), 'a settings save')
+    return reverseFrom === 'now' ? c.json({ orders }) : c.body(null, 204)
   })
 
   r.delete('/runs/:id/reverse-changes/:date', async (c) => {
@@ -59,6 +57,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     if (!run || !realDay(date)) return c.json(NOT_FOUND, 404)
     try {
       await takeBackReverseChange(run, date, readDeps())
+      await afterWrite(run, httpAfterWriteDeps(deps), 'a reverse change taken back')
       return c.body(null, 204)
     } catch (e) {
       if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)

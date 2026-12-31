@@ -75,10 +75,10 @@ describe('one run\'s messages arrive in the order of their rows', () => {
     }
   })
 
-  test('a pass\'s morning message and a settle\'s replacement arrive in row order (201.5)', async () => {
+  test('a pass\'s morning message and a "Resend" of it arrive in row order (201.5)', async () => {
     const restore = silence()
     try {
-      // 100 shares held, Monday's orders sent and its close stored: a settle of Monday changes Tuesday's orders.
+      // 100 shares held, Monday's orders sent and its close stored.
       const s = await ibDaySetup({}, { runs: 0, premarket: 310_000n })
       const runId = await assumedRun(s.f)
       const kit = assumedKit(s.f, runId)
@@ -97,10 +97,7 @@ describe('one run\'s messages arrive in the order of their rows', () => {
       expect(out.started()).toBe(true)
       expect(today()).toEqual(['morning']) // logged, its message in flight
 
-      // "Edit and book" for Monday books other fills than assumed: the orders change and the route resends them.
-      const settling = app.request(`/api/ib/runs/${runId}/assumed/${A_DAY}`, {
-        method: 'PUT', headers: { ...json, ...auth }, body: JSON.stringify({ fills: [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }] }),
-      })
+      const resending = app.request(`/api/ib/runs/${runId}/resend`, { method: 'POST', headers: { ...json, ...auth }, body: '{}' })
       await ticks()
       for (let i = 0; i < 200 && today().length < 2; i++) await tick(1)
       expect(today()).toEqual(['morning', 'resend'])
@@ -108,11 +105,10 @@ describe('one run\'s messages arrive in the order of their rows', () => {
 
       out.release()
       await pass
-      const res = await settling
-      expect(res.status).toBe(201)
+      const res = await resending
+      expect(res.status).toBe(200)
       expect(out.texts).toHaveLength(2)
-      expect(out.texts[0]).not.toContain('These replace the orders sent earlier today.')
-      expect(out.texts[1]).toContain('These replace the orders sent earlier today.')
+      expect(out.texts[1]).toBe(out.texts[0])
       expect(today()).toEqual(['morning', 'resend'])
     } finally {
       restore()

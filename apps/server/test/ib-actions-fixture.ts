@@ -30,9 +30,8 @@ export async function fillsSetup(o: { lang?: LangSource; at?: string; chats?: st
   const kit = assumedKit(f, runId)
   const at = o.at ?? WED_AM
   const messages: Sent[] = []
-  let clockReads = 0
   const deps: IbActionDeps = {
-    repos: f.repos, allowedChatIds: o.chats ?? ['c1'], lang: o.lang ?? 'en', today: () => todayEt(new Date(at)), now: () => { clockReads++; return new Date(at) },
+    repos: f.repos, allowedChatIds: o.chats ?? ['c1'], lang: o.lang ?? 'en', today: () => todayEt(new Date(at)), now: () => new Date(at),
     send: async (chatId, text, extra) => { messages.push(extra === undefined ? { chatId, text } : { chatId, text, extra }) },
   }
   const actions = makeIbActions(deps)
@@ -52,8 +51,6 @@ export async function fillsSetup(o: { lang?: LangSource; at?: string; chats?: st
     /** Stores the reference price of `day`: with it that day's orders are final. */
     ref: (day: string, price: bigint) => f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: day, price, source: 'premarket' }),
     texts: () => messages.map((m) => m.text),
-    /** How often the clock was read. */
-    clockReads: () => clockReads,
     marks: () => f.ib.settled.map((d) => [d.tradeDate, d.how]),
     logRows: () => f.ib.logs.map((l) => [l.kind, l.tradeDate]),
     /** A copy of everything a press can change: a press that does nothing leaves it equal. */

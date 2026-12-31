@@ -1,9 +1,10 @@
-// "Logged but not delivered": every answer that says the orders changed (`resent`) and did not reach Telegram (`delivered` false) shows
-// `ib.assumed.resultLogged` where `ib.assumed.resultResent` shows for a delivered one; the settings dialog says it in its own text.
+// An answer whose `orders` is 'differ' (the orders sent today no longer match the books) shows `ib.assumed.resultDiffer` on every surface; the settings
+// dialog says it, and a 'sent' one, in its own status line.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { byId } from '../../testing/dom';
+import { lookup } from '../../i18n/catalog';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
@@ -34,15 +35,15 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const LOGGED = 'The orders changed; the new ones were logged but not delivered to Telegram.';
-const SENT = 'The orders changed and were sent to Telegram.';
+const DIFFER = 'The orders sent today no longer match the books. They stay as sent; changes apply from the next trading morning.';
+const SENT = 'The orders of today were sent to Telegram.';
 const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
-const NOT_DELIVERED = { resent: true, delivered: false };
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], ...NOT_DELIVERED } as unknown };
-const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-06'], fills: 1, ...NOT_DELIVERED } as unknown };
-const pressed = (delivered: boolean) => ({ days: [dayResult('2026-12-07', ['2026-12-07'], 'done', { booked: 1 })], ask: null, resent: true, delivered });
+const CHANGED = { orders: 'differ' };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], ...CHANGED } as unknown };
+const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-06'], fills: 1, ...CHANGED } as unknown };
+const pressed = () => ({ days: [dayResult('2026-12-07', ['2026-12-07'], 'done', { booked: 1 })], ask: null, ...CHANGED });
 
-describe('IbPendingPanel when the orders were logged but not delivered', () => {
+describe('IbPendingPanel when the sent orders no longer match', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
@@ -75,24 +76,24 @@ describe('IbPendingPanel when the orders were logged but not delivered', () => {
     localStorage.removeItem('st-lang');
   });
 
-  it('an Edit and book, an Undo and a press of "Confirm checked" answered resent and not delivered show ib.assumed.resultLogged', async () => {
+  it('an Edit and book, an Undo and a press of "Confirm checked" answered differ show ib.assumed.resultDiffer', async () => {
     await mount();
     await h.clickId('ibEditAndBook-2026-12-07');
     await h.submit();
-    expect(lines('ibAssumedResult')).toEqual([LOGGED]);
+    expect(lines('ibAssumedResult')).toEqual([DIFFER]);
     expect(lines('ibAssumedResult')).not.toContain(SENT);
 
     await h.clickId('ibSettleUndoButton');
     await h.clickId('ibSettleUndoConfirm');
-    expect(lines('ibUndoDone')).toEqual(['The settle was undone.', LOGGED]);
+    expect(lines('ibUndoDone')).toEqual(['The settle was undone.', DIFFER]);
 
-    ibTab.press.answers = [pressed(false)];
+    ibTab.press.answers = [pressed()];
     await confirmChecked();
-    expect(byId('ibPendingResent')!.textContent).toBe(LOGGED);
+    expect(byId('ibPendingOrders')!.textContent).toBe(DIFFER);
   });
 });
 
-describe('IbSettingsModal when the changed orders were logged but not delivered', () => {
+describe('IbSettingsModal and what the save did about the orders of today', () => {
   const modal = settingsModalHarness({ act, createRoot, createElement: React.createElement, IbSettingsModal, onSaved: () => {} });
 
   beforeEach(async () => {
@@ -102,17 +103,17 @@ describe('IbSettingsModal when the changed orders were logged but not delivered'
 
   afterEach(() => modal.stop());
 
-  it('shows ib.settingsSavedLogged when resent and not delivered, and ib.settingsSavedResent when delivered', async () => {
-    modal.save.json = NOT_DELIVERED;
+  it('shows ib.settingsSavedDiffer for differ, and ib.settingsSaved with ib.assumed.resultSent for sent', async () => {
+    modal.save.json = CHANGED;
     await modal.type('ibLadderRowsInput', '25');
     await modal.press('Save');
-    expect(modal.statusText()).toBe('Settings saved. The changed orders were logged but not delivered to Telegram.');
+    expect(modal.statusText()).toBe(`Settings saved. ${DIFFER}`);
     modal.stop();
     modal.start();
-    modal.save.json = { resent: true, delivered: true };
+    modal.save.json = { orders: 'sent' };
     await modal.mount();
     await modal.type('ibLadderRowsInput', '25');
     await modal.press('Save');
-    expect(modal.statusText()).toBe('Settings saved. The changed orders were sent to Telegram, replacing the earlier ones.');
+    expect(modal.statusText()).toBe(`${lookup('en', 'ib.settingsSaved')} ${SENT}`);
   });
 });

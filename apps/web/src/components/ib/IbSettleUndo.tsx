@@ -1,6 +1,7 @@
 // The newest settle of an IB run (a "Filled as assumed", an "Edit and book", a typed or confirmed fill that settled a day, the end of a
 // cycle) on the Pending tab: one line saying what it was and, while it can be taken back, the Undo button with its question. The panel
 // holds the busy flag: the Undo does not start while a settle or a row action runs, and none of them starts while it runs.
+import type { IbOrdersAnswer } from '../../api.ib.assumed.types';
 import { useRef, useState } from 'react';
 import { ibApi } from '../../api.ib';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
@@ -8,7 +9,6 @@ import { errorText } from '../../errortext';
 import { isoDate, nyDateTime } from '../../format';
 import { useT } from '../../i18n';
 import { Button, Modal } from '../ui';
-import type { IbResent } from './ibText';
 
 const HOW_KEY = { assumed: 'ib.undo.howAssumed', manual: 'ib.undo.howManual', close: 'ib.undo.howClose' } as const;
 const BLOCKED_KEY = {
@@ -24,8 +24,8 @@ export interface IbSettleUndoProps {
   /** A settle, a row action or a read of the list runs: the button waits. */
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
-  /** The settle was undone; `resent` and `delivered` say whether the changed orders were logged and whether Telegram got them. The page reads the run again. */
-  onDone: (result: { days: string[]; fills: number } & IbResent) => void;
+  /** The settle was undone; `orders` says what that did about today's orders. The page reads the run again. */
+  onDone: (result: { days: string[]; fills: number; orders: IbOrdersAnswer }) => void;
   /** The Undo failed: the dialog closes and the worded error goes to the page, which reads the run again (what it shows may be out of date). */
   onFailed?: (message: string) => void;
 }

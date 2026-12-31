@@ -35,18 +35,34 @@ The passes send a day again when its newest `SENT_KINDS` row has delivery `none`
 ## When the sent orders no longer match
 `storedDaysOf` reads part rows as days, ascending, leaving out the cancelled dates; a day's orders are the union of its parts', null when a part cannot be read. `differsFrom` is the one rule of "the orders sent no longer match", given a day, a plan and the plan's cycle number: every fixed part when the cycle looks finished (`looksFinished`: the day names a cycle number and the plan's is another, or the plan is blocked `unsettled` or `no-funds`; a day with no number names no other cycle); none for any other block; else the parts whose orders are not the plan's part of the same name (`dayAgainst`; an unreadable part differs). So a change that moves only the buys leaves the `limit` part the same, and a fill dated today moves nothing.
 
-`dayChange` holds the plan of the order day (`orderDayPlan`, the plan the run page shows) against the day's stored parts, under the run lock. It answers null when the run is not active, the day has a cancel mark or no part, or nothing differs; else the plan, its cycle number, the stored day and the parts that differ. It writes no part and no log row; like every read of the run it freezes the next cycle when the last one has ended.
+`dayChange` holds the plan of the order day (`orderDayPlan`, the plan the run page shows) against the day's stored parts, under the run lock. It answers null when the run is not active, the day has a cancel mark or no part, or nothing differs; else the plan, its cycle number, the stored day and the parts that differ. `dayChange` writes no part and no log row; like every read of the run it freezes the next cycle when the last one has ended.
 - Code: `apps/server/src/domain/ib/day-plan.ts` (`storedDaysOf`, `dayAgainst`, `differsFrom`, `looksFinished`, `IbStoredDay`, `IbStoredPart`), `apps/server/src/domain/ib/day-change.ts` (`dayChange`, `dayChangeLocked`, `orderDayPlan`)
 - Tests: `apps/server/test/ib-day-change.test.ts`
 
 ## The plain notice
-`noticeBooksChanged` tells the owner, once per run and day, that the orders sent no longer match the books (`dayChange` answers). The stored orders stay: no part is written and no orders are sent again. No path calls it.
+`noticeBooksChanged` tells the owner, once per run and day, that the orders sent no longer match the books (`dayChange` answers). The stored orders stay: no part is written and no orders are sent again. Its callers are [the writes of the owner's](#what-a-write-of-the-owners-sends).
 
 The text (`ib-books-changed`): "{name}  {ticker} — The orders sent today ({date}) no longer match the books. They stay as sent, nothing is sent again; changes apply from the next trading morning. Check them at your broker." A second line (`ib-books-changed-ended`) is added when the cycle looks finished (`looksFinished`): "The cycle now looks finished: the orders sent today belong to a finished cycle." For `unsettled` the assumed splits and days follow as the waiting message words them, with their buttons. It goes to every allowed chat (notice kind `ib-orders-changed`).
 
 The `books-changed` mark ([marks](telegram.md#marks-in-ib_day_notices)) is claimed under the run lock, in the same hold as the comparison, and the message is sent after the lock. The notice is told when a chat got every chunk, or, with no chat allowed, when the web copy was recorded; a copy recorded for a chat whose send failed does not count. A notice not told has its mark removed under the lock, so a later call sends it (each try records its own copy in the web feed). A told one writes a log row of kind `changed` (the plan's state under the parts' cycle number, so that the day stays in one cycle; no orders, no delivery), which is not checkable ([day-log.md](day-log.md)). `stillCurrent` is asked before the claim. The call never throws and answers whether it told now; a caller never holds the run's lock.
 - Code: `apps/server/src/wire/ib-after-write.ts` (`noticeBooksChanged`, `IbAfterWriteDeps`), `packages/telegram/src/ib-day.ts` (`renderIbBooksChanged`), `packages/telegram/src/i18n-ib-day.ts` (`IB_DAY_CATALOG`)
 - Tests: `apps/server/test/ib-books-changed.test.ts`, `packages/telegram/test/ib-day.test.ts`
+
+## What a write of the owner's sends
+`afterWrite(run, deps, label)` runs after a write is stored, under no lock. A day skipped today that the write unblocked gets its first orders (`sendWaitingOrders`, this run only): `sent`. Else the plain notice (`noticeBooksChanged`): `differ` whenever `dayChange` answers, told now or not; else null. It never throws, and no write sends a day's orders again. A day with no price of today, stored or fetched, keeps waiting. `afterSplitAnswer(ticker, deps, label)` is the form for the answer to a split: the ticker's waiting orders, then the notice for each active run on it that was not sent.
+
+| Write | Sends |
+| --- | --- |
+| Telegram "Filled as assumed" | `afterWrite` after the reply, when a day was settled |
+| the web settles, the Undo, "Confirm checked" (also on `PressAborted`) | `afterWrite`; the answer is `orders` |
+| a fill add, edit or delete; a cash correction; a correction's delete | `afterWrite`, the answer dropped |
+| the answer to a split on the web (a correction that is not cash) and on Telegram, a decided pair | `afterSplitAnswer` |
+| an entered split, a removed owner's split | `sendWaitingOrders` for the ticker |
+| any settings save, a reverse change taken back | `afterWrite`; the save with `reverseFrom: 'now'` answers `orders` |
+
+A screenshot's rows, a pending row's edit or reject, a status change and "Resend" call neither.
+- Code: `apps/server/src/wire/ib-after-write.ts` (`afterWrite`, `afterSplitAnswer`, `IbOrdersAnswer`), `apps/server/src/http/routes/ib-entries.ts` (`httpAfterWriteDeps`, `ibRouteHelpers`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/http/routes/ib-settings.ts` (`ibSettingsRouter`), `apps/server/src/wire/ib-actions.ts` (`makeIbActions`)
+- Tests: `apps/server/test/ib-after-write.test.ts`, `apps/server/test/http-ib-settle-notice.test.ts`, `apps/server/test/wire-ib-actions-fills-orders.test.ts`
 
 ## The order of a day's orders
 The `limit` part is the resting limit take-profit (`isTakeProfitLimit`); every other order is the `close` part, a take-profit of type `loc` and the orders of a reverse day included. A day with nothing held has an empty `limit` part, stored all the same. Both parts hold the day's reference price, its source and its moment, and the same state and explanation. `unionOrders` is the close orders and then the limit orders, which is the engine's own order (the limit take-profit comes last), so the union of a day's parts compares equal to its plan.
@@ -59,6 +75,7 @@ The `limit` part is the resting limit take-profit (`isTakeProfitLimit`); every o
 - Tests: `apps/server/test/ib-day-plan-repo-cases.ts`
 
 ## Removed or legacy
+- `resendAnswer`, `ResendAnswer`, `NOT_RESENT` and `resendAfter` (the routes' `resent` and `delivered` answers) and the web's `resentText` and `IbResent` are gone: see [what a write sends](#what-a-write-of-the-owners-sends).
 - `logIbPlan` (a "Resend" that planned the day), `IbResendOpts.undelivered` (a retry that planned it) and `differsFromReached` are gone: both send the stored parts.
 
 ## Known limits

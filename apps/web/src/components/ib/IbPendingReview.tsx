@@ -3,6 +3,7 @@
 // day. It reads its own view alone, again also when the window is looked at again: the tags of a row carry the kind saved on it and the order it matches, for the edit dialog and the row's notes.
 // A reject asks first whether to keep the screenshot (`useKeepAsk`); a press asks before a cycle end, an early take-profit that would stop
 // counting and a move of later fills (`useIbAsk`). A re-read of the view, whatever started it, rests every box and button.
+import type { IbOrdersAnswer } from '../../api.ib.assumed.types';
 import { useEffect, useState } from 'react';
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbAssumedFlag, IbRunDetailDto } from '../../api.ib.types';
@@ -19,7 +20,7 @@ import { warnDayOf } from './ibFillWarning';
 import { IbPendingRowDialog } from './IbPendingRowDialog';
 import { ibReviewAdapter } from './ibReviewAdapter';
 import type { IbReviewRow } from './ibReviewRow';
-import { resentText, type IbResent } from './ibText';
+import { ordersAnswerText } from './ibText';
 import { useIbAsk } from './useIbAsk';
 import { useIbPendingActions } from './useIbPendingActions';
 
@@ -46,9 +47,9 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
   const [editing, setEditing] = useState<IbReviewRow | null>(null);
   // A press of the view runs, its re-reads and questions included.
   const [pressing, setPressing] = useState(false);
-  // What the last press said of the changed orders; null when it sent none.
-  const [resent, setResent] = useState<IbResent | null>(null);
-  const { busy, acting, panelError, clearNotes, reject, settle } = useIbPendingActions(runId, read, onChanged, onAction, () => setResent(null));
+  // What the last press that said anything said of today's orders.
+  const [orders, setOrders] = useState<IbOrdersAnswer>(null);
+  const { busy, acting, panelError, clearNotes, reject, settle } = useIbPendingActions(runId, read, onChanged, onAction, () => setOrders(null));
   const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk<IbReviewRow>(acting, (row, _action, keepImage) => reject(row, keepImage));
   const asks = useIbAsk();
   // Looked at again, the view is read again, as MR's is: a row dated after today can be ticked once New York midnight has passed.
@@ -96,9 +97,8 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
       asks.reset();
       clearNotes();
     },
-    // The newest press that sent the orders again says whether they were delivered.
     onAnswer: (result) => {
-      if (result.resent === true) setResent({ resent: true, delivered: result.delivered === true });
+      if (result.orders) setOrders(result.orders);
     },
   });
 
@@ -110,9 +110,9 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
           <ErrorNote message={panelError} />
         </div>
       )}
-      {resent !== null && (
-        <p data-testid="ibPendingResent" role="status" className="rounded-md bg-muted px-2 py-1.5 text-sm">
-          {resentText(t, resent)}
+      {orders !== null && (
+        <p data-testid="ibPendingOrders" role="status" className="rounded-md bg-muted px-2 py-1.5 text-sm">
+          {ordersAnswerText(t, orders)}
         </p>
       )}
       <PendingReview

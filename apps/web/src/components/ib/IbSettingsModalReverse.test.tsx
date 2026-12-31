@@ -108,9 +108,9 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(saved).toBe(1);
   });
 
-  it('flip "enters": the question with the three buttons; "Enter reverse mode now and resend orders" saves with reverseFrom "now" and shows settingsSavedResent when resent', async () => {
+  it('flip "enters": the question with the three buttons; "Enter reverse mode now and resend orders" saves with reverseFrom "now" and shows settingsSavedDiffer for a differ answer', async () => {
     check.json = ENTERS;
-    save.json = { resent: true, delivered: true };
+    save.json = { orders: 'differ' };
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('With 17.4, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
@@ -124,7 +124,7 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]!.url).toBe('/api/ib/runs/5/settings');
     expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174, reverseFrom: 'now' });
-    expect(statusText()).toBe('Settings saved. The changed orders were sent to Telegram, replacing the earlier ones.');
+    expect(statusText()).toBe('Settings saved. The orders sent today no longer match the books. They stay as sent; changes apply from the next trading morning.');
     expect(saved).toBe(1);
   });
 

@@ -6,12 +6,12 @@ import { orderDay } from '../../domain/ib/order-day'
 import { PressAborted, readPressBody, type PressResult } from '../../domain/pending-press'
 import { ibPendingView } from '../../domain/ib/pending-view'
 import { openedParts } from '../../domain/ib/read-open'
-import { ibRouteHelpers, NOT_RESENT } from './ib-entries'
+import { ibRouteHelpers } from './ib-entries'
 
 /** The waiting rows of a screenshot: view, edit, press, reject. */
 export function ibPendingRouter(deps: HttpDeps): Hono {
   const r = new Hono()
-  const { readDeps, readBody, route, resendAfter } = ibRouteHelpers(deps)
+  const { readDeps, readBody, route, after } = ibRouteHelpers(deps)
 
   // The view the Pending tab presses: `{ today, groups }`, one group per day with waiting rows or an assumed day, prices as strings. It takes no lock.
   r.get('/runs/:id/pending/view', route(async (c, run) => {
@@ -24,8 +24,8 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     return c.body(null, 204)
   }, 'pid'))
   // The press (D19 to D21, D-IB7): `{ groups, accept }` read by `readPressBody` (422 `invalid-body`). A closed run is judged per write, never 409. Each day is written whole or
-  // refused whole (the answer is 200 with `days` and `ask`); the orders are sent again once after the last day, and only when a day booked, deleted or settled. An error that
-  // is no refusal answers 500, but the days before it may have changed the orders: they are sent again first (`PressAborted` carries what was written). The answer goes
+  // refused whole (the answer is 200 with `days` and `ask`); `afterWrite` runs once after the last day, and only when a day booked, deleted or settled; `orders` is its answer. An
+  // error that is no refusal answers 500, but the days before it may have changed the orders: `afterWrite` runs first (`PressAborted` carries what was written). The answer goes
   // through `jsonBig`: the cycle-end ask's `book` carries bigint prices.
   r.post('/runs/:id/pending/confirm-checked', route(async (c, run) => {
     const rd = readDeps()
@@ -36,10 +36,10 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
       res = await confirmCheckedIb(run, body, rd)
     } catch (e) {
       if (!(e instanceof PressAborted)) throw e
-      if (wrote(e.result)) await resendAfter(run, rd)
+      if (wrote(e.result)) await after(run, 'a press')
       throw e.cause
     }
-    return c.json(jsonBig({ ...res, ...(wrote(res) ? await resendAfter(run, rd) : NOT_RESENT) }))
+    return c.json(jsonBig({ ...res, orders: wrote(res) ? await after(run, 'a press') : null }))
   }))
   // The reject takes `{ keepImage }`: `keepImage: true` keeps the screenshot, any other body does not.
   r.post('/runs/:id/pending/:pid/reject', route(async (c, run, pid) => {

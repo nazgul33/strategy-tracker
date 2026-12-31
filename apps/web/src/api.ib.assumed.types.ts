@@ -61,9 +61,11 @@ export interface IbAssumedDayDto {
 /** A fill of "Edit and book": its date is the day being booked. */
 export type IbSettleFillInput = Omit<IbFillInput, 'filledOn'>;
 
+/** What a write did about today's orders: the first ones went out, the ones already sent no longer match the books, or neither. */
+export type IbOrdersAnswer = 'sent' | 'differ' | null;
+
 /** The answer to "Edit and book". */
 export interface IbSettleByHandDto {
   ids: number[];
-  resent: boolean;
-  delivered: boolean;
+  orders: IbOrdersAnswer;
 }

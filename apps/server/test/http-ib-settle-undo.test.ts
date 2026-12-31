@@ -10,28 +10,28 @@ import { fixSent } from './ib-plan-fixture'
 const logRows = (u: Awaited<ReturnType<typeof undoSetup>>) => u.s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
 
 describe('DELETE /api/ib/runs/:id/settles/:settleId', () => {
-  test('"Filled as assumed" undone: 200 with the days and the count, the days are assumed again; orders that did not change are not sent', async () => {
+  test('"Filled as assumed" undone: 200 with the days and the count, the days are assumed again; orders that did not change are not told', async () => {
     const u = await undoSetup()
     await fixSent(u.s.f.repos, u.s.runId, '2026-12-09')
     const sent = u.s.f.sent.length
     expect((await u.s.settle(A_NEXT)).status).toBe(200)
     const row = await u.record()
-    expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY, A_NEXT], fills: 1, resent: false, delivered: false } })
+    expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY, A_NEXT], fills: 1, orders: null } })
     expect(await u.assumedDays()).toEqual([[A_DAY, null], [A_NEXT, null]])
     expect(await u.s.req('GET', `/api/ib/runs/${u.s.runId}`).then((r) => r.body.lastSettle)).toBeNull()
     expect(u.s.f.sent).toHaveLength(sent)
   })
 
-  test('"Edit and book" undone: the orders that its fill had changed are sent again, replacing the earlier ones', async () => {
+  test('"Edit and book" undone after the day was fixed on its fill: the plain notice, and no orders are sent again', async () => {
     const u = await undoSetup()
+    expect((await u.s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])).body.orders).toBeNull()
     await fixSent(u.s.f.repos, u.s.runId, '2026-12-09')
-    expect((await u.s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])).body.resent).toBe(true)
     const sent = u.s.f.sent.length
     const row = await u.record()
-    expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY], fills: 1, resent: true, delivered: true } })
-    expect(logRows(u)).toEqual([['morning', A_DAY], ['morning', A_NEXT], ['morning', '2026-12-09'], ['resend', '2026-12-09'], ['resend', '2026-12-09']])
+    expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY], fills: 1, orders: 'differ' } })
+    expect(logRows(u)).toEqual([['morning', A_DAY], ['morning', A_NEXT], ['morning', '2026-12-09'], ['changed', '2026-12-09']])
     expect(u.s.f.sent).toHaveLength(sent + CHATS.length)
-    for (const m of u.s.f.sent.slice(sent)) expect(m.text.split('\n')[1]).toBe('These replace the orders sent earlier today.')
+    for (const m of u.s.f.sent.slice(sent)) expect(m.text).toContain('no longer match the books')
     expect(await u.s.books().then((b) => b.shares)).toBe(112)
   })
 

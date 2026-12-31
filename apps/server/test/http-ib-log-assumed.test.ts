@@ -43,7 +43,7 @@ describe('the IB daily log with assumed days', () => {
     // Monday is then settled with other fills: the row keeps what it was computed on, and the plan of now assumes nothing.
     expect((await s.addFill(fillBody('buy', 5, '31', A_DAY, 'main'))).status).toBe(201)
     expect((await planNow(s)).assumedDays).toEqual([])
-    const [later] = await entries(s)
+    const later = (await entries(s)).find((e: { id: number }) => e.id === logId)!
     expect(later.state.assumedDays).toEqual(plan.assumedDays.map(({ book: _b, ...d }: { book: unknown }) => d))
     expect(later.explain).toEqual(plan.explain)
   })

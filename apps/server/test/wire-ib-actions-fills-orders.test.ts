@@ -56,8 +56,13 @@ async function twentyDays(chats: string[]) {
     await s.close(day, 105_000n, 106_000n)
   }
   await s.ref(IB_TODAY, 105_000n)
+  await skipped(s, IB_TODAY)
   return { s, days }
 }
+
+/** The row of a morning that skipped `day`: a settle that unblocks it sends its first orders. */
+const skipped = (s: FillsSetup, day: string) =>
+  s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: day, kind: 'skipped', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
 
 /** The order day's plan fixed and logged as sent, as the 04:30 job does. */
 async function sendPlan(s: FillsSetup): Promise<void> {
@@ -66,7 +71,7 @@ async function sendPlan(s: FillsSetup): Promise<void> {
 }
 
 describe('onIbAction: the orders after "Filled as assumed"', () => {
-  test('after a settle that ends a cycle, the new cycle\'s orders are sent with their buttons and logged as a resend row', async () => {
+  test('after a settle that ends a cycle, the new cycle\'s first orders are fixed and sent with their buttons', async () => {
     const s = await soldOutOnMonday(TUE_AM, { chats: ['c9'] })
     expect(s.f.ib.cycles).toHaveLength(1)
     // The first press only warns: one message with Confirm and Cancel, and nothing is booked or sent.
@@ -77,9 +82,6 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     expect(await logged(() => s.confirm(A_DAY, 'c9'))).toEqual([])
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_NEXT })
-    // One reading of the clock serves the settle and the orders after it; one more is the first press, and one more the insert stamp of the resend row (C3).
-    expect(s.clockReads()).toBe(3)
-
     // The warning first, then the reply, then the orders.
     expect(s.messages).toHaveLength(3)
     expect(s.messages[1]).toEqual({ chatId: 'c9', text: SOLD_OUT })
@@ -92,9 +94,9 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     ])
     expect(s.messages[2]).toMatchObject({ chatId: 'c9', extra: { reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:${s.runId}:${A_NEXT}` }]] } } })
 
-    expect(s.logRows()).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['resend', A_NEXT]])
+    expect(s.logRows()).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['morning', A_NEXT]])
     const row = s.f.ib.logs.at(-1)!
-    expect(JSON.parse(row.stateJson)).toMatchObject({ cycleSeq: 2, provisional: false, kind: 'first-buy', ref: { price: '172000', source: 'premarket' } })
+    expect(JSON.parse(row.stateJson)).toMatchObject({ cycleSeq: 2, kind: 'first-buy', ref: { price: '172000', source: 'premarket' } })
     expect(JSON.parse(row.ordersJson).length).toBeGreaterThan(0)
     // The orders are a notice of the run, recorded for the chat they went to; the warning and the reply are not.
     expect(s.f.notifications).toHaveLength(1)
@@ -147,7 +149,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
 
   test('the fresh orders carry their buttons on the last message', async () => {
     const { s, days } = await twentyDays(['c9'])
-    // The button of the oldest message: nineteen days stay assumed, and Tuesday's orders were never sent.
+    // The button of the oldest message: nineteen days stay assumed, and the morning skipped Tuesday.
     await s.press(days[0]!, 'c9')
     expect(s.marks()).toEqual([[days[0], 'assumed']])
     expect(s.messages).toHaveLength(2)
@@ -158,34 +160,37 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     // The nineteen days left are summed up but for the newest five; the button names the newest of all of them.
     expect(told.split('\n')[1]).toBe(`14 older days also wait to be settled (${days[1]} to ${days[14]}); see the run page.`)
     expect(told.split('\n').filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(days.slice(-5))
-    expect(s.logRows().at(-1)).toEqual(['resend', IB_TODAY])
+    expect(s.logRows().at(-1)).toEqual(['morning', IB_TODAY])
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c9', text: told })
   })
 
-  test('orders that replace the ones sent earlier today say so; the first orders of a new cycle do not', async () => {
+  test('orders sent today stay as sent: the plain notice goes out, not the orders; the first orders of a new cycle replace nothing', async () => {
     const s = await fillsSetup()
     await threeDays(s)
     await s.ref(WED, 320_000n)
     await sendPlan(s)
+    const plans = structuredClone(s.f.ib.plans)
     // A buy booked for the Friday after the morning's orders went out: the orders of today are no longer the ones sent.
     await s.fill('buy', 5, 312_000n, FRI, 'main')
     await s.press(A_NEXT)
     expect(s.messages).toHaveLength(2)
-    expect(s.messages[1]!.text.split('\n').slice(0, 2)).toEqual([`Tq  TQQQ — Infinite Buying orders for ${WED} (cycle 1)`, 'These replace the orders sent earlier today.'])
-    expect(s.logRows().at(-1)).toEqual(['resend', WED])
-    // The first orders after a waiting morning (nothing was sent for the day) carry no such line.
+    expect(s.messages[1]!.text).toContain('no longer match the books')
+    expect(s.logRows().at(-1)).toEqual(['changed', WED])
+    expect(s.f.ib.plans).toEqual(plans)
+    // The first orders after a waiting morning (nothing was sent for the day) carry no replace line.
     const after = await soldOutOnMonday(TUE_AM)
     await after.press(A_DAY)
     await after.confirm(A_DAY)
     expect(after.messages[2]!.text).not.toContain('replace')
   })
 
-  test('a failing resend after a successful settle sends no second reply', async () => {
+  test('a failing write of the first orders after a successful settle sends no second reply', async () => {
     const s = await fillsSetup()
     await threeDays(s)
     await s.ref(WED, 320_000n)
-    s.f.repos.ibDayLogRepo.insert = async () => { throw new Error('db down') }
+    await skipped(s, WED)
+    s.f.repos.ibDayPlanRepo.fix = async () => { throw new Error('db down') }
     expect(await logged(() => s.press(A_NEXT))).toEqual([['ib orders after a settle failed:', { runId: s.runId }, 'Error: db down']])
     expect(s.f.ib.fills).toHaveLength(4)
     expect(s.messages).toEqual([{ chatId: 'c1', text: BOOKED_THREE }])
@@ -196,6 +201,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     const s = await fillsSetup()
     await threeDays(s)
     await s.ref(WED, 320_000n)
+    await skipped(s, WED)
     const tried: string[] = []
     const actions = makeIbActions({ ...s.deps, send: async (_chatId, text) => { tried.push(text); if (tried.length > 1) throw new Error('telegram down') } })
     expect(await logged(() => actions.onIbAction('c1', `ib:f:${s.runId}:${A_NEXT}`))).toEqual([
@@ -204,7 +210,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     expect(tried).toHaveLength(2)
     expect(tried[0]).toBe(BOOKED_THREE)
     // The orders are logged and recorded: the run page and the notice feed have them.
-    expect(s.logRows().at(-1)).toEqual(['resend', WED])
+    expect(s.logRows().at(-1)).toEqual(['morning', WED])
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c1', text: tried[1] })
   })
@@ -221,8 +227,8 @@ describe('onIbAction: the orders after "Filled as assumed", with two allowed cha
     const told = (chatId: string) => s.messages.slice(1).filter((m) => m.chatId === chatId).map((m) => m.text)
     expect(told('c1')[0]!.startsWith(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)).toBe(true)
     expect(told('c2')).toEqual(told('c1'))
-    // Logged once, and recorded as the resend route records its orders: one notice row per allowed chat.
-    expect(s.logRows().filter(([kind]) => kind === 'resend')).toEqual([['resend', IB_TODAY]])
+    // Logged once, and recorded as the morning records its orders: one notice row per allowed chat.
+    expect(s.logRows().filter(([kind, day]) => kind === 'morning' && day === IB_TODAY)).toEqual([['morning', IB_TODAY]])
     expect(s.f.notifications.map((n) => [n.runId, n.chatId, n.text])).toEqual([[s.runId, 'c1', told('c1').join('\n')], [s.runId, 'c2', told('c1').join('\n')]])
   })
 
@@ -230,6 +236,7 @@ describe('onIbAction: the orders after "Filled as assumed", with two allowed cha
     const s = await fillsSetup({ chats: ['c1', 'c2'] })
     await threeDays(s)
     await s.ref(WED, 320_000n)
+    await skipped(s, WED)
     const delivered: [string, string][] = []
     const actions = makeIbActions({
       ...s.deps,
@@ -247,13 +254,14 @@ describe('onIbAction: the orders after "Filled as assumed", with two allowed cha
     expect(delivered[1]![1].startsWith(`Tq  TQQQ — Infinite Buying orders for ${WED} (cycle 1)`)).toBe(true)
     // Both rows are written before anything is sent, so the chat that got nothing still has the notice in the feed.
     expect(s.f.notifications.map((n) => n.chatId)).toEqual(['c1', 'c2'])
-    expect(s.logRows().at(-1)).toEqual(['resend', WED])
+    expect(s.logRows().at(-1)).toEqual(['morning', WED])
   })
 
-  test('three presses at once from two chats: one booking, one resend row, one "booked" reply and two "nothing is left" replies', async () => {
+  test('three presses at once from two chats: one booking, one morning row, one "booked" reply and two "nothing is left" replies', async () => {
     const s = await fillsSetup({ chats: ['c1', 'c2'] })
     await threeDays(s)
     await s.ref(WED, 320_000n)
+    await skipped(s, WED)
     expect(await logged(async () => { await Promise.all([s.press(A_NEXT, 'c1'), s.press(A_NEXT, 'c2'), s.press(A_NEXT, 'c1')]) })).toEqual([])
     // The run lock serialises them: the first books, the others find nothing left.
     expect(s.f.ib.fills).toHaveLength(4)
@@ -264,7 +272,7 @@ describe('onIbAction: the orders after "Filled as assumed", with two allowed cha
     const orders = s.messages.filter((m) => m.text.startsWith(`Tq  TQQQ — Infinite Buying orders for ${WED}`))
     expect(orders.map((m) => m.chatId).sort()).toEqual(['c1', 'c2'])
     expect(s.messages).toHaveLength(5)
-    expect(s.logRows().filter(([kind]) => kind === 'resend')).toEqual([['resend', WED]])
+    expect(s.logRows().filter(([kind, day]) => kind === 'morning' && day === WED)).toEqual([['morning', WED]])
     expect(s.f.notifications).toHaveLength(2)
   })
 })

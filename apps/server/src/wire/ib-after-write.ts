@@ -1,5 +1,6 @@
 import { renderIbBooksChanged } from '@st/telegram/ib'
 import { langOf } from '@st/telegram/i18n'
+import { normTicker } from '../db/repos-bars'
 import { dayChangeLocked, type IbDayChange } from '../domain/ib/day-change'
 import { assumedLinesOf, logRow } from '../domain/ib/day-log'
 import { looksFinished } from '../domain/ib/day-plan'
@@ -9,9 +10,11 @@ import type { IbPlanDeps } from '../domain/ib/runs'
 import { withRunLock } from '../domain/run-lock'
 import { broadcastNotice } from './broadcast'
 import { deliveryOf, ibOrdersNotice } from './ib-orders'
-import type { IbWaitingSendDeps } from './ib-waiting-send'
+import { sendWaitingOrders, type IbWaitingSendDeps } from './ib-waiting-send'
 
 export type IbAfterWriteDeps = IbWaitingSendDeps
+/** `sent`: the write gave the day skipped today its first orders; `differ`: the orders sent no longer match the books. */
+export type IbOrdersAnswer = 'sent' | 'differ' | null
 
 const CHANGED = 'books-changed'
 
@@ -38,18 +41,25 @@ async function tellChanged(run: IbRunRow, deps: IbAfterWriteDeps, { plan, cycleS
  * Never call it from a locked section of the same run. True when it was told now. Never throws.
  */
 export async function noticeBooksChanged(run: IbRunRow, deps: IbAfterWriteDeps, opts: { stillCurrent?: () => boolean } = {}): Promise<boolean> {
+  return (await compareAndTell(run, deps, opts)).told
+}
+
+/** `noticeBooksChanged`, which also answers whether `dayChange` did, told now or not. */
+async function compareAndTell(run: IbRunRow, deps: IbAfterWriteDeps, opts: { stillCurrent?: () => boolean } = {}): Promise<{ differs: boolean; told: boolean }> {
+  let differs = false
   try {
     const { repos } = deps
     const { now, clock } = ibNowOf(deps)
     const read: IbPlanDeps = { repos, now, clock }
     const change = await withRunLock(run.id, async () => {
       const found = await dayChangeLocked(run, read)
+      differs = found !== null
       if (found === null || (await repos.ibDayNoticeRepo.has(run.id, found.day.tradeDate, CHANGED))) return null
       if (opts.stillCurrent?.() === false) return null
       await repos.ibDayNoticeRepo.put(run.id, found.day.tradeDate, CHANGED)
       return found
     })
-    if (change === null) return false
+    if (change === null) return { differs, told: false }
     const { plan, day } = change
     let told = false
     try {
@@ -63,16 +73,37 @@ export async function noticeBooksChanged(run: IbRunRow, deps: IbAfterWriteDeps, 
         }
       }
     }
-    if (!told) return false
+    if (!told) return { differs, told }
     try {
       // The parts' cycle: a day is placed in a cycle by its rows, and the plan of now may be of the next one.
       await repos.ibDayLogRepo.insert({ ...logRow('changed', run.id, day.cycleSeq ?? change.cycleSeq, plan, clock()), ordersJson: '[]' })
     } catch (e) {
       console.error('[ib-orders-changed] log row not written:', { runId: run.id, tradeDate: day.tradeDate }, String(e))
     }
-    return true
+    return { differs, told }
   } catch (e) {
     console.error('[ib-orders-changed] notice failed:', { runId: run.id }, String(e))
-    return false
+    return { differs, told: false }
+  }
+}
+
+/**
+ * After any write of the owner's, under no lock: a day skipped today that the write unblocked gets its first orders (`sendWaitingOrders`, this
+ * run only), else the plain notice. `label` names the write in the log lines. Never throws.
+ */
+export async function afterWrite(run: IbRunRow, deps: IbAfterWriteDeps, label: string): Promise<IbOrdersAnswer> {
+  if ((await sendWaitingOrders(deps, run.ticker, [], label, new Set([run.id]))).has(run.id)) return 'sent'
+  return (await compareAndTell(run, deps)).differs ? 'differ' : null
+}
+
+/** After the owner's answer to a split or a pair: the ticker's waiting orders, then the plain notice for each active run on it that was not sent. Never throws. */
+export async function afterSplitAnswer(ticker: string, deps: IbAfterWriteDeps, label: string): Promise<void> {
+  const sent = await sendWaitingOrders(deps, ticker, [], label)
+  try {
+    for (const run of await deps.repos.ibRunRepo.list()) {
+      if (run.status === 'active' && normTicker(run.ticker) === normTicker(ticker) && !sent.has(run.id)) await noticeBooksChanged(run, deps)
+    }
+  } catch (e) {
+    console.error(`ib orders after ${label} failed:`, normTicker(ticker), String(e))
   }
 }

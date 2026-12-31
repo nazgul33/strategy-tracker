@@ -17,7 +17,7 @@ export type IbAsk =
   | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: IbCycleEndBookDay[]; token: string; leaves: string[]; later: string[]; moves?: number[] }
   | { day: string; kind: 'early-loss'; dates: string[] }
   | { day: string; kind: 'rebook-later'; endsOn: string; later: string[]; moves?: number[] }
-export interface PressResult { days: DayResult[]; ask: IbAsk | null; resent?: boolean; delivered?: boolean }
+export interface PressResult { days: DayResult[]; ask: IbAsk | null }
 
 /** The day's groups are not what the body saw: nothing of the day is written (`pending-view-changed`). */
 export class DayStale extends Error {}

@@ -30,7 +30,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], resent: false } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], orders: null } as unknown };
 const UNCERTAIN = IB_DAY_FILLED.rows[7]!;
 const filledTp = (over: Partial<IbAssumedRowDto>): IbAssumedRowDto => ({
   ...UNCERTAIN, outcome: 'filled', fillPrice: '730400', feeCents: 31, place: 'before-close', seen: SEEN_1000, ...over,

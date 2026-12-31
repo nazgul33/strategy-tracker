@@ -10,7 +10,7 @@ How rows arrive, their labels and their marks: [capture.md](capture.md). What a 
 | --- | --- |
 | `GET /api/ib/runs/:id/pending/view` | 200 `{ today, groups }`, the view the Pending tab presses, one group per day with waiting rows or an assumed day; takes no lock ([the view](confirm-checked.md#a-group-is-one-day-both-sides)) |
 | `PUT /:pid` | 204, the row edited ([edit](#editing-a-waiting-row)) |
-| `POST /confirm-checked` | 200 `{ days, ask, resent, delivered }`, the press ([the route](confirm-checked.md#the-route-and-the-resend)) |
+| `POST /confirm-checked` | 200 `{ days, ask, orders }`, the press ([the route](confirm-checked.md#the-route-and-the-resend)) |
 | `POST /:pid/reject` | 204 |
 
 Every route answers 404 `{ error: 'not found' }` for an unknown run, a run of another strategy or a malformed id, and a row of another run or an unknown row id is 404 too. A row that is not waiting any more is 409 `ib-not-pending`, the 409 of these routes (`ibFail` in `apps/server/src/http/routes/ib-entries.ts`). On the edit and reject routes any other refusal is 422 with the code of a typed fill. The press answers 200 whatever a day's fate: each day's refusal, stale mark or ask is inside the answer ([the route](confirm-checked.md#the-route-and-the-resend)); a row that cannot be booked is greyed in the view, and ticking one makes the day stale. Prices in the answers are bigint figures as strings (`jsonBig`). The screenshot is deleted once its last waiting row is decided, unless it is kept (`dropIbImageIfDone`, see [vision-review.md](vision-review.md#the-screenshot-goes-with-its-last-decision-unless-kept)).
@@ -56,8 +56,8 @@ The row turns `confirmed` in the same transaction as the fill's insert, the deci
 - Spec: `docs/superpowers/specs/2026-12-09-ib-safe-candles-design.md` (decision 7)
 
 ## What a booked row settles
-No `ib_settled_days` mark is written. As a typed fill does, the booked fill settles its day while it is there, unless its order kind is `take-profit`, which stands in for that day's take-profit order only and leaves the rest of the day assumed. After a press, the orders of the order day are sent again when they changed, as after the two settles (`sendChangedOrders`); the answer carries `resent`, and the send never rejects. A press that ends the cycle books the cycle's open assumed days with it and writes a `close` record through `ibPendingRepo.writeDay`'s closing, in the same transaction as the rows' flips (the cycle end: [writes-ends.md](writes-ends.md#ibclosing-an-accepted-end-in-the-writes-transaction)).
-- Code: `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/http/routes/ib-entries.ts` (`resendAfter`), `apps/server/src/db/repos-ib-pending.ts` (`writeDay`), `apps/server/src/db/repos-ib-settle.ts` (`writeClosing`)
+No `ib_settled_days` mark is written. As a typed fill does, the booked fill settles its day while it is there, unless its order kind is `take-profit`, which stands in for that day's take-profit order only and leaves the rest of the day assumed. A press that wrote ends in `afterWrite`, as the two settles do ([what a write sends](day-plan.md#what-a-write-of-the-owners-sends)); the answer carries `orders`. A press that ends the cycle books the cycle's open assumed days with it and writes a `close` record through `ibPendingRepo.writeDay`'s closing, in the same transaction as the rows' flips (the cycle end: [writes-ends.md](writes-ends.md#ibclosing-an-accepted-end-in-the-writes-transaction)).
+- Code: `apps/server/src/wire/ib-after-write.ts` (`afterWrite`), `apps/server/src/db/repos-ib-pending.ts` (`writeDay`), `apps/server/src/db/repos-ib-settle.ts` (`writeClosing`)
 - Tests: `apps/server/test/ib-pending-confirm-ends.test.ts`, `apps/server/test/ib-pending-confirm.test.ts`
 
 ## A reject

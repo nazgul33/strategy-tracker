@@ -12,12 +12,12 @@ An orders message (`morning`, `resend` row) goes out through `sendIbOrdersFrom`,
 
 ## httpNotify: one broadcast for the IB routes that send
 `httpNotify` in `apps/server/src/http/routes/ib-entries.ts` (the allowed chats, the send function and the notification repository) is the one `BroadcastDeps` of the IB routes that send a message:
-- the settings save with `reverseFrom: 'now'`, and "Resend";
-- the two settles, the Undo and a confirm of the Pending tab's checked rows (`POST /runs/:id/pending/confirm-checked`), through `resendAfter` of `ibRouteHelpers`;
+- "Resend";
+- [every write of the owner's](day-plan.md#what-a-write-of-the-owners-sends), through `httpAfterWriteDeps`, which hands the senders the same three;
 - a resume on the order day (`PATCH /api/ib/runs/:id` to `active`), whose jump hold message goes through `httpPriceEnv`.
 
-The orders waiting on a split (after the owner's answer, an owner's split or its removal, or a decided pair, through `sendWaiting` of `ibRouteHelpers`, and after a dismissed calendar entry) do not go through it: `sendWaitingOrders` builds the same three from what the route hands it.
-- Code: `apps/server/src/http/routes/ib-entries.ts` (`httpNotify`, `ibRouteHelpers`, `resendAfter`), `apps/server/src/http/app.ts` (`httpPriceEnv`), `apps/server/src/http/routes/ib.ts` (`httpPriceEnv`), `apps/server/src/http/routes/ib-settings.ts` (`httpNotify`), `apps/server/src/http/routes/ib-log.ts` (`httpNotify`), `apps/server/src/http/routes/ib-pending.ts` (`resendAfter`), `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`), `apps/server/src/http/routes/split-calendar.ts` (`sendWaitingOrders`)
+The orders waiting on a split (after the owner's answer, an owner's split or its removal, a decided pair or a dismissed calendar entry) are sent by `sendWaitingOrders`, with what `httpAfterWriteDeps` or the calendar route hands it.
+- Code: `apps/server/src/http/routes/ib-entries.ts` (`httpNotify`, `httpAfterWriteDeps`), `apps/server/src/http/app.ts` (`httpPriceEnv`), `apps/server/src/http/routes/ib.ts` (`httpPriceEnv`), `apps/server/src/http/routes/ib-settings.ts` (`httpAfterWriteDeps`), `apps/server/src/http/routes/ib-log.ts` (`httpNotify`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`), `apps/server/src/http/routes/split-calendar.ts` (`sendWaitingOrders`)
 - Tests: `apps/server/test/http-ib-delivered.test.ts`
 
 ## Marks in ib_day_notices
@@ -26,7 +26,7 @@ The orders waiting on a split (after the owner's answer, an owner's split or its
 - Tests: `apps/server/test/ib-day-notice-lock.test.ts`, `apps/server/test/db-ib-day-notices.test.ts`
 
 ## The orders message
-Sent by the 04:30 job ([morning.md](morning.md#how-a-pass-serves-one-run); its passes also send an undelivered day again), by "Resend" ([the stored orders](day-plan.md#resend-repeats-the-stored-orders), with no replace line), by every send of changed orders (settles, confirms, an Undo, a settings save with `reverseFrom: 'now'`, gained days, a changed close or high, the start-up check, an amended split) and by the send of orders that waited on a split, kind `ib-orders`, with its buttons ([telegram-buttons.md](telegram-buttons.md#the-buttons-under-an-orders-message)). `renderIbOrders` takes `ordersViewOf`'s view (only for a plan that is not blocked) and writes, in this order:
+Sent by the 04:30 job ([morning.md](morning.md#how-a-pass-serves-one-run); its passes also send an undelivered day again), by "Resend" ([the stored orders](day-plan.md#resend-repeats-the-stored-orders), with no replace line), by every send of changed orders (gained days, a changed close or high, the start-up check, an amended split) and by the send of orders that waited on a split, kind `ib-orders`, with its buttons ([telegram-buttons.md](telegram-buttons.md#the-buttons-under-an-orders-message)). `renderIbOrders` takes `ordersViewOf`'s view (only for a plan that is not blocked) and writes, in this order:
 1. `ib-orders-head` ("{name}  {ticker} — Infinite Buying orders for {date} (cycle {cycle})").
 2. `ib-orders-replace` ("These replace the orders sent earlier today.") when the orders replace ones sent for that day (`replacesSent`).
 3. The early take-profit line (next section).

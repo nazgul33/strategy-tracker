@@ -28,7 +28,7 @@ describe('IB "Edit and book" on the day not counted yet', () => {
       { ...line('buy', 12, '31.02', 'main'), fee: undefined },
       line('sell', 25, '33.1', 'quarter'),
     ])
-    expect(res).toEqual({ status: 201, body: { ids: s.f.ib.fills.slice(1).map((f) => f.id), resent: false, delivered: false } })
+    expect(res).toEqual({ status: 201, body: { ids: s.f.ib.fills.slice(1).map((f) => f.id), orders: null } })
     expect(res.body.ids).toHaveLength(2)
     expect(s.f.ib.fills.slice(1).map((f) => [f.filledOn, f.side, f.shares, f.source, f.orderKind])).toEqual([
       [A_DAY, 'buy', 12, 'manual', 'main'], [A_DAY, 'sell', 25, 'manual', 'quarter'],
@@ -38,7 +38,7 @@ describe('IB "Edit and book" on the day not counted yet', () => {
     expect((await s.books()).shares).toBe(100 + 12 - 25)
 
     const n = await pending()
-    expect(await n.settleByHand(A_DAY, [])).toEqual({ status: 201, body: { ids: [], resent: false, delivered: false } })
+    expect(await n.settleByHand(A_DAY, [])).toEqual({ status: 201, body: { ids: [], orders: null } })
     expect(n.f.ib.fills).toHaveLength(1)
     expect(n.marks()).toEqual([[A_DAY, 'manual']])
     expect(await n.books()).toMatchObject({ shares: 100, cashCents: 685_000 })

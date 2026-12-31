@@ -3,15 +3,15 @@ import { buildIbCycleEndKeyboard } from '@st/telegram'
 import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
 import { renderIbCycleEndBlocked, renderIbCycleEnds } from '@st/telegram/ib'
 import { addIbCorrection } from '../domain/ib/corrections'
-import { ibNowOf, nyNowOf, type NyNow } from '../domain/ib/order-day'
+import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
 import { settleAsAssumed, type IbSettleResult } from '../domain/ib/settle'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError } from '../domain/ib/write-errors'
 import { parseId } from '../http/params'
 import type { BroadcastDeps } from './broadcast'
-import { sendChangedOrders } from './ib-orders'
-import { sendWaitingOrders, type IbWaitingSendDeps } from './ib-waiting-send'
+import { afterSplitAnswer, afterWrite, type IbAfterWriteDeps } from './ib-after-write'
+import type { IbWaitingSendDeps } from './ib-waiting-send'
 
 export interface IbActionDeps {
   repos: IbPlanDeps['repos'] & Pick<IbWaitingSendDeps['repos'], 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
@@ -22,7 +22,7 @@ export interface IbActionDeps {
   lang: LangSource
   today: () => string
   now?: () => Date
-  /** The provider's price of today, for the orders a split answer sends (`sendWaitingOrders`); left out, they go out only on a stored price. */
+  /** The provider's price of today, for the first orders a press sends (`sendWaitingOrders`); left out, they go out only on a stored price. */
   fetchPriceOfToday?: IbWaitingSendDeps['fetchPriceOfToday']
 }
 
@@ -54,6 +54,9 @@ const hadToken = (confirm: string | null): boolean => confirm !== null && confir
 
 export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, cbData: string): Promise<void> } {
   const { repos } = deps
+  const afterDeps: IbAfterWriteDeps = {
+    repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.lang, today: deps.today, now: deps.now, fetchPriceOfToday: deps.fetchPriceOfToday,
+  }
 
   /**
    * The reply to a press that would end the cycle: the warning with the days its acceptance books under Confirm (`confirmData` and the end's
@@ -107,18 +110,18 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
   }
 
   /**
-   * Settles the unflagged assumed days up to `through` as assumed and answers the reply for the chat. Never throws. One reading of the
-   * clock serves the settle and the orders after it. `settled` is the run when at least one day was settled: only then can the day's
-   * orders have changed. `confirm`: as for `answerSplit`, under the warning that the settle ends the cycle.
+   * Settles the unflagged assumed days up to `through` as assumed and answers the reply for the chat. Never throws. `settled` is the run
+   * when at least one day was settled: only then was anything written. `confirm`: as for `answerSplit`, under the warning that the settle
+   * ends the cycle.
    */
-  async function settleFills(runId: number, through: ISODate, confirm: string | null, lang: Lang): Promise<Reply & { settled: { run: IbRunRow; now: NyNow; clock: () => number } | null }> {
+  async function settleFills(runId: number, through: ISODate, confirm: string | null, lang: Lang): Promise<Reply & { settled: IbRunRow | null }> {
     let run: IbRunRow | null = null
     try {
-      const { now, clock } = ibNowOf(deps)
+      const now = nyNowOf(deps)
       run = await repos.ibRunRepo.get(runId)
       if (!run) return { text: t('ib-settled-gone', lang), settled: null }
       const res = await settleAsAssumed(run, through, { repos, now }, confirm !== null ? { acceptCycleEnd: confirm } : undefined)
-      return { text: settledText(run, through, res, lang), settled: res.days.length > 0 ? { run, now, clock } : null }
+      return { text: settledText(run, through, res, lang), settled: res.days.length > 0 ? run : null }
     } catch (e) {
       const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`, hadToken(confirm), lang) : null
       if (reply) return { ...reply, settled: null }
@@ -134,7 +137,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
   async function onFills(chatId: string, runId: number, through: ISODate, confirm: string | null, lang: Lang): Promise<void> {
     const { text, extra, settled } = await settleFills(runId, through, confirm, lang)
     await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
-    if (settled) await sendChangedOrders(settled.run, lang, { repos, now: settled.now, clock: settled.clock, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo } })
+    if (settled) await afterWrite(settled, afterDeps, 'a settle')
   }
 
   // The reply is sent outside the booking's error handling: a reply that cannot be sent is thrown to the bot, not followed by a second line.
@@ -154,8 +157,8 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     else if (split) {
       const { text, extra, answered } = await answerSplit(runId, day, confirm, lang)
       await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
-      // A morning skipped for the split waits for this answer: its orders follow the reply (the sender never rejects).
-      if (answered) await sendWaitingOrders({ repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.lang, today: deps.today, now: deps.now, fetchPriceOfToday: deps.fetchPriceOfToday }, answered.ticker, [], 'a split answer')
+      // A morning skipped for the split waits for this answer: its orders, or the notice of orders already sent, follow the reply.
+      if (answered) await afterSplitAnswer(answered.ticker, afterDeps, 'a split answer')
     } else await onFills(chatId, runId, day, confirm, lang)
   }
 

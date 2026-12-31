@@ -6,8 +6,8 @@ import { A_COST_PPM, A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assu
 import { FRI, assumedHttp, refused, sellAtClose, type AssumedHttp } from './ib-assumed-http-fixture'
 import { priceAtLastClose } from './ib-day-fixture'
 
-// No reference price is stored in these cases, so the orders of the order day are never final and nothing is sent: `resent` is false.
-const NOTHING = { status: 200, body: { days: [], left: [], fillIds: [], resent: false, delivered: false } }
+// No reference price is stored in these cases, so the orders of the order day are never final and nothing is sent: `orders` is null.
+const NOTHING = { status: 200, body: { days: [], left: [], fillIds: [], orders: null } }
 const fee = (price: bigint, shares: number): number => feeCents(price, shares, A_COST_PPM)
 /** The stored fills after the first, which every case seeds: what a settle booked. */
 const booked = (s: AssumedHttp) => s.f.ib.fills.slice(1).map((f) => [f.filledOn, f.side, f.shares, f.price, f.fee, f.source, f.orderKind, f.orderPrice])
@@ -53,7 +53,7 @@ describe('IB "Filled as assumed"', () => {
 
     const res = await s.settle(A_DAY)
     const left = [{ date: FRI, flag: 'misfit' }]
-    expect(res).toEqual({ status: 200, body: { days: [{ date: A_DAY, fills: 2 }], left, fillIds: s.f.ib.fills.slice(1).map((f) => f.id), resent: true, delivered: true } })
+    expect(res).toEqual({ status: 200, body: { days: [{ date: A_DAY, fills: 2 }], left, fillIds: s.f.ib.fills.slice(1).map((f) => f.id), orders: null } })
     // The limit sell filled during the day, before the close: it is stored first, so the average price is what it was while assumed.
     expect(booked(s)).toEqual([
       [A_DAY, 'sell', 75, 362_000n, fee(362_000n, 75), 'assumed', 'take-profit', 362_000n],
@@ -98,7 +98,7 @@ describe('IB "Filled as assumed"', () => {
     expect(s.marks()).toEqual([[FRI, 'assumed'], [A_DAY, 'assumed']])
     expect(await s.flags()).toEqual([[A_NEXT, null]])
     // 12-08 has nothing assumed filled: it gets its mark and no fill.
-    expect(await s.settle(A_NEXT)).toEqual({ status: 200, body: { days: [{ date: A_NEXT, fills: 0 }], left: [], fillIds: [], resent: false, delivered: false } })
+    expect(await s.settle(A_NEXT)).toEqual({ status: 200, body: { days: [{ date: A_NEXT, fills: 0 }], left: [], fillIds: [], orders: null } })
     expect(s.f.ib.fills).toHaveLength(3)
     expect(s.marks()).toEqual([[FRI, 'assumed'], [A_DAY, 'assumed'], [A_NEXT, 'assumed']])
     expect(await s.flags()).toEqual([])
@@ -114,7 +114,7 @@ describe('IB "Filled as assumed"', () => {
     await s.close(A_DAY, 310_200n)
     const before = s.stored()
     // Only a flagged day up to the Friday: nothing is written.
-    expect(await s.settle(FRI)).toEqual({ status: 200, body: { days: [], left: [{ date: FRI, flag: 'no-close' }], fillIds: [], resent: false, delivered: false } })
+    expect(await s.settle(FRI)).toEqual({ status: 200, body: { days: [], left: [{ date: FRI, flag: 'no-close' }], fillIds: [], orders: null } })
     expect(s.stored()).toEqual(before)
     const res = await s.settle(A_DAY)
     expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 1 }], left: [{ date: FRI, flag: 'no-close' }] })

@@ -31,7 +31,7 @@ afterAll(() => {
 });
 
 const EMPTY = 'Nothing is waiting for review.';
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], resent: false } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], orders: null } as unknown };
 
 describe('IbPendingPanel', () => {
   let container: HTMLDivElement;

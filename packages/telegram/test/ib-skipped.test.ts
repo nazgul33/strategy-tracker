@@ -103,10 +103,10 @@ describe('renderIbSkipped', () => {
   test('renderIbUnsentFinal names the cutoff and the close', () => {
     const f = { name: 'Soxl', ticker: 'SOXL', date: '2026-12-24', until: '12:00', close: '13:00' }
     expect(renderIbUnsentFinal(f, 'en')).toBe(
-      'Soxl  SOXL — Today\'s orders (2026-12-24) were not sent, and the app has stopped trying (12:00 New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before 13:00, "Resend to Telegram" on the run\'s page still sends them.',
+      'Soxl  SOXL — Today\'s orders (2026-12-24) were not sent, and the app has stopped trying (12:00 New York). The day is held: it does not count toward reverse mode. If you clear what blocks the run before 13:00 (a settle, for example), the orders go out then; otherwise none go out today.',
     )
     expect(renderIbUnsentFinal(f, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-24) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 12:00). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. 13:00 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.',
+      'Soxl  SOXL — 오늘(2026-12-24) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 12:00). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. 13:00 전에 막힌 것을 풀면(예: 정산) 그때 주문을 보냅니다. 그러지 않으면 오늘은 주문을 보내지 않습니다.',
     )
   })
 })

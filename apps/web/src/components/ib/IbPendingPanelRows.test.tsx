@@ -34,7 +34,7 @@ afterAll(() => {
 const ASSUMED = { ...IB_PENDING_BY_LABEL['as-expected'], hasImage: false };
 const OTHER = { ...IB_PENDING_BY_LABEL['no-orders'] };
 const DAYS = [IB_DAY_FILLED, IB_DAY_NO_CLOSE];
-const book = { url: '/api/ib/runs/5/assumed/', method: 'PUT' as const, status: 201, json: { ids: [], resent: false } };
+const book = { url: '/api/ib/runs/5/assumed/', method: 'PUT' as const, status: 201, json: { ids: [], orders: null } };
 const L41 = 'ibReviewBox-2026-12-07#L41';
 const SETTLES = ['ibEditAndBook-2026-12-07'];
 

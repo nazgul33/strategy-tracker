@@ -35,18 +35,19 @@ describe('onIbAction: "Filled as assumed" that would end the cycle', () => {
     expect(s.stored()).toEqual(stored)
   })
 
-  test('ib:fc: books with the flag, answers as a settle and sends the changed orders; a second ib:fc: answers ib-settled-nothing', async () => {
+  test('ib:fc: books with the flag, answers as a settle and sends the skipped day its first orders; a second ib:fc: answers ib-settled-nothing', async () => {
     const s = await sellOut()
+    await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: WED, kind: 'skipped', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
     await s.press(A_DAY)
     expect(await logged(() => s.confirm(A_DAY))).toEqual([])
     expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
     expect(s.f.ib.settles).toMatchObject([{ how: 'assumed', endedCycle: true }])
     expect(s.marks()).toEqual([[A_DAY, 'assumed']])
-    // The warning, the reply of a settle, then the orders of cycle 2 (logged as a resend row).
+    // The warning, the reply of a settle, then the first orders of cycle 2 (logged as a morning row).
     expect(s.messages).toHaveLength(3)
     expect(s.messages[1]).toEqual({ chatId: 'c1', text: 'Tq  TQQQ — Booked as assumed: 2026-12-07 (1 fill).' })
     expect(s.messages[2]!.text.startsWith(`Tq  TQQQ — Infinite Buying orders for ${WED} (cycle 2)`)).toBe(true)
-    expect(s.logRows().at(-1)).toEqual(['resend', WED])
+    expect(s.logRows().at(-1)).toEqual(['morning', WED])
 
     await s.confirm(A_DAY)
     expect(s.texts().slice(3)).toEqual([`Tq  TQQQ — Nothing is left to book as assumed up to ${A_DAY}.`])
