@@ -102,7 +102,7 @@ On an early-close day the order day turns at the early close (13:00 on 2026-11-2
 - `logIbPlan` (a "Resend" that planned the day), `IbResendOpts.undelivered` (a retry that planned it) and `differsFromReached` are gone: both send the stored parts.
 
 ## Known limits
-- A day whose backfill fails at start-up is left without parts, so an open one drops out of the assumed books with only the `[main]` log line; a later start tries again.
+- A day whose backfill fails at start-up is left without parts, with only the `[main]` log line; a later start tries again. An open one drops out of the assumed books. Today's, after a start between 04:30 and the close, can be planned again by a pass or the waiting orders' sender, which sends a second, possibly different, orders message.
 - "Resend" and the retry build the text in the language set now, not in the one of the first message.
 - A booked take-profit share count named in the first message is not repeated: it is not part of the state.
 - An old day sent on the last close cannot be sent again.
@@ -110,5 +110,5 @@ On an early-close day the order day turns at the early close (13:00 on 2026-11-2
 - A crash between a delivered notice and its `changed` row (or a row that could not be written) repeats the notice once after a restart.
 - A failed removal of the mark after a notice that was not told (logged with run and day) leaves the owner untold until a restart clears it.
 - A `resend` row of changed orders, written by an earlier version, has no parts: "Resend" and the retry send the stored orders all the same, and a day with no part is not retried.
-- A deploy between the morning send and the close gives that day its parts from its newest sent row: the passes fix nothing and send nothing (an undelivered message is retried as on any day, except one priced on the last close, which cannot be sent again), the plain notice goes out once when the books give other orders by then, and a split cancels the day by [the rules of any day](day-cancel.md#a-split-cancels-the-day).
+- A deploy between the morning send and the close gives that day its parts from its newest sent row. When that write succeeds, the passes fix nothing and send nothing (an undelivered message is retried as on any day, except one priced on the last close, which cannot be sent again), the plain notice goes out once when the books give other orders by then, and a split cancels the day by [the rules of any day](day-cancel.md#a-split-cancels-the-day).
 - A day sent before the stored plan with different take-profits keeps only the newest one: an earlier one that filled before it was replaced is no longer seen by a reader of the parts.
