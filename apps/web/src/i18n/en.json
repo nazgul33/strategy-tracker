@@ -285,6 +285,7 @@
   "ib.basis.first": "reference price × (1 + first-buy big number)",
   "ib.basis.reverse": "five-day star price − $0.01",
   "ib.basis.star": "star price − $0.01",
+  "ib.blocked.cancelled": "The orders sent for this day are void: cancel them at your broker. The next orders come on the next trading morning.",
   "ib.blocked.noClose": "No closing price is stored for the last trading day, so the orders cannot be computed yet.",
   "ib.blocked.noFunds": "This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed. Close this run and start a new one.",
   "ib.blocked.noPrice": "No orders for this day yet: there is no price of the day for this ticker.",

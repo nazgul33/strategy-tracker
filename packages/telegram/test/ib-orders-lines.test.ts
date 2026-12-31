@@ -23,7 +23,7 @@ describe('the optional lines of an orders message', () => {
   test('they come after the head line in this order, before the mode line', () => {
     const split = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, source: 'provider' as const, sharesBefore: 49, avgBefore: 674_000n, shares: 98, avg: 337_000n }
     const all: IbOrdersView = {
-      ...VIEW, replacesSent: true, early: ASSUMED, assumedSplits: [split],
+      ...VIEW, early: ASSUMED, assumedSplits: [split],
       splitMismatches: [
         { effectiveOn: '2026-12-03', ratioNum: 3, ratioDen: 2, recordedNum: 2, recordedDen: 1 },
         { effectiveOn: '2026-12-04', ratioNum: 1, ratioDen: 10, recordedNum: 1, recordedDen: 20 },
@@ -32,29 +32,26 @@ describe('the optional lines of an orders message', () => {
     }
     const en = lines(all)
     expect(en[0]).toContain('Soxl  SOXL')
-    expect(en.slice(1, 7)).toEqual([
-      'These replace the orders sent earlier today.',
+    expect(en.slice(1, 6)).toEqual([
       ASSUMED_EN,
       'The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 98 sh at $33.70, was 49 at $67.40.',
       'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
       'Your answer to the split of 2026-12-03 is 3-for-2; the recorded split is 2-for-1. Take the answer back on the run\'s page and answer again.',
       'Your answer to the split of 2026-12-04 is 1-for-10; the recorded split is 1-for-20. Take the answer back on the run\'s page and answer again.',
     ])
-    expect(en[7]!.startsWith('2026-12-07: ')).toBe(true)
-    expect(en[8]!.startsWith('These orders build on this.')).toBe(true)
-    expect(en[9]).toBe('Mode: second half')
+    expect(en[6]!.startsWith('2026-12-07: ')).toBe(true)
+    expect(en[7]!.startsWith('These orders build on this.')).toBe(true)
+    expect(en[8]).toBe('Mode: second half')
 
     const ko = lines(all, 'ko')
-    expect(ko[1]).toBe('이 주문은 오늘 앞서 보낸 주문을 대체합니다.')
-    expect(ko[5]).toBe('2026-12-03 분할에 대한 답은 3대 2인데 기록된 분할은 2대 1입니다. 런 페이지에서 답을 취소하고 다시 답하세요.')
-    expect(ko[9]!.startsWith('모드: ')).toBe(true)
+    expect(ko[4]).toBe('2026-12-03 분할에 대한 답은 3대 2인데 기록된 분할은 2대 1입니다. 런 페이지에서 답을 취소하고 다시 답하세요.')
+    expect(ko[8]!.startsWith('모드: ')).toBe(true)
   })
 
   test('without its flag or entry a line is not there', () => {
     const plain = lines(VIEW)
     expect(plain[1]).toBe('Mode: second half')
-    expect(lines({ ...VIEW, replacesSent: false, early: undefined, splitMismatches: [] })).toEqual(plain)
-    expect(lines({ ...VIEW, replacesSent: true })).toEqual([plain[0]!, 'These replace the orders sent earlier today.', ...plain.slice(1)])
+    expect(lines({ ...VIEW, early: undefined, splitMismatches: [] })).toEqual(plain)
   })
 
   test.each<[string, IbOrdersEarly, string, string[], Partial<IbOrdersView>]>([

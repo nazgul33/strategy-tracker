@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { logStoredDay } from '../src/wire/ib-stored-send'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { sendChangedOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 
@@ -71,26 +70,4 @@ describe('a throw between a row insert and its send turn writes none, so the nex
     }
   })
 
-  test('a settle: removeDayHold throws, the answer is null and the row is none; the next pass sends it', async () => {
-    const restore = silence()
-    try {
-      const s = await setup()
-      await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
-      await s.pass('early', '04:30')
-      expect(s.rows()).toEqual([['morning', 'telegram']])
-
-      await ibFill(s.f, s.runId, 'buy', 5, 100_000n, IB_PREV)
-      s.hold.failing = true
-      const deps = { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00'), notify: { allowedChatIds: s.deps.allowedChatIds, send: s.deps.send, notificationRepo: s.f.repos.notificationRepo } }
-      expect(await sendChangedOrders(await s.run(), 'en', deps)).toBeNull()
-      expect(s.rows()).toEqual([['morning', 'telegram'], ['resend', 'none']])
-
-      s.hold.failing = false
-      expect(await s.pass('retry', '10:30')).toEqual({ ...ZERO, sent: 1 })
-      // the books moved since the parts were fixed: the pass sends the stored orders, then the plain notice
-      expect(s.rows()).toEqual([['morning', 'telegram'], ['resend', 'none'], ['resend', 'telegram'], ['changed', null]])
-    } finally {
-      restore()
-    }
-  })
 })

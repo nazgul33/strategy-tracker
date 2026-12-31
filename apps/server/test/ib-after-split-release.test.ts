@@ -139,15 +139,16 @@ describe('a recorded split releases the IB split holds it explains', () => {
     }
   })
 
-  test('a released run that has a sent row today is not sent again', async () => {
+  test('a released run that has a sent row today is not sent again: its day is cancelled', async () => {
     const restore = silence()
     try {
       const s = await held('closes')
       await insertLogRow(s.f.repos, { runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
-      expect(kinds(s)).toEqual(['morning'])
-      expect(s.sent).toHaveLength(0)
+      expect(kinds(s)).toEqual(['morning', 'cancelled'])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain('Cancel at your broker')
     } finally {
       restore()
     }
@@ -222,7 +223,10 @@ describe('a recorded split and the other runs on the ticker', () => {
       expect(await s.f.repos.ibRunRepo.get(other)).toMatchObject({ status: 'active', holdReason: null })
       expect(sentRows(s, s.runId).map((l) => l.kind)).toEqual(['morning'])
       expect(sentRows(s, other).map((l) => l.kind)).toEqual(['morning'])
-      expect(s.sent).toHaveLength(1)
+      // the other run is told to cancel, this one gets its orders
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[0]).toContain('Cancel at your broker')
+      expect(s.sent[1]).toContain('Infinite Buying orders for')
     } finally {
       restore()
     }
@@ -243,14 +247,15 @@ describe('a recorded split and the other runs on the ticker', () => {
 })
 
 describe('a recorded split releases a run held today whose orders were already sent', () => {
-  test('a premarket hold raised today is released and, with a morning row of today, sent nothing', async () => {
+  test('a premarket hold raised today is released and, with a morning row of today, sent the cancel and no orders', async () => {
     const restore = silence()
     try {
       const s = await heldAndSent()
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
-      expect(kinds(s)).toEqual(['morning'])
-      expect(s.sent).toHaveLength(0)
+      expect(kinds(s)).toEqual(['morning', 'cancelled'])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain('Cancel at your broker')
     } finally {
       restore()
     }

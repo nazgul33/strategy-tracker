@@ -42,7 +42,7 @@ export async function checkCorrectedClose(k: IbKit, _ledger: Ledger): Promise<vo
       `the 05:00 pass stored the corrected close ${px(usd('53.00'))} and high of day 13, reported the date to the hook and sent nothing itself: ${JSON.stringify(pass1)}`)
     const d1 = await k.detail()
     const a1 = d1.plan.assumedDays.find((x: any) => x.date === prior)
-    c.ok(msgs1.length === 1 && msgs1[0]!.split('\n')[0] === t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: day, cycle: 3 }) && msgs1[0]!.split('\n')[1] === t('ib-orders-replace', 'en'),
+    c.ok(msgs1.length === 1 && msgs1[0]!.split('\n')[0] === t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: day, cycle: 3 }) && msgs1[0]!.split('\n')[1] === 'These replace the orders sent earlier today.',
       `exactly one new message, the orders of ${day} with the replace line right after the head: ${msgs1[0]?.split('\n').slice(0, 2).join(' | ')}`)
     const resent = await logOf(k, day, 'resend')
     c.ok(resent.length === 1 && JSON.stringify(resent[0].orders) === JSON.stringify(d1.plan.orders) && d1.sent === 'same'
@@ -52,7 +52,7 @@ export async function checkCorrectedClose(k: IbKit, _ledger: Ledger): Promise<vo
       && d0.books.shares > 0 && JSON.stringify(d1.plan.orders) !== JSON.stringify(d0.plan.orders),
     `day 13's main row reads not-filled at the new close, nothing is assumed filled, and today's orders changed: the position went from ${d0.books.shares} sh to ${d1.books.shares}`)
     const message = [
-      t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: day, cycle: 3 }), t('ib-orders-replace', 'en'),
+      t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: day, cycle: 3 }), 'These replace the orders sent earlier today.',
       t('ib-assumed-day-none', 'en', { date: prior, close: px(usd('53.00')) }), t('ib-assumed-days-how', 'en'),
       t('ib-mode', 'en', { mode: t('ib-day-first-buy', 'en') }), t('ib-t-line', 'en', { t: d1.plan.t, splits: AQ_SPLITS }), t('ib-last-close', 'en', { price: px(usd('53.00')) }),
       t('ib-ref-premarket', 'en', { price: px(usd('47.00')) }), t('ib-books-flat', 'en', { cash: px(BigInt(d1.books.cashCents) * 100n) }), ...d1.plan.orders.map(orderLine),

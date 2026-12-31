@@ -23,12 +23,12 @@ An Infinite Buying run is *blocked by an expected split* when the split calendar
 
 ## Nothing sends orders while blocked
 Every path that sends orders reads the plan with `expectedSplitFor`'s answer set (the 04:30 job and the waiting orders' sender through `readDay` in `fixDayLocked`, the others through `readForPlan`: `readLocked`, `expectedSplitFor`, the day's stored reference and the split block, see [the plan's split block](split-holds.md#the-plans-split-block)), so while the plan is blocked none of them plans or sends new orders ("Resend" plans nothing and is not held back: [it repeats the stored orders](day-plan.md#resend-repeats-the-stored-orders)):
-- `resendIfChanged` (an amended split) answers null;
+- `cancelForSplit` still [cancels a day](day-plan.md#a-split-cancels-the-day) whose orders are out: a blocked plan is one of its reasons;
 - the 04:30 job plans nothing ([below](#the-0430-job-waits));
 - the run page shows the block line in place of the orders, with no "Resend" button, and `ib.ordersSentBefore` when orders were sent for the day (`IbOrdersPanel`).
 
 The block ends when the provider's split is recorded, when the owner enters the split by hand, covers it with a correction ("fix shares and price") or dismisses the entry, or when the entry is gone. A split entered a day off the entry's day answers it all the same (within three trading days). What the page shows after a web answer: [the expected-split banner](web.md#the-expected-split-banner).
-- Code: `apps/server/src/domain/ib/runs.ts` (`readForPlan`), `apps/server/src/domain/ib/resend.ts` (`resendIfChanged`), `apps/web/src/components/ib/IbOrdersPanel.tsx` (`IbOrdersPanel`)
+- Code: `apps/server/src/domain/ib/runs.ts` (`readForPlan`), `apps/server/src/wire/ib-day-cancel.ts` (`cancelForSplit`), `apps/web/src/components/ib/IbOrdersPanel.tsx` (`IbOrdersPanel`)
 - Tests: `apps/server/test/http-ib-expected-split.test.ts`, `apps/server/test/ib-plan-expected-split.test.ts`
 
 ## The 04:30 job waits

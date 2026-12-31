@@ -1,6 +1,8 @@
 import { t, type Lang } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { chunk } from './ib-format'
+import type { IbOrderLine } from './ib-views'
+import { orderLine } from './ib-words'
 
 export interface IbBooksChangedView {
   name: string; ticker: string; date: string
@@ -18,4 +20,23 @@ export function renderIbBooksChanged(v: IbBooksChangedView, lang: Lang): string[
     ...assumedSplitLines(v.assumedSplits ?? [], lang),
     ...assumedDayBlocks(v.assumedDays ?? [], lang, true),
   ])
+}
+
+export interface IbDayCancelledView {
+  name: string; ticker: string; date: string
+  /** Why the orders are void; `jump`: the run is held because the price of today moved like a split. */
+  by: { cause: 'split'; splitOn: string } | { cause: 'pause' } | { cause: 'jump' }
+  /** Every order sent for the day. */
+  orders: IbOrderLine[]
+}
+
+/** The orders sent for `date` are void: cancel them at the broker. */
+export function renderIbDayCancelled(v: IbDayCancelledView, lang: Lang): string {
+  const { name, ticker, date } = v
+  // Nothing writes a pause mark, so it has no text.
+  if (v.by.cause === 'pause') throw new Error('ib day cancelled: no text for a pause')
+  const head = v.by.cause === 'split'
+    ? t('ib-day-cancelled-split', lang, { name, ticker, date, splitOn: v.by.splitOn })
+    : t('ib-day-cancelled-jump', lang, { name, ticker, date })
+  return [head, ...v.orders.map((o) => orderLine(o, lang)), t('ib-day-cancelled-end', lang)].join('\n')
 }

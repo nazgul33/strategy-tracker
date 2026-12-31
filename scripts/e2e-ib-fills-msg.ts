@@ -82,7 +82,7 @@ export function ordersMessage(o: MessageSpec): string {
     : o.blocks !== undefined ? [...o.blocks.flat(), t(o.how ?? 'ib-assumed-days-how', 'en')] : []
   return [
     t('ib-orders-head', 'en', { name: o.run?.name ?? 'E2E IB fills', ticker: o.run?.ticker ?? 'IBFV', date: o.date, cycle: o.cycle }),
-    ...(o.replace === true ? [t('ib-orders-replace', 'en')] : []),
+    ...(o.replace === true ? ['These replace the orders sent earlier today.'] : []),
     ...explained,
     t('ib-mode', 'en', { mode: t(held ? 'ib-day-first-half' : 'ib-day-first-buy', 'en') }),
     t('ib-t-line', 'en', { t: formatT(b.t), splits: SPLITS }),
@@ -97,5 +97,5 @@ export function ordersMessage(o: MessageSpec): string {
 /** The same message with the line that says it replaces the earlier orders put right after its head (what the morning's message becomes when resent). */
 export function asReplacement(text: string): string {
   const [first, ...rest] = text.split('\n')
-  return [first, t('ib-orders-replace', 'en'), ...rest].join('\n')
+  return [first, 'These replace the orders sent earlier today.', ...rest].join('\n')
 }

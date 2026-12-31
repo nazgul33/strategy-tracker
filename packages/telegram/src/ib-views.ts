@@ -16,9 +16,7 @@ export interface IbOrdersView {
   ref: { price: bigint; source: 'premarket' | 'regular' }; lastClose: bigint
   shares: number; avg: bigint | null; cashCents: number
   orders: IbOrderLine[]; warnings: string[]
-  /** These orders replace orders sent earlier the same day: the message says so right after its head line. */
-  replacesSent?: boolean
-  /** The day's take-profit the app already counts as filled: said right after the head line (and the replace line). */
+  /** The day's take-profit the app already counts as filled: said right after the head line. */
   early?: IbOrdersEarly
   /** The recorded splits the run has not answered: each is explained right after the head line. */
   assumedSplits: IbAssumedSplitLine[]

@@ -25,7 +25,7 @@ export type IbExplainCode =
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused' | 'changed' | 'cancelled';
-export type IbBlocked = 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | 'no-price';
+export type IbBlocked = 'paused' | 'cancelled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | 'no-price';
 export type IbSide = 'buy' | 'sell';
 
 export interface IbSettingsDto {

@@ -6,7 +6,7 @@ Main code: `apps/server/src/domain/ib/view.ts`, `packages/strategies/src/ib/`
 ## The terms
 - **N**: the splits (20, 30 or 40), frozen per cycle. **T**: the turns used, an exact running figure of the cycle's fills ([T](engine.md#t-is-a-running-figure-of-the-cycles-fills)).
 - **Cycle**: an `ib_cycles` row frozen when it opens, except its fee rate, which a settings save rewrites on the latest cycle while it has not ended; only the latest takes writes, an ended one is locked ([lock](writes.md#the-lock-beginwrite-and-landing)).
-- **Order day**: today on a trading day before its close, else the next trading day ([clock](morning-resend.md#the-order-day-and-the-new-york-clock)).
+- **Order day**: today on a trading day before its close, else the next trading day ([clock](day-plan.md#the-order-day-and-the-new-york-clock)).
 - **Assumed day**: a day of the latest cycle before the order day (not the day not counted yet), orders sent, not settled: its assumed fills count, a flagged one's none ([day](assumed.md#an-assumed-day)).
 - **Settle**: "Filled as assumed", "Edit and book" or a "Confirm checked" press, recorded in `ib_settles` ([settles](settles.md), [Undo](settles.md#undo-the-latest-settle)); a booked fill that is not a take-profit settles its day too.
 - **Early day**: the order day, a `no-close` day or the day not counted yet whose candles show the take-profit reached, the only order judged; it is assumed filled unless a booked take-profit stands in or the sale does not fit the books ([early](assumed.md#the-day-itself-early-take-profits)).

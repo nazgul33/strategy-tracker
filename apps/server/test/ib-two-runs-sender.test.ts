@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { sendWaitingOrders } from '../src/wire/ib-waiting-send'
-import { JUMP, replaced, servedAndSkipped } from './ib-two-runs-fixture'
+import { JUMP, servedAndSkipped } from './ib-two-runs-fixture'
 
 let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
 let logs: ReturnType<typeof spyOn<typeof console, 'log'>>
@@ -34,7 +34,6 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     expect(s.kinds()).toEqual(['morning'])
     expect(s.kinds(b)).toEqual(['skipped', 'morning'])
     expect(s.sent).toHaveLength(2)
-    expect(replaced(s.sent[1]!)).toBe(false)
     expect(s.sent[1]).toContain('T2  TQQQ')
     expect(await s.sentNow()).toBe('differs')
     await s.pass('10:00', true)
@@ -50,7 +49,7 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     s.price.value = JUMP
     await dismiss('05:10')
     expect((await s.f.repos.ibRunRepo.get(s.runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    expect(s.kinds()).toEqual(['morning', 'paused'])
+    expect(s.kinds()).toEqual(['morning', 'cancelled', 'paused'])
     expect(s.kinds(b)).toEqual(['skipped', 'morning'])
     expect(s.sent).toHaveLength(3)
     expect(s.sent[1]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
@@ -64,7 +63,7 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     s.price.value = JUMP
     await dismiss('05:10')
     expect((await s.f.repos.ibRunRepo.get(b))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    expect(s.kinds()).toEqual(['morning', 'paused'])
+    expect(s.kinds()).toEqual(['morning', 'cancelled', 'paused'])
     expect(s.kinds(b)).toEqual(['skipped', 'paused'])
     expect(s.sent).toHaveLength(3)
     expect(s.sent[2]).toContain(t('ib-split-head-premarket', 'en', { name: 'T2', ticker: 'TQQQ' }))

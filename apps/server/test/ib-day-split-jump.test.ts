@@ -48,19 +48,20 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     ])
   })
 
-  test('orders out at 04:30 with no price stored, the jump price at 05:00: held, the message has the cancel line with 04:30, nothing replaces the orders, one sent row', async () => {
+  test('orders out at 04:30 with no price stored, the jump price at 05:00: held, the message has the cancel line with 04:30, the day is cancelled, nothing replaces the orders', async () => {
     const s = await holding()
     await sentOnLastClose(s, s.runId)
     s.price.value = JUMP
     expect(await s.pass('05:00')).toEqual(NONE)
     expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    expect(s.kinds()).toEqual(['morning', 'paused'])
+    expect(s.kinds()).toEqual(['morning', 'cancelled', 'paused'])
+    expect(s.f.ib.logs.find((l) => l.kind === 'cancelled')!.delivery).toBe('telegram')
+    expect(s.f.ib.cancels).toEqual([{ runId: s.runId, tradeDate: IB_TODAY, by: { cause: 'split', splitOn: IB_TODAY } }])
     expect(s.sent).toHaveLength(1)
     const lines = s.sent[0]!.split('\n')
     expect(lines).toHaveLength(4)
     expect(lines[2]).toBe(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
     expect(lines[3]).toBe(t('ib-split-answer', 'en'))
-    expect(s.sent[0]).not.toContain(t('ib-orders-replace', 'en'))
     expect(await s.pass('06:00')).toEqual(NONE)
     expect(s.sent).toHaveLength(1)
   })

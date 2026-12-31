@@ -1,6 +1,6 @@
 import type { MsgEntry } from './i18n'
 
-/** A day of an Infinite Buying run: no orders because of the day's own data, or sent orders that no longer match the books. */
+/** A day of an Infinite Buying run: no orders because of the day's own data, or sent orders that no longer match the books or are void. */
 export const IB_DAY_CATALOG = {
   'ib-skipped-no-price': {
     en: '{name}  {ticker} — No orders yet today ({date}): there is no price of today for this ticker.',
@@ -13,5 +13,17 @@ export const IB_DAY_CATALOG = {
   'ib-books-changed-ended': {
     en: 'The cycle now looks finished: the orders sent today belong to a finished cycle.',
     ko: '이제 사이클이 끝난 것으로 보입니다: 오늘 보낸 주문은 끝난 사이클에 속합니다.',
+  },
+  'ib-day-cancelled-split': {
+    en: '⚠️ {name}  {ticker} — The books changed with the stock split of {splitOn}. Cancel at your broker the orders sent today ({date}):',
+    ko: '⚠️ {name}  {ticker} — {splitOn} 주식 분할로 장부가 바뀌었습니다. 오늘({date}) 보낸 주문을 증권사에서 취소하세요:',
+  },
+  'ib-day-cancelled-jump': {
+    en: '⚠️ {name}  {ticker} — The price of today moved like a stock split. Cancel at your broker the orders sent today ({date}):',
+    ko: '⚠️ {name}  {ticker} — 오늘 가격이 주식 분할처럼 움직였습니다. 오늘({date}) 보낸 주문을 증권사에서 취소하세요:',
+  },
+  'ib-day-cancelled-end': {
+    en: 'Nothing more is sent for this day. The next orders come on the next trading morning.',
+    ko: '이 날에는 더 이상 주문을 보내지 않습니다. 다음 주문은 다음 거래일 아침에 나갑니다.',
   },
 } satisfies Record<string, MsgEntry>

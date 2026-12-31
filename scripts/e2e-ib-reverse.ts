@@ -61,7 +61,7 @@ async function checkRows(k: IbKit, from: ISODate, to: ISODate, label: string): P
 /** An orders message of the story, whole: head, the replace line when it is one, the mode line and what follows, built from the catalog. */
 function wholeMessage(date: ISODate, replace: boolean, modeLine: string, star: bigint, cashCents: number, orders: string[]): string {
   return joined([
-    t('ib-orders-head', 'en', { name: RV_NAME, ticker: RV, date, cycle: 1 }), ...(replace ? [t('ib-orders-replace', 'en')] : []), modeLine, t('ib-t-line', 'en', { t: '17.500', splits: SPLITS }),
+    t('ib-orders-head', 'en', { name: RV_NAME, ticker: RV, date, cycle: 1 }), ...(replace ? ['These replace the orders sent earlier today.'] : []), modeLine, t('ib-t-line', 'en', { t: '17.500', splits: SPLITS }),
     t('ib-star-reverse', 'en', { price: px(star) }), t('ib-last-close', 'en', { price: '$10.00' }), t('ib-ref-premarket', 'en', { price: '$10.00' }),
     t('ib-books', 'en', { cash: usd(cashCents), shares: 175, avg: '$10.00' }), ...orders,
     t('ib-warn-short-closes', 'en'), // only two or three closes are stored on these days

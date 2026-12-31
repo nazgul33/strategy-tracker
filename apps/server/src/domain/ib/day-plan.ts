@@ -2,7 +2,7 @@ import type { ISODate } from '@st/core'
 import { isTakeProfitLimit, type IbOrder } from '@st/strategies/infinite-buying'
 import { logRow, wire } from './day-log'
 import { orderDto, sameOrders } from './order-wire'
-import type { IbDayPartRow, IbPlanPartName, IbPlanPrice, IbRefPriceRow, NewIbDayPart } from './repo-types'
+import type { IbDayPartRow, IbPlanPartName, IbPlanPrice, IbRefPriceRow, IbRepos, NewIbDayPart } from './repo-types'
 import { ordersOf } from './sent-orders'
 import type { IbPlanView } from './view'
 
@@ -44,6 +44,14 @@ export function storedDaysOf(rows: readonly IbDayPartRow[], cancelled: readonly 
     const unreadable = [limit, close].some((p) => p !== null && p.orders === null)
     return { tradeDate, cycleSeq: newest.cycleSeq, limit, close, orders: unreadable ? null : unionOrders(limit?.orders ?? [], close?.orders ?? []) }
   })
+}
+
+/** Which parts of a day are fixed, and whether it has its cancel mark. */
+export interface IbDayState { limit: boolean; close: boolean; cancelled: boolean }
+
+export async function dayStateOf(repos: Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo'>, runId: number, day: ISODate): Promise<IbDayState> {
+  const [rows, mark] = await Promise.all([repos.ibDayPlanRepo.forDates(runId, [day]), repos.ibDayCancelRepo.get(runId, day)])
+  return { limit: rows.some((r) => r.part === 'limit'), close: rows.some((r) => r.part === 'close'), cancelled: mark !== null }
 }
 
 const PARTS = ['limit', 'close'] as const

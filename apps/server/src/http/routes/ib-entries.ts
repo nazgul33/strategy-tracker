@@ -21,6 +21,7 @@ import { splitStates } from '../../domain/ib/splits'
 import { IbAnswerExistsError, IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbFillAfterEndError, IbRebookEndsNextError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { afterSplitAnswer, afterWrite, type IbAfterWriteDeps, type IbOrdersAnswer } from '../../wire/ib-after-write'
+import { cancelForSplit } from '../../wire/ib-day-cancel'
 import { sendWaitingOrders } from '../../wire/ib-waiting-send'
 
 const NOT_FOUND = { error: 'not found' }
@@ -85,8 +86,12 @@ export function ibRouteHelpers(deps: HttpDeps) {
 export function ibEntriesRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   const { readDeps, readBody, route, after } = ibRouteHelpers(deps)
-  // The orders a morning skipped for a split wait for the owner's split: sent after it is stored, to every run of the ticker.
-  const sendWaiting = (run: IbRunRow, label: string): Promise<Set<number>> => sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, [], label)
+  // Once the owner's split is stored or removed, for every run of the ticker: a day whose sent orders the books no longer give is cancelled, and
+  // the orders a morning skipped for a split are sent.
+  const afterOwnerSplit = async (run: IbRunRow, effectiveOn: ISODate, label: string): Promise<void> => {
+    await cancelForSplit(httpAfterWriteDeps(deps), { ticker: run.ticker, effectiveOn }, label)
+    await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, [], label)
+  }
 
   r.get('/runs/:id/fills', route(async (c, run) => {
     const [fills, cycles] = await Promise.all([deps.repos.ibFillRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id)])
@@ -157,12 +162,13 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   r.post('/runs/:id/splits', route(async (c, run) => {
     const body = await readBody(c)
     const entered = await enterIbSplit(run, body, readDeps(), readAccept(body))
-    await sendWaiting(run, "the owner's split")
+    await afterOwnerSplit(run, body.effectiveOn, "the owner's split")
     return c.json(entered, 201)
   }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
-    await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps(), readAccept(await readBody(c)))
-    await sendWaiting(run, "the owner's split removed")
+    const date = c.req.param('date') ?? ''
+    await removeIbOwnerSplit(run, date, readDeps(), readAccept(await readBody(c)))
+    await afterOwnerSplit(run, date, "the owner's split removed")
     return c.body(null, 204)
   }))
   // The owner's decision about an owner's split and a provider's a few days off: the same split (merge) or two splits (apart).

@@ -188,7 +188,7 @@ describe('after a split is recorded: rows that came after the skip', () => {
     }
   })
 
-  test('a day fixed at 10:00 on a stored price is a sent row: the record leaves the run alone', async () => {
+  test('a day fixed at 10:00 on a stored price is a sent row: the record cancels it and sends no orders', async () => {
     const restore = silence()
     try {
       const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
@@ -198,8 +198,9 @@ describe('after a split is recorded: rows that came after the skip', () => {
       expect(kinds(s)).toEqual(['skipped', 'morning'])
       await record()
       expect(s.f.ib.refs).toHaveLength(1)
-      expect(kinds(s)).toEqual(['skipped', 'morning'])
-      expect(s.sent).toHaveLength(1)
+      expect(kinds(s)).toEqual(['skipped', 'morning', 'cancelled'])
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[1]).toContain('Cancel at your broker')
     } finally {
       restore()
     }

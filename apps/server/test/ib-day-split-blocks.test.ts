@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { resendIfChanged } from '../src/domain/ib/resend'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { sendChangedOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 
@@ -170,27 +168,6 @@ describe('the IB 04:30 job: a pre-market jump', () => {
 })
 
 describe('a blocked split plan sends nothing on any path', () => {
-  const sendAll = async (s: Setup) => {
-    const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    const deps = { repos: s.f.repos, now: { today: IB_TODAY, time: '10:00', at: Date.parse(`${IB_TODAY}T15:00:00Z`) / 1000 } }
-    expect(await resendIfChanged(run, 'en', deps as never)).toBeNull()
-    expect(await sendChangedOrders(run, 'en', { ...deps, notify: async () => { throw new Error('no message may be sent') } } as never)).toBeNull()
-    expect(s.f.ib.logs).toEqual([])
-  }
-
-  test.each([
-    ['split-merge', paired],
-    ['split-books', broken],
-  ])('%s', async (_blocked, make) => {
-    await sendAll(await make())
-  })
-
-  test('split-jump', async () => {
-    const s = await holding()
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' })
-    await sendAll(s)
-  })
-
   test.each(['merge', 'books', 'jump'] as const)('the Resend route answers 409 ib-nothing-to-send for a %s block, and the run page shows the block', async (kind) => {
     const s = await ibSetup('2026-12-08T15:00:00Z')
     const id = await newIbRun(s, { splits: 20, costPpm: 0 })

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { NONE, JUMP, replaced, servedAndOpen, type TwoRuns } from './ib-two-runs-fixture'
+import { NONE, JUMP, servedAndOpen, type TwoRuns } from './ib-two-runs-fixture'
 
 let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
 let logs: ReturnType<typeof spyOn<typeof console, 'log'>>
@@ -28,7 +28,6 @@ describe('two runs on one ticker: run A\'s orders out at 04:30, run B still open
     expect(s.kinds()).toEqual(['morning', 'changed'])
     expect(s.kinds(b)).toEqual(['morning'])
     expect(s.sent).toHaveLength(2)
-    expect(replaced(s.sent[0]!)).toBe(false)
     expect(s.sent[0]).toContain('T2  TQQQ')
     expect(s.sent[1]).toContain('no longer match the books')
     expect(await s.sentNow()).toBe('differs')
@@ -41,11 +40,10 @@ describe('two runs on one ticker: run A\'s orders out at 04:30, run B still open
     s.price.value = JUMP
     expect(await s.pass('07:00', true)).toEqual({ ...NONE, sent: 1 })
     expect((await s.f.repos.ibRunRepo.get(s.runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    expect(s.kinds()).toEqual(['morning', 'paused'])
+    expect(s.kinds()).toEqual(['morning', 'cancelled', 'paused'])
     expect(s.kinds(b)).toEqual(['morning'])
     expect(s.sent).toHaveLength(2)
     expect(s.sent[0]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    expect(replaced(s.sent[0]!)).toBe(false)
     expect(s.sent[1]).toContain('T2  TQQQ')
     expect(s.sent[1]).toContain('Infinite Buying orders for')
     await nothingMore(runs)
@@ -56,7 +54,7 @@ describe('two runs on one ticker: run A\'s orders out at 04:30, run B still open
     const { s, b } = runs
     s.price.value = JUMP
     expect(await s.pass('07:00', true)).toEqual(NONE)
-    expect(s.kinds()).toEqual(['morning', 'paused'])
+    expect(s.kinds()).toEqual(['morning', 'cancelled', 'paused'])
     expect(s.kinds(b)).toEqual(['paused'])
     expect(s.sent).toHaveLength(2)
     expect(s.sent[0]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))

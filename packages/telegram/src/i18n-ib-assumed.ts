@@ -106,7 +106,6 @@ export const IB_ASSUMED_CATALOG = {
     ko: '{name}  {ticker} 런은 {date}에 종료되었습니다. 그 이후 날짜로는 기록할 수 없습니다.',
   },
   'ib-settle-failed': { en: 'That did not work. Settle on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 확정하세요.' },
-  'ib-orders-replace': { en: 'These replace the orders sent earlier today.', ko: '이 주문은 오늘 앞서 보낸 주문을 대체합니다.' },
   'ib-status-assumed': { en: '{n} days wait to be settled on the run page.', ko: '런 페이지에서 확정을 기다리는 날이 {n}일 있습니다.' },
   'ib-status-assumed-one': { en: '1 day waits to be settled on the run page.', ko: '런 페이지에서 확정을 기다리는 날이 1일 있습니다.' },
   'ib-paused-day': {

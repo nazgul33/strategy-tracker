@@ -65,7 +65,7 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
   // A plan that is not blocked stands on a stored price (`no-price` otherwise).
   if (plan.blocked !== null || ref === null) return { outcome: 'blocked', run, cycle, plan }
   const language = lang()
-  const chunks = renderIbOrders(ordersViewOf(run, cycle, plan, false, bookedTakeProfitShares(parts.fills, day)), language)
+  const chunks = renderIbOrders(ordersViewOf(run, cycle, plan, bookedTakeProfitShares(parts.fills, day)), language)
   const at = deps.clock?.() ?? deps.now.at
   const logId = await repos.ibDayPlanRepo.fix(partsOfPlan({ runId: id, cycleSeq: cycle.seq, plan, ref, at }), logRow('morning', id, cycle.seq, plan, at, 'both'))
   if (logId === null) return { outcome: 'already' }

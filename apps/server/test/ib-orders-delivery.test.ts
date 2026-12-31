@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { NyNow } from '../src/domain/ib/order-day'
 import { logStoredDay } from '../src/wire/ib-stored-send'
-import { sendChangedOrders, sendIbOrders } from '../src/wire/ib-orders'
+import { sendIbOrders } from '../src/wire/ib-orders'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
@@ -97,34 +97,5 @@ describe('sendIbOrders writes the delivery of its row', () => {
     await sending
     expect(s.sent).toHaveLength(1)
     expect(await s.waits(takeSendTurn(s.f.repos.ibDayLogRepo, s.runId).wait())).toBe(true)
-  })
-})
-
-describe('sendChangedOrders', () => {
-  test('sendChangedOrders answers the delivery, and null when nothing is logged', async () => {
-    const s = await setup()
-    const deps = { repos: s.f.repos, now: TUE_10H, notify: s.notify() }
-    const run = async () => (await s.f.repos.ibRunRepo.get(s.runId))!
-    expect(await sendChangedOrders(await run(), 'en', deps)).toBe('telegram')
-    expect(s.f.ib.logs.map((l) => [l.kind, l.delivery])).toEqual([['resend', 'telegram']])
-    expect(await sendChangedOrders(await run(), 'en', deps)).toBeNull() // the same orders: nothing is logged
-    expect(s.f.ib.logs).toHaveLength(1)
-    await ibFill(s.f, s.runId, 'buy', 9, 100_000n, IB_PREV)
-    expect(await sendChangedOrders(await run(), 'en', deps)).toBe('telegram')
-    expect(s.f.ib.logs.map((l) => [l.kind, l.delivery])).toEqual([['resend', 'telegram'], ['resend', 'telegram']])
-    expect(s.sent).toHaveLength(2)
-  })
-
-  test('a changed plan whose every send throws answers none, the row none', async () => {
-    const restore = silence()
-    try {
-      const s = await setup()
-      const send = async () => { throw new Error('telegram down') }
-      const deps = { repos: s.f.repos, now: TUE_10H, notify: s.notify({ send }) }
-      expect(await sendChangedOrders((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', deps)).toBe('none')
-      expect(s.f.ib.logs.map((l) => [l.kind, l.delivery])).toEqual([['resend', 'none']])
-    } finally {
-      restore()
-    }
   })
 })

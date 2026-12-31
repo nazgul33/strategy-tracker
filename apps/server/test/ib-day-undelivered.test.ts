@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { servedToday } from '../src/pipeline/ib-day-skip'
-import { sendChangedOrders, sendIbOrders } from '../src/wire/ib-orders'
+import { sendIbOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 import { logStoredDay } from '../src/wire/ib-stored-send'
@@ -156,28 +156,6 @@ describe('an undelivered orders message is sent again by the passes', () => {
     expect(await s.pass('early', '05:00')).toEqual({ ...ZERO, sent: 1 })
     expect(s.rows()).toEqual([['morning', 'none'], ['resend', 'telegram']])
     expect(s.texts[0]).not.toContain(REPLACE)
-  })
-
-  test('an undelivered 04:30 message and a delivered settle at 10:00: no replace head, undelivered false, the 10:30 pass idle', async () => {
-    const restore = silence()
-    try {
-      const s = await setup()
-      s.net.failing = true
-      await s.pass('early', '04:30')
-      s.net.failing = false
-      expect((await s.detail('10:00')).undelivered).toBe(true)
-
-      await ibFill(s.f, s.runId, 'buy', 5, 100_000n, IB_PREV)
-      const deps = { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00'), notify: s.notify() }
-      expect(await sendChangedOrders(await s.run(), 'en', deps)).toBe('telegram')
-      expect(s.rows()).toEqual([['morning', 'none'], ['resend', 'telegram']])
-      expect(s.texts).toHaveLength(1)
-      expect(s.texts[0]).not.toContain(REPLACE)
-      expect((await s.detail('10:00')).undelivered).toBe(false)
-      expect(await s.pass('retry', '10:30')).toBe('idle')
-    } finally {
-      restore()
-    }
   })
 
   test('a day whose send never happened is sent from the stored parts although the books moved', async () => {

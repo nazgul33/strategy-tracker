@@ -139,17 +139,17 @@ export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
 /**
  * `readLocked`, the split the calendar expects for the order day, the day's stored reference and the split block the plan stands on
  * (`splitBlockFor`, the block of the order day with today's date for the jump test) and whether a split of the run's ticker is pending
- * (reported by the provider, not recorded: the stored prices are on the old basis, so the plan is `split-pending`): what a plan is built from.
- * Inside the run lock.
+ * (reported by the provider, not recorded: the stored prices are on the old basis, so the plan is `split-pending`), and whether the order day
+ * has a cancel mark: what a plan is built from. Inside the run lock.
  */
 export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
   const read = await readLocked(run, deps)
-  const [expectedSplit, storedRef, pendingRows] = await Promise.all([
+  const [expectedSplit, storedRef, pendingRows, mark] = await Promise.all([
     expectedSplitFor(read.parts, deps.repos, read.target), deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target),
-    deps.repos.priceSplitPendingRepo.list(read.parts.run.ticker),
+    deps.repos.priceSplitPendingRepo.list(read.parts.run.ticker), deps.repos.ibDayCancelRepo.get(run.id, read.target),
   ])
   return {
-    ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0,
+    ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0, cancelled: mark !== null,
     splitBlock: splitBlockFor(read.parts, storedRef, read.morning, read.target, deps.now.today),
   }
 }
@@ -160,7 +160,7 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
     const read = await readForPlan(run, deps)
     const [waitingCount, settle, { undelivered }] = await Promise.all([
       deps.repos.ibPendingRepo.countPending(run.id), deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
-      dayDelivery(deps.repos.ibDayLogRepo, run.id, read.target),
+      dayDelivery(deps.repos, run.id, read.target),
     ])
     return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered })
   })

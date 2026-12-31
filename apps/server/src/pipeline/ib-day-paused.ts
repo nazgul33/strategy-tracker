@@ -7,6 +7,7 @@ import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbSplitBlock } from '../domain/ib/split-block'
 import { logPaused, pauseForJump } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
+import { sendHoldMessage } from '../wire/ib-day-cancel'
 import { sendIbOrders } from '../wire/ib-orders'
 import { logStoredDay } from '../wire/ib-stored-send'
 import type { DayDeps } from './day'
@@ -20,7 +21,7 @@ import { notifyDay } from './notify'
  */
 export async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<IbOutcome> {
   const { repos } = deps
-  if (run.status !== 'active' || !(await dayDelivery(repos.ibDayLogRepo, run.id, today)).retry) return 'nothing'
+  if (run.status !== 'active' || !(await dayDelivery(repos, run.id, today)).retry) return 'nothing'
   const lang = langOf(deps.digestLang)
   const fresh = await logStoredDay(run, lang, { repos, ...ibNowOf(deps) }, { undeliveredOnly: true })
   if (fresh === null) return 'nothing'
@@ -37,7 +38,9 @@ export async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): P
 export async function holdForJump(deps: DayDeps, id: number, today: ISODate, block: Extract<IbSplitBlock, { kind: 'jump' }>): Promise<IbOutcome> {
   const held = await pauseForJump(deps.repos, id, today, block)
   if (!held) return 'nothing'
-  await notifyDay(deps, id, renderIbSplitHold(held.view, langOf(deps.digestLang)), 'ib-split')
+  await sendHoldMessage(deps.repos.ibDayLogRepo, held.logged, deps.allowedChatIds.length, async () => ({
+    res: await notifyDay(deps, id, renderIbSplitHold(held.view, langOf(deps.digestLang)), 'ib-split'), saysCancel: false,
+  }))
   return 'paused'
 }
 

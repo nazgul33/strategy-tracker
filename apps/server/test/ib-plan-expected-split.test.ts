@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import type { NyNow } from '../src/domain/ib/order-day'
-import { resendIfChanged } from '../src/domain/ib/resend'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { planView } from '../src/domain/ib/view'
 import { makeFakes } from './http-fakes'
@@ -52,7 +51,7 @@ describe('planView with an expected split', () => {
   })
 })
 
-describe('the plan the run page and the resend read', () => {
+describe('the plan the run page reads', () => {
   test('the run detail is blocked and says which entry; "sent" is none', async () => {
     const s = await setup()
     const detail = await loadIbDetail(await s.run(), s.deps)
@@ -60,18 +59,10 @@ describe('the plan the run page and the resend read', () => {
     expect(detail.sent).toBe('none')
   })
 
-  test('resendIfChanged answers null and writes nothing', async () => {
-    const s = await setup()
-    expect(await resendIfChanged(await s.run(), 'en', s.deps)).toBeNull()
-    expect(s.f.ib.logs).toEqual([])
-  })
-
-  test('once the entry is dismissed both go on', async () => {
+  test('once the entry is dismissed the plan goes on', async () => {
     const s = await setup()
     await s.f.repos.splitCalendarRepo.dismiss(1)
     expect((await loadIbDetail(await s.run(), s.deps)).plan).toMatchObject({ blocked: null, expectedSplit: null })
-    expect(await resendIfChanged(await s.run(), 'en', s.deps)).not.toBeNull()
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
   })
 
   test('a day after the entry\'s own is blocked too: the entry stays until something answers it', async () => {

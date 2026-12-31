@@ -94,6 +94,7 @@ export function buildIbDetail(i: {
   expectedSplit: IbExpectedSplit | null; splitBlock: IbSplitBlock | null; /** `readForPlan`'s; absent: none pending. */ splitPending?: boolean
   /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
   /** `dayDelivery(...).undelivered` of the plan's day; absent: false. */ undelivered?: boolean
+  /** `readForPlan`'s; absent: no cancel mark. */ cancelled?: boolean
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -112,7 +113,7 @@ export function buildIbDetail(i: {
   const a = assumption(parts, cycle)
   const plan = planFor(parts, cycle, i.morning, {
     storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose, expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
-    splitPending: i.splitPending, assumed: { days: a, on: target },
+    splitPending: i.splitPending, cancelled: i.cancelled, assumed: { days: a, on: target },
   })
   return {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate, lastClose, cycle: cycleViewOf(parts, cycle),

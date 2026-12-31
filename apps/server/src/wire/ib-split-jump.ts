@@ -9,6 +9,7 @@ import { splitBlockFor, type IbSplitBlock } from '../domain/ib/split-block'
 import { pauseForJump } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
 import { broadcastNotice } from './broadcast'
+import { sendHoldMessage } from './ib-day-cancel'
 import type { PriceEnv } from './ib-price-today'
 
 type JumpBlock = Extract<IbSplitBlock, { kind: 'jump' }>
@@ -18,8 +19,8 @@ type JumpBlock = Extract<IbSplitBlock, { kind: 'jump' }>
  * price of today, pre-market or regular) is in a split band against the morning's last close and the run holds shares. The merge and books blocks come first
  * (`splitBlockFor`) and a calendar entry that blocks the plan comes before the jump, so a run blocked by either is not held. Under the run
  * lock the run is read and judged; outside it `pauseForJump` pauses it with the evidence and one message goes out (kind `ib-split`),
- * which says to cancel the orders sent today when there are some. Answers the ids held. Never throws; a run that goes wrong is logged
- * and the others go on.
+ * which says to cancel the orders sent today when there are some; that message is then the day's cancel message (`sendHoldMessage`).
+ * Answers the ids held. Never throws; a run that goes wrong is logged and the others go on.
  */
 export async function holdSplitJumps(env: PriceEnv, ticker: string, runs: readonly IbRunRow[]): Promise<number[]> {
   const held: number[] = []
@@ -32,8 +33,11 @@ export async function holdSplitJumps(env: PriceEnv, ticker: string, runs: readon
         const paused = await pauseForJump(env.repos, listed.id, now.today, block)
         if (paused === null) continue
         held.push(listed.id)
-        const sentAt = await sentTime(env, listed.id, now.today)
-        await broadcastNotice(env.notify, listed.id, renderIbSplitHold({ ...paused.view, sentAt }, env.lang), { kind: 'ib-split' })
+        await sendHoldMessage(env.repos.ibDayLogRepo, paused.logged, env.notify.allowedChatIds.length, async () => {
+          const sentAt = await fixedTime(env, listed.id, now.today)
+          const res = await broadcastNotice(env.notify, listed.id, renderIbSplitHold({ ...paused.view, sentAt }, env.lang), { kind: 'ib-split' })
+          return { res, saysCancel: sentAt !== null }
+        })
       } catch (e) {
         console.error('[ib-split-jump] run failed:', { runId: listed.id }, String(e))
       }
@@ -57,9 +61,8 @@ function jumpOf(env: PriceEnv, listed: IbRunRow, now: ReturnType<typeof nyNowOf>
   })
 }
 
-/** The New York time (HH:MM) of the newest `morning` or `resend` row of today, or null when none was sent. */
-async function sentTime(env: PriceEnv, runId: number, today: string): Promise<string | null> {
-  const rows = (await env.repos.ibDayLogRepo.listSent(runId, today)).filter((r) => r.tradeDate === today)
-  const newest = rows.at(-1)
-  return newest === undefined ? null : etTime(new Date(newest.sentAt * 1000))
+/** The New York time (HH:MM) of the newest part fixed for today, or null when none is. */
+async function fixedTime(env: PriceEnv, runId: number, today: string): Promise<string | null> {
+  const rows = await env.repos.ibDayPlanRepo.forDates(runId, [today])
+  return rows.length === 0 ? null : etTime(new Date(Math.max(...rows.map((r) => r.fixedAt)) * 1000))
 }

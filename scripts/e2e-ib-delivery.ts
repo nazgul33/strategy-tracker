@@ -88,7 +88,7 @@ export async function checkIbDelivery(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     // ---- 05:00: Telegram is back
     k.failSends(false)
     const retry = await pass(k, http, '05:00')
-    c.ok(same(retry.counts, { sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 }) && retry.msgs.length === 1 && retry.msgs[0]!.includes(head()) && !retry.msgs[0]!.includes(t('ib-orders-replace', 'en')),
+    c.ok(same(retry.counts, { sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 }) && retry.msgs.length === 1 && retry.msgs[0]!.includes(head()) && !retry.msgs[0]!.includes('These replace the orders sent earlier today.'),
       `05:00: the pass sends the day's orders again, one message with the orders head and no replace line: ${JSON.stringify(retry.counts)}`)
     c.ok(retry.msgs[0] === firstBuy(), `the message is the whole first-buy text of the day, the 04:30 plan unchanged: ${retry.msgs[0]}`)
     const rows = await dayRows(http, id)

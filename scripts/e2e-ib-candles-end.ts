@@ -66,7 +66,7 @@ async function pastDayGains(k: CandlesKit): Promise<void> {
   const after = tpOf(d2)
   const text = run.msgs[0] ?? ''
   c.ok(same(run.counts.gained, { [CN]: [hole] }) && run.msgs.length === 1, `the 04:33 run fills in day 9's afternoon and sends one message: ${JSON.stringify(run.counts.gained)}`)
-  c.ok(text.startsWith(t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: day, cycle: 1 })) && text.includes(t('ib-orders-replace', 'en')), 'it is the orders message, and it says that it replaces the earlier orders')
+  c.ok(text.startsWith(t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: day, cycle: 1 })) && text.includes('These replace the orders sent earlier today.'), 'it is the orders message, and it says that it replaces the earlier orders')
   c.ok(text.includes(t('ib-assumed-day', 'en', { date: hole, close: px(usd('9.00')) })) && text.includes(seenLine(tp, '14:00')), `day 9 is explained with the half hour the take-profit was reached in: ${seenLine(tp, '14:00')}`)
   // the sale counts once: the plan holds exactly what the first plan held less the shares of day 9's take-profit, and the new take-profit is what is left after the quarter
   const left = dBefore.plan.shares - tp.shares
@@ -110,7 +110,7 @@ async function referencePrices(k: CandlesKit): Promise<void> {
   const lines = (run.msgs[0] ?? '').split('\n')
   const ref = await repos.ibRefPriceRepo.get(CN, gained)
   c.ok(same(run.counts.gained, { [CN]: [S(10)] }) && run.msgs.length === 1 && lines[0] === t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: gained, cycle: 1 })
-    && lines[1] === t('ib-orders-replace', 'en') && lines[2] === 'The earlier orders used the last close because no pre-market price was available; these use the pre-market price.'
+    && lines[1] === 'These replace the orders sent earlier today.' && lines[2] === 'The earlier orders used the last close because no pre-market price was available; these use the pre-market price.'
     && run.msgs[0]!.includes(t('ib-ref-premarket', 'en', { price: px(BigInt(cents) * 100n) })) && !run.msgs[0]!.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.'),
   `the 04:33 run stores the 04:00 candle (${px(BigInt(cents) * 100n)}) as the reference and sends one message that replaces the provisional orders`)
   const sent = await k.sentRows(gained)

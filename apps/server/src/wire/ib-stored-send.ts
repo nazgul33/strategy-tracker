@@ -52,7 +52,7 @@ export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbPlanDeps, opts: 
     const rows = await repos.ibDayPlanRepo.full(run.id, day)
     if (rows.length === 0) return null
     if (opts.undeliveredOnly === true) {
-      if (!(await dayDelivery(repos.ibDayLogRepo, run.id, day)).retry) return null
+      if (!(await dayDelivery(repos, run.id, day)).retry) return null
       if ((await repos.priceSplitPendingRepo.list(current.ticker)).length > 0 || (await expectedSplitNow(current, repos, day)) !== null) return null
     }
     const stored = storedDay(rows, await repos.ibCycleRepo.listForRun(run.id))

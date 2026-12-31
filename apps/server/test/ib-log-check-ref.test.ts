@@ -3,7 +3,8 @@ import { loadIbParts } from '../src/domain/ib/load'
 import { checkLog } from '../src/domain/ib/log-check'
 import type { IbDayLogRow } from '../src/domain/ib/repo-types'
 import { nyNowOf } from '../src/domain/ib/order-day'
-import { resendIfChanged } from '../src/domain/ib/resend'
+import { orderDayPlan } from '../src/domain/ib/day-change'
+import { logRow } from '../src/domain/ib/day-log'
 import { IB_TODAY } from './ib-day-fixture'
 import { ibSetup, newIbRun, seedClose } from './ib-http-fixture'
 import { premarketSetup, sentOnLastClose } from './ib-premarket-fixture'
@@ -22,8 +23,8 @@ describe('the log check judges a row by the reference it was sent with', () => {
     await sentOnLastClose(s, s.runId)
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
     s.at('05:00')
-    const changed = await resendIfChanged((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
-    changed!.turn.done()
+    const { cycle, plan } = await orderDayPlan((await s.f.repos.ibRunRepo.get(s.runId))!, { repos: s.f.repos, now: nyNowOf(s.deps) })
+    await s.f.repos.ibDayLogRepo.insert(logRow('resend', s.runId, cycle.seq, plan))
     expect(s.kinds()).toEqual(['morning', 'resend'])
     expect(s.f.ib.refs).toHaveLength(1)
     const [morning, resend] = s.f.ib.logs

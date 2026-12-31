@@ -1,6 +1,6 @@
 # IB: The reference price of a day
 Scope: the day's reference price (`storeReference`), who stores it, what follows a store (the jump hold and the fraction notice) and a day with no price.
-Read with: [The 04:30 job](morning.md), [Telegram](telegram.md#the-replacement-line-and-the-reference-line), [Log](day-log.md), [Split holds](split-holds.md), [Expected splits](split-expected.md).
+Read with: [The 04:30 job](morning.md), [Telegram](telegram.md#the-reference-line), [Log](day-log.md), [Split holds](split-holds.md), [Expected splits](split-expected.md).
 Main code: `apps/server/src/domain/ib/reference-price.ts`, `apps/server/src/wire/ib-price-today.ts`
 
 ## The reference price of a day: storeReference
@@ -15,7 +15,7 @@ The row keeps the `source`, `premarket` for a price of the pre-market and `regul
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 1)
 
 ## No price of today, no plan
-A day with no stored reference has no orders: `planView` answers `blocked: 'no-price'`, the last thing it looks at (after `no-close`, so a missing close is named first). Such a plan has no orders, `ref: null` and `buyAmountCents` 0, and keeps the books and the star price, which does not depend on the reference. Nothing sends it or logs it as sent: a pass skips the day ([skipped days](morning.md#skipped-days-waits-and-the-replan)), the waiting orders' sender sends nothing, "Resend" answers 409 and `resendIfChanged` answers null. So an evening view, whose order day is the next trading day, is `no-price`. A ticker whose candles are stopped has no candle of the day: it has no orders until a price is stored from the provider by [one of the storing paths](#who-stores-the-reference-and-readings-that-never-store). The pass that finds a price sends the orders and lifts the day hold.
+A day with no stored reference has no orders: `planView` answers `blocked: 'no-price'`, the last thing it looks at (after `no-close`, so a missing close is named first). Such a plan has no orders, `ref: null` and `buyAmountCents` 0, and keeps the books and the star price, which does not depend on the reference. Nothing sends it or logs it as sent: a pass skips the day ([skipped days](morning.md#skipped-days-waits-and-the-replan)), the waiting orders' sender sends nothing, "Resend" answers 409. So an evening view, whose order day is the next trading day, is `no-price`. A ticker whose candles are stopped has no candle of the day: it has no orders until a price is stored from the provider by [one of the storing paths](#who-stores-the-reference-and-readings-that-never-store). The pass that finds a price sends the orders and lifts the day hold.
 
 `blockedNow` (whether "now or next trading day" means anything for a run) counts `no-price` as not blocked: it plans with no price on purpose.
 

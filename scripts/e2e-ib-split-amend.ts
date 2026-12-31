@@ -92,7 +92,7 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
     const amended = msgs.filter((m) => m.startsWith(t('split-amended-head', 'en', { ticker: SA, num: 3, den: 1, date: A(2), oldNum: 2, oldDen: 1 })))
     const replaced = msgs.filter((m) => m.includes(head(A(2))))
     c.ok(msgs.length === 2 && amended.length === 1 && amended[0]!.includes(t('split-amended-ib', 'en', { num: 3, den: 1, list })), `exactly one notice names the corrected ratio and the run: ${JSON.stringify(msgs)}`)
-    c.ok(replaced.length === 1 && replaced[0]!.includes(t('ib-orders-replace', 'en')) && /\b225\b/.test(replaced[0]!) && msgs[0] === amended[0], 'then exactly one orders message with the replace line, on 300 shares (the take-profit row sells 225)')
+    c.ok(replaced.length === 1 && replaced[0]!.includes('These replace the orders sent earlier today.') && /\b225\b/.test(replaced[0]!) && msgs[0] === amended[0], 'then exactly one orders message with the replace line, on 300 shares (the take-profit row sells 225)')
     const amendedPage = await k.detail()
     c.ok(amendedPage.books.shares === 300 && amendedPage.sent === 'same' && same(await dayRows(k, A(2)), ['morning', 'resend']), 'the run page holds 300 shares as sent, and the day has one resend row more')
     const stored = (await http.repos.priceSplitRepo.listForTicker(SA)).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`)
@@ -105,7 +105,7 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
     // ---- day 3: the day's orders, and nothing of the amendment
     await k.settle(A(2))
     const day3 = await morning(k, http, A(3))
-    c.ok(day3.counts.sent === 1 && day3.msgs.length === 1 && day3.msgs[0]!.includes(head(A(3))) && !day3.msgs[0]!.includes(t('ib-orders-replace', 'en')) && same(await dayRows(k, A(2)), ['morning', 'resend']),
+    c.ok(day3.counts.sent === 1 && day3.msgs.length === 1 && day3.msgs[0]!.includes(head(A(3))) && !day3.msgs[0]!.includes('These replace the orders sent earlier today.') && same(await dayRows(k, A(2)), ['morning', 'resend']),
       `day 3: the 04:30 pass sends the day's orders only, and day 2 has no row more: ${JSON.stringify(day3.counts)}`)
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'closed' })).status === 200, `the run of ${SA} is closed`)
   } finally {

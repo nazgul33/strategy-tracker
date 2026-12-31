@@ -80,7 +80,7 @@ async function resendDuringTheDay(k: CandlesKit): Promise<{ price: bigint; share
   const second = tpOf(d2)
   c.ok(edit.status === 201 && body.resent === true && second.price > first.price && second.shares === first.shares, `PUT /assumed/${S(5)} -> resent: the take-profit goes from ${px(first.price)} to ${px(second.price)}, same shares`)
   const web = k.web(webBefore)
-  c.ok(web.length === 1 && web[0]!.includes(t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: day, cycle: 1 })) && web[0]!.includes(t('ib-orders-replace', 'en'))
+  c.ok(web.length === 1 && web[0]!.includes(t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: day, cycle: 1 })) && web[0]!.includes('These replace the orders sent earlier today.')
     && web[0]!.includes(row('sell', 'limit', 'take-profit', second.shares, second.price)) && !web[0]!.includes(row('sell', 'limit', 'take-profit', first.shares, first.price)),
   'one message: the orders replace the earlier ones, with the new take-profit and not the old')
   c.ok(web[0]!.split('\n')[2] === `Today's take-profit (${first.shares} @ ${px(first.price)}) is already assumed filled: the price was reached in the half hour from 10:00 New York (regular session). Place the take-profit below only if that order did not fill.`,

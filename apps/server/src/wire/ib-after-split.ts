@@ -6,8 +6,7 @@ import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { releaseExplainedHold } from '../domain/ib/split-hold'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
-import type { RecordedContext } from '../market/splits'
-import { resendAfterAmendment } from './ib-after-split-amend'
+import { cancelForSplit } from './ib-day-cancel'
 import { sendWaitingOrders, type IbWaitingSendDeps } from './ib-waiting-send'
 
 export type IbAfterSplitDeps = IbWaitingSendDeps
@@ -50,34 +49,27 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
 
 /**
  * After a split is recorded: with the split's day (`effectiveOn`) it first releases the runs held for a split it explains
- * (`releaseExplainedHolds`); those whose hold was raised today and that have no sent row today join the runs sent next. Then
+ * (`releaseExplainedHolds`); those whose hold was raised today and that have no sent row today join the runs sent next. Then the runs whose
+ * orders for today the books no longer give have their day cancelled (`cancelForSplit`), an amended ratio included. Then
  * `sendWaitingOrders` sends every active run on the ticker that a morning skipped today (any reason) and
  * that the record leaves unblocked, the plan showing the recorded split as assumed; a second record sends nothing. Never rejects.
  * It runs for every record (`onRecorded`), quiet records included, whether or not the notice is sent. A split recorded alone
- * (`ctx.alone`: no stored price before it, nothing replaced or amended) runs it too, with no notice, so that a run a morning skipped
+ * (no stored price before it, nothing replaced or amended) runs it too, with no notice, so that a run a morning skipped
  * for its split is sent at once.
- * For an amendment (`ctx.amendedFrom`) it ends with `resendAfterAmendment`, whatever came of the sends above: the runs it did not send
- * above that assumed the old ratio get their changed orders again.
  */
 export function makeIbAfterSplit(
   deps: IbAfterSplitDeps,
-): (split: Pick<NewPriceSplit, 'ticker'> & { effectiveOn?: ISODate }, ctx?: Pick<RecordedContext, 'amendedFrom'>) => Promise<void> {
-  /** Releases the runs the record explains, then sends every run it unblocks; answers the ids sent. */
-  async function sendWaiting(split: Pick<NewPriceSplit, 'ticker'> & { effectiveOn?: ISODate }): Promise<Set<number>> {
-    // First, so that a run released here is planned and sent below as the runs that waited for an expected split are; a record with no day releases nothing.
-    const released = split.effectiveOn === undefined ? [] : await releaseExplainedHolds(deps, { ticker: split.ticker, effectiveOn: split.effectiveOn }, nyNowOf(deps).today)
-    return sendWaitingOrders(deps, split.ticker, released, 'a recorded split')
-  }
-
-  return async (split, ctx) => {
-    let sent = new Set<number>()
+): (split: Pick<NewPriceSplit, 'ticker'> & { effectiveOn?: ISODate }) => Promise<void> {
+  return async (split) => {
     try {
-      sent = await sendWaiting(split)
+      const { effectiveOn } = split
+      // First, so that a run released here is cancelled, or planned and sent, as the others are; a record with no day releases and cancels nothing.
+      const released = effectiveOn === undefined ? [] : await releaseExplainedHolds(deps, { ticker: split.ticker, effectiveOn }, nyNowOf(deps).today)
+      if (effectiveOn !== undefined) await cancelForSplit(deps, { ticker: split.ticker, effectiveOn }, 'a recorded split')
+      await sendWaitingOrders(deps, split.ticker, released, 'a recorded split')
     } catch (e) {
       console.error('ib orders after a recorded split failed:', normTicker(split.ticker), String(e))
     }
-    // After the step's own sends, whatever came of them: a corrected ratio changes the orders of the runs that assumed the old one.
-    if (ctx?.amendedFrom && split.effectiveOn !== undefined) await resendAfterAmendment(deps, { ticker: split.ticker, effectiveOn: split.effectiveOn }, sent)
   }
 }
 

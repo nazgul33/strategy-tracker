@@ -26,6 +26,7 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * come before the plan's own, which a blocked plan does not have. `assumedDays`, `notCountedYet` and `early` are required (a caller that has none passes none, on purpose); the other two are optional.
  * `expectedSplit` is `expectedSplitFor`'s, required for the same reason: a plan read back as it was logged passes none. With one, a plan
  * that is not `paused` is `split-expected` and has no orders, whatever the closes and the cycle say.
+ * `cancelled` (default false): the plan's day has a cancel mark; a plan that is not `paused` is then `cancelled`, with no orders, before all else.
  * `splitPending` is `readForPlan`'s (default false: a caller that does not read the pending splits): while set, a plan that is not `paused`
  * is `split-pending`, read with no last close (the stored closes are on the old basis) and no orders, whatever the calendar and the books say.
  * `splitBlock` is `splitBlockFor`'s, required for the same reason (a caller that has none passes null on purpose): a plan that is neither
@@ -38,7 +39,7 @@ export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean; waitingClose?: ISODate | null
   assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[]; expectedSplit: IbExpectedSplit | null
   /** `assumedForPlan`'s; absent: null and false. */ closePendingDay?: IbAssumedDayView | null; takeProfitBooked?: boolean
-  splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]; splitPending?: boolean; lastCloseStands?: true
+  splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]; splitPending?: boolean; cancelled?: boolean; lastCloseStands?: true
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = i.splitPending === true ? null : m.lastClose
@@ -54,6 +55,7 @@ export function planView(i: {
     reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10, reverseOnPrice: m.reverseOnPrice,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
+  if (i.cancelled === true) return { ...base, blocked: 'cancelled' }
   if (i.splitPending === true) return { ...base, blocked: 'split-pending' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
   if (i.splitBlock !== null) return { ...base, blocked: `split-${i.splitBlock.kind}` }
@@ -84,6 +86,7 @@ export interface IbPlanSite {
   expectedSplit: IbExpectedSplit | null
   splitBlock: IbSplitBlock | null
   splitPending?: boolean
+  cancelled?: boolean
   lastCloseStands?: true
   assumed: { days: IbAssumption; on: ISODate } | null
 }

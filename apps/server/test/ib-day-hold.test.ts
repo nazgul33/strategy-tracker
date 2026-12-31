@@ -4,7 +4,6 @@ import { ensureCycle } from '../src/domain/ib/cycles'
 import { loadIbParts } from '../src/domain/ib/load'
 import { checkLog } from '../src/domain/ib/log-check'
 import { orderDayPlan } from '../src/domain/ib/day-change'
-import { resendIfChanged } from '../src/domain/ib/resend'
 import { sliceOf } from '../src/domain/ib/slice'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
@@ -29,7 +28,7 @@ const runOf = async (s: Setup) => (await s.f.repos.ibRunRepo.get(s.runId))!
 const at = (s: Setup, today: string, time: string) => ({ repos: s.f.repos, now: nyNow(today, time) })
 
 describe('the day hold of the order day', () => {
-  test('the day hold is left out of the order day\'s plan: the page, "Resend" and resendIfChanged see the real plan', async () => {
+  test('the day hold is left out of the order day\'s plan: the page sees the real plan', async () => {
     const s = await runWithReference()
     await s.f.repos.ibHoldRepo.insert(dayHold(s.runId))
     const deps = at(s, IB_TODAY, '10:00')
@@ -37,9 +36,6 @@ describe('the day hold of the order day', () => {
     const read = await orderDayPlan(await runOf(s), deps)
     expect(read.plan.blocked).toBeNull()
     expect(read.plan.orders.length).toBeGreaterThan(0)
-
-    expect(await resendIfChanged(await runOf(s), 'en', deps)).not.toBeNull()
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
   })
 
   test('the day hold counts from the next trading day: the replay of 2026-12-09 reads 2026-12-08 held', async () => {
@@ -112,30 +108,5 @@ describe('the day hold of the order day', () => {
     } finally {
       restore()
     }
-  })
-})
-
-describe('changed orders on a split-pending day (the controller\'s ruling F1)', () => {
-  const pending = (ticker: string) => ({ ticker, effectiveOn: IB_PREV, numerator: 2, denominator: 1, quiet: false })
-
-  test('nothing is logged or sent while a split of the ticker is pending; it is, once the split is recorded', async () => {
-    const s = await runWithReference()
-    await s.f.repos.ibHoldRepo.insert(dayHold(s.runId))
-    await s.f.repos.priceSplitPendingRepo.put([pending(s.ticker)])
-    const deps = at(s, IB_TODAY, '10:00')
-
-    expect(await resendIfChanged(await runOf(s), 'en', deps)).toBeNull()
-    expect(s.f.ib.logs).toEqual([])
-    expect(s.f.ib.holds).toHaveLength(1)
-
-    await s.f.repos.priceSplitPendingRepo.remove(s.ticker, [IB_PREV])
-    expect(await resendIfChanged(await runOf(s), 'en', deps)).not.toBeNull()
-    expect(s.f.ib.holds).toEqual([])
-  })
-
-  test('a pending split of another ticker does not block', async () => {
-    const s = await runWithReference()
-    await s.f.repos.priceSplitPendingRepo.put([pending('OTHR')])
-    expect(await resendIfChanged(await runOf(s), 'en', at(s, IB_TODAY, '10:00'))).not.toBeNull()
   })
 })
