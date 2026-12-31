@@ -9,6 +9,11 @@ function todayLine(v: IbStatusView, lang: Lang): string {
   return v.t === null ? t('ib-today-no-t', lang, { mode }) : t('ib-today', lang, { mode, t: v.t })
 }
 
+/** The `/orders` block of a day whose orders are void. */
+export function renderIbOrdersCancelled(v: { runId: number; ticker: string; date: string; cause: 'split' | 'pause' }, lang: Lang): string {
+  return [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t(`ib-orders-cancelled-${v.cause}`, lang, { date: v.date })].join('\n')
+}
+
 export function renderIbStatus(v: IbStatusView, lang: Lang): string {
   const lines = [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker })]
   if (v.paused !== null) lines.push(t(v.paused === 'split' ? 'ib-status-held' : 'ib-status-paused', lang))

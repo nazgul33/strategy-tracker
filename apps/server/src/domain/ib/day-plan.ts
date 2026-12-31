@@ -1,9 +1,9 @@
 import type { ISODate } from '@st/core'
 import { isTakeProfitLimit, type IbOrder } from '@st/strategies/infinite-buying'
 import { orderDto, sameOrders } from './order-wire'
-import type { IbDayPartRow, IbPlanPartName, IbPlanPrice, IbRepos } from './repo-types'
+import type { IbDayCancelRow, IbDayPartRow, IbPlanPartName, IbPlanPrice, IbRepos } from './repo-types'
 import { ordersOf } from './sent-orders'
-import type { IbPlanView } from './view'
+import type { IbFixedDay, IbPlanView } from './view-types'
 
 /** An order of the day's `limit` part: the resting limit take-profit. Every other order waits for the close (`close`). */
 export const isLimitPart = (o: IbOrder): boolean => isTakeProfitLimit(o)
@@ -76,4 +76,23 @@ export const looksFinished = (day: Pick<IbStoredDay, 'cycleSeq'>, plan: Pick<IbP
 export function differsFrom(day: IbStoredDay, plan: Pick<IbPlanView, 'blocked' | 'orders'>, cycleSeq: number): IbPlanPartName[] {
   if (looksFinished(day, plan, cycleSeq)) return PARTS.filter((name) => day[name] !== null)
   return plan.blocked === null ? dayAgainst(day, plan.orders) : []
+}
+
+/**
+ * The day's stored parts and cancel mark as the run page carries them; null with neither. `against`: the plan the parts are held against
+ * (`differsFrom`), null for a run that is not active; a cancelled day is held against none.
+ */
+export function fixedDayOf(
+  rows: readonly IbDayPartRow[], cancel: IbDayCancelRow | null, day: ISODate,
+  against: { plan: Pick<IbPlanView, 'blocked' | 'orders'>; cycleSeq: number } | null,
+): IbFixedDay | null {
+  const own = rows.filter((r) => r.tradeDate === day)
+  if (own.length === 0 && cancel === null) return null
+  const parts = PARTS.flatMap((part) => {
+    const stored = partOf(own.find((r) => r.part === part))
+    return stored === null ? [] : [{ part, ...stored }]
+  })
+  const [stored] = storedDaysOf(own)
+  const differs = cancel !== null || against === null || stored === undefined ? [] : differsFrom(stored, against.plan, against.cycleSeq)
+  return { date: day, parts, differs, cancelled: cancel?.by ?? null }
 }

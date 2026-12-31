@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { activeRun, makeCapture } from './wire-capture-fakes'
 import { IB_NO_LOG, MORNING, buy, seedIb, sellMarket, type Harness } from './wire-ib-status-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { ibStatusBlocks } from '../src/wire/ib-status'
+import { IB_TODAY as PLAN_DAY } from './ib-day-fixture'
+import { fixedDay, insertLogRow } from './ib-plan-fixture'
 
 const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional' | 'skipped', state: object, orders: object[], tradeDate = '2026-11-10') =>
   insertLogRow(h.repos, { runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
@@ -37,12 +39,11 @@ describe('IB blocks in /status', () => {
     expect(h.sent[0]!.text).toBe(plain.sent[0]!.text + '\n\n' + IB_TODAY)
   })
 
-  test('the newest morning or resend row of today decides the day; other kinds and other days do not', async () => {
+  test('today\'s stored parts decide the day; a later log row and another day do not', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
-    await logRow(h, id, 'morning', { kind: 'first-half', reverseDay: 0, t: '4.000' }, [])
-    await logRow(h, id, 'resend', { kind: 'reverse', reverseDay: 3, t: '7.500' }, [])
-    await logRow(h, id, 'provisional', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [])
+    await logRow(h, id, 'morning', { kind: 'reverse', reverseDay: 3, t: '7.500' }, [])
+    await logRow(h, id, 'resend', { kind: 'first-half', reverseDay: 0, t: '4.000' }, [])
     await logRow(h, id, 'morning', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [], '2026-11-09')
     // Yesterday is settled, so the day line is all this test reads.
     await h.repos.ibSettledDayRepo.mark(id, '2026-11-09', 'manual')
@@ -139,6 +140,23 @@ describe('IB blocks in /status', () => {
       ['ib read could not open the next cycle:', { runId: bad }, 'Error: db down'],
       ['ib status block failed:', { runId: bad }, 'Error: db down'],
     ])
+  })
+})
+
+describe('/status reads the stored day plan', () => {
+  test('T and the mode come from today\'s stored part, and an unreadable one is no error', async () => {
+    const { f } = await fixedDay()
+    expect((await ibStatusBlocks(f.repos, 'en', PLAN_DAY, PLAN_DAY))[0]).toContain('T: 1.000')
+    f.ib.plans.forEach((p) => { p.stateJson = '{' })
+    const errors = captureErrors()
+    try {
+      const blocks = await ibStatusBlocks(f.repos, 'en', PLAN_DAY, PLAN_DAY)
+      expect(blocks).toHaveLength(1)
+      expect(blocks[0]).toContain('No orders were logged today.')
+    } finally {
+      errors.restore()
+    }
+    expect(errors.calls).toEqual([])
   })
 })
 

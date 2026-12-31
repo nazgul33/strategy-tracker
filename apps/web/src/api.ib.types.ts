@@ -1,6 +1,8 @@
 // Wire shapes of the IB routes (apps/server/src/domain/ib/{view,day-log,log-check}.ts; the fills, corrections and input bodies are in api.ib.entries.types.ts).
 // Cents are integers, prices are myriadth strings, T is the engine's 3-decimal text.
 import type { IbAssumedDayDto, IbEarlyDto } from './api.ib.assumed.types';
+import type { IbFixedDayDto } from './api.ib.fixed.types';
+export type { IbFixedDayDto, IbFixedPartDto } from './api.ib.fixed.types';
 import type { IbLastSettleDto } from './api.ib.settle.types';
 import type { IbSplitBlockDto, IbSplitMismatchDto } from './api.ib.split.types';
 import type { RunStatus } from './api.types';
@@ -251,6 +253,8 @@ export interface IbRunDetailDto {
   waitingCount: number;
   /** The orders of the order day against the ones sent that day: none sent, the same, or others. */
   sent: 'none' | 'same' | 'differs';
+  /** null: no part is fixed for the plan's day and it has no cancel mark. */
+  fixed: IbFixedDayDto | null;
   warnDays: { date: string; assumedFills: number | null }[];
   /** The latest cycle has no buy yet, so a cash adjustment is accepted. */
   cashAdjustable: boolean;

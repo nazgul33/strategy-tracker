@@ -3,7 +3,11 @@ import type { DayBar } from '../src/domain/repo-types'
 import { nyAt } from './ib-candles-fixture'
 import { makeCapture } from './wire-capture-fakes'
 import { MORNING, TODAY, buy, seedIb, sellMarket, type Harness } from './wire-ib-status-fixture'
-import { insertLogRow } from './ib-plan-fixture'
+import { t } from '@st/telegram/i18n'
+import { setIbStatus } from '../src/domain/ib/runs'
+import { ibOrdersBlocks, ibStatusBlocks } from '../src/wire/ib-status'
+import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
+import { fixedDay, holdingDay, insertLimitOnly, insertLogRow } from './ib-plan-fixture'
 
 type Kind = 'morning' | 'resend' | 'provisional'
 
@@ -34,19 +38,16 @@ function candle(h: Harness, hhmm: string, high: bigint): void {
 }
 
 describe('/orders lists the order day', () => {
-  test('after 16:00 /orders lists tomorrow\'s evening resend row', async () => {
+  test('after 16:00 /orders lists tomorrow\'s stored parts', async () => {
     const h = makeCapture({ runs: [], now: EVENING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', [sellMarket], TODAY)
-    // Inserted as it is: `logRow` writes the first sent row of a day as a `morning` row.
-    await h.repos.ibDayLogRepo.insert({
-      runId: id, tradeDate: TOMORROW, kind: 'resend', stateJson: JSON.stringify({ cycleSeq: 1, kind: 'second-half' }), ordersJson: JSON.stringify([buy]), explainJson: '[]', engineVersion: 1,
-    })
+    await logRow(h, id, 'resend', [buy], TOMORROW)
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TOMORROW}:\n${BUY_LINE}`)
   })
 
-  test('the newest morning or resend row of the day wins: an old provisional row after it is not listed', async () => {
+  test('the stored parts are listed: a later log row of the day is not', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', [sellMarket], TODAY)
@@ -188,4 +189,51 @@ describe('/orders says what today\'s take-profit is', () => {
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}`)
   })
+})
+
+const NEXT = '2026-12-09'
+const linesOf = (block: string) => block.split('\n').slice(2)
+
+describe('/orders reads the stored day plan', () => {
+  test('the union of the parts of the order day, else of today', async () => {
+    const whole = await fixedDay()
+    expect(linesOf((await ibOrdersBlocks(whole.f.repos, 'en', IB_TODAY, IB_TODAY))[0]!)).toHaveLength(8)
+
+    const limitOnly = await holdingDay()
+    const takeProfit = { side: 'sell' as const, type: 'limit' as const, kind: 'take-profit' as const, price: 115_000n, shares: 8, remarks: [] }
+    await insertLimitOnly(limitOnly.f.repos, { runId: limitOnly.runId, tradeDate: IB_TODAY, limit: [takeProfit] })
+    expect(linesOf((await ibOrdersBlocks(limitOnly.f.repos, 'en', IB_TODAY, IB_TODAY))[0]!)).toHaveLength(1)
+
+    const closed = await fixedDay()
+    closed.at('16:05')
+    expect(linesOf((await ibOrdersBlocks(closed.f.repos, 'en', IB_TODAY, NEXT))[0]!)).toHaveLength(8)
+  })
+
+  test('the stored orders are listed although the books moved', async () => {
+    const { f, runId } = await fixedDay()
+    await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)
+    const [block] = await ibOrdersBlocks(f.repos, 'en', IB_TODAY, IB_TODAY)
+    expect(block).toContain('Sell 8 sh @ $11.50')
+  })
+
+  for (const orderDate of [IB_TODAY, NEXT]) {
+    test(`a day cancelled by a split shows the line and no order (order day ${orderDate})`, async () => {
+      const { f, runId } = await fixedDay()
+      await f.repos.ibDayCancelRepo.put(runId, IB_TODAY, { cause: 'split', splitOn: IB_TODAY })
+      expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, orderDate)).toEqual([
+        `IB run #${runId} TQQQ\n${t('ib-orders-cancelled-split', 'en', { date: IB_TODAY })}`,
+      ])
+      expect((await ibStatusBlocks(f.repos, 'en', IB_TODAY, orderDate))[0]).not.toContain('11.50')
+    })
+
+    test(`a day cancelled by the owner's pause shows the line, paused and resumed (order day ${orderDate})`, async () => {
+      const { f, run, runId, plans } = await fixedDay()
+      const line = () => [`IB run #${runId} TQQQ\n${t('ib-orders-cancelled-pause', 'en', { date: IB_TODAY })}`]
+      await setIbStatus(run, 'paused', plans)
+      expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, orderDate)).toEqual(line())
+      expect((await ibStatusBlocks(f.repos, 'en', IB_TODAY, orderDate))[0]).not.toContain('11.50')
+      await setIbStatus(run, 'active', plans)
+      expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, orderDate)).toEqual(line())
+    })
+  }
 })

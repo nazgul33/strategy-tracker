@@ -5,7 +5,7 @@ import type {
 import type { RunStatus } from '../repo-types'
 import type { IbAssumedDayView, IbEarlyView } from './assumed-views'
 import type { IbExpectedSplit } from './expected-split'
-import type { IbSplitTrigger } from './repo-types'
+import type { IbCancelBy, IbPlanPartName, IbPlanPrice, IbSplitTrigger } from './repo-types'
 import type { IbReverseView } from './reverse-view'
 import type { IbLastSettleView } from './settle-undo'
 import type { IbSplitBlock } from './split-block'
@@ -69,6 +69,16 @@ export interface IbSplitHoldView {
   /** The day a split would take effect for the hold (`holdSplitOn`); null for none. */
   splitOn: ISODate | null
 }
+export interface IbFixedPart {
+  part: IbPlanPartName
+  /** null: the stored orders cannot be read. */
+  orders: IbOrder[] | null
+  price: IbPlanPrice | null
+  /** Epoch seconds. */
+  fixedAt: number
+}
+/** What is fixed for the plan's day. `differs`: the parts `differsFrom` names, empty for a cancelled day and for a run that is not active. */
+export interface IbFixedDay { date: ISODate; parts: IbFixedPart[]; differs: IbPlanPartName[]; cancelled: IbCancelBy | null }
 export interface IbRunDetail {
   run: IbRunView; today: ISODate; /** The New York time of the read, 'HH:MM'. */ nowTime: string; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
   cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
@@ -76,8 +86,13 @@ export interface IbRunDetail {
   pendingCount: number
   /** The run's waiting screenshot rows. */
   waitingCount: number
-  /** How the stored orders of the plan's day stand to the plan's orders (`sentAgainst`): no plan stored (a cancelled day has none), the same, or not the same. */
+  /**
+   * How the stored orders of the plan's day stand to the plan's orders: no plan stored (a cancelled day has none), the same, or not the same.
+   * `differs` whenever `fixed.differs` names a part, else `sentAgainst`'s answer.
+   */
   sent: 'none' | 'same' | 'differs'
+  /** `fixedDayOf`'s for the plan's day: null when no part is fixed and the day has no cancel mark. */
+  fixed: IbFixedDay | null
   /** `warnDays`': the days a typed fill would settle. */
   warnDays: { date: ISODate; assumedFills: number | null }[]
   /** `settledByFills`': the days that would be assumed days but for their booked fills, with those fills' ids. */

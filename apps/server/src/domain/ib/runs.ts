@@ -50,7 +50,7 @@ export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
     deps.repos.priceSplitPendingRepo.list(read.parts.run.ticker), deps.repos.ibDayCancelRepo.get(run.id, read.target),
   ])
   return {
-    ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0, cancelled: mark !== null,
+    ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0, cancelled: mark !== null, mark,
     splitBlock: splitBlockFor(read.parts, storedRef, read.morning, read.target, deps.now.today),
   }
 }
@@ -59,11 +59,11 @@ export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
 export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDetail> {
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
-    const [waitingCount, settle, { undelivered }] = await Promise.all([
+    const [waitingCount, settle, { undelivered }, rows] = await Promise.all([
       deps.repos.ibPendingRepo.countPending(run.id), deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
-      dayDelivery(deps.repos, run.id, read.target),
+      dayDelivery(deps.repos, run.id, read.target), deps.repos.ibDayPlanRepo.forDates(run.id, [read.target]),
     ])
-    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered })
+    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark } })
   })
 }
 

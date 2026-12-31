@@ -12,7 +12,7 @@ export { formatPct } from './ib-format'
 export type { IbOrderLine, IbOrdersEarly, IbOrdersView, IbSplitMismatchLine, IbSplitHoldView, IbSplitHoldSent, IbStatusView } from './ib-views'
 export { renderIbSplitHold, renderIbSkipped, renderIbWaiting, renderIbUnsentFinal } from './ib-skipped'
 export type { IbSkipReason, IbExpectedSplitLine, IbSplitBlockLine } from './ib-skipped'
-export { renderIbStatus, renderIbPausedDay } from './ib-status'
+export { renderIbStatus, renderIbPausedDay, renderIbOrdersCancelled } from './ib-status'
 
 const orderLines = (orders: IbOrderLine[], lang: Lang): string[] => (orders.length ? orders.map((o) => orderLine(o, lang)) : [t('ib-no-orders', lang)])
 

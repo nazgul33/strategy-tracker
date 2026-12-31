@@ -163,6 +163,7 @@ export const IB_DETAIL: IbRunDetailDto = {
   pendingCount: 0,
   waitingCount: 0,
   sent: 'same',
+  fixed: null,
   warnDays: [],
   cashAdjustable: true,
   settledByFills: [],
