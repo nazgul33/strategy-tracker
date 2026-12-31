@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { fetchPreMarketPrice } from '@st/market-data';
+import { fetchPriceOfToday } from '@st/market-data';
 import { readFileSync } from 'node:fs';
 
 const fixture: any = JSON.parse(readFileSync(new URL('./fixtures/chart-1m-prepost.json', import.meta.url), 'utf8'));
 
 // The fixture is a TQQQ one-minute recording of 2026-11-27: bar i is stamped 04:00 + i minutes New York.
 const DATE = '2026-11-27';
-const BAR_0430 = 30;
 
 function clone(): any {
   return JSON.parse(JSON.stringify(fixture));
@@ -31,26 +30,33 @@ function bars(times: Array<[number, number, number | null]>) {
   };
 }
 
-describe('fetchPreMarketPrice', () => {
-  test('the fixture answers the close of the bar stamped 04:30', async () => {
-    expect(fixture.chart.result[0].indicators.quote[0].close[BAR_0430]).toBe(49.02);
-    expect(await fetchPreMarketPrice('TQQQ', DATE, answer(fixture) as any)).toBe(490200n);
+const at = (h: number, m: number) => Math.floor(Date.UTC(2026, 10, 27, h + 5, m) / 1000);
+
+describe('fetchPriceOfToday', () => {
+  test('the newest pre-market minute of the day answers, whatever its hour', async () => {
+    const json = bars([[4, 10, 49], [7, 41, 49.5], [8, 2, 49.75]]);
+    expect(await fetchPriceOfToday('TQQQ', DATE, answer(json) as any)).toEqual({ price: 497_500n, at: at(8, 2), session: 'pre' });
   });
 
-  test('in summer the bar stamped 04:30 New York is the one at 08:30 UTC', async () => {
+  test('a minute from 09:30 on is a regular-session price', async () => {
+    const json = bars([[9, 29, 49], [9, 30, 50]]);
+    expect(await fetchPriceOfToday('TQQQ', DATE, answer(json) as any)).toEqual({ price: 500_000n, at: at(9, 30), session: 'regular' });
+  });
+
+  test('a minute before 04:00, from 16:00 on or of another day is no price of today', async () => {
+    expect(await fetchPriceOfToday('TQQQ', DATE, answer(bars([[3, 59, 49], [16, 0, 50]])) as any)).toBeNull();
+    expect(await fetchPriceOfToday('TQQQ', '2026-11-30', answer(bars([[8, 0, 49]])) as any)).toBeNull();
+  });
+
+  test('a null, zero or unreadable close is passed over for the minute before it', async () => {
+    expect(await fetchPriceOfToday('TQQQ', DATE, answer(bars([[8, 0, 49], [8, 1, null], [8, 2, 0]])) as any)).toEqual({ price: 490_000n, at: at(8, 0), session: 'pre' });
+  });
+
+  test('in summer the bar stamped 08:30 UTC is a pre-market one', async () => {
     // 2027-07-15 is EDT (UTC-4): a bar stamped h:m New York is h + 4 UTC.
-    const summer = {
-      chart: {
-        error: null,
-        result: [
-          {
-            timestamp: [[4, 29], [4, 30], [4, 31]].map(([h, m]) => Date.UTC(2027, 6, 15, h! + 4, m!) / 1000),
-            indicators: { quote: [{ close: [48, 49.02, 50] }] },
-          },
-        ],
-      },
-    };
-    expect(await fetchPreMarketPrice('TQQQ', '2027-07-15', answer(summer) as any)).toBe(490200n);
+    const ts = Date.UTC(2027, 6, 15, 8, 30) / 1000;
+    const summer = { chart: { error: null, result: [{ timestamp: [ts], indicators: { quote: [{ close: [49.02] }] } }] } };
+    expect(await fetchPriceOfToday('TQQQ', '2027-07-15', answer(summer) as any)).toEqual({ price: 490_200n, at: ts, session: 'pre' });
   });
 
   test('the request is the one-minute chart with pre and post market data', async () => {
@@ -59,29 +65,12 @@ describe('fetchPreMarketPrice', () => {
       seen = String(url);
       return answer(fixture)();
     };
-    await fetchPreMarketPrice('TQQQ', DATE, fetchImpl as any);
+    await fetchPriceOfToday('TQQQ', DATE, fetchImpl as any);
     expect(seen).toBe('https://query1.finance.yahoo.com/v8/finance/chart/TQQQ?interval=1m&includePrePost=true&range=1d');
-    await fetchPreMarketPrice('BRK-B', DATE, fetchImpl as any);
+    await fetchPriceOfToday('BRK-B', DATE, fetchImpl as any);
     expect(seen).toContain('/chart/BRK-B?');
-    await fetchPreMarketPrice('A B', DATE, fetchImpl as any);
+    await fetchPriceOfToday('A B', DATE, fetchImpl as any);
     expect(seen).toContain('/chart/A%20B?');
-  });
-
-  test('a null close at 04:30 falls back to the 04:29 bar', async () => {
-    const body = clone();
-    body.chart.result[0].indicators.quote[0].close[BAR_0430] = null;
-    expect(await fetchPreMarketPrice('TQQQ', DATE, answer(body) as any)).toBe(490700n);
-  });
-
-  test('the price is the last close above 0 of the bars from 04:00 to 04:30', async () => {
-    const cases: [Array<[number, number, number | null]>, bigint | null][] = [
-      [[[4, 0, 10], [4, 29, null], [4, 30, null], [4, 31, 99], [9, 30, 98]], 100000n],
-      [[[3, 59, 7], [4, 31, 99]], null],
-      [[[4, 0, 10], [4, 29, 0], [4, 30, -1]], 100000n],
-      [[[4, 30, 0]], null],
-      [[], null],
-    ];
-    for (const [times, price] of cases) expect([times, await fetchPreMarketPrice('X', DATE, answer(bars(times)) as any)]).toEqual([times, price]);
   });
 
   test('another day, a chart error, a failed request and an unreadable body are null', async () => {
@@ -97,6 +86,6 @@ describe('fetchPreMarketPrice', () => {
       ['an HTML body', DATE, answer('<html>Too Many Requests</html>')],
       ['no quote arrays', DATE, answer({ chart: { error: null, result: [{ timestamp: [1795946400], indicators: {} }] } })],
     ];
-    for (const [name, date, fetchImpl] of cases) expect([name, await fetchPreMarketPrice('TQQQ', date, fetchImpl as any)]).toEqual([name, null]);
+    for (const [name, date, fetchImpl] of cases) expect([name, await fetchPriceOfToday('TQQQ', date, fetchImpl as any)]).toEqual([name, null]);
   });
 });

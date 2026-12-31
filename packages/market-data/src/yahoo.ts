@@ -150,3 +150,36 @@ export async function fetchPreMarketPrice(
     return null;
   }
 }
+
+export interface PriceOfToday { price: bigint; at: number; session: 'pre' | 'regular' }
+
+// The close of the last bar with a close above 0 from 04:00 to before 16:00 New York on `date`, with that minute's start (epoch seconds); null on any failure.
+export async function fetchPriceOfToday(
+  ticker: string,
+  date: ISODate,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<PriceOfToday | null> {
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1m&includePrePost=true&range=1d`;
+    const res = await request(url, fetchImpl);
+    if (!res.ok) return null;
+    const parsed = parseBars(await res.json());
+    if (!parsed) return null;
+    const { ts, q } = parsed;
+    const closes = q.close ?? [];
+    let newest: PriceOfToday | null = null;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      const c = closes[i];
+      if (typeof t !== 'number' || typeof c !== 'number' || !Number.isFinite(c)) continue;
+      if (epochToEtDate(t) !== date) continue;
+      const minutes = epochToEtMinutes(t);
+      if (minutes < 4 * 60 || minutes >= 16 * 60) continue;
+      const price = toMyriadths(c);
+      if (price > 0n) newest = { price, at: t, session: minutes < 9 * 60 + 30 ? 'pre' : 'regular' };
+    }
+    return newest;
+  } catch {
+    return null;
+  }
+}

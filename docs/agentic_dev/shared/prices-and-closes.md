@@ -40,7 +40,7 @@ Splits the provider reports are handled by the server ([splits.md](splits.md)). 
 - Code: `apps/server/src/market/bars.ts` (`makeCachedBarReader`)
 
 ## Every provider request has a 15-second limit
-Every request to the price provider goes through `request`, which passes `AbortSignal.timeout(REQUEST_TIMEOUT_MS)` (15 seconds) to the injectable `fetch`: `fetchDailyBarsAndSplits`, `fetchLastClose` and `fetchPreMarketPrice` in `packages/market-data/src/yahoo.ts` and `fetchIntradayBars` in `packages/market-data/src/intraday.ts`. The limit also covers the reading of the body: in the three fetches that throw (`fetchDailyBarsAndSplits`, `fetchLastClose`, `fetchIntradayBars`) a request that runs out, one that stalls after its headers and a 200 body that is not JSON are `MarketDataError('http')` (`readJson`). Vision reads have their own limit ([capture-routing.md](capture-routing.md#the-vision-read-and-its-time-limit)).
+Every request to the price provider goes through `request`, which passes `AbortSignal.timeout(REQUEST_TIMEOUT_MS)` (15 seconds) to the injectable `fetch`: `fetchDailyBarsAndSplits`, `fetchLastClose`, `fetchPreMarketPrice` and `fetchPriceOfToday` in `packages/market-data/src/yahoo.ts` and `fetchIntradayBars` in `packages/market-data/src/intraday.ts`. The limit also covers the reading of the body: in the three fetches that throw (`fetchDailyBarsAndSplits`, `fetchLastClose`, `fetchIntradayBars`) a request that runs out, one that stalls after its headers and a 200 body that is not JSON are `MarketDataError('http')` (`readJson`). Vision reads have their own limit ([capture-routing.md](capture-routing.md#the-vision-read-and-its-time-limit)).
 - Code: `packages/market-data/src/provider.ts` (`request`, `REQUEST_TIMEOUT_MS`, `readJson`), `packages/market-data/src/yahoo.ts` (`fetchDailyBarsAndSplits`, `fetchLastClose`), `packages/market-data/src/intraday.ts` (`fetchIntradayBars`)
 - Tests: `packages/market-data/test/timeout.test.ts`
 
@@ -52,7 +52,11 @@ Every request to the price provider goes through `request`, which passes `AbortS
 ## The pre-market price
 `fetchPreMarketPrice(ticker, date)` reads the day's 1-minute bars with the pre-market and answers the close of the last bar from 04:00 through 04:30 New York of `date` with a close above 0. It reads its body itself and answers null on any failure, a request that runs out included, so a pre-market price that hangs falls back after 15 seconds to the day's stored 04:00 candle when there is one, and otherwise the Infinite Buying plan is provisional on the last close and nothing is stored (`storeReference`; see `docs/agentic_dev/strategies/ib/reference.md`).
 - Code: `packages/market-data/src/yahoo.ts` (`fetchPreMarketPrice`), `apps/server/src/domain/ib/reference-price.ts` (`storeReference`)
-- Tests: `packages/market-data/test/premarket.test.ts`
+
+## The price of today
+`fetchPriceOfToday(ticker, date)` makes the same request and answers the newest minute of `date` from 04:00 to before 16:00 New York with a close above 0, as `PriceOfToday`: the `price`, `at` (the minute's start in epoch seconds) and the `session`, `pre` before 09:30 and `regular` from then on. Like the pre-market price, it answers null on any failure, a request that runs out included.
+- Code: `packages/market-data/src/yahoo.ts` (`fetchPriceOfToday`, `PriceOfToday`)
+- Tests: `packages/market-data/test/price-of-today.test.ts`, `packages/market-data/test/timeout.test.ts`
 
 ## Known limits
 Each is explained in [the closes followups](../../superpowers/followups/2026-12-09-ib-closes-followups.md#known-limits), with the rest of its "Known limits" and "Left open":
