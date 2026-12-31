@@ -98,7 +98,8 @@ These are not his words. A builder may rely on them; a reviewer should know they
   split the calendar expects is unanswered; the stored closes show no jump; the pair and books checks pass; and, once the price is in, the
   price of today shows no jump against the last close.
 - C2. **The gate is the same on every day and for every run**, also on a day with no limit take-profit (a cycle's first buy, reverse mode, a
-  take-profit of type `loc`). Such a day still gets the first message, so that silence before 10:00 always means a problem.
+  take-profit of type `loc`). Such a day still gets the first message, so that a morning with no first message always ends in a pause message
+  at 10:00.
 - C3. **The candle's close replaces the reference price everywhere in the close orders**: the first-buy price (+10%), the mid-cycle cap
   (+15% when the buy price is more than 30% above it), the same cap on a reverse day's buy, the ladder's lowest row (-30%), and the range marks
   on every order that executes at the close. The price of today keeps two jobs: the jump check and the range mark on the limit take-profit.
@@ -129,6 +130,35 @@ These are not his words. A builder may rely on them; a reviewer should know they
   go on; if the 15:03 try fails too he is told a second time that the button works until 15:30.
 - C18. **The plain notice of decision 11 goes out once per run and day.** The run page shows the mismatch for as long as it lasts.
 - C19. **The date option exists on the 10:00 pause only**, not on the owner's own pause.
+
+Calls made after the builder check (2026-12-31), handed to the owner with this document:
+
+- C20. **Each part is planned from everything known at the moment it is fixed: the books and the settings.** Nothing is frozen with the limit
+  part. A setting saved at 07:00, after the first message, shapes the 10:03 close orders; a setting saved after a part was fixed applies to
+  that part from the next morning. The reverse choice "from now" means the close part of today when it is not fixed yet, else the next day.
+- C21. **What ends the 10:00 pause.** Only these: "Retry", "Resume", the date, a split added by hand, and the owner's answer to a split
+  question (each followed by the checks of C5). A settle or another booking alone does not end it, as the owner accepted with decision 3; its
+  confirmation offers "Retry" when the run is paused at 10:00. A cause that clears without him after 10:00 (the provider reports the split,
+  the close arrives, a split hold is released by a recorded split) leaves the run paused under the 10:00 pause: he is told, with "Retry".
+  Before 10:00 nothing of this applies: the run is active and the gate's tries go on.
+- C22. **What the owner hears before 10:00.** A block he can clear himself (a cycle end that waits for his settle, a split question, no
+  funds) is told at the first try that finds it, once a day, with its buttons as today, and the text says the run is paused at 10:00 if it
+  is not cleared. A block that only waiting clears (no price of today yet, yesterday's close missing, a reported split not recorded yet) is
+  not told before the pause message. A write of his before 10:00 that may clear a block (a settle, an answer, a booked fill) triggers a try
+  of the gate at once, so the first message follows his action and not the next half hour.
+- C23. **The cancel mark.** A split's cancel message writes a mark for the run and day, in a record of its own (the parts are not touched).
+  A day with the mark has no orders for every reader: nothing of it is judged or assumed filled, a fill that arrives anyway is the owner's to
+  book, the day is held in the replay (C7), and no part is fixed after it (C15). The run's status is what the split check makes it (a jump
+  pauses it with its split hold, as today; a split recorded with no hold leaves it active). PR 4 cancels at the broker from the same mark.
+- C24. **One cycle per day.** If at the close step the books belong to another cycle than the limit part's (yesterday's sale was booked in
+  between and the next cycle opened), no close part is fixed that day: the owner gets the plain notice, and the new cycle's first orders are
+  the next morning's. This is what the owner was told with decision 13 ("if the newer books show that the cycle already ended, no close
+  orders go out and you are told"); it costs the new cycle one day.
+- C25. **A day the outside calendar says is closed** stays as built: no step of this design runs, nothing is written, no run is paused, and
+  the owner is told once (`ib-market-closed`). The way out when that calendar is wrong was "Resend", which no longer plans; in its place
+  that message and the run page offer "the market is open", which runs the day's steps for the run despite the answer.
+- C26. **A run created or resumed during a trading day** goes through the gate at once. Blocked before 10:00, it waits for the tries like
+  any run; blocked from 10:00 to the cutoff, it is paused like any run; after the cutoff it starts the next trading morning.
 
 ## As built today (what the change meets)
 
@@ -198,7 +228,7 @@ Invariants, each to be pinned by a test:
 - A part is written once, under the run lock, and is never updated or replaced. The only later change to a day's plan is the *addition* of its
   second part.
 - The limit part is fixed before or together with the close part, never after it.
-- **The day's orders are the union of the parts that exist.** Every reader listed under "One sent row is the whole day" reads the plan, not a
+- **The day's orders are the union of the parts that exist**, and none at all once the day carries a split's cancel mark (C23). Every reader listed under "One sent row is the whole day" reads the plan, not a
   log row. "Was the day served?" becomes a question per part: the pass logic, the day hold, `pauseFrom` (C11: a pause pressed after the limit
   part stops the close part the same day) and the finder of waiting runs ask about the part they mean.
 - The take-profit's window in `ibJudgeTakeProfit` runs from the limit part's moment to the end of the day. The close part opens no new window,
@@ -220,7 +250,7 @@ All times New York. "Collection run" is the candle job's run at minutes 3 and 33
 
 | When | Step | Result |
 | --- | --- | --- |
-| 04:30 to 10:00 | **The gate**: split monitoring, then the price of today, then every other block of the plan (C1, decision 3) | Clear: the limit part is fixed and the first message goes out. Not clear: nothing is sent, and the gate is tried again |
+| 04:30 to 10:00 | **The gate**: split monitoring, then the price of today, then every other block of the plan (C1, decision 3) | Clear: the limit part is fixed and the first message goes out. Not clear: no order is sent, the owner is told what he can clear himself (C22), and the gate is tried again |
 | 10:00 | **The pause step**: one last try of the gate for each active run with no limit part today | Still not clear: the run is paused and the pause message goes out |
 | 10:03 to 15:03, after each collection run | **The close step** for each active run whose limit part is fixed today and whose close part is not | A candle is there and the plan is clear: the close part is fixed and the second message goes out. Otherwise nothing, and the next run tries again |
 | 15:03 | The last automatic close step | No close part: the day is held (C7) and the owner is told (C17) |
@@ -244,15 +274,20 @@ today marks it `above-range` exactly as today.
 
 **The close step.** It makes no request of its own. It reads the store for the newest finished 30-minute candle of the regular session, of
 today, that closed at 10:00 or later (so the 09:30 candle is the first that counts, seen at 10:03), and plans the close part from the books
-as known at that moment (decision 13) with that candle's close in every place C3 names. Two runs on one ticker may be served by different
-candles (after a retry); each part stores the candle it used. If the plan is blocked at that moment (for example the books now show that the
-cycle ended yesterday), no close part is fixed and the owner is told; the next collection run tries again, and the retry button is there.
+and the settings as known at that moment (decision 13, C20) with that candle's close in every place C3 names. Two runs on one ticker may be
+served by different candles (after a retry); each part stores the candle it used. If the plan is blocked at that moment (for example the books
+now show that the cycle ended yesterday and its end waits for a settle), no close part is fixed and the owner is told; the next collection run
+tries again, and the retry button is there. If the books now belong to another cycle than the limit part's, no close part is fixed that day
+at all (C24).
 
 **A day with no close part** is held in the replay (C7). **A paused day** sends nothing; the pause's hold covers it.
 
 **Catching up after a restart.** A server that was down at a step runs it late, once, when it comes up: the gate before 10:00; the pause step
 (its last try, then the pause) any time after 10:00 until the day's close for a run with no limit part; the close step until the cutoff. The
 start-up check that sends changed orders (`runIbStartupResend`) is removed.
+
+**A run created or resumed during the day** goes through the gate at once (C26). **A day the outside calendar says is closed** runs no step
+and pauses no run, as today (C25).
 
 ### 3. The pause
 
@@ -271,6 +306,8 @@ start-up check that sends changed orders (`runIbStartupResend`) is removed.
     holds (`releaseExplainedHold`); both must learn the new pause.
 - **Resume** (the existing button) on a run paused at 10:00 is "Retry" while the day's cutoff has not passed. After the cutoff, or on a day
   that is not a trading day, it ends the pause at once and the next trading morning starts as usual (C5).
+- **What does not end it** (C21): a settle or another booking by itself, and a cause that clears without the owner after 10:00. Each tells
+  him the run is still paused and offers "Retry".
 - **While paused** (decision 4): the collector keeps the ticker; the split request per ticker, the split calendar, the closes check and the
   fractional-move notice keep running for the run, and what they find is told to the owner as for an active run. A split found while the run
   is paused at 10:00 turns the pause into the split hold with its own answers.
@@ -283,10 +320,11 @@ start-up check that sends changed orders (`runIbStartupResend`) is removed.
   once per run and day (C18): the orders sent today no longer match the books, they stay as sent, changes apply from the next morning, and he
   should check at the broker. The answers of the settle routes lose `resent` and `delivered` where they meant a re-send.
 - **Split events** (a recorded, entered or amended split of the run's ticker dated today or earlier that changes the books of a day with a
-  fixed part) send the **cancel message** naming the sent orders (`ib-split-sent-cancel` as it is used today after a jump). Nothing more is
-  fixed that day (C15).
+  fixed part) send the **cancel message** naming the sent orders (`ib-split-sent-cancel` as it is used today after a jump) and write the
+  day's cancel mark (C23): from then on the day has no orders for any reader, it is held, and nothing more is fixed that day (C15).
 - `ib-waiting-after-candles` becomes the plain notice (C13).
-- A setting saved after a part was fixed applies from the next morning; the reverse choice "from now" is worded accordingly.
+- A setting saved after a part was fixed applies to that part from the next morning; one saved before a part is fixed shapes it (C20). The
+  reverse choice "from now" is worded accordingly.
 - An undelivered message (it reached no chat) is retried as today, but the retry sends the stored part again; it never plans.
 
 ### 5. The messages
