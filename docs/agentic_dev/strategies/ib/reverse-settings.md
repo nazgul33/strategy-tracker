@@ -18,7 +18,7 @@ Errors: 404 `not found` for no run; then 400 `invalid settings` or `invalid <fie
 `POST /api/ib/runs/:id/settings` takes an optional `reverseFrom`, checked before the body's settings:
 - absent: the change is dated the order day and nothing is sent (204);
 - `'next'`: the change is dated the trading day after the order day (204);
-- `'now'`: the change is dated the order day, then `sendChangedOrders(..., { onlyReplace: true })` sends the replacing orders and the answer is 200 `{ resent, delivered }`. `resent` is true when the replacing orders were logged and recorded or a chat got them (`delivered`: a chat got them), not when no orders were sent for the day, when the orders equal the last sent ones, or while the plan is provisional or a split of the ticker is pending. The message's mode line names the threshold when the day is reverse by T and the value is not N − 1;
+- `'now'`: the change is dated the order day, then `sendChangedOrders(..., { onlyReplace: true })` sends the replacing orders and the answer is 200 `{ resent, delivered }`. `resent` is true when the replacing orders were logged and recorded or a chat got them (`delivered`: a chat got them), not when no orders were sent for the day, when the orders equal the last sent ones, or while the plan has no price of the day or a split of the ticker is pending. The message's mode line names the threshold when the day is reverse by T and the value is not N − 1;
 - any other value: 400 `invalid reverseFrom`.
 
 Errors in order: as the `POST /api/ib/runs/:id/settings` row of [the API](api.md#settings-and-the-reverse-threshold) lists them.

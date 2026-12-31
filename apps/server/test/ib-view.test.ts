@@ -5,7 +5,7 @@ import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRefPriceRow, 
 import { orderDay, type NyNow } from '../src/domain/ib/order-day'
 import { sliceOf } from '../src/domain/ib/slice'
 import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
-import { buildIbDetail, buildIbSummary, cycleViews, planView } from '../src/domain/ib/view'
+import { buildIbDetail, buildIbSummary, cycleViews, planFor, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 import { NO_ASSUMED } from './ib-assumed-fixture'
 import { sentOrdersOfOrders } from './ib-fakes'
@@ -50,11 +50,18 @@ describe('plan', () => {
     expect(d.plan.budgetCents).toBe(10_000)
     expect(d.plan.buyAmountCents).toBe(expected.buyAmountCents)
   })
-  test('no stored reference price makes the plan provisional on the last close', () => {
-    const d = detail(parts(), MON_AM, null)
-    expect(d.plan).toMatchObject({ provisional: true, blocked: null, ref: { price: 100_000n, source: 'provisional-close' } })
-    expect(d.plan.orders.length).toBeGreaterThan(0)
-    expect(d.plan.lastClose).toBe(100_000n)
+  test('a run with no price of today has no orders, but keeps its star price and books', () => {
+    const p = parts({
+      fills: [fill('buy', 10, 100_000n, '2026-12-07')], closes: [{ date: '2026-12-04', close: 100_000n, high: null }, { date: '2026-12-07', close: 100_000n, high: null }],
+    }, '2026-12-08')
+    const morning = ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' })
+    const plan = planFor(p, p.cycles[0]!, morning, { storedRef: null, date: '2026-12-08', expectedSplit: null, splitBlock: null, assumed: null })
+    expect(plan).toMatchObject({ blocked: 'no-price', orders: [], ref: null, provisional: false, buyAmountCents: 0, starPrice: 113_500n, shares: 10, avg: 100_000n })
+  })
+  test('a missing close is named before a missing price', () => {
+    const p = parts({ closes: [] })
+    const morning = ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-07' })
+    expect(planFor(p, p.cycles[0]!, morning, { storedRef: null, date: '2026-12-07', expectedSplit: null, splitBlock: null, assumed: null }).blocked).toBe('no-close')
   })
   test('no stored close blocks the plan, and nothing throws', () => {
     const d = detail(parts({ closes: [] }), MON_AM, null)

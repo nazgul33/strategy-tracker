@@ -3,7 +3,7 @@ import { t } from '@st/telegram/i18n'
 import { createApp } from '../src/http/app'
 import type { IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
-import { premarketSetup } from './ib-premarket-fixture'
+import { premarketSetup, sentOnLastClose } from './ib-premarket-fixture'
 import { json, loginAs, makeDeps } from './http-fakes'
 
 export const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -20,11 +20,11 @@ const hold = async (s: Setup, b: number, { shares }: Holding) => {
   if (shares === 'both') await ibFill(s.f, b, 'buy', 10, 100_000n, IB_PREV)
 }
 
-/** Two runs on TQQQ: A sent provisional orders at 04:30, B created at 04:45 and so still open. */
+/** Two runs on TQQQ with no price stored: A's orders went out at 04:30 on the last close, B was created at 04:45 and so is still open. */
 export async function servedAndOpen(o: Holding = {}): Promise<TwoRuns> {
   const s = await premarketSetup()
   if (o.shares !== undefined) await ibFill(s.f, s.runId, 'buy', 10, 100_000n, IB_PREV)
-  await s.pass('04:30')
+  await sentOnLastClose(s, s.runId)
   s.at('04:45')
   const b = await addIbRun(s.f, 'TQQQ', 'T2')
   if (o.shares === 'both') await ibFill(s.f, b, 'buy', 10, 100_000n, IB_PREV)
@@ -33,13 +33,14 @@ export async function servedAndOpen(o: Holding = {}): Promise<TwoRuns> {
 
 /**
  * Two runs on TQQQ at 04:30 with no price: the calendar lists a split dated Friday, which blocks B (begun before it) and not A (begun
- * after it), so A sent provisional orders and B was skipped. `dismiss` takes the entry away through the web route at `hhmm`.
+ * after it), so A, whose orders went out on the last close, is served and B is skipped. `dismiss` takes the entry away through the web route at `hhmm`.
  */
 export async function servedAndSkipped(o: Holding = {}) {
   const s = await premarketSetup()
   const b = await addIbRun(s.f, 'TQQQ', 'T2', '2026-12-01')
   await hold(s, b, o)
   const [entry] = s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-04' as ISODate }])
+  await sentOnLastClose(s, s.runId)
   await s.pass('04:30')
   const sender: IbWaitingSendDeps = {
     repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: s.deps.now,

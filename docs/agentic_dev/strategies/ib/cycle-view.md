@@ -83,7 +83,7 @@ The Cycles tab of `#/ib/<id>` (`IbRunCyclesPanel`, in `apps/web/src/pages/IbRun.
 - a cycle's days come newest first, [a page of `DAY_PAGE` at a time](#the-shared-cycle-and-day-tables), with the Sent column;
 - a day opens into `IbRunDayDetail`.
 
-The page remounts the tab (its panel key) when a tab is selected and after a resend, a fetched price or a split answer, so the list and an opened day are read again then.
+The page remounts the tab (its panel key) when a tab is selected and after a resend or a split answer, so the list and an opened day are read again then.
 - Code: `apps/web/src/components/ib/IbRunCyclesPanel.tsx` (`IbRunCyclesPanel`), `apps/web/src/pages/IbRun.tsx` (`IbRunCyclesPanel`, `ordersChanged`), `apps/web/src/api.ib.ts` (`listCycles`, `cycleDays`, `cycleDay`)
 - Tests: `apps/web/src/components/ib/IbRunCyclesPanel.test.tsx`, `apps/web/src/pages/IbRunCyclesRefresh.test.tsx`
 

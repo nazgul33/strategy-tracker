@@ -50,7 +50,6 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines: (string | string[])[] = [
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
     ...(v.replacesSent ? [t('ib-orders-replace', lang)] : []),
-    ...(v.replacesSent && v.replacesProvisional ? [t('ib-orders-replace-provisional', lang)] : []),
     ...earlyLine(v.early, v.orders, lang),
     ...assumedSplitLines(v.assumedSplits, lang),
     ...(v.splitMismatches ?? []).map((m) => t('ib-split-ratio-mismatch', lang, {
@@ -68,7 +67,6 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
     ...orderLines(v.orders, lang),
     ...v.warnings.map((w) => word('ib-warn', w, lang)),
   ]
-  if (v.provisional) lines.push(t('ib-provisional', lang))
   return chunk(lines)
 }
 

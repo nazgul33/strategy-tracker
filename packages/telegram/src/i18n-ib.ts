@@ -21,7 +21,6 @@ export const IB_CATALOG = {
   'ib-last-close': { en: 'Last close: {price}', ko: '최근 종가: {price}' },
   'ib-ref-premarket': { en: 'Reference price: {price} (pre-market price)', ko: '기준가: {price} (프리마켓 가격)' },
   'ib-ref-regular': { en: 'Reference price: {price} (price of the regular session)', ko: '기준가: {price} (정규장 가격)' },
-  'ib-ref-provisional-close': { en: 'Reference price: {price} (the last close, provisional)', ko: '기준가: {price} (최근 종가, 임시)' },
   'ib-books': { en: 'Cash: {cash}  Shares: {shares}  Average price: {avg}', ko: '현금: {cash}  보유: {shares}주  평단가: {avg}' },
   'ib-books-flat': { en: 'Cash: {cash}  No shares held', ko: '현금: {cash}  보유 수량 없음' },
   'ib-orders-early-assumed': {
@@ -44,7 +43,6 @@ export const IB_CATALOG = {
     en: 'Today\'s take-profit price ({price}) was reached in the half hour from {time} New York ({session}), but the run\'s fills do not hold with that sale, so it is not counted. If it filled, book it on the run\'s page; place the take-profit below only if that order did not fill.',
     ko: '오늘의 익절 가격({price})에 {time}(뉴욕 시간)부터 30분 사이에 도달했지만 ({session}), 이 런의 체결과 맞지 않아 반영하지 않았습니다. 체결되었다면 런 페이지에서 기록하세요. 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
   },
-  'ib-provisional': { en: 'Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.', ko: '임시 주문입니다: 이 날의 프리마켓 가격이 아직 저장되지 않아 직전 종가로 대신했습니다. 뉴욕 시간 09:30 전에 저장되면 이 주문을 대체하는 주문이 자동으로 전송됩니다. 그 이후에 저장되면 런 페이지에 새 주문이 표시되며 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.' },
   'ib-no-orders': { en: 'No orders today.', ko: '오늘 주문이 없습니다.' },
   'ib-side-buy': { en: 'Buy', ko: '매수' },
   'ib-side-sell': { en: 'Sell', ko: '매도' },
@@ -89,10 +87,6 @@ export const IB_CATALOG = {
   'ib-skipped-held': {
     en: 'If they never go out today, the day is held: it does not count toward reverse mode.',
     ko: '오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다.',
-  },
-  'ib-skipped-provisional': {
-    en: 'Provisional orders were sent earlier for this day; they are not confirmed and not assumed filled. Cancel them at your broker.',
-    ko: '이 날의 임시 주문을 앞서 보냈습니다. 그 주문 내용은 최종 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요.',
   },
   'ib-unsent-final': {
     en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run\'s page still sends them.',

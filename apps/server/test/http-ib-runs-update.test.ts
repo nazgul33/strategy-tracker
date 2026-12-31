@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { TUE_AM, ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, settingsOf } from './ib-http-fixture'
+import { seedRef } from './ib-day-fixture'
 
 describe('PATCH /api/ib/runs/:id', () => {
   test('an unknown status is 400', async () => {
@@ -89,6 +90,7 @@ describe('POST /api/ib/runs/:id/settings', () => {
     startCycleOn(s, id, '2026-12-07')
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
     await seedIbFill(s, id, 'buy', 9, 110_000n, '2026-12-07')
+    await seedRef(s.f, '2026-12-08', 100_000n)
     const tp = async () => (await s.req('GET', `/api/ib/runs/${id}`)).body.plan.orders.find((o: { kind: string }) => o.kind === 'take-profit').price
     expect(await tp()).toBe('126500')
     await s.req('POST', `/api/ib/runs/${id}/settings`, full(await settingsOf(s, id), { takeProfitPpm: 200_000 }))
@@ -125,6 +127,7 @@ describe('POST /api/ib/runs/:id/settings', () => {
     await seedClose(s, 'TQQQ', '2026-12-09', 100_000n)
     await seedIbFill(s, id, 'buy', 10, 110_000n, '2026-12-07')
     await seedIbFill(s, id, 'sell', 10, 120_000n, '2026-12-08')
+    await seedRef(s.f, '2026-12-10', 100_000n)
     const before = (await s.req('GET', `/api/ib/runs/${id}`)).body
     expect(before.cycle).toMatchObject({ seq: 2, costPpm: 0 })
     expect(before.plan.orders[0]).toMatchObject({ kind: 'main', price: '110000', shares: 10 })

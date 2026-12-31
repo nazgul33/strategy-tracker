@@ -6,11 +6,6 @@ import { px } from './ib-words'
 
 /** The hold has two triggers: only with both closes known did prices move like a split; otherwise no close is stored for the two days. */
 export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
-  const text = splitHoldText(v, lang)
-  return v.provisional ? `${text}\n${t('ib-skipped-provisional', lang)}` : text
-}
-
-function splitHoldText(v: IbSplitHoldView, lang: Lang): string {
   if (v.trigger === 'premarket') {
     const { prevDate, prevClose, lastDate, lastClose } = v
     const line = prevDate !== null && prevClose !== null && lastDate !== null && lastClose !== null
@@ -28,7 +23,7 @@ function splitHoldText(v: IbSplitHoldView, lang: Lang): string {
   return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), ...closes, t('ib-split-answer', lang)].join('\n')
 }
 
-export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books'
+export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'no-price'
 
 /** The split calendar's entry a run waits on: its day and ratio, `null` parts and the calendar's own text when the ratio could not be read. */
 export interface IbExpectedSplitLine { effectiveOn: string; numerator: number | null; denominator: number | null; ratioText: string }
@@ -48,14 +43,9 @@ type IbSkippedView = {
  * `expected` is required for the reason `split-expected`, whose line names the entry's day (not `date`) and ratio. `split` is required for
  * `split-merge` and `split-books` and must be of that kind. With `until` (the day's cutoff, `HH:MM`) every reason but `no-funds` gets the
  * retry line, and every reason the job holds the day for (all but `unsettled`) the held line too. `closeDay` words an `unsettled` head as a wait
- * for that day's close. With `provisional` the last line says that the provisional orders sent earlier for the day are to be cancelled.
+ * for that day's close.
  */
-export function renderIbSkipped(v: IbSkippedView & { until?: string; provisional?: boolean }, lang: Lang): string {
-  const text = skippedText(v, lang)
-  return v.provisional ? `${text}\n${t('ib-skipped-provisional', lang)}` : text
-}
-
-function skippedText(v: IbSkippedView & { until?: string }, lang: Lang): string {
+export function renderIbSkipped(v: IbSkippedView & { until?: string }, lang: Lang): string {
   const head = skippedHead(v, lang)
   if (v.until === undefined || v.reason === 'no-funds') return head
   const retry = t('ib-skipped-retry', lang, { until: v.until })
@@ -83,11 +73,10 @@ function skippedHead(v: IbSkippedView, lang: Lang): string {
 
 /**
  * The message of a run that waits to be settled: the skip line (with the retry line when `until` is given), then what it waits on as the
- * orders message words it (the assumed splits and the assumed days), cut into chunks; with `provisional` the provisional line closes it.
+ * orders message words it (the assumed splits and the assumed days), cut into chunks.
  */
-export function renderIbWaiting(v: IbWaitingView & { until?: string; closeDay?: string; provisional?: boolean }, lang: Lang): string[] {
-  const { provisional, ...view } = v
-  return chunk([skippedText({ ...view, reason: 'unsettled' }, lang), ...waitingBody(view, lang), ...(provisional ? [t('ib-skipped-provisional', lang)] : [])])
+export function renderIbWaiting(v: IbWaitingView & { until?: string; closeDay?: string }, lang: Lang): string[] {
+  return chunk([renderIbSkipped({ ...v, reason: 'unsettled' }, lang), ...waitingBody(v, lang)])
 }
 
 /** The last message of a day whose orders never went out: the cutoff the app stopped at and the close the resend works until (both `HH:MM`). */

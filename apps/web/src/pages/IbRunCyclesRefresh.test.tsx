@@ -1,4 +1,4 @@
-// IbRunPage: Resend (or "Try fetching") logs a row, so the open Cycles tab reads its cycles again.
+// IbRunPage: Resend logs a row, so the open Cycles tab reads its cycles again.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';

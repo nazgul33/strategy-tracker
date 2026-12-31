@@ -75,6 +75,22 @@ export const ibFill = (f: Fakes, runId: number, side: 'buy' | 'sell', shares: nu
   f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
 export const seedCloses = (f: Fakes, ticker: string, rows: [string, bigint][]) =>
   f.repos.priceHistoryRepo.upsertMany(rows.map(([tradeDate, close]) => ({ ticker, tradeDate, close })))
+/** The day's stored reference price; at the last close the orders are those worked out from that close. */
+export const seedRef = (f: Fakes, day: string, price: bigint, ticker = 'TQQQ') =>
+  f.repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: day, price, source: 'premarket' })
+/**
+ * For a test about something else than the price: a day with no stored price reads the newest close before it as its price, so that the
+ * plan has the orders worked out from that close.
+ */
+export function priceAtLastClose(f: Fakes): void {
+  const get = f.repos.ibRefPriceRepo.get.bind(f.repos.ibRefPriceRepo)
+  f.repos.ibRefPriceRepo.get = async (ticker, tradeDate) => {
+    const stored = await get(ticker, tradeDate)
+    if (stored !== null) return stored
+    const last = (await f.repos.priceHistoryRepo.listForTicker(ticker)).filter((r) => r.tradeDate < tradeDate).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1)).at(-1)
+    return last === undefined ? null : { ticker, tradeDate, price: last.close, source: 'premarket', pricedAt: null }
+  }
+}
 export const noneCorrection = (f: Fakes, runId: number, effectiveOn: string) =>
   f.repos.ibCorrectionRepo.insert({ runId, kind: 'none', effectiveOn, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null })
 

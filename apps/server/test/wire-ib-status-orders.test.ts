@@ -42,13 +42,13 @@ describe('/orders lists the order day', () => {
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TOMORROW}:\n${BUY_LINE}`)
   })
 
-  test('the newest message row of the day wins, a provisional one after a morning row too', async () => {
+  test('the newest morning or resend row of the day wins: an old provisional row after it is not listed', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', [sellMarket], TODAY)
     await logRow(h, id, 'provisional', [buy], TODAY)
     await h.handlers.onOrders('777')
-    expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}`)
+    expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\nSell 2 sh at market on close (MOC, quarter sell)`)
   })
 
   test('before 16:00 it lists today\'s row', async () => {
@@ -77,10 +77,10 @@ describe('/orders lists the order day', () => {
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TOMORROW}:\n${BUY_LINE}`)
   })
 
-  test('a provisional row alone is listed too, in Korean as well', async () => {
+  test('the list is in Korean too', async () => {
     const h = makeCapture({ runs: [], now: MORNING, lang: 'ko' })
     const id = await seedIb(h)
-    await logRow(h, id, 'provisional', [buy], TODAY)
+    await logRow(h, id, 'morning', [buy], TODAY)
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe(`IB 런 #200001 TQQQ\n${TODAY} 주문:\n매수 3주 @ $11.11 (LOC, 메인 행)`)
   })

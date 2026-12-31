@@ -80,7 +80,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     return reload();
   };
 
-  // A resend or a fetched price logs a row: the open tab (the cycle view) lists it.
+  // A resend logs a row: the open tab (the cycle view) lists it.
   const ordersChanged = splitAnswered;
 
   /** A read of the run for a reason of the page's own: the open Pending tab reads its view again, in place. */

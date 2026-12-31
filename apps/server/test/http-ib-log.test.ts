@@ -4,6 +4,7 @@ import { buildIbOrdersKeyboard } from '@st/telegram'
 import { renderIbOrders, type IbOrdersView } from '@st/telegram/ib'
 import { createRun } from './http-fakes'
 import { ibSetup, listIbLog, newIbRun, seedClose, seedIbFill, type IbSetup } from './ib-http-fixture'
+import { priceAtLastClose, seedRef } from './ib-day-fixture'
 
 const THU_AM = '2026-12-03T15:00:00Z'
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -30,6 +31,7 @@ const LATER = { ...SPLIT, afterClose: false }
  */
 async function secondCycle() {
   const s = await ibSetup(THU_AM)
+  priceAtLastClose(s.f)
   const id = await newIbRun(s, { splits: 20, costPpm: 0 })
   await seedClose(s, 'TQQQ', '2026-12-02', 100_000n)
   const first = await saveLog(s, id)
@@ -47,7 +49,7 @@ async function secondCycle() {
 // The Telegram view of a plan as the run page sends it.
 function viewOf(runId: number, plan: any): IbOrdersView {
   return {
-    runId, name: 'ib', ticker: 'TQQQ', date: plan.date, provisional: plan.provisional, cycleSeq: 1, kind: plan.kind, reverseDay: plan.reverseDay,
+    runId, name: 'ib', ticker: 'TQQQ', date: plan.date, cycleSeq: 1, kind: plan.kind, reverseDay: plan.reverseDay,
     reverseEnteredOn: plan.reverseEnteredOn, reverseReason: plan.reverseReason, t: plan.t, splits: 40, starPpm: plan.starPpm,
     starPrice: plan.starPrice === null ? null : BigInt(plan.starPrice), ref: { price: BigInt(plan.ref.price), source: plan.ref.source },
     lastClose: BigInt(plan.lastClose), shares: plan.shares, avg: plan.avg === null ? null : BigInt(plan.avg), cashCents: plan.cashCents,
@@ -103,6 +105,7 @@ describe('GET /api/ib/runs/:id/log/:logId/check', () => {
   })
   test('an entry saved a moment ago is the same as the books now', async () => {
     const s = await ibSetup(TUE_AM)
+    priceAtLastClose(s.f)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
     const saved = await s.req('POST', `/api/ib/runs/${id}/resend`)
@@ -155,6 +158,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [])
+    await seedRef(s.f, '2026-12-08', 50_000n)
     const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
     expect(plan.assumedSplits).toHaveLength(1)
 
@@ -169,22 +173,20 @@ describe('POST /api/ib/runs/:id/resend', () => {
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: id, chatId: '42', text: expected[0]! })
   })
-  test('a provisional plan writes a provisional row and the message says so', async () => {
+  test('a run with no price of the order day answers 409 and writes nothing', async () => {
     const s = await ibSetup(TUE_17H)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-08', 100_000n)
     const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
-    expect(plan).toMatchObject({ date: '2026-12-09', provisional: true })
+    expect(plan).toMatchObject({ date: '2026-12-09', blocked: 'no-price', orders: [] })
 
-    const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
-    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true, delivered: true })
-    expect(s.f.ib.logs[0]).toMatchObject({ kind: 'provisional', tradeDate: '2026-12-09' })
-    expect(s.f.sent).toHaveLength(1)
-    expect(s.f.sent[0]!.text).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
-    expect(s.f.sent[0]!.text).toBe(renderIbOrders(viewOf(id, plan), 'en')[0]!)
+    expect(await s.req('POST', `/api/ib/runs/${id}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
+    expect(s.f.ib.logs).toEqual([])
+    expect(s.f.sent).toEqual([])
   })
   test('when no copy of the notice could be recorded, the row is written and sent is false', async () => {
     const s = await ibSetup(TUE_AM)
+    priceAtLastClose(s.f)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
     s.f.repos.notificationRepo.insert = async () => { throw new Error('db down') }

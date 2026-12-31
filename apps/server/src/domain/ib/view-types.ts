@@ -22,7 +22,7 @@ export interface IbRunView {
 }
 export interface IbPlanView {
   date: ISODate; provisional: boolean
-  blocked: 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | null
+  blocked: 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | 'no-price' | null
   kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'price' | null
   t: string; shares: number; avg: bigint | null; cashCents: number
   budgetCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
@@ -88,7 +88,7 @@ export interface IbRunDetail {
   cashAdjustable: boolean
   /** The newest settle record of the latest cycle (`lastSettleView`): null when it has none. */
   lastSettle: IbLastSettleView | null
-  /** The plan's day's newest orders message (a provisional one included) was sent to no chat: its delivery is `none` (`dayDelivery`). */
+  /** The plan's day's newest orders message was sent to no chat: its delivery is `none` (`dayDelivery`). */
   undelivered: boolean
 }
 export interface IbRunSummary extends IbRunView {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp, fillBody } from './ib-assumed-http-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 import { foreignPending } from './ib-pending-confirm-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York: Monday can be an assumed day. */
@@ -20,6 +21,7 @@ const MONDAY = { date: A_DAY, close: '310200', high: '318000', flag: null, open:
 /** 100 shares held; Monday's orders were sent and its close of $31.02 fills the main buy of 12. */
 async function monday() {
   const s = await assumedHttp(TUE_AM)
+  priceAtLastClose(s.f)
   await s.hold(100)
   await s.sent(A_DAY, DAY_ORDERS)
   await s.close(A_DAY, 310_200n, 318_000n)
@@ -72,6 +74,7 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
 
   it('a run with nothing sent has every field, empty', async () => {
     const s = await assumedHttp(TUE_AM)
+    priceAtLastClose(s.f)
     await s.close(A_DAY, 310_200n)
     const { body } = await s.req('GET', `/api/ib/runs/${s.runId}`)
     expect(body).toMatchObject({ pendingCount: 0, sent: 'none', warnDays: [], plan: { blocked: null, assumedDays: [], notCountedYet: null } })

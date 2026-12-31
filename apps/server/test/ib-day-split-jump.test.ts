@@ -3,7 +3,7 @@ import { t } from '@st/telegram/i18n'
 import { holdSplitJumps } from '../src/wire/ib-split-jump'
 import { storePassPrices } from '../src/wire/ib-price-today'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput } from './ib-day-fixture'
-import { premarketSetup } from './ib-premarket-fixture'
+import { premarketSetup, sentOnLastClose } from './ib-premarket-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -48,21 +48,21 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     ])
   })
 
-  test('no price at 04:30 (provisional orders out), the jump price at 05:00: held, the message has the cancel line with 04:30, nothing replaces the orders, one sent row', async () => {
+  test('orders out at 04:30 with no price stored, the jump price at 05:00: held, the message has the cancel line with 04:30, nothing replaces the orders, one sent row', async () => {
     const s = await holding()
-    expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1 })
+    await sentOnLastClose(s, s.runId)
     s.price.value = JUMP
     expect(await s.pass('05:00')).toEqual(NONE)
     expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(s.kinds()).toEqual(['morning', 'paused'])
-    expect(s.sent).toHaveLength(2)
-    const lines = s.sent[1]!.split('\n')
+    expect(s.sent).toHaveLength(1)
+    const lines = s.sent[0]!.split('\n')
     expect(lines).toHaveLength(4)
     expect(lines[2]).toBe(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
     expect(lines[3]).toBe(t('ib-split-answer', 'en'))
-    expect(s.sent[1]).not.toContain(t('ib-orders-replace', 'en'))
+    expect(s.sent[0]).not.toContain(t('ib-orders-replace', 'en'))
     expect(await s.pass('06:00')).toEqual(NONE)
-    expect(s.sent).toHaveLength(2)
+    expect(s.sent).toHaveLength(1)
   })
 
   test('a price stored from the 04:00 candle at 10:03 holds the run, after 09:30 too', async () => {

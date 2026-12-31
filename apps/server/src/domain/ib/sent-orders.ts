@@ -2,11 +2,8 @@ import type { ISODate } from '@st/core'
 import type { IbOrder, IbOrderKind, IbOrderType, IbRemark } from '@st/strategies/infinite-buying'
 import type { IbDelivery, IbSentRow } from './repo-types'
 
-/** The log rows that say a day's orders went out: the job's own and a resend. A provisional row is written before the day's reference price. */
+/** The log rows that say a day's orders went out, and that carry an orders message: the job's own and a resend. */
 export const SENT_KINDS = ['morning', 'resend'] as const
-
-/** The log rows that carry an orders message: `SENT_KINDS` and the provisional row. Read only for the delivery state, the retry and `/orders`. */
-export const MESSAGE_KINDS = ['morning', 'resend', 'provisional'] as const
 
 /** One morning or resend row of a day: when it was written (epoch seconds), its cycle number, its orders (null when they cannot be read) and its delivery. */
 export interface IbSentDayRow { id: number; sentAt: number; cycleSeq: number | null; orders: IbOrder[] | null; delivery: IbDelivery | null }

@@ -5,10 +5,12 @@ export type IbPlanRead = Awaited<ReturnType<typeof readForPlan>>
 
 /**
  * Whether the order day's plan is blocked as the run stands (a pause, a hold, a split pending or one the calendar expects, an ended cycle, no close): the plan
- * is built with no stored reference and no assumptions, which only the orders depend on.
+ * is built with no stored reference and no assumptions, which only the orders depend on. `no-price` does not count: it plans with no price on
+ * purpose.
  */
 export function blockedNow({ parts, cycle, morning, waiting, target, expectedSplit, splitBlock, splitPending }: IbPlanRead): boolean {
-  return planFor(parts, cycle, morning, { storedRef: null, date: target, waiting, expectedSplit, splitBlock, splitPending, assumed: null }).blocked !== null
+  const { blocked } = planFor(parts, cycle, morning, { storedRef: null, date: target, waiting, expectedSplit, splitBlock, splitPending, assumed: null })
+  return blocked !== null && blocked !== 'no-price'
 }
 
 /** Whether the owner's "now / next trading day" choice means anything for this run: it is active and its order day's plan is not blocked. */

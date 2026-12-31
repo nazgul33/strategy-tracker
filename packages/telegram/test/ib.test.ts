@@ -9,7 +9,7 @@ const order = (side: 'buy' | 'sell', type: IbOrderLine['type'], kind: string, pr
   ({ side, type, kind, price, shares, remarks })
 
 const FIRST_HALF: IbOrdersView = {
-  runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08', provisional: false, cycleSeq: 2,
+  runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08', cycleSeq: 2,
   kind: 'first-half', reverseDay: 0, reverseEnteredOn: null, reverseReason: null,
   t: '1.000', splits: 20, starPpm: 180_000, starPrice: 718_100n,
   ref: { price: 600_000n, source: 'premarket' }, lastClose: 598_000n,
@@ -101,10 +101,6 @@ describe('renderIbOrders', () => {
     expect(text({ ...FIRST_HALF, kind: 'second-half' })).toContain('second half')
   })
 
-  test('provisional adds its line', () => {
-    expect(text({ ...FIRST_HALF, provisional: true })).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
-  })
-
   test('every remark and every warning is worded', () => {
     const remarks: IbRemark[] = ['above-range', 'below-range', 'forced-minimum', 'big-number']
     const warnings: IbWarning[] = ['forced-minimum', 'no-cash', 'missing-close', 'short-closes', 'gap-closes']
@@ -137,7 +133,7 @@ describe('renderIbOrders', () => {
   })
 
   test('ko differs from en and carries the same numbers', () => {
-    for (const v of [FIRST_HALF, REVERSE, { ...FIRST_HALF, provisional: true, warnings: ['no-cash' as const] }]) {
+    for (const v of [FIRST_HALF, REVERSE, { ...FIRST_HALF, warnings: ['no-cash' as const] }]) {
       const en = text(v, 'en')
       const ko = text(v, 'ko')
       expect(ko).not.toBe(en)

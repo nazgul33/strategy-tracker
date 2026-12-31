@@ -26,8 +26,8 @@ function text(state: unknown, path: string): string {
   return v === null || v === undefined ? '' : String(v)
 }
 
-// The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day and is replayed as
-// such. A row logged before G1 with `last-close` is replayed as a stored price, which the engine plans the same orders from. A price of 0
+// The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day and is replayed from
+// the last close (`lastCloseStands`). A row logged before G1 with `last-close` is replayed as a stored price, which the engine plans the same orders from. A price of 0
 // (a state edited by hand) is no reference: the engine refuses one.
 function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow | null {
   const { price, source } = state?.ref ?? {}
@@ -72,7 +72,8 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
  * and compares the result with the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run
  * has today. Reads only.
  * A row is judged by the reference it was sent with, as its state holds it: the day's stored reference is not read, because it can be stored
- * after a row was sent on the last close (a row whose state says `provisional-close`, or holds no usable price, is replayed as provisional).
+ * after a row was sent on the last close (a row whose state says `provisional-close`, or holds no usable price, is replayed from the last close;
+ * a row blocked `no-price` has no orders and its replay has none).
  * The plan of now carries the assumed days and splits it stands on (`assumedBefore`, and the splits dated on or before the row's day), so that it is complete; they are not compared.
  * The calendar is not read: a row that was blocked by an expected split is read again with the entry its state holds (it is checked as it
  * was, whatever became of the entry since), and any other row with none. A row blocked by a split block is read again with the block its
@@ -96,7 +97,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
   const planned = planFor(parts, cycle, morning, {
     run: { ...parts.run, status: 'active' }, storedRef: ref, waiting, waitingClose: waiting ? waitingClose(parts, cycle, morning.date) : null,
-    expectedSplit: loggedExpectedSplit(logged), splitBlock: loggedSplitBlock(logged),
+    expectedSplit: loggedExpectedSplit(logged), splitBlock: loggedSplitBlock(logged), ...(logged?.blocked === 'no-price' ? {} : { lastCloseStands: true }),
     assumed: { days: assumedBefore(assumption(parts, cycle), row.tradeDate), on: row.tradeDate },
   })
   // A split dated after the row's day is not in that morning's books.

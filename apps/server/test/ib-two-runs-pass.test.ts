@@ -17,7 +17,7 @@ async function nothingMore({ s, b }: TwoRuns, hhmm = '07:30') {
   expect({ sent: s.sent.length, a: s.kinds(), b: s.kinds(b) }).toEqual(before)
 }
 
-describe('two runs on one ticker: run A sent provisional orders at 04:30, run B still open when a later pass stores the price', () => {
+describe('two runs on one ticker: run A\'s orders out at 04:30, run B still open when a later pass stores the price', () => {
   test.each(['07:00', '09:30'])('%s: B gets its orders once; A gets nothing by itself and reads differs', async (hhmm) => {
     const runs = await servedAndOpen()
     const { s, b } = runs
@@ -25,9 +25,9 @@ describe('two runs on one ticker: run A sent provisional orders at 04:30, run B 
     expect(await s.pass(hhmm, true)).toEqual({ ...NONE, sent: 1 })
     expect(s.kinds()).toEqual(['morning'])
     expect(s.kinds(b)).toEqual(['morning'])
-    expect(s.sent).toHaveLength(2)
-    expect(replaced(s.sent[1]!)).toBe(false)
-    expect(s.sent[1]).toContain('T2  TQQQ')
+    expect(s.sent).toHaveLength(1)
+    expect(replaced(s.sent[0]!)).toBe(false)
+    expect(s.sent[0]).toContain('T2  TQQQ')
     expect(await s.sentNow()).toBe('differs')
     await nothingMore(runs, '10:00')
   })
@@ -40,11 +40,11 @@ describe('two runs on one ticker: run A sent provisional orders at 04:30, run B 
     expect((await s.f.repos.ibRunRepo.get(s.runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(s.kinds()).toEqual(['morning', 'paused'])
     expect(s.kinds(b)).toEqual(['morning'])
-    expect(s.sent).toHaveLength(3)
-    expect(s.sent[1]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    expect(replaced(s.sent[1]!)).toBe(false)
-    expect(s.sent[2]).toContain('T2  TQQQ')
-    expect(s.sent[2]).toContain('Infinite Buying orders for')
+    expect(s.sent).toHaveLength(2)
+    expect(s.sent[0]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
+    expect(replaced(s.sent[0]!)).toBe(false)
+    expect(s.sent[1]).toContain('T2  TQQQ')
+    expect(s.sent[1]).toContain('Infinite Buying orders for')
     await nothingMore(runs)
   })
 
@@ -55,10 +55,10 @@ describe('two runs on one ticker: run A sent provisional orders at 04:30, run B 
     expect(await s.pass('07:00', true)).toEqual(NONE)
     expect(s.kinds()).toEqual(['morning', 'paused'])
     expect(s.kinds(b)).toEqual(['paused'])
-    expect(s.sent).toHaveLength(3)
-    expect(s.sent[1]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    expect(s.sent[2]).toContain(t('ib-split-head-premarket', 'en', { name: 'T2', ticker: 'TQQQ' }))
-    expect(s.sent[2]).not.toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
+    expect(s.sent).toHaveLength(2)
+    expect(s.sent[0]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
+    expect(s.sent[1]).toContain(t('ib-split-head-premarket', 'en', { name: 'T2', ticker: 'TQQQ' }))
+    expect(s.sent[1]).not.toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
     await nothingMore(runs)
   })
 })

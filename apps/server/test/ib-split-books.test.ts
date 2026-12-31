@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 
 const TUE_AM = '2026-12-08T15:00:00Z'
 const SPLIT_DAY = '2026-12-03'
@@ -14,6 +15,7 @@ async function broken() {
   const sell = await seedIbFill(s, id, 'sell', 8, 1_000_000n, SELL_DAY)
   await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)
   await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10 }, [])
+  priceAtLastClose(s.f)
   return { s, id, sell }
 }
 

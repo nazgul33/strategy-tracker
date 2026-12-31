@@ -1,3 +1,4 @@
+import { priceAtLastClose } from './ib-day-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 
 export const TUE_AM = '2026-12-08T15:00:00Z'
@@ -11,6 +12,7 @@ export const recordSplit = (s: IbSetup, numerator = 2, denominator = 1) =>
 /** Cycle 1 from 12-01 with no fill: the only state in which a cash correction is accepted. */
 export async function noBuy() {
   const s = await ibSetup(TUE_AM)
+  priceAtLastClose(s.f)
   const id = await newIbRun(s)
   startCycleOn(s, id, '2026-12-01')
   return { s, id }

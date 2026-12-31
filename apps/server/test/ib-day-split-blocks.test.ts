@@ -174,8 +174,8 @@ describe('a blocked split plan sends nothing on any path', () => {
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
     const deps = { repos: s.f.repos, now: { today: IB_TODAY, time: '10:00', at: Date.parse(`${IB_TODAY}T15:00:00Z`) / 1000 } }
     expect(await logIbPlan(run, 'en', deps as never)).toBe('blocked')
-    expect(await resendIfChanged(run, 'en', deps as never, { sendProvisional: true })).toBeNull()
-    expect(await sendChangedOrders(run, 'en', { ...deps, notify: async () => { throw new Error('no message may be sent') } } as never, { sendProvisional: true })).toBeNull()
+    expect(await resendIfChanged(run, 'en', deps as never)).toBeNull()
+    expect(await sendChangedOrders(run, 'en', { ...deps, notify: async () => { throw new Error('no message may be sent') } } as never)).toBeNull()
     expect(s.f.ib.logs).toEqual([])
   }
 

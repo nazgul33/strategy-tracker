@@ -74,7 +74,7 @@ export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: I
     runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, ...(assumedDays === undefined ? {} : { assumedDays }), cycleSeq }),
     ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
     engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
-    ...(kind === 'morning' || kind === 'resend' || kind === 'provisional' ? { delivery: 'pending' as const } : {}),
+    ...(kind === 'morning' || kind === 'resend' ? { delivery: 'pending' as const } : {}),
   }
 }
 
@@ -139,23 +139,22 @@ export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date' | 'takeProfitBoo
 }
 
 /**
- * What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace
- * them; `replacesProvisional`: the ones they replace were provisional (the last close stood in for the pre-market price), and the message says why.
+ * What the Telegram message shows. Only for a plan that is not blocked and stands on a price of the day (one worked out from the last close
+ * throws). `replacesSent`: orders went out for that day before, and these replace them.
  * `bookedShares`: the take-profit shares booked for the plan's day (`bookedTakeProfitShares`), handed to `earlyOf`.
  */
-export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false, replacesProvisional = false, bookedShares?: number): IbOrdersView {
+export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false, bookedShares?: number): IbOrdersView {
   const { kind, ref, lastClose } = plan
   const early = earlyOf(plan, bookedShares)
-  if (plan.blocked !== null || ref === null || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
+  if (plan.blocked !== null || ref === null || ref.source === 'provisional-close' || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
     throw new Error(`ib run ${run.id}: no orders to show for ${plan.date} (${plan.blocked ?? kind})`)
   }
   return {
-    runId: run.id, name: run.name, ticker: run.ticker, date: plan.date, provisional: plan.provisional, cycleSeq: cycle.seq,
+    runId: run.id, name: run.name, ticker: run.ticker, date: plan.date, cycleSeq: cycle.seq,
     kind, reverseDay: plan.reverseDay, reverseEnteredOn: plan.reverseEnteredOn, reverseReason: plan.reverseReason,
-    t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
+    t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref: { price: ref.price, source: ref.source }, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
     orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
-    ...(replacesProvisional ? { replacesProvisional } : {}),
     ...(early === undefined ? {} : { early }),
     ...(plan.splitMismatches.length === 0 ? {} : { splitMismatches: plan.splitMismatches.map((m) => ({ ...m })) }),
     ...(plan.reverseAboveTenths === (cycle.splits - 1) * 10 ? {} : { reverseAbove: tenthsText(plan.reverseAboveTenths) }),

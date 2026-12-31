@@ -37,13 +37,13 @@ describe('the Telegram split answer stores the day\'s reference like the web ans
     }
   })
 
-  test('with no fetch wired nothing is stored and the orders are provisional', async () => {
+  test('with no fetch wired nothing is stored and no orders go out', async () => {
     const restore = silence()
     try {
       const { s, press } = await skippedWithoutPrice(undefined)
       await press()
       expect(await s.f.repos.ibRefPriceRepo.get('TQQQ', IB_TODAY)).toBeNull()
-      expect(JSON.parse(s.f.ib.logs.at(-1)!.stateJson)).toMatchObject({ provisional: true })
+      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped'])
     } finally {
       restore()
     }

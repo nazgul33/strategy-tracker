@@ -4,6 +4,7 @@ import { acceptEnd } from './ib-accept-end'
 import { json } from './http-fakes'
 import { A_COST_PPM, A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { FRI, assumedHttp, refused, sellAtClose, type AssumedHttp } from './ib-assumed-http-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 
 // No reference price is stored in these cases, so the orders of the order day are never final and nothing is sent: `resent` is false.
 const NOTHING = { status: 200, body: { days: [], left: [], fillIds: [], resent: false, delivered: false } }
@@ -36,6 +37,7 @@ const DAY_BUY = [A_DAY, 'buy', 12, 310_200n, fee(310_200n, 12), 'assumed', 'main
 describe('IB "Filled as assumed"', () => {
   it('books the assumed fills and marks the day; no figure changes', async () => {
     const s = await assumedHttp()
+    priceAtLastClose(s.f)
     await s.hold(100)
     // The sell of 110 sent on the Friday was never possible with 100 shares: that day is a misfit, and the press leaves it.
     await s.sent(FRI, sellAtClose(110))
@@ -51,7 +53,7 @@ describe('IB "Filled as assumed"', () => {
 
     const res = await s.settle(A_DAY)
     const left = [{ date: FRI, flag: 'misfit' }]
-    expect(res).toEqual({ status: 200, body: { days: [{ date: A_DAY, fills: 2 }], left, fillIds: s.f.ib.fills.slice(1).map((f) => f.id), resent: false, delivered: false } })
+    expect(res).toEqual({ status: 200, body: { days: [{ date: A_DAY, fills: 2 }], left, fillIds: s.f.ib.fills.slice(1).map((f) => f.id), resent: true, delivered: true } })
     // The limit sell filled during the day, before the close: it is stored first, so the average price is what it was while assumed.
     expect(booked(s)).toEqual([
       [A_DAY, 'sell', 75, 362_000n, fee(362_000n, 75), 'assumed', 'take-profit', 362_000n],

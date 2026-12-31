@@ -6,7 +6,7 @@ import { logIbPlan } from '../src/domain/ib/resend'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendIbOrders } from '../src/wire/ib-orders'
-import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, seedRef } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 
 type Answer = Awaited<ReturnType<DayDeps['crossCheck']>>
@@ -246,6 +246,7 @@ describe('the 04:30 IB job and the outside calendar', () => {
       const s = await setup(CLOSED, { now: () => new Date(Date.parse(`${IB_TODAY}T10:00:00Z`)) })
       await seedCloses(s.f, 'TQQQ', [[IB_PREV, 100_000n]])
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
+      await seedRef(s.f, IB_TODAY, 100_000n)
       const run = (await s.f.repos.ibRunRepo.get(s.runId))!
       const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '05:00') })
       if (logged === 'blocked') throw new Error('the plan is blocked')

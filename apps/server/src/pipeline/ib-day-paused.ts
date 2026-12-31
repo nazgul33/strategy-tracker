@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/calendar'
 import { renderIbPausedDay, renderIbSplitHold } from '@st/telegram/ib'
 import { langOf } from '@st/telegram/i18n'
-import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
+import { dayDelivery } from '../domain/ib/delivery'
 import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { resendIfChanged } from '../domain/ib/resend'
@@ -37,8 +37,7 @@ export async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): P
 export async function holdForJump(deps: DayDeps, id: number, today: ISODate, block: Extract<IbSplitBlock, { kind: 'jump' }>): Promise<IbOutcome> {
   const held = await pauseForJump(deps.repos, id, today, block)
   if (!held) return 'nothing'
-  const provisional = await provisionalOnly(deps.repos.ibDayLogRepo, id, today)
-  await notifyDay(deps, id, renderIbSplitHold({ ...held.view, provisional }, langOf(deps.digestLang)), 'ib-split')
+  await notifyDay(deps, id, renderIbSplitHold(held.view, langOf(deps.digestLang)), 'ib-split')
   return 'paused'
 }
 

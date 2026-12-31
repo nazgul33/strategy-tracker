@@ -4,6 +4,7 @@ import type { IbOrderDto } from '../src/domain/ib/order-wire'
 import { ibStatusBlocks } from '../src/wire/ib-status'
 import { A_COST_PPM, A_TICKER, order } from './ib-assumed-fixture'
 import { assumedHttp, fillBody } from './ib-assumed-http-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 import { candlesKit, nyAt } from './ib-candles-fixture'
 
 /** Wednesday 2026-12-09, 10:35 New York. */
@@ -13,6 +14,7 @@ const WED = '2026-12-09'
 /** 100 shares held; the orders of the plan were sent at 04:30 and a regular candle of 10:00 reached the take-profit. */
 async function wednesday() {
   const s = await assumedHttp(WED_1035)
+  priceAtLastClose(s.f)
   const k = candlesKit(s.f, s.runId, A_TICKER)
   await s.hold(100)
   await s.close('2026-12-08', 310_000n, 318_000n)

@@ -7,13 +7,10 @@ import { assumption } from './assumed'
 import type { IbAssumedDayView } from './assumed-views'
 import { bookedTakeProfitShares, logRow, ordersViewOf } from './day-log'
 import { dayDelivery } from './delivery'
-import { withTexts } from './day-log-read'
 import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
-import { MORNING_PASS_AT } from './order-day'
-import type { IbCycleRow, IbDayLogRepo, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbDayLogRepo, IbHoldRepo, IbRunRow } from './repo-types'
 import { readForPlan, type IbPlanDeps } from './runs'
-import { SENT_KINDS } from './sent-orders'
 import type { IbAssumedSplitView } from './split-views'
 import { planFor, sentAgainst, type IbPlanView } from './view'
 
@@ -64,16 +61,13 @@ export async function orderDayPlan(run: IbRunRow, deps: IbPlanDeps): Promise<Ord
 export interface IbResendOpts {
   /** Orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null. */
   onlyReplace?: boolean
-  /** A provisional plan is sent too (the send after a recorded split, from 04:30): the row is a `resend` row with `provisional: true`. */
-  sendProvisional?: boolean
   /** Orders that equal the last sent ones are sent too (the send after a recorded split to a run whose `premarket` hold told the owner to cancel them): the row is logged and sent as any other, and the replace line follows `replacesReached`, so equal orders carry none. */
   evenIfSame?: boolean
   /**
-   * Under the lock: null unless the plan day's newest `MESSAGE_KINDS` row is a `morning` or `resend` row with delivery `none` (`dayDelivery`);
-   * then the plan is logged as a `resend` row and sent whether or not it is the same, provisional included; a blocked plan answers null.
+   * Under the lock: null unless the plan day's newest `SENT_KINDS` row has delivery `none` (`dayDelivery`);
+   * then the plan is logged as a `resend` row and sent whether or not it is the same; a blocked plan answers null.
    * The replace head is decided against the newest sent row of the day that may have reached the owner, not the newest sent row (the controller's
-   * call after Task 5's review): it is set when that row's orders differ from the plan, and the provisional reason when that row was provisional
-   * and the plan is final. The other options are not read.
+   * call after Task 5's review): it is set when that row's orders differ from the plan. The other options are not read.
    */
   undelivered?: boolean
 }
@@ -87,49 +81,31 @@ export function reachedOwner(parts: IbParts, day: ISODate): boolean {
 const replacesReached = (parts: IbParts, plan: IbPlanView): boolean => sentAgainst(parts, plan) === 'differs' && reachedOwner(parts, plan.date)
 
 /**
- * The undelivered retry's reference: the newest sent row of the plan's day that may have reached the owner (delivery not `none`), whose
- * orders the owner holds. `differs`: the plan is not those orders (an unreadable row differs); null when no sent row reached the owner.
+ * Whether the undelivered retry's plan replaces orders the owner holds: those of the newest sent row of the plan's day that may have
+ * reached them (delivery not `none`). An unreadable row differs; false when no sent row reached the owner.
  */
-function reachedAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'orders'>): { id: number; differs: boolean } | null {
+function differsFromReached(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'orders'>): boolean {
   const row = (parts.sent.find((s) => s.tradeDate === plan.date)?.rows ?? []).filter((r) => r.delivery !== 'none').at(-1)
-  if (row === undefined) return null
-  return { id: row.id, differs: row.orders === null || !sameOrders(row.orders.map(orderDto), plan.orders.map(orderDto)) }
-}
-
-/** True when the row's state has `provisional: true`; false for null, a state that is not JSON or has no such flag. */
-export function isProvisionalRow(row: Pick<IbDayLogRow, 'stateJson'> | null): boolean {
-  if (row === null) return false
-  try {
-    const state: unknown = JSON.parse(row.stateJson)
-    return typeof state === 'object' && state !== null && (state as { provisional?: unknown }).provisional === true
-  } catch {
-    return false
-  }
+  if (row === undefined) return false
+  return row.orders === null || !sameOrders(row.orders.map(orderDto), plan.orders.map(orderDto))
 }
 
 /**
- * Writes the log row of a plan that is not blocked and answers the Telegram text, which says that the orders replace the ones sent
- * earlier that day when that is what they do, and why when what they replace was provisional. A provisional plan is a `provisional`
- * row only before 04:30 of its order day: from then on the owner has the orders in hand, so the row is a `resend` row, the sent row
- * the 04:30 pass and every replacement compare with (call A: a pass that finds it leaves the run alone, and a final plan replaces it).
+ * Writes the `resend` row of a plan that is not blocked, lifting the day hold of its day, and answers the Telegram text, which says that the
+ * orders replace the ones sent earlier that day when that is what they do.
  * The answer carries the message's send turn, taken right after the row is written (`takeSendTurn`): the sender waits for it after the
  * lock and marks it done in a `finally` (`sendIbOrders` does both).
- * `against`: the row `replacesProvisional` reads (the undelivered retry's row that reached the owner); absent, the newest sent row of the day.
  */
 async function logPlan(
-  { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbPlanDeps, against?: IbDayLogRow | null,
+  { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbPlanDeps,
 ): Promise<{ logId: number; chunks: string[]; turn: SendTurn }> {
-  const head = against !== undefined ? against : await deps.repos.ibDayLogRepo.latestForDate(parts.run.id, plan.date, SENT_KINDS)
-  // The state is read only for a plan that replaces what was sent.
-  const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(against !== undefined ? against : await withTexts(deps.repos.ibDayLogRepo, head))
-  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional, bookedTakeProfitShares(parts.fills, plan.date)), lang)
-  const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
+  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, bookedTakeProfitShares(parts.fills, plan.date)), lang)
   // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
   const newest = Math.max(0, ...(parts.sent.find((s) => s.tradeDate === plan.date)?.rows ?? []).map((r) => r.sentAt))
   const at = Math.max(deps.clock?.() ?? deps.now.at, newest)
-  const logId = await deps.repos.ibDayLogRepo.insert(logRow(sentFromNow ? 'resend' : 'provisional', parts.run.id, cycle.seq, plan, at))
+  const logId = await deps.repos.ibDayLogRepo.insert(logRow('resend', parts.run.id, cycle.seq, plan, at))
   return guardPending(deps.repos, logId, async () => {
-    if (sentFromNow) await liftDayHold(deps.repos, parts.run.id, plan.date)
+    await liftDayHold(deps.repos, parts.run.id, plan.date)
     return { logId, chunks, turn: takeSendTurn(deps.repos.ibDayLogRepo, parts.run.id) }
   })
 }
@@ -153,9 +129,9 @@ export function logIbPlan(
 }
 
 /**
- * The order day's orders, logged as a `resend` row, when they differ from the ones last sent for that day, or none were sent. A
- * provisional plan (no reference price stored for the day) is left alone unless `sendProvisional` says to send it. Null otherwise;
- * nothing is written then, nor while a split of the run's ticker is pending.
+ * The order day's orders, logged as a `resend` row, when they differ from the ones last sent for that day, or none were sent. Null
+ * otherwise, and for a blocked plan (one with no price of the day stored is blocked `no-price`); nothing is written then, nor while a split
+ * of the run's ticker is pending.
  * `chunks` is the Telegram text, to be sent after the lock is released, `plan` what its buttons are built from and `turn` the send turn
  * of the message (a caller that logs and does not send calls `turn.done()` at once).
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
@@ -170,11 +146,9 @@ export function resendIfChanged(
     const read = await orderDayPlan(run, deps)
     if (opts.undelivered === true) {
       if (read.plan.blocked !== null || !(await dayDelivery(deps.repos.ibDayLogRepo, run.id, read.plan.date)).retry) return null
-      const reached = reachedAgainst(read.parts, read.plan)
-      const against = reached === null ? null : await deps.repos.ibDayLogRepo.get(run.id, reached.id)
-      return { ...(await logPlan(read, reached?.differs === true, lang, deps, against)), plan: read.plan }
+      return { ...(await logPlan(read, differsFromReached(read.parts, read.plan), lang, deps)), plan: read.plan }
     }
-    if (read.plan.blocked !== null || (read.plan.provisional && opts.sendProvisional !== true)) return null
+    if (read.plan.blocked !== null) return null
     const sent = sentAgainst(read.parts, read.plan)
     if ((sent === 'same' && opts.evenIfSame !== true) || (sent === 'none' && opts.onlyReplace === true)) return null
     return { ...(await logPlan(read, replacesReached(read.parts, read.plan), lang, deps)), plan: read.plan }

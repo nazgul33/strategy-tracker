@@ -6,6 +6,7 @@ import { loadIbDetail } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 
 const BUY = order('buy', 'loc', 'main', 314_000n, 12)
 
@@ -24,6 +25,7 @@ describe('assumption flags', () => {
 
   it('bad-log: the run still gets its orders', async () => {
     const s = await assumedSetup()
+    priceAtLastClose(s.f)
     await s.sent(A_DAY, 'not json')
     await s.close(A_DAY, 310_200n, 318_000n)
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!

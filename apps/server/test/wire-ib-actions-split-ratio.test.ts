@@ -4,7 +4,7 @@ import { logIbPlan } from '../src/domain/ib/resend'
 import { makeIbActions } from '../src/wire/ib-actions'
 import { ibOrderButtons } from '../src/wire/ib-orders'
 import { makeFakes } from './http-fakes'
-import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses, seedRef } from './ib-day-fixture'
 
 const FRI = '2026-12-04'
 const NOW = () => new Date(`${IB_TODAY}T09:15:00Z`)
@@ -16,6 +16,7 @@ async function setup(ratio: [number, number]) {
   f.ib.cycles[0]!.startDate = FRI
   await ibFill(f, runId, 'buy', 10, 500_000n, FRI)
   await seedCloses(f, 'TQQQ', [[FRI, 500_000n], [IB_PREV, 500_000n]])
+  await seedRef(f, IB_TODAY, 250_000n)
   await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: ratio[0], denominator: ratio[1] }, [])
   const sent: [string, string][] = []
   const actions = makeIbActions({

@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { createRun } from './http-fakes'
 import { BASE, TUE_AM, ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
+import { seedRef } from './ib-day-fixture'
 
 describe('GET /api/ib/runs', () => {
   test('lists a summary per run, ascending id, whatever the status', async () => {
@@ -38,6 +39,7 @@ describe('GET /api/ib/runs/:id', () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s, { costPpm: 0 })
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
+    await seedRef(s.f, '2026-12-08', 100_000n)
     const res = await s.req('GET', `/api/ib/runs/${id}`)
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
@@ -47,9 +49,9 @@ describe('GET /api/ib/runs/:id', () => {
       cycle: { seq: 1, startDate: '2026-12-08', endDate: null, poolCents: 200_000, surplusCents: 0, splits: 40, ended: false, feesCents: 0, realizedCents: 0 },
       books: { shares: 0, avg: null, cashCents: 200_000, surplusCents: 0, evalCents: 0, valueCents: 200_000, runFeesCents: 0 },
       plan: {
-        date: '2026-12-08', provisional: true, blocked: null, kind: 'first-buy', mode: 'normal', reverseDay: 0, reverseEnteredOn: null, reverseReason: null,
+        date: '2026-12-08', provisional: false, blocked: null, kind: 'first-buy', mode: 'normal', reverseDay: 0, reverseEnteredOn: null, reverseReason: null,
         t: '0.000', shares: 0, avg: null, cashCents: 200_000, budgetCents: 5_000, starPrice: null, starPpm: null, reverseOnPrice: false,
-        ref: { price: '100000', source: 'provisional-close' }, lastClose: '100000', prevCloses: ['100000'],
+        ref: { price: '100000', source: 'premarket' }, lastClose: '100000', prevCloses: ['100000'],
       },
       splitHold: null,
     })
@@ -131,8 +133,7 @@ describe('GET /api/ib/runs/:id', () => {
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-04', 100_000n)
     const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
-    expect(plan).toMatchObject({ date: '2026-12-07', provisional: true, kind: 'first-buy', blocked: null })
-    expect(plan.orders[0]).toMatchObject({ kind: 'main', price: '110000' })
+    expect(plan).toMatchObject({ date: '2026-12-07', provisional: false, kind: 'first-buy', blocked: 'no-price', orders: [], ref: null })
     expect(s.f.ib.logs).toHaveLength(0)
   })
   test('a closed run is blocked as a paused one', async () => {

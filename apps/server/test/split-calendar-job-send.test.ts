@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { SPLIT_CALENDAR_READ_AT } from '../src/pipeline/split-calendar'
 import { at, listed, setup } from './split-calendar-fixture'
-import { addIbRun, seedCloses, silence } from './ib-day-fixture'
+import { addIbRun, seedCloses, silence, seedRef } from './ib-day-fixture'
 
 const TODAY = '2026-12-16'
 const GONE = `Split calendar: the split of AAA listed for ${TODAY} is no longer on the list.`
@@ -13,6 +13,7 @@ async function skippedForEntry(o: { onTicker?: string } = {}) {
   const runId = await addIbRun(t.f, o.onTicker ?? 'AAA', 'Ib', '2026-12-14')
   await seedCloses(t.f, o.onTicker ?? 'AAA', [['2026-12-14', 100_000n], ['2026-12-15', 100_000n]])
   t.cal.seed([{ ticker: 'AAA', effectiveOn: TODAY, announcedAt: 1, missed: 1 }])
+  await seedRef(t.f, TODAY, 100_000n, o.onTicker ?? 'AAA')
   await t.f.repos.ibDayLogRepo.insert({
     runId, tradeDate: TODAY, kind: 'skipped', stateJson: '{"blocked":"split-expected","cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3,
   })

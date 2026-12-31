@@ -4,7 +4,8 @@ import { explainsHold } from '../src/domain/ib/split-hold'
 import type { IbHoldEvidence, IbSplitTrigger } from '../src/domain/ib/repo-types'
 import { makeSplitRecorder } from '../src/market/splits'
 import { makeIbAfterSplit, releaseExplainedHolds } from '../src/wire/ib-after-split'
-import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import type { IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, priceOfToday, seedCloses, silence } from './ib-day-fixture'
 
 const FRI = '2026-12-04'
 const THU = '2026-12-03'
@@ -16,16 +17,21 @@ const bar = (date: string, close: bigint): OHLCBar => ({ date, open: close, high
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 
 /** A run holding 10 shares since FRI that is held `split-suspected` since `from`, the closes stored on the old basis. */
-async function held(trigger: IbSplitTrigger | null, from = IB_TODAY, over: { status?: 'paused' | 'active'; ticker?: string } = {}): Promise<Setup & { after: ReturnType<typeof makeIbAfterSplit> }> {
+async function held(trigger: IbSplitTrigger | null, from = IB_TODAY, over: { status?: 'paused' | 'active'; ticker?: string } = {}): Promise<Setup & { after: ReturnType<typeof makeIbAfterSplit>; fetchPriceOfToday: IbWaitingSendDeps['fetchPriceOfToday'] }> {
   const s = await ibDaySetup({}, { premarket: 'absent' })
+  // The price of today is the newest stored close of the day before, on whatever basis it is stored by then.
+  const fetchPriceOfToday = async (tk: string, d: string) => {
+    const close = (await s.f.repos.priceHistoryRepo.listForTicker(tk)).find((r) => r.tradeDate === IB_PREV)!.close
+    return priceOfToday(close, d)
+  }
   s.f.ib.cycles[0]!.startDate = THU
   await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, THU)
   await seedCloses(s.f, 'TQQQ', [[THU, 1_000_000n], [FRI, 1_000_000n], [IB_PREV, 1_000_000n]])
   await s.f.repos.ibRunRepo.updateStatus(s.runId, over.status ?? 'paused', 'split-suspected')
   const evidence: Partial<IbHoldEvidence> = trigger === null ? {} : { splitTrigger: trigger, priceBefore: 1_000_000n, priceAfter: 500_000n }
   await s.f.repos.ibHoldRepo.insert({ runId: s.runId, fromDate: from, toDate: null, reason: 'split-suspected', ...evidence })
-  const after = makeIbAfterSplit({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: AT_09_40 })
-  return { ...s, after }
+  const after = makeIbAfterSplit({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: AT_09_40, fetchPriceOfToday })
+  return { ...s, after, fetchPriceOfToday }
 }
 /** A `premarket` hold of today beside a `morning` row of today whose orders were sent at 04:30; `now` is the moment of the record. */
 async function heldAndSent(now: () => Date = AT_09_40, ordersJson = '[]') {
@@ -35,7 +41,8 @@ async function heldAndSent(now: () => Date = AT_09_40, ordersJson = '[]') {
 }
 const status = async (s: Setup) => (await s.f.repos.ibRunRepo.get(s.runId))!
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
-const deps = (s: Setup) => ({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en' as const, today: () => IB_TODAY, now: AT_09_40 })
+const deps = (s: Setup & { fetchPriceOfToday?: IbWaitingSendDeps['fetchPriceOfToday'] }) =>
+  ({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en' as const, today: () => IB_TODAY, now: AT_09_40, fetchPriceOfToday: s.fetchPriceOfToday })
 
 describe('a recorded split releases the IB split holds it explains', () => {
   test('a provider\'s split in the window of a closes hold raised today releases the run and sends the day\'s orders once (a resend row)', async () => {

@@ -22,7 +22,7 @@ export interface IbWaitingSendDeps {
   lang: LangSource
   today: () => string
   now?: () => Date
-  /** The provider's price of today; without one, the day's newest finished pre-market or regular candle gives the reference price, and with neither the orders go out provisional on the last close. */
+  /** The provider's price of today; without one, the day's newest finished pre-market or regular candle gives the reference price, and with neither nothing is sent. */
   fetchPriceOfToday?: (ticker: string, date: ISODate) => Promise<PriceOfToday | null>
 }
 
@@ -37,7 +37,7 @@ async function waitingRuns(deps: IbWaitingSendDeps, ticker: string, today: ISODa
       // is read here only after the row exists. The lock is let go before the orders are sent (that takes it itself).
       const isWaiting = await withRunLock(run.id, async () => {
         if (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return false
-        // Whatever rows came after the skip (a provisional one of the owner's resend, say), the day was skipped.
+        // Whatever rows came after the skip, the day was skipped.
         return (await repos.ibDayLogRepo.latestForDate(run.id, today, ['skipped'])) !== null
       })
       if (isWaiting) waiting.push(run)
@@ -65,13 +65,12 @@ async function unblocked(deps: IbWaitingSendDeps, runs: readonly IbRunRow[], day
  * The one sender of every event that unblocks a run a morning skipped: a recorded split, a calendar read that finds an entry gone, a
  * dismissal. Sends the orders of every active IB run on the ticker that has a skipped row dated today and no sent row today (whatever the
  * skip reason; both read under the run lock), plus `also` (the runs the caller released), each once, that no calendar entry blocks any
- * more (`expectedSplitNow`), through the path that sends changed orders after a settle (`sendChangedOrders`, provisional plans too, so
- * that the unblocking event makes provisional orders final). The send lifts the run's day hold (`resend` row).
+ * more (`expectedSplitNow`), through the path that sends changed orders after a settle (`sendChangedOrders`). The send lifts the run's day hold (`resend` row).
  * Nothing when the order day (`orderDay`) is not today or the day's real close (`sessionCloseOf`) has passed: the orders are left to
  * the next morning's job and one line says so; that guard runs once there is a run to send. Nothing either while a split of the ticker
  * is pending (the stored prices are on the old basis: `resendIfChanged`), and then no reference price is stored.
  * Today's reference price is stored first when it is not (once for the ticker): the provider's price of today, else the day's newest
- * finished pre-market or regular candle, never the last close; with neither the orders go out provisional (one line says so). When this
+ * finished pre-market or regular candle, never the last close; with neither nothing is sent (one line says so): the day waits for a price. When this
  * call's own insert stored it, the ticker's runs are first served with it (`serveStoredPrice`): a jump holds them, these included.
  * A failure there is logged and these runs are sent all the same.
  * A run sent since is left alone, so a second call sends nothing. A run whose id is in `resendSame` (its released `premarket` hold told the owner to cancel the orders sent) is sent
@@ -101,9 +100,12 @@ export async function sendWaitingOrders(
       return sent
     }
     const ref = await storeReference({ repos, fetchPriceOfToday: deps.fetchPriceOfToday, at: now.at }, ticker, day)
-    if (ref === null) console.log(`ib orders after ${label}: no price of today, the plan is provisional:`, { ticker: normTicker(ticker), day })
+    if (ref === null) {
+      console.log(`ib orders after ${label}: no price of today, nothing is sent:`, { ticker: normTicker(ticker), day })
+      return sent
+    }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
-    if (ref?.storedNow) {
+    if (ref.storedNow) {
       try {
         const env = { repos, today: deps.today, now: deps.now, notify, lang: langOf(deps.lang) }
         await serveStoredPrice(env, ticker, await repos.ibRunRepo.list())
@@ -112,7 +114,7 @@ export async function sendWaitingOrders(
       }
     }
     for (const run of runs) {
-      if ((await sendChangedOrders(run, langOf(deps.lang), { repos, now, clock, notify }, { sendProvisional: true, evenIfSame: resendSame.has(run.id) })) !== null) {
+      if ((await sendChangedOrders(run, langOf(deps.lang), { repos, now, clock, notify }, { evenIfSame: resendSame.has(run.id) })) !== null) {
         sent.add(run.id)
         console.log(`ib orders sent after ${label}:`, { runId: run.id, ticker: normTicker(ticker) })
       }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { storePassPrices } from '../src/wire/ib-price-today'
 import { noticeSplitFractions, tellSplitFraction, type IbFractionMove, noticePremarketFraction } from '../src/wire/ib-split-fraction'
-import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput, noneCorrection, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput, noneCorrection, seedCloses, seedRef } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 
@@ -41,6 +41,7 @@ const text = (runs: string, over: Record<string, string | number> = {}) =>
 describe('a fractional move is told once and holds nothing', () => {
   test('closes 1_000_000n → 800_000n: one ib-split-fraction message (5-for-4, date IB_PREV, $100.00 → $80.00, the run named), orders sent as planned, a mark per run', async () => {
     const s = await holding()
+    await seedRef(s.f, IB_TODAY, 800_000n)
     expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1 })
     expect(s.sent).toHaveLength(2)
     expect(s.sent[0]).toBe(text(`#${s.runId} Tq`))

@@ -82,6 +82,7 @@ const BLOCKED_KEY: Record<IbBlocked, string> = {
   'no-close': 'ib.blocked.noClose',
   'no-funds': 'ib.blocked.noFunds',
   unsettled: 'ib.blocked.unsettled',
+  'no-price': 'ib.blocked.noPrice',
 };
 
 /** `waitingClose`: the day an `unsettled` plan waits the close of (only); its text names that day. */

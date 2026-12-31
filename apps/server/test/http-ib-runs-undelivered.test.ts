@@ -26,12 +26,11 @@ describe('GET /api/ib/runs/:id undelivered', () => {
     expect(await s.undelivered()).toBe(false)
   })
 
-  test('undelivered reads the newest MESSAGE_KINDS row: a provisional none after a delivered resend makes it true', async () => {
+  test('undelivered reads the newest morning or resend row: an old provisional row is not read', async () => {
     const s = await setup()
     await s.row('resend', 'telegram')
-    expect(await s.undelivered()).toBe(false)
     await s.row('provisional', 'none')
-    expect(await s.undelivered()).toBe(true)
+    expect(await s.undelivered()).toBe(false)
   })
 
   test('a skipped row after a none row does not clear it', async () => {

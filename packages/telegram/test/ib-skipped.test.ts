@@ -14,6 +14,14 @@ const RETRY_KO = '앱은 뉴욕 시간 15:00까지 계속 시도합니다.'
 const HELD_KO = '오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다.'
 
 describe('renderIbSkipped', () => {
+  test('a day with no price of today says so, with the retry and held lines of a day with no data', () => {
+    const view = { ...v, reason: 'no-price' as const, until: '15:00' }
+    expect(renderIbSkipped(view, 'en'))
+      .toBe(`Soxl  SOXL — No orders yet today (2026-12-08): there is no price of today for this ticker. ${RETRY_EN} ${HELD_EN}`)
+    expect(renderIbSkipped(view, 'ko'))
+      .toBe(`Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 이 티커의 오늘 가격이 없습니다. ${RETRY_KO} ${HELD_KO}`)
+  })
+
   test('says there are no orders today and why; the no-funds skip says to close the run and start a new one', () => {
     const out = renderIbSkipped(v, 'en')
     expect(out).toContain('Soxl  SOXL')

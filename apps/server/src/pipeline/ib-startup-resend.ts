@@ -12,7 +12,7 @@ export type IbStartupResendResult = 'outside' | { sent: number }
  * The check after a start-up (`main`, after `runIbStartupPass` has returned, whatever it answered; not awaited): on a trading day with New
  * York time from `MORNING_PASS_AT` to before the day's close (`sessionCloseOf`, 13:00 on an early-close day) and the order day being today,
  * every active Infinite Buying run, one after the other, is sent the orders that replace the ones sent today when the final plan now differs
- * from them (`sendChangedOrders` with `onlyReplace`: nothing for a run with none sent today, a provisional plan, a blocked plan or orders
+ * from them (`sendChangedOrders` with `onlyReplace`: nothing for a run with none sent today, a blocked plan (no price of the day is one) or orders
  * that are the same). It catches what changed while the server was down: a fill or a stored price that no after-step saw. A run that throws is
  * logged and the others go on. It takes no lock itself (the sender takes each run's own, and its message waits behind a running pass's
  * message by the send turn) and never awaits `ibMorningIdle`. Logs `ib orders (start-up check): ${sent} sent again`; never rejects.

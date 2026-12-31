@@ -33,15 +33,15 @@ describe('the IB 04:30 job and the day\'s candles', () => {
     }
   })
 
-  test('a candle still running at the pass is no price of today: provisional, nothing stored', async () => {
+  test('a candle still running at the pass is no price of today: nothing stored, the run is skipped', async () => {
     const restore = silence()
     try {
       const s = await ibDaySetup({ now: () => new Date(`${IB_TODAY}T09:35:00Z`) }, { premarket: null })
       await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-12-07', close: 100_000n }])
       storeCandle(s.f, 505_000n, `${IB_TODAY}T09:30:00Z`)
-      await runIbMorning(s.deps, { kind: 'early' })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ sent: 0, skipped: 1 })
       expect(s.f.ib.refs).toEqual([])
-      expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional).toBe(true)
+      expect(s.f.ib.logs.map((l) => [l.kind, JSON.parse(l.stateJson).blocked])).toEqual([['skipped', 'no-price']])
     } finally {
       restore()
     }

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_TICKER, order } from './ib-assumed-fixture'
 import { FRI, assumedHttp, refused } from './ib-assumed-http-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 import { detail, heldRun, noBuy, post, recordSplit, TUE_AM, withPosition } from './ib-corrections-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbCorrection, seedIbFill, startCycleOn } from './ib-http-fixture'
 
@@ -135,6 +136,7 @@ describe('a manual correction ("fix shares and price")', () => {
     expect(b.s.f.ib.runs.find((r) => r.id === b.id)).toMatchObject({ status: 'active', holdReason: null })
 
     const c = await assumedHttp(TUE_AM)
+    priceAtLastClose(c.f)
     await c.hold(100)
     await c.close(A_DAY, 310_000n)
     c.f.cal.seed([{ ticker: A_TICKER, effectiveOn: A_DAY }])

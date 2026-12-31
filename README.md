@@ -573,7 +573,7 @@ backfill, the first runs after you update. If such a run stores candles of earli
 were already sent for today, the app works today's orders out again; when they are not the same as
 the ones sent, they are sent again once, with the line "These replace the orders sent earlier
 today." Orders that are the same are not sent, nor is anything sent for a day with no orders sent, a
-run that waits on a split or is provisional. If the new judgement shows the cycle may be finished
+run that waits on a split or has no price of the day. If the new judgement shows the cycle may be finished
 (an assumed take-profit sold the last shares) while today's orders are out, you get one message
 instead: "... New price data for an earlier day shows the cycle may be finished: an assumed
 take-profit sold the last shares. The orders sent for 2026-12-10 were made before that and belong to
@@ -581,7 +581,7 @@ the cycle that looks finished: if the take-profit did fill, cancel them at your 
 assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and
 book" there." The app does not remember which days gained candles, so after a restart of the server
 on a trading day, from 04:30 until the close, it sends each active run its orders again when they
-differ from those sent today (not for a provisional or blocked plan). Every orders message records
+differ from those sent today (not for a blocked plan). Every orders message records
 whether it reached Telegram. When one did not, the Orders tab says "The last orders message for this
 day did not reach Telegram", and the 04:30 job's later passes (05:00, 06:00, then every half hour
 from 07:00 to 15:00) send it again until one hour before the close; after that, press **Resend to
@@ -598,17 +598,18 @@ the app judges it now, which can differ from what that message showed.
 **The reference price of a day** is, in this order: the one already stored for the day, the price
 of today the 04:30 job asks the provider for (pre-market or regular session), and the close of the
 day's newest finished candle of those sessions. The first one stored is kept for the day.
-Yesterday's close is never stored as a day's reference: when there is no price at 04:30, the orders
-go out **provisional** on the last close (the message and the run page say so) and nothing is
-stored. A later price, stored by the 05:00 or 06:00 pass of the 04:30 job (a later pass stores it
-only while a run on the ticker still waits for its orders) or by the send that follows when a
-held-back day is freed (a split recorded or answered, a calendar entry gone or dismissed), makes the
-plan final. No orders replacing the provisional ones are sent by themselves for it, though the
-provisional line still says so: the run page shows the new orders and **Resend to Telegram** sends
-them. A price that looks like a stock split pauses the runs that hold shares. The run page and every
-send after a settle only read the stored price, they never store one. A ticker whose candles are
-stopped has no candle of the day: its orders stay provisional until the 05:00 or 06:00 pass gets the
-provider's price. The Telegram line says "pre-market price" for a price of the pre-market.
+Yesterday's close is never stored as a day's reference, and no orders are made without a price of the
+day: when there is none at 04:30, you get one message ("No orders yet today ... there is no price of
+today for this ticker."), the day is held and the run waits. The first pass of the 04:30 job that
+finds a price (05:00, 06:00, then every half hour from 07:00 to 15:00) sends the orders; so does the
+send that follows when a held-back day is freed (a split recorded or answered, a calendar entry gone
+or dismissed), when a price is stored or can be fetched then. A day that never gets one does not
+count toward reverse mode. The run page shows "No orders for this day yet" and **Resend to Telegram**
+sends nothing until a price is stored; in the evening this is how the next trading day looks. A price
+that looks like a stock split pauses the runs that hold shares. The run page and every send after a
+settle only read the stored price, they never store one. A ticker whose candles are stopped has no
+candle of the day: it waits for the provider's price.
+The Telegram line says "pre-market price" for a price of the pre-market.
 
 What does not change: the 04:30 request, limit-on-close and market-on-close orders (they fill at the
 day's close, the last candle is a few cents off it), a take-profit of type LOC (judged at the
@@ -1080,8 +1081,8 @@ reads them yet. Nothing is fetched at start-up: the first scheduled run of a tra
   A ticker that is *Stopped* is named every day while it lasts, and so is an open decision.
 - **Time limit.** Every request to the price provider (these and the existing ones) stops after 15
   seconds and counts as failed, so a hanging request does not stall a job; the price of today of
-  the 04:30 job falls back to the day's newest finished candle when there is one, else the plan is
-  provisional on the last close and nothing is stored.
+  the 04:30 job falls back to the day's newest finished candle when there is one, else the run has no
+  orders until a price is found and nothing is stored.
 
 ## Split calendar
 
@@ -1218,12 +1219,8 @@ recorded and announced, and then the orders go out by themselves, once, to every
 split shown as assumed as on any morning after a recorded split (a run that has been sent since is left
 alone, so a second record sends nothing). When the split is recorded after the close, nothing goes out
 by itself: the next morning's 04:30 job plans the run. If no reference price is stored and none can be
-fetched when a web answer unblocks the run, the orders are provisional and stand on the last close until
-a pass of the job stores the day's price
-(the run page marks them provisional); after "fix shares and price" that last close is on the old basis
-for that day (GitHub issue #141). When the provider reports the split and no price is stored or can be
-fetched, the orders that follow the record go out provisional on the last close; a price stored later
-does not send new ones by itself.
+fetched when a web answer unblocks the run, or when the provider reports the split, no orders go out:
+the day waits for a price, and the next pass of the job that finds one sends them.
 
 ### A mean-reversion or Value Rebalancing run on a split
 

@@ -101,7 +101,7 @@ async function referencePrices(k: CandlesKit): Promise<void> {
   const gained = S(11)
   const job = await k.pass(gained, '04:30')
   const d0 = await k.detail()
-  c.ok(job.counts.sent === 1 && job.msgs.length === 1 && job.msgs[0]!.includes(t('ib-ref-provisional-close', 'en', { price: px(usd('9.00')) })) && job.msgs[0]!.includes(t('ib-provisional', 'en'))
+  c.ok(job.counts.sent === 1 && job.msgs.length === 1 && job.msgs[0]!.includes(`Reference price: ${px(usd('9.00'))} (the last close, provisional)`) && job.msgs[0]!.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.')
     && d0.plan.provisional === true && d0.plan.ref.source === 'provisional-close' && (await repos.ibRefPriceRepo.get(CN, gained)) === null,
   `the 04:30 request had no price: the orders go out provisional on the last close ${px(usd('9.00'))} and no reference is stored`)
   const cents = Number(tpOf(d0).price * 10n / 13n / 100n) - 5
@@ -110,8 +110,8 @@ async function referencePrices(k: CandlesKit): Promise<void> {
   const lines = (run.msgs[0] ?? '').split('\n')
   const ref = await repos.ibRefPriceRepo.get(CN, gained)
   c.ok(same(run.counts.gained, { [CN]: [S(10)] }) && run.msgs.length === 1 && lines[0] === t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: gained, cycle: 1 })
-    && lines[1] === t('ib-orders-replace', 'en') && lines[2] === t('ib-orders-replace-provisional', 'en')
-    && run.msgs[0]!.includes(t('ib-ref-premarket', 'en', { price: px(BigInt(cents) * 100n) })) && !run.msgs[0]!.includes(t('ib-provisional', 'en')),
+    && lines[1] === t('ib-orders-replace', 'en') && lines[2] === 'The earlier orders used the last close because no pre-market price was available; these use the pre-market price.'
+    && run.msgs[0]!.includes(t('ib-ref-premarket', 'en', { price: px(BigInt(cents) * 100n) })) && !run.msgs[0]!.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.'),
   `the 04:33 run stores the 04:00 candle (${px(BigInt(cents) * 100n)}) as the reference and sends one message that replaces the provisional orders`)
   const sent = await k.sentRows(gained)
   const stamps = (await repos.ibDayLogRepo.listSent(id, gained)).filter((r) => r.tradeDate === gained).map((r) => r.sentAt)
@@ -149,7 +149,7 @@ async function referencePrices(k: CandlesKit): Promise<void> {
   const resend = await k.send('POST', `/ib/runs/${id}/resend`)
   const body = await jsonOf(resend)
   const web = k.web(webBefore)
-  c.ok(resend.status === 200 && body.sent === true && web.length === 1 && web[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd('9.25')) })) && !web[0]!.includes(t('ib-provisional', 'en')),
+  c.ok(resend.status === 200 && body.sent === true && web.length === 1 && web[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd('9.25')) })) && !web[0]!.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.'),
     `POST /resend -> the orders go out once on the candle's reference: ${web[0]?.split('\n').find((l) => l.includes(px(usd('9.25'))))}`)
   c.ok((await k.sentRows(day)).map((r) => r.kind).join() === 'resend' && (await k.detail()).sent === 'same', 'the day has one resend row and the orders stand as sent')
 }
@@ -193,7 +193,7 @@ async function fetchReference(k: CandlesKit): Promise<void> {
     const webBefore = k.httpSent.length
     const resend = await k.send('POST', `/ib/runs/${id}/resend`)
     const web = k.web(webBefore)
-    c.ok(resend.status === 200 && (await jsonOf(resend)).sent === true && web.length === 1 && web[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd('9.10')) })) && !web[0]!.includes(t('ib-provisional', 'en')),
+    c.ok(resend.status === 200 && (await jsonOf(resend)).sent === true && web.length === 1 && web[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd('9.10')) })) && !web[0]!.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.'),
       `POST /resend -> the orders go out once on the fetched price: ${web[0]?.split('\n').find((l) => l.includes(px(usd('9.10'))))}`)
     c.ok((await k.sentRows(day)).map((r) => r.kind).join() === 'resend' && (await k.detail()).sent === 'same', 'the day has one resend row and the orders stand as sent')
   } finally {

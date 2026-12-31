@@ -5,7 +5,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, priceOfToday, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
-import { lastState, premarketSetup } from './ib-premarket-fixture'
+import { lastState, premarketSetup, sentOnLastClose } from './ib-premarket-fixture'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const REF = { ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') } as const
@@ -40,42 +40,40 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     expect(f.ib.logs.filter((l) => l.kind === 'morning')).toEqual([])
   })
 
-  test('no price at 04:30: nothing stored, provisional orders go out, and each early pass asks once', async () => {
+  test('no price at 04:30: nothing stored, no orders go out, and each pass asks once', async () => {
     const s = await premarketSetup()
-    expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1 })
+    expect(await s.pass('04:30')).toEqual({ ...NONE, skipped: 1 })
     expect(s.f.ib.refs).toEqual([])
-    expect(s.kinds()).toEqual(['morning'])
-    expect(lastState(s.f, s.runId).provisional).toBe(true)
+    expect(s.kinds()).toEqual(['skipped'])
     expect(s.sent).toHaveLength(1)
-    expect(s.sent[0]).toContain(t('ib-provisional', 'en'))
-    expect(s.sent[0]).toContain('Reference price: $10.00 (the last close, provisional)')
+    expect(s.sent[0]).toContain(t('ib-skipped-no-price', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY }))
     const asked = [s.preCalls.length]
     for (const hhmm of ['05:00', '06:00']) {
-      await s.pass(hhmm)
+      expect(await s.pass(hhmm)).toEqual({ ...NONE, waiting: 1 })
       asked.push(s.preCalls.length)
     }
     expect(asked).toEqual([1, 2, 3])
-    expect(await s.pass('07:00', true)).toBe('idle') // every run is served: no request
-    expect(s.preCalls).toHaveLength(3)
+    expect(await s.pass('07:00', true)).toEqual({ ...NONE, waiting: 1 })
+    expect(s.preCalls).toHaveLength(4)
     expect(s.sent).toHaveLength(1)
     expect(s.f.ib.refs).toEqual([])
   })
 
-  test.each(['provider', 'candle'] as const)('a price at 05:00 (from the %s): the step stores it and the orders sent are not replaced', async (source) => {
+  test.each(['provider', 'candle'] as const)('a price at 05:00 (from the %s): the step stores it and the waiting run\'s orders go out', async (source) => {
     const s = await premarketSetup()
     await s.pass('04:30')
     if (source === 'provider') s.price.value = 101_000n
     else s.candle(101_000n) // no price of today: the close of the stored 04:00 candle is taken
-    expect(await s.pass('05:00')).toEqual(NONE)
+    expect(await s.pass('05:00')).toEqual({ ...NONE, sent: 1 })
     expect(s.f.ib.refs).toEqual([REF])
-    expect(s.kinds()).toEqual(['morning'])
-    expect(s.sent).toHaveLength(1)
-    expect(await s.sentNow()).toBe('differs')
+    expect(s.kinds()).toEqual(['skipped', 'morning'])
+    expect(s.sent).toHaveLength(2)
+    expect(await s.sentNow()).toBe('same')
   })
 
   test('a run created at 04:45 on the ticker: the 05:00 pass stores the price and plans it on it, the served run is sent nothing', async () => {
     const s = await premarketSetup()
-    await s.pass('04:30')
+    await sentOnLastClose(s, s.runId)
     s.at('04:45')
     const b = await addIbRun(s.f, 'TQQQ', 'T2')
     const before = s.preCalls.length
@@ -85,7 +83,7 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     expect(s.kinds(s.runId)).toEqual(['morning'])
     expect(s.kinds(b)).toEqual(['morning'])
     expect(lastState(s.f, b).provisional).toBe(false)
-    expect(s.sent).toHaveLength(2)
+    expect(s.sent).toHaveLength(1)
   })
 
   test('two tickers, a price for one only: that ticker\'s price is stored, the other\'s is not', async () => {
@@ -93,7 +91,7 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     await addIbRun(s.f, 'SOXL', 'So')
     await seedCloses(s.f, 'SOXL', [[IB_PREV, 100_000n]])
     s.deps.fetchPriceOfToday = async (tk, d) => (tk === 'TQQQ' ? priceOfToday(101_000n, d) : null)
-    expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 2 })
+    expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1, skipped: 1 })
     expect(s.f.ib.refs).toEqual([REF])
   })
 
@@ -110,7 +108,7 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     const restore = silence()
     try {
       const s = await premarketSetup()
-      await s.pass('04:30')
+      await sentOnLastClose(s, s.runId)
       s.deps.fetchLastClose = async () => ({ date: IB_PREV, close: 100_000n, splits: [{ date: IB_TODAY, numerator: 2, denominator: 1 }] })
       s.deps.recordSplits = makeSplitRecorder({ cycleStarts: async () => [], fetchBars: async () => { throw new Error('bars down') }, repos: s.f.repos, today: s.deps.today })
       const asked = s.preCalls.length
@@ -120,7 +118,7 @@ describe('the IB pass stores the day\'s price before it plans', () => {
       expect(s.f.ib.refs).toEqual([])
       expect(s.preCalls).toHaveLength(asked)
       expect(s.kinds()).toEqual(['morning'])
-      expect(s.sent).toHaveLength(1)
+      expect(s.sent).toEqual([])
     } finally {
       restore()
     }
@@ -128,16 +126,15 @@ describe('the IB pass stores the day\'s price before it plans', () => {
 })
 
 describe('inside a pass only the step before the loop stores the day\'s price', () => {
-  test('a price that appears after the step is not stored by the loop: both runs go out provisional', async () => {
+  test('a price that appears after the step is not stored by the loop: both runs wait for the next pass', async () => {
     const s = await premarketSetup()
     const b = await addIbRun(s.f, 'TQQQ', 'T2')
-    // The step of the 04:30 pass finds no price; any later request of that pass would find one, and its run would go out final.
+    // The step of the 04:30 pass finds no price; any later request of that pass would find one, and its run would be sent.
     Object.defineProperty(s.price, 'value', { get: () => (s.preCalls.length > 1 ? 101_000n : null), configurable: true })
-    expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 2 })
+    expect(await s.pass('04:30')).toEqual({ ...NONE, skipped: 2 })
     expect(s.preCalls).toHaveLength(1)
     expect(s.f.ib.refs).toEqual([])
-    expect(lastState(s.f, s.runId).provisional).toBe(true)
-    expect(lastState(s.f, b).provisional).toBe(true)
+    expect([s.kinds(), s.kinds(b)]).toEqual([['skipped'], ['skipped']])
   })
 
   test('a run that waits for a split stores nothing itself: a price that appears after the step is left to the next pass\'s step', async () => {

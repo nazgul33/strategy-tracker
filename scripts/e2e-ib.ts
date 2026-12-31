@@ -65,7 +65,7 @@ async function openAndFirstBuy(k: IbKit): Promise<void> {
   c.ok(day1.counts.sent === 1 && day1.msgs.length === 1, `the job sent one new message on day 1: ${JSON.stringify(day1.counts)}`)
   const text1 = day1.msgs[0]!
   c.ok(px(big) === '$11.22' && text1.includes(row('buy', 'loc', 'main', n1, big)), `the message has the first-buy row: ${n1} sh @ ${px(big)} = round_cent(${px(r1)} x 1.10)`)
-  c.ok(text1.includes(t('ib-ref-premarket', 'en', { price: px(r1) })) && !text1.includes(t('ib-provisional', 'en')), 'the message names the pre-market reference price and is not provisional')
+  c.ok(text1.includes(t('ib-ref-premarket', 'en', { price: px(r1) })) && !text1.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.'), 'the message names the pre-market reference price and is not provisional')
   c.ok(text1.includes(row('buy', 'loc', 'ladder', 1, floorCents(UNIT / (n1 + 1n)))), `the ladder starts at floor_cent(100.00 / ${n1 + 1n}) = ${px(floorCents(UNIT / (n1 + 1n)))}`)
   k.clock(D(1), '10:00')
   const d1 = (await k.detail()).plan
@@ -145,7 +145,7 @@ async function backToNormalAndLateFill(k: IbKit): Promise<void> {
   'day 6: normal mode again (second half): the close is above the line, the cash buys a share and T is 17.500')
   c.ok(k.normalLines(D(6), false).every((l) => text6.includes(l)), `day 6 orders are the normal ones: ${k.normalLines(D(6), false).join(' | ')}`)
   c.ok(p6.ref.source === 'provisional-close' && p6.ref.price === k.close(D(5)).toString() && p6.provisional === true
-    && text6.includes(t('ib-ref-provisional-close', 'en', { price: px(k.close(D(5))) })) && text6.includes(t('ib-provisional', 'en'))
+    && text6.includes(`Reference price: ${px(k.close(D(5)))} (the last close, provisional)`) && text6.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.')
     && (await k.repos.ibRefPriceRepo.get(k.ticker, D(6))) === null,
   'day 6 has no pre-market price: the plan is provisional on the last close, nothing is stored')
 

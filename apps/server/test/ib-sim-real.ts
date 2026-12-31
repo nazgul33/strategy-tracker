@@ -5,7 +5,7 @@ import type { IbCycleRow, IbDayLogRow, IbFillRow } from '../src/domain/ib/repo-t
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import type { DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { nyInstant } from '../src/sim/ib-sim-prices'
+import { nyInstant, simReferencePrice } from '../src/sim/ib-sim-prices'
 import { makeFakes } from './http-fakes'
 import type { SimStory } from './ib-sim-story'
 
@@ -47,6 +47,12 @@ export async function driveRealRun(story: SimStory): Promise<{ fills: IbFillRow[
         startAt: c.startAt, endAt: c.startAt + 1800, tradeDate: day, session: c.session, open: c.open, high: c.high, low: c.open < c.close ? c.open : c.close,
         close: c.close, volume: 0n, ticker, barSize: '30m',
       })
+    }
+    // A day without a reference candle stands on the last close in the simulator; the real run is given that close as the day's price.
+    const size = candlesOf.get(day)?.length ? '30m' : 'none'
+    if (simReferencePrice(day, { size, bars: (candlesOf.get(day) ?? []).map((c) => ({ ...c })) }) === null) {
+      const last = (await f.repos.priceHistoryRepo.listForTicker(ticker)).find((r) => r.tradeDate === prevTradingDay(day))!
+      await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: day, price: last.close, source: 'premarket' })
     }
     const result = await runIbMorning(deps, { kind: 'retry' })
     if (typeof result === 'string' || result.sent !== 1) throw new Error(`the 04:30 job on ${day}: ${JSON.stringify(result)}`)

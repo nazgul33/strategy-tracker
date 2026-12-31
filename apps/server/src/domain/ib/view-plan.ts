@@ -31,12 +31,14 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * `splitBlock` is `splitBlockFor`'s, required for the same reason (a caller that has none passes null on purpose): a plan that is neither
  * `paused` nor `split-expected` is then `split-merge`, `split-books` or `split-jump`, with no orders, before the cycle's end and the close are
  * looked at. `splitMismatches` is `splitMismatchViews`'; it and the block are kept on a blocked plan too.
+ * With no stored price a plan that nothing else blocks is `no-price`: no orders, no reference and no buy amount, the star price kept.
+ * `lastCloseStands` (the simulator and the log check only) works it out from the last close instead, marked `provisional`.
  */
 export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean; waitingClose?: ISODate | null
   assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[]; expectedSplit: IbExpectedSplit | null
   /** `assumedForPlan`'s; absent: null and false. */ closePendingDay?: IbAssumedDayView | null; takeProfitBooked?: boolean
-  splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]; splitPending?: boolean
+  splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]; splitPending?: boolean; lastCloseStands?: true
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = i.splitPending === true ? null : m.lastClose
@@ -60,6 +62,7 @@ export function planView(i: {
   const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
   // `ibPlan` reads the threshold from the morning (`m.reverseAboveTenths`), never from `cycle.reverse`: only the replay calls `reverseAboveOn`.
   const plan = ibPlan(m, { cycle: paramsOf(cycle), ref, shaping: shapingOf(run), costPpm: cycle.costPpm })
+  if (storedRef === null && i.lastCloseStands !== true) return { ...base, blocked: 'no-price', starPrice: plan.starPrice, starPpm: plan.starPpm }
   return {
     ...base, provisional: storedRef === null, ref, buyAmountCents: plan.buyAmountCents, starPrice: plan.starPrice, starPpm: plan.starPpm,
     orders: plan.orders, warnings: plan.warnings, explain: [...assumedSteps, ...plan.explain],
@@ -81,6 +84,7 @@ export interface IbPlanSite {
   expectedSplit: IbExpectedSplit | null
   splitBlock: IbSplitBlock | null
   splitPending?: boolean
+  lastCloseStands?: true
   assumed: { days: IbAssumption; on: ISODate } | null
 }
 

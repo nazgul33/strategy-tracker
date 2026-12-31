@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { logIbPlan } from '../src/domain/ib/resend'
 import { withRunLock } from '../src/domain/run-lock'
 import { inOrder } from '../src/wire/ib-after-split'
-import { IB_TODAY, addIbRun, silence } from './ib-day-fixture'
+import { IB_TODAY, addIbRun, silence, seedRef } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
 import { nyNow } from './ny-now-fixture'
 import { deferred } from './deferred'
@@ -163,14 +163,14 @@ describe('after a split is recorded: rows that came after the skip', () => {
     const set = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
     const { s } = set
     await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-    // A provisional row is one written before the deploy, or by a Resend before 04:30; the Resend of 10:00 is a sent row.
+    // A provisional row is one written before a day needed a price of its own; the Resend of 10:00 is a sent row.
     const row = { runId: s.runId, tradeDate: IB_TODAY, ordersJson: '[]', explainJson: '[]', engineVersion: 3 }
     if (resend === 'provisional') await s.f.repos.ibDayLogRepo.insert({ ...row, kind: 'provisional', stateJson: '{"cycleSeq":1,"provisional":true}' })
     else await s.f.repos.ibDayLogRepo.insert({ ...row, kind: 'resend', stateJson: '{"cycleSeq":1}' })
     return set
   }
 
-  test('a provisional row of the owner\'s resend does not hide the skip: the reference is stored and the orders are sent once, as final', async () => {
+  test('an old provisional row does not hide the skip: the reference is stored and the orders are sent once, as final', async () => {
     const restore = silence()
     try {
       const { s, record } = await dismissed('provisional')
@@ -188,16 +188,16 @@ describe('after a split is recorded: rows that came after the skip', () => {
     }
   })
 
-  test('the owner\'s Resend at 10:00 of a provisional plan is a sent row: the record leaves the run alone', async () => {
+  test('the owner\'s Resend at 10:00 on a stored price is a sent row: the record leaves the run alone', async () => {
     const restore = silence()
     try {
       const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
+      await seedRef(s.f, IB_TODAY, 1_000_000n)
       await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00') })
       expect(kinds(s)).toEqual(['skipped', 'resend'])
-      expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ provisional: true })
       await record()
-      expect(s.f.ib.refs).toEqual([])
+      expect(s.f.ib.refs).toHaveLength(1)
       expect(kinds(s)).toEqual(['skipped', 'resend'])
       expect(s.sent).toHaveLength(1)
     } finally {

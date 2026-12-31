@@ -75,13 +75,12 @@ describe('the day hold of the order day', () => {
     expect(s.f.ib.holds.map((h) => [h.reason, h.fromDate])).toEqual([['no-data', IB_PREV], ['owner', '2026-12-03']])
   })
 
-  test('a provisional row before 04:30 does not lift a hold', async () => {
+  test('a plan with no price of its day logs nothing and keeps the hold', async () => {
     const s = await runWithReference()
     await s.f.repos.ibHoldRepo.insert(dayHold(s.runId, NEXT, '2026-12-10'))
     await seedCloses(s.f, s.ticker, [[IB_TODAY, 101_000n]])
-    const logged = await logIbPlan(await runOf(s), 'en', at(s, NEXT, '03:00'))
-    expect(logged).not.toBe('blocked')
-    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['provisional', NEXT]])
+    expect(await logIbPlan(await runOf(s), 'en', at(s, NEXT, '03:00'))).toBe('blocked')
+    expect(s.f.ib.logs).toEqual([])
     expect(s.f.ib.holds).toHaveLength(1)
   })
 
@@ -121,12 +120,12 @@ describe('"Resend" on a split-pending day (the controller\'s ruling F1)', () => 
     const deps = at(s, IB_TODAY, '10:00')
 
     expect(await logIbPlan(await runOf(s), 'en', deps)).toBe('blocked')
-    expect(await resendIfChanged(await runOf(s), 'en', deps, { sendProvisional: true })).toBeNull()
+    expect(await resendIfChanged(await runOf(s), 'en', deps)).toBeNull()
     expect(s.f.ib.logs).toEqual([])
     expect(s.f.ib.holds).toHaveLength(1)
 
     await s.f.repos.priceSplitPendingRepo.remove(s.ticker, [IB_PREV])
-    expect(await resendIfChanged(await runOf(s), 'en', deps, { sendProvisional: true })).not.toBeNull()
+    expect(await resendIfChanged(await runOf(s), 'en', deps)).not.toBeNull()
     expect(s.f.ib.holds).toEqual([])
   })
 

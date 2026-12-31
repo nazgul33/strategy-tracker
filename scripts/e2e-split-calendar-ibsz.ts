@@ -32,7 +32,7 @@ export async function ibsz(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
     k.state.id = ((await jsonOf(created)) as { id: number }).id
     const id = k.state.id
     const runs = runList([{ id, name }])
-    const final = (text: string): boolean => !text.includes(t('ib-provisional', 'en')) && !text.includes(t('ib-orders-replace-provisional', 'en'))
+    const final = (text: string): boolean => !text.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.') && !text.includes('The earlier orders used the last close because no pre-market price was available; these use the pre-market price.')
     const entryOf = async (day: string) => (await repos.splitCalendarRepo.listForTicker('IBSZ')).find((e) => e.effectiveOn === day)!
     const skipText = (day: string, num: number, den: number): string => [
       t('ib-skipped-split-expected', 'en', { name, ticker: 'IBSZ', date: day, ratio: t('ib-expected-ratio', 'en', { num, den }) }), t('ib-skipped-retry', 'en', { until: '15:00' }), t('ib-skipped-held', 'en'),

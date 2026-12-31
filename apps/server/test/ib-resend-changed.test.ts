@@ -126,10 +126,10 @@ describe('resendIfChanged', () => {
     expect(res.chunks.join('\n')).toContain('These replace the orders sent earlier today.')
   })
 
-  test('onlyReplace: a provisional plan and a blocked plan answer null even with orders sent for the day', async () => {
-    const provisional = await setup({ ref: false })
-    await provisional.f.repos.ibDayLogRepo.insert({ runId: provisional.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
-    expect(await resendIfChanged(await provisional.run(), 'en', provisional.deps, { onlyReplace: true })).toBeNull()
+  test('onlyReplace: a plan with no price of the day and a blocked plan answer null even with orders sent for the day', async () => {
+    const unpriced = await setup({ ref: false })
+    await unpriced.f.repos.ibDayLogRepo.insert({ runId: unpriced.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    expect(await resendIfChanged(await unpriced.run(), 'en', unpriced.deps, { onlyReplace: true })).toBeNull()
 
     const paused = await setup()
     await paused.f.repos.ibDayLogRepo.insert({ runId: paused.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
@@ -138,15 +138,11 @@ describe('resendIfChanged', () => {
     expect(paused.f.ib.logs).toHaveLength(1)
   })
 
-  test('provisional: without the day\'s reference price nothing is answered and nothing is written', async () => {
+  test('without the day\'s reference price nothing is answered and nothing is written, by the resend route either', async () => {
     const s = await setup({ ref: false })
     expect(await s.changed()).toBeNull()
+    await expect(s.log()).rejects.toThrow('the plan is blocked')
     expect(s.f.ib.logs).toEqual([])
-    // The resend route does log such a plan, as a `resend` row from 04:30 of the order day.
-    expect((await s.log()).chunks[0]).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
-    expect(s.rows()).toEqual([['resend', IB_TODAY]])
-    expect(await s.changed()).toBeNull()
-    expect(s.f.ib.logs).toHaveLength(1)
   })
 
   test('blocked: a paused run and a run without its last close answer nothing and write nothing', async () => {

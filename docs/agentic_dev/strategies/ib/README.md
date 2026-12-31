@@ -13,8 +13,8 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 - [Cycle](states.md#cycle): open, looks ended and waiting, ended by an accepted write or with no funds, next opened.
 - [Mode](states.md#mode): `first-buy`, `first-half`, `second-half`, `reverse`, `held`, `cycle-ended`.
 - [Day](states.md#day): order day, not counted yet, an early take-profit, assumed, flagged, settled, a settle undone.
-- [Plan blocked](states-plan.md#plan-blocked): the nine `blocked` values in `planView`'s order.
-- [Reference price](states-plan.md#reference-price): provisional, final, or final with orders that differ from the sent ones.
+- [Plan blocked](states-plan.md#plan-blocked): the ten `blocked` values in `planView`'s order.
+- [Reference price](states-plan.md#reference-price): no price (no orders), final, or final with orders that differ from the sent ones.
 - [Split and answer](states-more.md#a-recorded-split-and-the-runs-answer): assumed, answered, denied, taken back, locked.
 - [Pair](states-more.md#an-owners-split-and-its-pair): owner's row, pair, merged, kept apart, removed.
 - [Hold](states-more.md#hold): `owner`, `no-data`, `split-suspected` (`closes`, `missing`, `premarket`), released.

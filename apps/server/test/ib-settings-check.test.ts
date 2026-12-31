@@ -32,6 +32,13 @@ describe('checkIbSettings', () => {
     expect(await s.check(base({ reverseAboveTenths: 175 }))).toEqual({ flip: null, deferrable: false, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 175 })
   })
 
+  test('the reverse choice is offered in the evening, when the next day has no price yet', async () => {
+    const s = await setup()
+    await seedCloses(s.f, 'TQQQ', [['2026-12-04', 100_000n]])
+    expect(await s.check(base({ reverseAboveTenths: 174 }), 0, nyNow('2026-12-07', '20:00'))).toMatchObject({ flip: 'enters', date: '2026-12-08' })
+    expect(s.f.ib.refs).toEqual([])
+  })
+
   test('a body without the key checks the run\'s value; no change means no flip', async () => {
     const s = await setup({ reverse: 174 })
     expect(await s.check(base())).toMatchObject({ flip: null, reverseDay: 1, aboveTenths: 174 })

@@ -5,7 +5,6 @@ import { normTicker } from '../db/repos-bars'
 import { bookedTakeProfitShares, epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
-import { provisionalOnly } from '../domain/ib/delivery'
 import { readDay } from '../domain/ib/plan-input'
 import { planFor } from '../domain/ib/view'
 import { guardPending, liftDayHold } from '../domain/ib/resend'
@@ -86,15 +85,14 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     const run = await pauseForSplit(repos, listed.id, today, evidence)
     if (!run) return 'nothing'
     const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose, lastDate: prev, lastClose }
-    const provisional = await provisionalOnly(repos.ibDayLogRepo, run.id, today)
-    await notifyDay(deps, run.id, renderIbSplitHold({ ...view, provisional }, langOf(deps.digestLang)), 'ib-split')
+    await notifyDay(deps, run.id, renderIbSplitHold(view, langOf(deps.digestLang)), 'ib-split')
     return 'paused'
   }
   if (lastClose === null) return afterWaiting(await skippedDay(deps, listed.id, today, 'no-data', pass.retried))
 
   // Inside a pass only the step before the loop stores the day's price (a price of today, else the day's newest finished pre-market or regular
-  // candle); the loop only reads it, and with none stored the plan is provisional. A price that appears meanwhile is stored by the next
-  // pass's step, and nothing replaces the orders already sent.
+  // candle); the loop only reads it, and with none stored the day is skipped `no-price`. A price that appears meanwhile is stored by the next
+  // pass's step, which sends the run's orders.
   // The stored row is read under the run lock, right before the plan: a price stored meanwhile by the waiting orders' sender is in the plan.
   const step = await withRunLock(listed.id, async () => {
     const run = await repos.ibRunRepo.get(listed.id)
@@ -115,7 +113,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     // One read: the text and the button labels sent after the lock and the send turn are in the language of this read.
     const lang = langOf(deps.digestLang)
-    const chunks = renderIbOrders(ordersViewOf(run, cycle, plan, false, false, bookedTakeProfitShares(parts.fills, plan.date)), lang)
+    const chunks = renderIbOrders(ordersViewOf(run, cycle, plan, false, bookedTakeProfitShares(parts.fills, plan.date)), lang)
     const logId = await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
     const logged = await guardPending(repos, logId, async () => {
       await liftDayHold(repos, run.id, today)

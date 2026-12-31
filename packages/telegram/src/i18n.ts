@@ -11,6 +11,7 @@ import { DIGEST_CATALOG } from './i18n-digest'
 import { IB_CATALOG } from './i18n-ib'
 import { IB_ASSUMED_CATALOG } from './i18n-ib-assumed'
 import { IB_CAPTURE_CATALOG } from './i18n-ib-capture'
+import { IB_DAY_CATALOG } from './i18n-ib-day'
 import { IB_TAKE_PROFIT_CATALOG } from './i18n-ib-take-profit'
 import { MR_CATALOG } from './i18n-mr'
 import { PRICE_BARS_CATALOG } from './i18n-price-bars'
@@ -31,6 +32,7 @@ export const CATALOG = {
   ...SPLIT_RECORDED_CATALOG,
   ...IB_CATALOG,
   ...IB_ASSUMED_CATALOG,
+  ...IB_DAY_CATALOG,
   ...IB_CAPTURE_CATALOG,
   ...IB_TAKE_PROFIT_CATALOG,
   ...PRICE_BARS_CATALOG,

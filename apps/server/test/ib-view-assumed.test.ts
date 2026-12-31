@@ -7,6 +7,7 @@ import { loadIbDetail, loadIbSummaries } from '../src/domain/ib/runs'
 import { planView } from '../src/domain/ib/view'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, NO_ASSUMED, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
+import { seedRef } from './ib-day-fixture'
 
 type Setup = Awaited<ReturnType<typeof assumedSetup>>
 
@@ -34,6 +35,7 @@ describe('the plan with assumed days', () => {
     const steps = assumedExplain(views)
     expect(views.map((d) => [d.date, d.open, d.rows.length])).toEqual([[A_DAY, true, 4]])
     expect(steps.map((x) => x.code)).toEqual(['assumed-day', 'assumed-fill', 'assumed-uncertain'])
+    await seedRef(s.f, A_NEXT, 310_200n)
 
     const { plan } = await detailOf(s)
     expect(plan).toMatchObject({ blocked: null, date: A_NEXT, shares: 112, assumedDays: views, notCountedYet: null })

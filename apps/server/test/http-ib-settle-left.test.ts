@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { A_DAY, A_NEXT, order } from './ib-assumed-fixture'
 import { FRI, WED, assumedHttp, refused, sellAtClose, type AssumedHttp } from './ib-assumed-http-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 
 const WED_2 = '2026-12-02'
 const THU_3 = '2026-12-03'
@@ -90,6 +91,7 @@ describe('IB "Filled as assumed" and the days it leaves', () => {
 
   it('a later day that stays assumed counts what it counted: its fills are only numbered anew', async () => {
     const s = await assumedHttp()
+    priceAtLastClose(s.f)
     await s.hold(100)
     await s.sent(FRI, sellAtClose(10))
     await s.close(FRI, 312_000n)

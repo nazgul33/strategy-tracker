@@ -1,10 +1,10 @@
 # IB: States, plan blocked and reference price
-Scope: the plan-blocked machine of an Infinite Buying run (its `blocked` values) and the machine of the day's reference price (provisional, final, final with orders that differ), each as a diagram and a transition table.
+Scope: the plan-blocked machine of an Infinite Buying run (its `blocked` values) and the machine of the day's reference price (no price, final, final with orders that differ), each as a diagram and a transition table.
 Read with: [States](states.md), [Reference price](reference.md), [The 04:30 job](morning.md), [Writes](writes.md).
 Main code: `apps/server/src/domain/ib/view-plan.ts`, `apps/server/src/domain/ib/plan-blocked.ts`, `apps/server/src/domain/ib/view-types.ts`, `apps/server/src/domain/ib/reference-price.ts`
 
 ## Plan blocked
-`IbPlanView['blocked']` is `paused`, `split-pending`, `split-expected`, `split-merge`, `split-books`, `split-jump`, `unsettled`, `no-funds`, `no-close` or null. `planView` takes the first that holds, in the table's order; a blocked plan has no orders and nothing sends any. `cycle-ended` is no value: an ended morning reads `unsettled` or `no-funds`. Null is a plan with orders, provisional while no reference is stored ([reference price](#reference-price)).
+`IbPlanView['blocked']` is `paused`, `split-pending`, `split-expected`, `split-merge`, `split-books`, `split-jump`, `unsettled`, `no-funds`, `no-close`, `no-price` or null. `planView` takes the first that holds, in the table's order; a blocked plan has no orders and nothing sends any. `cycle-ended` is no value: an ended morning reads `unsettled` or `no-funds`. Null is a plan with orders, on a stored reference ([reference price](#reference-price)).
 
 ```mermaid
 stateDiagram-v2
@@ -16,6 +16,7 @@ stateDiagram-v2
   state "split-jump" as sj
   state "no-funds" as nf
   state "no-close" as nc
+  state "no-price" as np
   [*] --> ok
   ok --> paused: pause, a held morning
   paused --> ok: resume, hold ended
@@ -34,6 +35,8 @@ stateDiagram-v2
   ok --> nf: cycle ended, next pool below N cents
   ok --> nc: no last close
   nc --> ok: close stored
+  ok --> np: no stored price of the order day
+  np --> ok: price stored
 ```
 
 | Order | `blocked` | When | Ends when | The 04:30 job |
@@ -47,31 +50,28 @@ stateDiagram-v2
 | 5 | `unsettled` | the morning is `cycle-ended` and `ensureCycle` waits; `waitingClose` is the not-counted-yet day when that day's close is all it waits for (no unanswered split, no open assumed day, no early take-profit of another day: `waitingClose` in `apps/server/src/domain/ib/cycles.ts`), else null | the days or the split before the end settled or answered, or the close stored and the day settled (or its fills booked) | the first pass skips the day with the waiting message (`ib-skipped-unsettled-close` when `waitingClose` is set, [texts](telegram-days.md#skipped-day-messages)), no hold; later passes `waiting`, until a settle, an answer or a stored close unblocks it ([skipped days](morning.md#skipped-days-waits-and-the-replan)) |
 | 5 | `no-funds` | ended, no next cycle | nothing: the owner closes the run | a skipped day `no-funds`, no hold; the run is then served for the day |
 | 6 | `no-close` | no last close, or one of 0 or below | a close stored | a missing last close, or a `no-close` plan under the lock, is a skipped day `no-data` with the day hold, unless on a `retry` or `final` pass neither of the two closes before today is stored while an older one is, with no answer or recorded split for them: then the safety-net split check holds the run first (trigger `missing`, step 6 of [a pass](morning.md#how-a-pass-serves-one-run)) |
+| 7 | `no-price` | no stored reference of the order day ([no price, no plan](reference.md#no-price-of-today-no-plan)) | a price stored | the first pass skips the day and holds it, later passes `waiting`; the pass that finds a price sends the orders |
 - Code: `apps/server/src/domain/ib/view-plan.ts` (`planView`), `apps/server/src/domain/ib/view-types.ts` (`IbPlanView`), `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitFor`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`), `apps/server/src/pipeline/ib-day-run.ts` (`planRun`), `apps/server/src/pipeline/ib-day-paused.ts` (`holdForJump`), `apps/server/src/pipeline/ib-day-skip.ts` (`skippedDay`)
 - Tests: `apps/server/test/ib-cycles-waiting-close.test.ts`, `apps/server/test/ib-day-waiting-close.test.ts`
 
 ## Reference price
-One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` or `regular` and never replaced. Without it the plan is provisional on the replay's last close (`ref.source` `provisional-close`, [a provisional plan](reference.md#a-provisional-plan)).
+One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` or `regular` and never replaced. Without it there are no orders (`blocked: 'no-price'`, [no price, no plan](reference.md#no-price-of-today-no-plan)).
 
 ```mermaid
 stateDiagram-v2
-  state "no row (provisional)" as prov
-  state "provisional orders sent" as psent
+  state "no row (no orders)" as none
   state "row stored (final)" as final
   state "final, orders differ" as diff
-  [*] --> prov
-  prov --> prov: Resend before 04:30 (provisional row)
-  prov --> psent: 04:30 row, Resend, send after a split
-  prov --> final: price stored before any orders
-  psent --> diff: price stored after the orders
+  [*] --> none
+  none --> final: price stored
+  final --> diff: the books change after the orders were sent
   diff --> final: Resend, a later send of changed orders
 ```
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | no row | row stored | the first insert of the day, first writer wins: a pass or the waiting orders' sender ([after a recorded split and other unblocking events](split-after.md#the-waiting-orders-sender)); never the last close ([who stores](reference.md#who-stores-the-reference-and-readings-that-never-store)) | `storeReference` |
-| no row | (unchanged) | "Resend" before 04:30 of the order day (or for a later order day): a `provisional` row, not in `SENT_KINDS`, so nothing replaces it and the 04:30 pass plans the run ([outside a pass](day-log.md#a-plan-sent-outside-a-pass)) | `logPlan` |
-| no row | provisional orders sent | the 04:30 job's `morning` row, or from 04:30 of the order day a `resend` row ("Resend", the waiting orders' sender, the retry of an undelivered message) | `logPlan` |
-| provisional orders sent | final, `sent: 'differs'` | the price is stored: nothing replaces the orders by itself. "Resend" sends ([Resend](morning-resend.md#resend)), as does a later send of changed orders (a settle, say) | `sentAgainst` |
+| row stored | orders sent | the 04:30 job's `morning` row, or a `resend` row ("Resend", the waiting orders' sender, the retry of an undelivered message) | `logPlan` |
 | row stored | run held | the price moved like a whole-number split on a run that holds shares ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps` |
 - Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`), `apps/server/src/wire/ib-price-today.ts` (`storePassPrices`, `serveStoredPrice`), `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/domain/ib/resend.ts` (`logPlan`), `apps/server/src/domain/ib/view.ts` (`sentAgainst`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)
+

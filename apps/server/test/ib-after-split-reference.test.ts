@@ -1,5 +1,4 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { t } from '@st/telegram/i18n'
 import { IB_PREV, IB_TODAY, silence } from './ib-day-fixture'
 import { FRI, bar, skippedForSplit, type Setup } from './ib-expected-split-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
@@ -26,16 +25,14 @@ describe('after a split is recorded: the day\'s reference price', () => {
   })
 
   test.each([['no price', null], ['a failing fetch', 'throw']] as const)(
-    'with %s nothing is stored and the orders go out provisional on the last close, on the new basis', async (_name, afterPremarket) => {
+    'with %s nothing is stored or sent: the day waits for a price', async (_name, afterPremarket) => {
       const restore = silence()
       try {
         const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket })
         await record()
         expect(refs(s)).toEqual([])
-        expect(kinds(s)).toEqual(['skipped', 'resend'])
-        expect(s.sent).toHaveLength(2)
-        expect(s.sent[1]).toContain('Reference price: $50.00 (the last close, provisional)')
-        expect(s.sent[1]).toContain(t('ib-provisional', 'en'))
+        expect(kinds(s)).toEqual(['skipped'])
+        expect(s.sent).toHaveLength(1)
       } finally {
         restore()
       }
@@ -72,7 +69,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.sent).toHaveLength(1)
       const said = log.mock.calls.filter((c) => String(c[0]).includes('no price of today'))
-      expect(said).toEqual([['ib orders after a recorded split: no price of today, the plan is provisional:', { ticker: 'TQQQ', day: IB_TODAY }]])
+      expect(said).toEqual([['ib orders after a recorded split: no price of today, nothing is sent:', { ticker: 'TQQQ', day: IB_TODAY }]])
       expect(error.mock.calls.filter((c) => String(c[0]).includes('ib orders after a recorded split failed'))).toEqual([])
     } finally {
       error.mockRestore()

@@ -10,7 +10,7 @@ import type { IbLoadRepos } from '../domain/ib/load'
 import type { IbOrderDto } from '../domain/ib/order-wire'
 import { openedParts } from '../domain/ib/read-open'
 import type { IbDayLogRow, IbRepos, IbRunRow } from '../domain/ib/repo-types'
-import { MESSAGE_KINDS, SENT_KINDS } from '../domain/ib/sent-orders'
+import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { sliceOf } from '../domain/ib/slice'
 import { openDays } from '../domain/ib/view'
 
@@ -56,14 +56,14 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
 }
 
 /**
- * The orders of the newest message row (`MESSAGE_KINDS`: morning, resend or provisional) of the order day, else of today, per run; a run
+ * The orders of the newest message row (`SENT_KINDS`: morning or resend) of the order day, else of today, per run; a run
  * without such a row, or whose row has no orders, adds nothing. Delivery is not read: this is the owner's fallback. When the row is today's,
  * the block ends with the line the orders message has for a take-profit of today that the app counts (the parts read as `/status` reads them, the next cycle opened first).
  */
 export function ibOrdersBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, orderDate: ISODate): Promise<string[]> {
   return liveBlocks(repos, 'orders', async (run) => {
-    const head = (await repos.ibDayLogRepo.latestForDate(run.id, orderDate, MESSAGE_KINDS))
-      ?? (orderDate === today ? null : await repos.ibDayLogRepo.latestForDate(run.id, today, MESSAGE_KINDS))
+    const head = (await repos.ibDayLogRepo.latestForDate(run.id, orderDate, SENT_KINDS))
+      ?? (orderDate === today ? null : await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS))
     const row = await withTexts(repos.ibDayLogRepo, head)
     if (row === null) return null
     const orders: IbOrderDto[] = JSON.parse(row.ordersJson)
