@@ -90,7 +90,7 @@ A pass, the waiting orders' sender and a resume raise the hold. `holdSplitJumps(
 It runs from:
 - `serveStoredPrice`, after the caller's own insert stored the row ([reference.md](reference.md#a-stored-price-hold-and-tell)): a pass of the 04:30 job, through its step before the loop (every run it listed, for the tickers of the runs still to serve with no pending split), and the waiting orders' sender, before the day's close;
 - the resume route (`PATCH /api/ib/runs/:id` to `active` on the order day, for that run: a price stored while it was paused);
-- the 04:30 loop (`planRun`: a run with no orders sent today whose plan is blocked `split-jump` on a reference already stored; `holdForJump`).
+- the 04:30 loop (`planRun`: a run whose day has no close part and no cancel mark and whose plan is blocked `split-jump` on a reference already stored; `holdForJump`).
 
 Settles, presses and gained days read the plan only. The answers are the hold's three; a dateless "no split" to a `premarket` hold is dated the hold's own day, so the plan is final at once on the stored price: with no orders sent today the next pass sends it; with orders out the day stays cancelled, whatever releases the hold.
 - Code: `apps/server/src/domain/ib/split-check.ts` (`splitJumpOf`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForJump`), `apps/server/src/wire/ib-price-today.ts` (`storePassPrices`, `serveStoredPrice`), `apps/server/src/http/routes/ib.ts` (`holdSplitJumps`), `apps/server/src/pipeline/ib-day-run.ts` (`planRun`), `apps/server/src/pipeline/ib-day-paused.ts` (`holdForJump`), `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`)

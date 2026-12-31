@@ -4,6 +4,7 @@ import { logRow, wire } from '../src/domain/ib/day-log'
 import { fixDay, type IbLoggedDay } from '../src/domain/ib/fix-day'
 import { loggedSeq } from '../src/domain/ib/log-light'
 import { splitOrders } from '../src/domain/ib/day-plan'
+import { partsOfLogRow } from '../src/domain/ib/plan-backfill'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbDelivery, IbPlanPartName, IbPlanPrice, IbRepos, IbRunRow, NewIbDayLog } from '../src/domain/ib/repo-types'
@@ -122,6 +123,14 @@ export function insertSentDay(repos: SentRepos, i: SentDay & { orders: readonly 
 /** The same with only the limit part. */
 export function insertLimitOnly(repos: SentRepos, i: SentDay & { limit: readonly IbOrder[] }): Promise<number> {
   return insertParts(repos, i, textOf(i.limit), [['limit', textOf(i.limit)]], 'limit')
+}
+
+/** A `resend` row of `IB_TODAY` with the two parts it was sent from; `ordersJson` '[]' when absent. */
+export async function insertResend(repos: SentRepos, runId: number, ordersJson = '[]'): Promise<void> {
+  const id = await repos.ibDayLogRepo.insert({
+    runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson, explainJson: '[]', engineVersion: IB_ENGINE_VERSION,
+  })
+  await repos.ibDayPlanRepo.backfill(partsOfLogRow((await repos.ibDayLogRepo.get(runId, id))!, nyInstant(IB_TODAY, '04:30')))
 }
 
 const stateOf = (json: string): Record<string, unknown> | null => {

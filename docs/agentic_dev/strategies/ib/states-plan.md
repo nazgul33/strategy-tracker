@@ -41,7 +41,7 @@ stateDiagram-v2
 
 | Order | `blocked` | When | Ends when | The 04:30 job |
 | --- | --- | --- | --- | --- |
-| 1 | `paused` | the run is not `active`, or a hold covers the morning | resume, a released hold, a `no-data` hold's end; never for a closed run | one `paused` row a day, none for a run whose orders went out that day ([a pass](morning.md#how-a-pass-serves-one-run)) |
+| 1 | `paused` | the run is not `active`, or a hold covers the morning | resume, a released hold, a `no-data` hold's end; never for a closed run | one `paused` row a day, none for a run whose day has its close part or a cancel mark ([a pass](morning.md#how-a-pass-serves-one-run)) |
 | 2 | `cancelled` | the order day has a cancel mark ([a split cancels the day](day-cancel.md#a-split-cancels-the-day)) | the next trading day; a mark is never removed | the cancel message again while it reached no chat, else nothing |
 | 3 | `split-pending` | a row of `price_split_pending` holds the run's ticker (`readForPlan`'s `splitPending`; the plan is read with no last close, as the skip is) | the split recorded, or the row dropped ([pending](../../shared/split-pending.md#while-pending)) | when the pass's own last-close request reports the pending split, or fails while a row holds the ticker: the first pass skips the day and holds it, later passes `waiting` ([the pending check](morning.md#how-a-pass-serves-one-run)) |
 | 4 | `split-expected` | `expectedSplit` set ([blocked](split-expected.md#the-plan-while-blocked)) | the split recorded, entered, covered by a correction or dismissed, or the entry gone | the first pass skips the day and holds it, later passes `waiting` ([waits](split-expected.md#the-0430-job-waits)) |

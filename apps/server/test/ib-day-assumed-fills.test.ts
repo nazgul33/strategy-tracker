@@ -4,6 +4,7 @@ import { orderDto } from '../src/domain/ib/order-wire'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup } from './ib-day-fixture'
+import { insertResend } from './ib-plan-fixture'
 
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
@@ -193,7 +194,7 @@ describe('the IB 04:30 job: a message longer than one Telegram message', () => {
 describe('the IB 04:30 job: a run that was sent today', () => {
   test('a run whose orders were resent this morning is not sent again by a later pass', async () => {
     const s = await ibDaySetup()
-    await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: JSON.stringify([orderDto(BUY)]), explainJson: '[]', engineVersion: 3 })
+    await insertResend(s.f.repos, s.runId, JSON.stringify([orderDto(BUY)]))
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     expect(s.sent).toEqual([])

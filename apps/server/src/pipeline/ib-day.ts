@@ -1,9 +1,9 @@
 import { isTradingDay, type ISODate } from '@st/calendar'
 import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
+import { dayStateOf } from '../domain/ib/day-plan'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { IbPassKind } from '../domain/ib/session-close'
 import { noticeChangedRuns } from '../wire/ib-books-notices'
 import { cancelDueDays } from '../wire/ib-due-cancels'
@@ -75,7 +75,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   }
   // The outside calendar is asked while some run of any strategy is active or paused; only `remoteOpen === false` holds the pass (no row,
   // no hold, no request). A pass with no IB run of its own holds nothing and tells nobody: the 07:30 morning's `warn-conflict` does.
-  // The owner is told only while some listed run has no sent row today (`ib-market-closed-some` when another was served): a late "closed" answer after the orders went out says nothing.
+  // The owner is told only while some listed run is not served today (`ib-market-closed-some` when another has orders out): a late "closed" answer after the orders went out says nothing.
   if ((runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, await closedTell(deps, listed, today)))) return 'market-closed'
   const pending = await askForSplits(deps, runs, today)
   await noticeSplitFractions(deps, runs, today, pending)
@@ -92,7 +92,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
 
 /**
  * What a closed answer tells: null when every listed run is served today (`servedOrUnknown`); else `ib-market-closed-some` when some listed run
- * has a sent orders row of today (`SENT_KINDS`, any delivery; a `paused` or `skipped` row does not count, though it serves the run), else `ib-market-closed`.
+ * has orders out today (its limit part is fixed, whatever the delivery; a `paused` or `skipped` row does not count, though it serves the run), else `ib-market-closed`.
  */
 async function closedTell(deps: DayDeps, listed: readonly IbRunRow[], today: ISODate): Promise<IbClosedTell | null> {
   let served = 0
@@ -102,10 +102,10 @@ async function closedTell(deps: DayDeps, listed: readonly IbRunRow[], today: ISO
   return 'ib-market-closed'
 }
 
-/** Whether orders went out for the run today: its newest `SENT_KINDS` row of today exists; a read that fails counts as none. */
+/** Whether orders went out for the run today: the day's limit part is fixed; a read that fails counts as none. */
 async function sentToday(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<boolean> {
   try {
-    return (await deps.repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) !== null
+    return (await dayStateOf(deps.repos, run.id, today)).limit
   } catch (e) {
     console.error('ib morning sent check failed:', { runId: run.id }, String(e))
     return false

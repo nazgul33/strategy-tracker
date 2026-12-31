@@ -1,8 +1,8 @@
 import type { ISODate } from '@st/core'
 import { normTicker } from '../db/repos-bars'
+import { closeFixedOf, dayStateOf } from '../domain/ib/day-plan'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { releaseExplainedHold } from '../domain/ib/split-hold'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
@@ -15,7 +15,8 @@ export type IbAfterSplitDeps = IbWaitingSendDeps
  * Under each run's lock, releases every paused IB run on the ticker held `split-suspected` whose open hold the split explains
  * (`explainsHold`): the hold ends on the order day and the run is active again; the split is then assumed as any recorded split.
  * Each run is read and released under its own lock, one after the other and never nested, so no lock of the after-split chain is held
- * here. Answers the released runs whose hold was raised today and that have no sent row today: the ones whose orders the caller sends.
+ * here. Answers the released runs whose hold was raised today and whose day has no close part and no cancel mark: the ones whose orders the
+ * caller sends.
  * Never throws; a run that goes wrong is logged and the others go on.
  */
 export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { ticker: string; effectiveOn: ISODate }, today: ISODate): Promise<IbRunRow[]> {
@@ -36,8 +37,8 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
         if (!run || run.status !== 'paused' || run.holdReason !== 'split-suspected') return null
         const hold = await releaseExplainedHold(repos, id, split.effectiveOn, orderDay(now), 'a recorded split', { runId: id, ticker: normTicker(split.ticker), splitOn: split.effectiveOn })
         if (hold === null) return null
-        const sent = await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)
-        return hold.fromDate === today && sent === null ? { ...run, status: 'active' as const, holdReason: null } : undefined
+        const fixed = closeFixedOf(await dayStateOf(repos, id, today))
+        return hold.fromDate === today && !fixed ? { ...run, status: 'active' as const, holdReason: null } : undefined
       })
       if (answered) released.push(answered)
     } catch (e) {
@@ -49,7 +50,7 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
 
 /**
  * After a split is recorded: with the split's day (`effectiveOn`) it first releases the runs held for a split it explains
- * (`releaseExplainedHolds`); those whose hold was raised today and that have no sent row today join the runs sent next. Then the runs whose
+ * (`releaseExplainedHolds`); those whose hold was raised today and whose day has no close part and no cancel mark join the runs sent next. Then the runs whose
  * orders for today the books no longer give have their day cancelled (`cancelForSplit`), an amended ratio included. Then
  * `sendWaitingOrders` sends every active run on the ticker that a morning skipped today (any reason) and
  * that the record leaves unblocked, the plan showing the recorded split as assumed; a second record sends nothing. Never rejects.

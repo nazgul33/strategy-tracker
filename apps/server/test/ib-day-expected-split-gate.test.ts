@@ -5,6 +5,7 @@ import { makeIbAfterSplit } from '../src/wire/ib-after-split'
 import { IB_PREV, IB_TODAY, silence, priceOfToday } from './ib-day-fixture'
 import { FRI, SPLIT, bar, waiting, type Setup } from './ib-expected-split-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
+import { insertResend } from './ib-plan-fixture'
 
 const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const rows = (s: Setup) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
@@ -51,9 +52,10 @@ describe('the IB 07:00 pass: a split recorded while the pass waits', () => {
     try {
       const { s, record } = await recordingDuringFetch()
       s.deps.fetchPriceOfToday = async () => {
-        await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
         await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
         await record()
+        // After the record: a day that went out before it would be cancelled by it.
+        await insertResend(s.f.repos, s.runId)
         return null
       }
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual(none)

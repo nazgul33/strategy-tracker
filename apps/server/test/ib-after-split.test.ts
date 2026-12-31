@@ -5,7 +5,7 @@ import { IB_TODAY, addIbRun, silence, seedRef } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
 import { nyNow } from './ny-now-fixture'
 import { deferred } from './deferred'
-import { fixSent } from './ib-plan-fixture'
+import { fixSent, insertResend } from './ib-plan-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
@@ -39,7 +39,13 @@ describe('after a split is recorded', () => {
     const restore = silence()
     try {
       const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n })
-      await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+      // The day goes out between the cancel's look and the sender's: the third list of the runs is the sender's.
+      const list = s.f.repos.ibRunRepo.list.bind(s.f.repos.ibRunRepo)
+      let lists = 0
+      s.f.repos.ibRunRepo.list = async () => {
+        if (++lists === 3) await insertResend(s.f.repos, s.runId)
+        return list()
+      }
       await record()
       expect(s.f.ib.refs).toEqual([])
       expect(preCalls).toEqual([])

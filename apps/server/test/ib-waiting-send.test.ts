@@ -3,6 +3,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendWaitingOrders, type IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
 import { IB_PREV, IB_TODAY, seedCloses, silence, priceOfToday } from './ib-day-fixture'
+import { insertResend } from './ib-plan-fixture'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 const PRE = 1_010_000n
@@ -61,7 +62,7 @@ describe('sendWaitingOrders', () => {
       expect(await sendWaitingOrders(sender(s), 'TQQQ')).toEqual(new Set())
 
       await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_TODAY, kind: 'skipped', stateJson: '{"blocked":"no-data","cycleSeq":1}' })
-      await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}' })
+      await insertResend(s.f.repos, s.runId)
       expect(await sendWaitingOrders(sender(s), 'TQQQ')).toEqual(new Set())
       expect(kinds(s)).toEqual(['skipped', 'skipped', 'resend'])
       expect(s.sent).toHaveLength(0)

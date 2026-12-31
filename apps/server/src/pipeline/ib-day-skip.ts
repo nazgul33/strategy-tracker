@@ -3,12 +3,12 @@ import { renderIbSkipped, renderIbUnsentFinal, renderIbWaiting, type IbSkipReaso
 import { langOf } from '@st/telegram/i18n'
 import { cancelToldOf } from '../domain/ib/cancel-day'
 import { assumedLinesOf, blockedOf, logRow } from '../domain/ib/day-log'
+import { closeFixedOf, dayStateOf } from '../domain/ib/day-plan'
 import { withTexts } from '../domain/ib/day-log-read'
 import { dayDelivery } from '../domain/ib/delivery'
 import { isDayHoldOf } from '../domain/ib/load'
 import { readDay } from '../domain/ib/plan-input'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { retryUntilOf, sessionCloseOf } from '../domain/ib/session-close'
 import { splitBlockFor } from '../domain/ib/split-block'
 import { splitBlockLine } from '../domain/ib/split-hold'
@@ -28,16 +28,18 @@ export const DAY_HOLD_REASONS: ReadonlySet<IbSkipReason> = new Set<IbSkipReason>
 
 /**
  * Whether no pass has anything left to do for a run at `now` (epoch seconds) today. A day with a cancel mark is served once its cancel message is told (`cancelToldOf`),
- * whatever else holds. Else an active run is served by a sent row of today, unless the day's newest orders
+ * whatever else holds. Else an active run is served by the day's close part, unless the day's newest orders
  * message is a `morning` or `resend` row sent to no chat (`dayDelivery(...).retry`: the passes send it again), or by a latest skipped row of
- * today written for `no-funds` (its cycle cannot open until the owner closes the run); a paused run by its `paused` row of today or by a sent row of today (a run paused after its orders went out: no pass writes a `paused` row for it). A run
- * skipped `unsettled` is not served: a settle that day can unblock it.
+ * today written for `no-funds` (its cycle cannot open until the owner closes the run); a paused run by its `paused` row of today or by the
+ * close part (a run paused after its orders went out: no pass writes a `paused` row for it). A run skipped `unsettled` is not served: a settle
+ * that day can unblock it.
  */
 export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: ISODate, now: number): Promise<boolean> {
   const { ibDayLogRepo } = repos
-  if ((await repos.ibDayCancelRepo.get(run.id, today)) !== null) return cancelToldOf(repos, run.id, today, now)
-  if (run.status === 'paused') return (await ibDayLogRepo.latestForDate(run.id, today, ['paused'])) !== null || (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) !== null
-  if (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return !(await dayDelivery(repos, run.id, today)).retry
+  const state = await dayStateOf(repos, run.id, today)
+  if (state.cancelled) return cancelToldOf(repos, run.id, today, now)
+  if (run.status === 'paused') return state.close || (await ibDayLogRepo.latestForDate(run.id, today, ['paused'])) !== null
+  if (state.close) return !(await dayDelivery(repos, run.id, today)).retry
   const skipped = await withTexts(ibDayLogRepo, await ibDayLogRepo.latestForDate(run.id, today, ['skipped']))
   return skipped !== null && blockedOf(skipped.stateJson) === 'no-funds'
 }
@@ -66,7 +68,7 @@ async function noFundsTold(repo: DayRepoSurface['ibDayLogRepo'], runId: number, 
  * it through its own steps. With a skipped row of today already there nothing is written and the run counts `waiting` (`no-funds`: nothing),
  * unless the reason now holds the day and the run has no day hold of today (skipped `unsettled`, settled, then without a price): the hold
  * records that this was told, so it goes on as at the first block.
- * A run that is not active any more, whose orders went out meanwhile or whose day is cancelled, answers `nothing`.
+ * A run that is not active any more, whose close part was fixed meanwhile or whose day is cancelled, answers `nothing`.
  * `no-funds` is told once per cycle end: a later day writes its skipped row (the run is served) and sends nothing when an earlier skipped row of the same
  * cycle was blocked `no-funds` (`noFundsTold`); the run page's banner stays.
  * The message takes a send turn right after the skipped row (`takeSendTurn`) and waits for it after the lock, so that the orders a trigger
@@ -77,7 +79,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
   const step = await withRunLock(id, async () => {
     const fresh = await repos.ibRunRepo.get(id)
     if (!fresh || fresh.status !== 'active') return null
-    if (await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)) return null
+    if (closeFixedOf(await dayStateOf(repos, id, today))) return null
     const { parts, cycle, morning: replayed, waiting, waitingClose, days, expectedSplit, cancelled } = await readDay(repos, fresh, today)
     const morning = asked === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const storedRef = await repos.ibRefPriceRepo.get(fresh.ticker, today)
@@ -115,8 +117,8 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
 }
 
 /**
- * The final pass's message: for each active run of `runs` with a day hold dated today and no sent row today, one `ib-unsent-final` message
- * (kind `ib-skipped`) naming the cutoff and the close. A run whose orders went out, by a pass or by a resend, has no hold left and gets none.
+ * The final pass's message: for each active run of `runs` with a day hold dated today, no close part and no cancel mark, one `ib-unsent-final`
+ * message (kind `ib-skipped`) naming the cutoff and the close. A run whose close orders were fixed has no hold left and gets none.
  * A failure is logged and never thrown: the next run is still looked at.
  */
 export async function unsentAtFinal(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
@@ -126,7 +128,7 @@ export async function unsentAtFinal(deps: DayDeps, runs: readonly IbRunRow[], to
       // The listed row is the pass's start: a run this pass paused meanwhile is not active any more.
       if ((await repos.ibRunRepo.get(run.id))?.status !== 'active') continue
       const held = (await repos.ibHoldRepo.listForRun(run.id)).some((h) => isDayHoldOf(h, today))
-      if (!held || (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS))) continue
+      if (!held || closeFixedOf(await dayStateOf(repos, run.id, today))) continue
       const text = renderIbUnsentFinal({ name: run.name, ticker: run.ticker, date: today, until: retryUntilOf(today), close: sessionCloseOf(today) }, langOf(deps.digestLang))
       await notifyDay(deps, run.id, text, 'ib-skipped')
     } catch (e) {

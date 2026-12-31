@@ -43,7 +43,10 @@ export function storedDayOf(tradeDate: ISODate, cycleSeq: number | null, orders:
 /** Which parts of a day are fixed, and whether it has its cancel mark. */
 export interface IbDayState { limit: boolean; close: boolean; cancelled: boolean }
 
-/** Whether the day's close orders are fixed, so that a reverse change no longer applies to it: the close part, or the day's cancel mark. */
+/**
+ * Whether nothing more is to be fixed for the day's close orders: the close part, or the day's cancel mark. A reverse change no longer applies
+ * to such a day, and the 04:30 job and the waiting orders' sender neither skip nor fix it.
+ */
 export const closeFixedOf = (s: IbDayState): boolean => s.close || s.cancelled
 
 export async function dayStateOf(repos: Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo'>, runId: number, day: ISODate): Promise<IbDayState> {

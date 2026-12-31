@@ -3,11 +3,11 @@ import { renderIbSplitHold } from '@st/telegram/ib'
 import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { logRow } from '../domain/ib/day-log'
+import { dayStateOf } from '../domain/ib/day-plan'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import { fixDayLocked } from '../domain/ib/fix-day'
 import { ibNowOf } from '../domain/ib/order-day'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
 import { pauseForSplit } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
@@ -60,8 +60,9 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   const afterWaiting = async (outcome: IbOutcome | 'replan'): Promise<IbOutcome> =>
     outcome === 'replan' ? planRun(deps, listed, today, { ...pass, retried: true }) : outcome
   // Before anything else, for a paused run too: a cancelled day gets no orders, only its cancel message until a chat has it.
-  if ((await repos.ibDayCancelRepo.get(listed.id, today)) !== null) return cancelAgain(cancelDepsOf(deps), listed, today)
-  if (await repos.ibDayLogRepo.latestForDate(listed.id, today, SENT_KINDS)) return sendAgain(deps, listed, today)
+  const state = await dayStateOf(repos, listed.id, today)
+  if (state.cancelled) return cancelAgain(cancelDepsOf(deps), listed, today)
+  if (state.close) return sendAgain(deps, listed, today)
   if (listed.status === 'paused') return pausedDay(deps, listed.id, today)
   // The stored prices are on the old basis until the split is recorded: `skippedDay` ensures the cycle, may insert a hold and logs a `skipped` row; no orders are planned for the run.
   if (splitPending) return afterWaiting(await skippedDay(deps, listed.id, today, 'split-pending', pass.retried))
@@ -100,7 +101,6 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   // pass's step, which sends the run's orders.
   // The stored row is read under the run lock, right before the plan: a price stored meanwhile by the waiting orders' sender is in the plan.
   const step = await withRunLock(listed.id, async () => {
-    if (await repos.ibDayLogRepo.latestForDate(listed.id, today, SENT_KINDS)) return null
     // One read: the text and the button labels sent after the lock and the send turn are in the language of this read.
     const fixed = await fixDayLocked(listed.id, today, () => langOf(deps.digestLang), { repos, ...ibNowOf(deps) })
     if (fixed.outcome === 'fixed') return { outcome: 'sent' as const, fixed }
