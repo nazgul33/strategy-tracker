@@ -102,6 +102,8 @@ export interface IbRunDetail {
   lastSettle: IbLastSettleView | null
   /** The plan's day's newest orders message was sent to no chat: its delivery is `none` (`dayDelivery`). */
   undelivered: boolean
+  /** The outside calendar called today closed and the active run has no "The market is open" mark and no close part for today. */
+  marketClosed: boolean
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null

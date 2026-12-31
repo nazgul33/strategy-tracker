@@ -1,6 +1,7 @@
 import { isTradingDay, type ISODate } from '@st/calendar'
 import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
+import { marketOpenMarked } from '../domain/ib/closed-answer'
 import { dayStateOf } from '../domain/ib/day-plan'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -25,7 +26,7 @@ export type { IbPassKind }
 type Counts = { sent: number; paused: number; skipped: number; waiting: number; failed: number }
 /**
  * `idle`: a `retry` or `final` pass with every run served; `over`: a slot after the cutoff (`runIbSlot` answers it, no pass runs);
- * `market-closed`: the outside calendar says the market is closed today, and the pass served nothing.
+ * `market-closed`: the outside calendar says the market is closed today, no run is marked "The market is open", and the pass served nothing.
  */
 export type IbMorningResult = 'closed' | 'idle' | 'over' | 'market-closed' | Counts
 /**
@@ -42,27 +43,30 @@ export type IbMorningResult = 'closed' | 'idle' | 'over' | 'market-closed' | Cou
  * The `final` pass, after serving, sends `ib-unsent-final` to each run still holding its day (`unsentAtFinal`). Last, every pass that serves or
  * finds every run served raises the plain notice (`noticeChangedRuns`), for one that reached no chat before. A run's error message and the
  * list's go once a day (`noticeOnce`); every failure is logged.
+ * On a day the outside calendar calls closed, a pass serves only the active runs the owner marked "The market is open" today.
+ * With `only` it is that run's pass and nothing else (`openMarket`): the outside calendar is not asked and no message for the day as a whole is sent.
  */
-export function runIbMorning(deps: DayDeps, opts: { kind: IbPassKind }): Promise<IbMorningResult> {
+export function runIbMorning(deps: DayDeps, opts: { kind: IbPassKind; only?: number }): Promise<IbMorningResult> {
   return registerPass(ibMorningPass(deps, opts))
 }
 
-async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise<IbMorningResult> {
+async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind; only?: number }): Promise<IbMorningResult> {
+  const { only } = opts
   const today = deps.today()
   if (!isTradingDay(today)) return 'closed'
   // Before the runs are listed: a hold done now changes a run's status.
-  await cancelDueDays(cancelDepsOf(deps))
+  await cancelDueDays(cancelDepsOf(deps), only)
   const counts: Counts = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
   let runs: IbRunRow[]
   try {
-    runs = (await deps.repos.ibRunRepo.list()).filter((r) => r.status === 'active' || r.status === 'paused')
+    runs = (await deps.repos.ibRunRepo.list()).filter((r) => (r.status === 'active' || r.status === 'paused') && (only === undefined || r.id === only))
   } catch (e) {
     console.error('ib morning run list failed:', String(e))
-    if (noticeOnce(deps.repos, `list-error|${today}`, today)) await notifyDay(deps, null, t('ib-warn-list-error', langOf(deps.digestLang)), 'ib-list-error')
+    if (only === undefined && noticeOnce(deps.repos, `list-error|${today}`, today)) await notifyDay(deps, null, t('ib-warn-list-error', langOf(deps.digestLang)), 'ib-list-error')
     return { ...counts, failed: 1 }
   }
   const late = opts.kind !== 'early'
-  const listed = runs
+  let listed = runs
   if (late) {
     const open: IbRunRow[] = []
     for (const run of runs) if (!(await servedOrUnknown(deps, run, today))) open.push(run)
@@ -74,9 +78,17 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
     runs = open
   }
   // The outside calendar is asked while some run of any strategy is active or paused; only `remoteOpen === false` holds the pass (no row,
-  // no hold, no request). A pass with no IB run of its own holds nothing and tells nobody: the 07:30 morning's `warn-conflict` does.
-  // The owner is told only while some listed run is not served today (`ib-market-closed-some` when another has orders out): a late "closed" answer after the orders went out says nothing.
-  if ((runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, await closedTell(deps, listed, today)))) return 'market-closed'
+  // no hold, no request), for every run with no "The market is open" mark. A pass with no IB run of its own holds nothing and tells nobody:
+  // the 07:30 morning's `warn-conflict` does.
+  // The owner is told only while some unmarked listed run is not served today (`ib-market-closed-some` when another has orders out): a late "closed" answer after the orders went out says nothing.
+  // A pass for one run is the owner's own word that the market is open, so it asks nothing.
+  if (only === undefined && (runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, () => closedTell(deps, listed, today)))) {
+    const marked: IbRunRow[] = []
+    for (const run of listed) if (run.status === 'active' && (await markedOrUnknown(deps, run, today))) marked.push(run)
+    if (marked.length === 0) return 'market-closed'
+    listed = marked
+    runs = runs.filter((r) => marked.includes(r))
+  }
   const pending = await askForSplits(deps, runs, today)
   await noticeSplitFractions(deps, runs, today, pending)
   await storePassPrices(deps, runs, listed, pending)
@@ -91,15 +103,39 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
 }
 
 /**
- * What a closed answer tells: null when every listed run is served today (`servedOrUnknown`); else `ib-market-closed-some` when some listed run
- * has orders out today (its limit part is fixed, whatever the delivery; a `paused` or `skipped` row does not count, though it serves the run), else `ib-market-closed`.
+ * What a closed answer tells: null when every listed run without the mark is served today (`servedOrUnknown`); else `ib-market-closed-some`
+ * when some listed run has orders out today (its limit part is fixed, whatever the delivery; a `paused` or `skipped` row does not count, though
+ * it serves the run), else `ib-market-closed`. `waiting`: the unserved, unmarked active runs a press can still start (`startable`).
  */
 async function closedTell(deps: DayDeps, listed: readonly IbRunRow[], today: ISODate): Promise<IbClosedTell | null> {
-  let served = 0
-  for (const run of listed) if (await servedOrUnknown(deps, run, today)) served++
-  if (served === listed.length) return null
-  for (const run of listed) if (await sentToday(deps, run, today)) return 'ib-market-closed-some'
-  return 'ib-market-closed'
+  const unserved: IbRunRow[] = []
+  for (const run of listed) if (!(await markedOrUnknown(deps, run, today)) && !(await servedOrUnknown(deps, run, today))) unserved.push(run)
+  if (unserved.length === 0) return null
+  const waiting: IbRunRow[] = []
+  for (const run of unserved) if (run.status === 'active' && (await startable(deps, run, today))) waiting.push(run)
+  for (const run of listed) if (await sentToday(deps, run, today)) return { key: 'ib-market-closed-some', waiting }
+  return { key: 'ib-market-closed', waiting }
+}
+
+/** Whether "The market is open" would run the day: its close part is not fixed and it is not cancelled; a read that fails counts as yes. */
+async function startable(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<boolean> {
+  try {
+    const state = await dayStateOf(deps.repos, run.id, today)
+    return !state.close && !state.cancelled
+  } catch (e) {
+    console.error('ib morning waiting check failed:', { runId: run.id }, String(e))
+    return true
+  }
+}
+
+/** `marketOpenMarked`, with a read that fails counted as no mark: on a closed day nothing is sent on a guess. */
+async function markedOrUnknown(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<boolean> {
+  try {
+    return await marketOpenMarked(deps.repos, run.id, today)
+  } catch (e) {
+    console.error('ib morning mark check failed:', { runId: run.id }, String(e))
+    return false
+  }
 }
 
 /** Whether orders went out for the run today: the day's limit part is fixed; a read that fails counts as none. */

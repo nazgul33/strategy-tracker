@@ -55,6 +55,18 @@ describe('the 04:30 IB job and the outside calendar', () => {
     }
   })
 
+  test('both closed texts point to "The market is open" and not to "Resend to Telegram", in both languages', () => {
+    for (const key of ['ib-market-closed', 'ib-market-closed-some'] as const) {
+      expect(t(key, 'en', { date: IB_TODAY })).toContain('If the market is open, press "The market is open" for each run below, or on its page.')
+      expect(t(key, 'en', { date: IB_TODAY })).not.toContain('Resend')
+      // the one thing each text quotes is the button's own name
+      for (const lang of ['en', 'ko'] as const) {
+        const name = t('ib-btn-market-open', lang, { name: '' }).replace(/:\s*$/, '')
+        expect(t(key, lang, { date: IB_TODAY }).match(/"[^"]*"/g)).toEqual([`"${name}"`])
+      }
+    }
+  })
+
   test('a second pass that day sends nothing more and writes nothing', async () => {
     const restore = silence()
     try {

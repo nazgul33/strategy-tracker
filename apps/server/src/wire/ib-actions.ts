@@ -11,6 +11,7 @@ import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError } from '..
 import { parseId } from '../http/params'
 import type { BroadcastDeps } from './broadcast'
 import { afterSplitAnswer, afterWrite, type IbAfterWriteDeps } from './ib-after-write'
+import type { IbOpenAnswer } from './ib-market-open'
 import type { IbWaitingSendDeps } from './ib-waiting-send'
 
 export interface IbActionDeps {
@@ -24,6 +25,8 @@ export interface IbActionDeps {
   now?: () => Date
   /** The provider's price of today, for the first orders a press sends (`sendWaitingOrders`); left out, they go out only on a stored price. */
   fetchPriceOfToday?: IbWaitingSendDeps['fetchPriceOfToday']
+  /** "The market is open" (`openMarket` of the wiring); left out, a press of it answers that it did not work. */
+  openMarket?: (runId: number) => Promise<IbOpenAnswer>
 }
 
 const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/
@@ -33,6 +36,7 @@ const FILLS_ANSWER = /^ib:f:(\d+):(\d{4}-\d{2}-\d{2})$/
 const SPLIT_CONFIRM = /^ib:sc:(\d+):(\d{4}-\d{2}-\d{2})(?::([0-9a-f]{12}))?$/
 const FILLS_CONFIRM = /^ib:fc:(\d+):(\d{4}-\d{2}-\d{2})(?::([0-9a-f]{12}))?$/
 const CANCEL = /^ib:x:(\d+)$/
+const MARKET_OPEN = /^ib:mo:(\d+):(\d{4}-\d{2}-\d{2})$/
 
 /** A reply for the chat; `extra` is its inline keyboard. */
 interface Reply { text: string; extra?: Record<string, unknown> }
@@ -134,6 +138,21 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     }
   }
 
+  /** The reply to "The market is open", after whatever its pass sent; a button of another day runs nothing. Never throws. */
+  async function marketOpenReply(runId: number, day: string, lang: Lang): Promise<string> {
+    try {
+      if (day !== nyNowOf(deps).today) return t('ib-market-open-over', lang)
+      if (!deps.openMarket) return t('ib-action-failed', lang)
+      const answer = await deps.openMarket(runId)
+      const run = answer === 'sent' || answer === 'no-orders' ? await repos.ibRunRepo.get(runId) : null
+      if (!run) return t('ib-market-open-over', lang)
+      return t(answer === 'sent' ? 'ib-market-open-sent' : 'ib-market-open-none', lang, { name: run.name, ticker: run.ticker })
+    } catch (e) {
+      console.error('ib action failed:', { runId, day }, String(e))
+      return t('ib-action-failed', lang)
+    }
+  }
+
   async function onFills(chatId: string, runId: number, through: ISODate, confirm: string | null, lang: Lang): Promise<void> {
     const { text, extra, settled } = await settleFills(runId, through, confirm, lang)
     await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
@@ -146,6 +165,12 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     const cancel = CANCEL.exec(cbData)
     if (cancel) {
       await deps.send(chatId, t(parseId(cancel[1]!) === null ? 'ib-action-failed' : 'ib-cycle-end-cancelled', lang))
+      return
+    }
+    const open = MARKET_OPEN.exec(cbData)
+    const openRun = open ? parseId(open[1]!) : null
+    if (open && openRun !== null) {
+      await deps.send(chatId, await marketOpenReply(openRun, open[2]!, lang))
       return
     }
     const split = SPLIT_ANSWER.exec(cbData) ?? SPLIT_CONFIRM.exec(cbData)

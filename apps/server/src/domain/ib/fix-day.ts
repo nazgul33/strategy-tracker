@@ -17,8 +17,8 @@ export interface IbLoggedDay { logId: number; chunks: string[]; turn: SendTurn; 
 export type IbFixAnswer =
   | ({ outcome: 'fixed'; run: IbRunRow } & IbLoggedDay)
   | { outcome: 'blocked'; run: IbRunRow; cycle: IbCycleRow; plan: IbPlanView }
-  /** `already`: a part of the day exists. `inactive`: the run is gone or not active. */
-  | { outcome: 'already' | 'cancelled' | 'inactive' }
+  /** `already`: a part of the day exists. `inactive`: the run is gone or not active. `held`: `fixDay`'s caller said the day may not start. */
+  | { outcome: 'already' | 'cancelled' | 'inactive' | 'held' }
 
 /** The two parts of a plan that is not blocked, both on the day's reference price, with the state and explanation `logRow` writes. */
 export function partsOfPlan(i: { runId: number; cycleSeq: number; plan: IbPlanView; ref: IbRefPriceRow; at: number }): NewIbDayPart[] {
@@ -87,7 +87,7 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
   })
 }
 
-/** `fixDayLocked` under the run lock. */
-export function fixDay(id: number, day: ISODate, lang: () => Lang, deps: IbPlanDeps): Promise<IbFixAnswer> {
-  return withRunLock(id, () => fixDayLocked(id, day, lang, deps))
+/** `fixDayLocked` under the run lock. `held` is asked first, under the same lock: true writes nothing. */
+export function fixDay(id: number, day: ISODate, lang: () => Lang, deps: IbPlanDeps, held?: () => Promise<boolean>): Promise<IbFixAnswer> {
+  return withRunLock(id, async () => ((await held?.()) ? { outcome: 'held' } : fixDayLocked(id, day, lang, deps)))
 }

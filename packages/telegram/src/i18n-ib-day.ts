@@ -46,4 +46,14 @@ export const IB_DAY_CATALOG = {
     en: 'Nothing more is sent for this day, even if you resume the run today.',
     ko: '오늘 런을 다시 시작해도 이 날에는 더 이상 주문을 보내지 않습니다.',
   },
+  'ib-btn-market-open': { en: 'The market is open: {name}', ko: '시장이 열렸습니다: {name}' },
+  'ib-market-open-sent': { en: '{name}  {ticker} — The orders of today were sent.', ko: '{name}  {ticker} — 오늘 주문을 보냈습니다.' },
+  'ib-market-open-none': {
+    en: '{name}  {ticker} — No orders could be sent. The message above or the run page says why.',
+    ko: '{name}  {ticker} — 주문을 보낼 수 없었습니다. 이유는 위 메시지나 런 페이지에서 확인하세요.',
+  },
+  'ib-market-open-over': {
+    en: 'Nothing was sent. This button no longer applies: it is of another day or the market has closed, or the run is paused or closed, or its orders of today were cancelled.',
+    ko: '아무것도 보내지 않았습니다. 이 버튼은 더 이상 쓸 수 없습니다: 다른 날의 버튼이거나 장이 마감되었거나, 런이 일시정지 또는 종료되었거나, 오늘 주문이 취소되었습니다.',
+  },
 } satisfies Record<string, MsgEntry>

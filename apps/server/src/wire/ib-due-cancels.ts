@@ -73,15 +73,15 @@ async function dueForRun(
 /**
  * A pass's first step: the cancels and jump holds that are owed, worked out from the stored rows alone, so that one whose write failed, or was
  * cut off, is done by the next pass. It looks at each active run with a part for the order day and no cancel mark, only while the order day is
- * today. A ticker's splits are read once. Never throws; a run that goes wrong is logged and the others go on.
+ * today. A ticker's splits are read once. Never throws; a run that goes wrong is logged and the others go on. `only`: that run alone.
  */
-export async function cancelDueDays(deps: IbAfterWriteDeps): Promise<void> {
+export async function cancelDueDays(deps: IbAfterWriteDeps, only?: number): Promise<void> {
   try {
     const now = nyNowOf(deps)
     const day = orderDay(now)
     if (day !== now.today) return
     const read = new Map<string, ReturnType<typeof tickerSplits>>()
-    for (const run of (await deps.repos.ibRunRepo.list()).filter((r) => r.status === 'active')) {
+    for (const run of (await deps.repos.ibRunRepo.list()).filter((r) => r.status === 'active' && (only === undefined || r.id === only))) {
       const key = normTicker(run.ticker)
       const ticker = () => {
         const known = read.get(key) ?? tickerSplits(deps, key)

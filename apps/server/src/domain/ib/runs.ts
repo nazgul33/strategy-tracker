@@ -5,6 +5,7 @@ import { RUN_TRANSITIONS } from '../run-transitions'
 import { withRunLock } from '../run-lock'
 import { markCancelledLocked, type IbCancelLogged } from './cancel-day'
 import { asOfDay, refuseClosed } from './closed'
+import { closedForRun } from './closed-answer'
 import { ensureCycle } from './cycles'
 import { closeFixedOf, dayStateOf } from './day-plan'
 import { dayDelivery } from './delivery'
@@ -25,8 +26,8 @@ export { checkReverseFits, IbBadInput, parseIbCreate, parseIbSettings, parseIbSe
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow; clock?: () => number }
 /** What the order day's plan is read through (`readForPlan`): the run's reads and the recorder's pending splits (`priceSplitPendingRepo`). */
 export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
-/** What the run page and the runs list read: the plan's deps and the count of waiting screenshot rows. */
-export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & Pick<IbRepos, 'ibPendingRepo'> }
+/** What the run page and the runs list read: the plan's deps, the count of waiting screenshot rows and the run's "The market is open" mark. */
+export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & Pick<IbRepos, 'ibPendingRepo' | 'ibDayNoticeRepo'> }
 
 /** Inside the run lock: the parts, the current cycle, the morning of the order day and whether that cycle is waiting to be settled. */
 export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
@@ -63,7 +64,10 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
       deps.repos.ibPendingRepo.countPending(run.id), deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
       dayDelivery(deps.repos, run.id, read.target), deps.repos.ibDayPlanRepo.forDates(run.id, [read.target]),
     ])
-    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark } })
+    const { today } = deps.now
+    const marketClosed = read.parts.run.status === 'active' && (await closedForRun(deps.repos, run.id, today))
+      && !closeFixedOf(await dayStateOf(deps.repos, run.id, today))
+    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed })
   })
 }
 

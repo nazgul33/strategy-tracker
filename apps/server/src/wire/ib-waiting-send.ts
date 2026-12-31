@@ -2,6 +2,7 @@ import type { ISODate } from '@st/core'
 import type { PriceOfToday } from '@st/market-data'
 import { langOf, type LangSource } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
+import { closedForRun } from '../domain/ib/closed-answer'
 import { closeFixedOf, dayStateOf } from '../domain/ib/day-plan'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import { fixDay } from '../domain/ib/fix-day'
@@ -49,12 +50,12 @@ export async function waitingRuns(deps: IbWaitingSendDeps, ticker: string, today
   return waiting
 }
 
-/** The runs no calendar entry blocks any more: a run still blocked stores no reference price and is sent nothing. */
+/** The runs no calendar entry and no closed answer (`closedForRun`) blocks: a run still blocked stores no reference price and is sent nothing. */
 async function unblocked(deps: IbWaitingSendDeps, runs: readonly IbRunRow[], day: ISODate, label: string): Promise<IbRunRow[]> {
   const free: IbRunRow[] = []
   for (const run of runs) {
     try {
-      if ((await expectedSplitNow(run, deps.repos, day)) === null) free.push(run)
+      if (!(await closedForRun(deps.repos, run.id, day)) && (await expectedSplitNow(run, deps.repos, day)) === null) free.push(run)
     } catch (e) {
       console.error(`ib orders after ${label} failed:`, { runId: run.id }, String(e))
     }
@@ -66,7 +67,8 @@ async function unblocked(deps: IbWaitingSendDeps, runs: readonly IbRunRow[], day
 async function sendDay(
   runId: number, day: ISODate, read: IbPlanDeps & { repos: IbWaitingSendDeps['repos'] }, lang: LangSource, notify: BroadcastDeps<number>,
 ): Promise<boolean> {
-  const fixed = await fixDay(runId, day, () => langOf(lang), read)
+  // The closed answer is asked again right before the write: a pass may have had it while the price was fetched.
+  const fixed = await fixDay(runId, day, () => langOf(lang), read, () => closedForRun(read.repos, runId, day))
   if (fixed.outcome !== 'fixed') return false
   try {
     await sendIbOrdersFrom(read.repos.ibDayLogRepo, runId, fixed, () => ({ deps: notify, plan: fixed.plan, lang: fixed.lang }))
@@ -81,6 +83,7 @@ async function sendDay(
  * dismissal. Fixes the day and sends the orders of every active IB run on the ticker that has a skipped row dated today, no close part and no
  * cancel mark (whatever the skip reason; all read under the run lock), plus `also` (the runs the caller released), each once, that no calendar entry blocks any
  * more (`expectedSplitNow`), through `fixDay`, which writes the day's parts and `morning` row and lifts its day hold.
+ * On a day the outside calendar called closed, only a run marked "The market is open" (`closedForRun`).
  * Nothing when the order day (`orderDay`) is not today or the day's real close (`sessionCloseOf`) has passed: the orders are left to
  * the next morning's job and one line says so; that guard runs once there is a run to send. Nothing either while a split of the ticker
  * is pending (the stored prices are on the old basis), and then no reference price is stored.

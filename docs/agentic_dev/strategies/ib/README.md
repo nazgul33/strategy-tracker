@@ -67,7 +67,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [web-pending.md](web-pending.md) | The Pending tab | `apps/web/src/components/ib/IbPendingPanel.tsx` |
 | [web-confirm.md](web-confirm.md) | The confirm step | `apps/web/src/components/ib/useConfirmAction.ts` |
 | [api.md](api.md) | Run, fill, correction, settle routes | `apps/server/src/http/routes/ib-entries.ts` |
-| [api-more.md](api-more.md) | Owner's splits, waiting rows, shots, sims | `apps/server/src/http/routes/ib-pending.ts` |
+| [api-more.md](api-more.md) | Splits, waiting rows, shots, sims, open day | `apps/server/src/http/routes/ib-pending.ts` |
 | [history.md](history.md) | Feature record | none |
 
 ## Design record

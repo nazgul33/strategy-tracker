@@ -92,6 +92,7 @@ export function buildIbDetail(i: {
   /** `dayDelivery(...).undelivered` of the plan's day; absent: false. */ undelivered?: boolean
   /** `readForPlan`'s; absent: no cancel mark. */ cancelled?: boolean
   /** The part rows and the cancel mark of the order day. */ stored: { rows: readonly IbDayPartRow[]; cancel: IbDayCancelRow | null }
+  /** `IbRunDetail.marketClosed`; absent: false. */ marketClosed?: boolean
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -121,7 +122,7 @@ export function buildIbDetail(i: {
     settledByFills: settledByFills(parts, cycle, judged),
     reverse: reverseView(parts, cycle, target, endedNow(i.morning, i.waiting ?? false, i.settle ?? null)),
     cashAdjustable: parts.run.status !== 'closed' && cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
-    lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false,
+    lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false, marketClosed: i.marketClosed ?? false,
   }
 }
 

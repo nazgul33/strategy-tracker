@@ -1,7 +1,7 @@
-# IB: Routes (owner's splits, waiting rows, kept screenshots, sims)
-Scope: one row per route of the owner's splits, the waiting screenshot rows, the kept screenshots and the simulations under `/api/ib` (route file, domain function, success answer and the error answers in the order the code decides them), and the shared routes the IB pages use. The common rules of every `/api/ib` route (the session, `:id`, `ibFail`, the write codes) are in [api.md](api.md#common-rules).
+# IB: Routes (owner's splits, waiting rows, kept screenshots, sims, market open)
+Scope: one row per route of the owner's splits, the waiting screenshot rows, the kept screenshots, the simulations and "The market is open" under `/api/ib` (route file, domain function, success answer and the error answers in the order the code decides them), and the shared routes the IB pages use. The common rules of every `/api/ib` route (the session, `:id`, `ibFail`, the write codes) are in [api.md](api.md#common-rules).
 Read with: [api.md](api.md), [split-owner.md](split-owner.md), [split-pairs.md](split-pairs.md), [pending.md](pending.md), [vision-review.md](vision-review.md), [sim.md](sim.md).
-Main code: `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/http/routes/ib-sim.ts`
+Main code: `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/http/routes/ib-sim.ts`, `apps/server/src/http/routes/ib.ts`
 
 ## Owner's splits
 | Method and path | Route file | Domain function | Success | Errors, in order |
@@ -24,6 +24,15 @@ Each write that succeeds then sends the orders a morning skipped for a split ([t
 
 - Code: `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/pending-view.ts` (`ibPendingView`), `apps/server/src/domain/ib/confirm-checked.ts` (`confirmCheckedIb`), `apps/server/src/domain/pending-press.ts` (`readPressBody`)
 - Tests: `apps/server/test/ib-pending-view.test.ts`, `apps/server/test/http-ib-pending.test.ts`, `apps/server/test/http-ib-confirm-checked.test.ts`, `apps/server/test/http-ib-confirm-checked-books.test.ts`
+
+## The market is open
+| Method and path | Route file | Domain function | Success | Errors, in order |
+| --- | --- | --- | --- | --- |
+| `POST /api/ib/runs/:id/market-open` ([the press](morning.md#the-market-is-open)) | `apps/server/src/http/routes/ib.ts` | `openMarket` | 200 `{ outcome: 'sent' \| 'no-orders' \| 'not-needed' }`; no body is read | 404 `not found` (no run); 503 `off` (`openMarket` not wired) |
+
+The run detail (`GET /api/ib/runs/:id`) has `marketClosed`: the outside calendar called today closed (the noted answer), the run is active, and it has no `market-open` mark and no close part for today.
+- Code: `apps/server/src/http/routes/ib.ts` (`ibRouter`), `apps/server/src/wire/ib-market-open.ts` (`openMarket`), `apps/server/src/domain/ib/runs.ts` (`loadIbDetail`), `apps/server/src/domain/ib/view-types.ts` (`IbRunDetail`)
+- Tests: `apps/server/test/http-ib-market-open.test.ts`
 
 ## Kept screenshots
 IB has no routes of its own for them: its page uses the shared `/api/vision-reviews` routes, the list and the summary with `?strategy=ib` and, by capture id, the delete, the sample reads, the test sample and the mask ([the routes](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape), [the sample routes](../../shared/vision-samples.md#marking-and-masking-the-routes-and-the-popup), [IB's use](vision-review.md#ibs-use-of-the-vision-review-routes)). The old `/api/ib/vision-reviews` addresses are gone (404).

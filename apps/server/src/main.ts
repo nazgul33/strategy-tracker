@@ -30,6 +30,7 @@ import { captureRouteDepsOf } from './wire/capture-deps'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, todayEt } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
+import { lateOpenMarket } from './wire/ib-market-open'
 import { makeBrokerWiring, runtimeWebSocket } from './wire/broker/wiring'
 import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
@@ -106,7 +107,8 @@ async function main(): Promise<void> {
     send,
     chatAction: makeChatAction(() => bot?.api ?? null),
   })
-  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) })
+  const marketOpen = lateOpenMarket()
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date), openMarket: marketOpen.run })
 
   // The orders that follow a split answer need `dayDeps`, built after the bot: a press made before then waits for it (`afterSplitAnswer.ready`).
   const afterSplitAnswer = lateAfterSplitAnswer()
@@ -192,6 +194,7 @@ async function main(): Promise<void> {
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
   afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
+  marketOpen.ready(dayDeps)
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`), live.refresh)
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
   const logJob = (m: string): void => console.log(`[jobs] ${m}`)
@@ -218,6 +221,7 @@ async function main(): Promise<void> {
     brokerPanel: broker.panel,
     collectBars: dayDeps.priceBars!.collect,
     fetchPriceOfToday: dayDeps.fetchPriceOfToday,
+    openMarket: marketOpen.run,
     answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
     afterSplitAnswer: afterSplitAnswer.run,
   })

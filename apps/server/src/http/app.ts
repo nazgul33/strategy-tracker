@@ -22,6 +22,7 @@ import type { RefusalAnswer } from '../pipeline/split-calendar-refusal'
 import type { BrokerAccounts } from '../wire/broker/accounts'
 import type { RunBrokerCreate } from '../domain/broker/run-broker'
 import type { BrokerPanel } from '../wire/broker/panel'
+import type { IbOpenAnswer } from '../wire/ib-market-open'
 
 export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   sharedRunRepo: SharedRunRepo
@@ -97,6 +98,8 @@ export interface HttpDeps {
   answerRefusal?: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
   /** optional: what follows an answer to a run's split (`afterSplitAnswer` of the wiring: the run's orders or ladder sent again); a throw is logged and the answer stands */
   afterSplitAnswer?: (runId: number) => Promise<void>
+  /** optional: "The market is open" for an IB run (`openMarket`); without it POST /api/ib/runs/:id/market-open answers 503 off */
+  openMarket?: (runId: number) => Promise<IbOpenAnswer>
   /** optional: the broker accounts service; without it every `/api/broker/accounts` route answers 503 off */
   brokerAccounts?: BrokerAccounts
   /** optional: the check of a run create that names a broker account; without it such a create answers 503 broker-off */

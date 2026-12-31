@@ -1,5 +1,5 @@
 # IB: Telegram assumed days and buttons
-Scope: the assumed splits and assumed days an IB message explains, the buttons under it with their callback data (`ib:s:`, `ib:f:`, `ib:fc:`, `ib:sc:`, `ib:x:`) and what each press answers.
+Scope: the assumed splits and assumed days an IB message explains, the buttons under it with their callback data (`ib:s:`, `ib:f:`, `ib:fc:`, `ib:sc:`, `ib:x:`, `ib:mo:`) and what each press answers.
 Read with: [telegram.md](telegram.md), [settles.md](settles.md), [writes.md](writes.md), [splits.md](splits.md).
 Main code: `packages/telegram/src/ib-assumed.ts`, `packages/telegram/src/ib-cycle-end.ts`, `packages/telegram/src/bot.ts`, `packages/telegram/src/i18n-ib-assumed.ts`, `apps/server/src/wire/ib-orders.ts`, `apps/server/src/wire/ib-actions.ts`
 
@@ -40,6 +40,11 @@ A press whose write would end the cycle ([writes-ends.md](writes-ends.md#a-write
 - Code: `packages/telegram/src/ib-cycle-end.ts` (`renderIbCycleEnds`, `renderIbCycleEndBlocked`, `IbCycleEndView`), `packages/telegram/src/bot.ts` (`buildIbCycleEndKeyboard`), `apps/server/src/wire/ib-actions.ts` (`cycleEndReply`, `hadToken`, `FILLS_CONFIRM`, `SPLIT_CONFIRM`)
 - Tests: `packages/telegram/test/ib-cycle-end.test.ts` (the cycle-end warning, the blocked reply, the same-day and leaves lines, the changed line, the buttons' data), `apps/server/test/wire-ib-actions-ends.test.ts`, `apps/server/test/wire-ib-actions-token.test.ts` (the token, a tokenless and a stale Confirm)
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 15)
+
+## "The market is open" (ib:mo:)
+Under the closed-market message ([its text](telegram-days.md#errors-of-the-0430-job)), one row per waiting run (`buildIbMarketOpenKeyboard`, label `ib-btn-market-open`), callback `ib:mo:<runId>:<YYYY-MM-DD>`, the day of the message. `marketOpenReply` answers a button of another New York day `ib-market-open-over` and runs nothing; else it runs [`openMarket`](morning.md#the-market-is-open), whose pass sends its own messages first, and replies: `sent` `ib-market-open-sent` ("{name}  {ticker} — The orders of today were sent."), `no-orders` `ib-market-open-none` ("{name}  {ticker} — No orders could be sent. The message above or the run page says why."), `not-needed` and `not-found` `ib-market-open-over` ("Nothing was sent. This button no longer applies: it is of another day or the market has closed, or the run is paused or closed, or its orders of today were cancelled."). An error is logged and answers `ib-action-failed`. `main` builds the actions before the job's deps, so a press made early waits for them (`lateOpenMarket`).
+- Code: `packages/telegram/src/bot.ts` (`buildIbMarketOpenKeyboard`), `apps/server/src/pipeline/ib-market-closed.ts` (`marketClosedToday`), `apps/server/src/wire/ib-actions.ts` (`marketOpenReply`, `MARKET_OPEN`), `apps/server/src/wire/ib-market-open.ts` (`lateOpenMarket`), `packages/telegram/src/i18n-ib-day.ts` (`IB_DAY_CATALOG`)
+- Tests: `apps/server/test/ib-market-open.test.ts`, `apps/server/test/ib-market-open-pass.test.ts`
 
 ## Known limits
 - "Filled as assumed" books the assumption as it stands when pressed, which after a late candle can differ from the message above the button ([candles-in-use followups](../../../superpowers/followups/2026-12-01-ib-candles-in-use-followups.md)).

@@ -60,6 +60,13 @@ export function ibRouter(deps: HttpDeps): Hono {
     }
     return c.json({ ok: true })
   })
+  r.post('/runs/:id/market-open', async (c) => {
+    const run = await ibRunParam(deps, c.req.param('id'))
+    if (!run) return c.json(notFound, 404)
+    if (!deps.openMarket) return c.json({ error: 'off' }, 503)
+    const outcome = await deps.openMarket(run.id)
+    return outcome === 'not-found' ? c.json(notFound, 404) : c.json({ outcome })
+  })
   r.route('/', ibSettingsRouter(deps))
   r.route('/', ibCyclesRouter(deps))
   r.route('/', ibEntriesRouter(deps))
