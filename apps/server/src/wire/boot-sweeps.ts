@@ -1,5 +1,6 @@
 import { CHOICE_TTL_MS } from '../domain/capture-choice'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
+import { backfillDayPlans, type IbBackfillRepos } from '../domain/ib/plan-backfill'
 import { sweepVrIdempotency } from '../domain/vr/idempotency'
 import { todayEt } from '../domain/ny-time'
 import type { ISODate } from '@st/core'
@@ -10,7 +11,8 @@ type BootSweepRepos = {
   simRepo: { sweepDrafts(before: Date): Promise<number> }
   captureImageRepo: { sweepOrphans(today: ISODate): Promise<number[]> }
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'deleteOlderThan' | 'requeueUnfinished'>
-  ibDayLogRepo: { sweepPendingDelivery(): Promise<number> }
+  ibDayLogRepo: { sweepPendingDelivery(): Promise<number> } & IbBackfillRepos['ibDayLogRepo']
+  ibDayPlanRepo: IbBackfillRepos['ibDayPlanRepo']
   vrIdempotencyRepo?: { sweep(olderThan: Date): Promise<number> }
 }
 
@@ -22,7 +24,8 @@ type BootSweepRepos = {
 // screenshots parked longer than their 24 hours (its unanswered counts are returned, per chat, for the caller to report once the bot
 // exists; a failing sweep returns none), then every IB orders message still `pending`, which the server that began it never finished
 // (it is marked `none`), and last every claimed photo whose take-in never finished (its per-chat counts are returned
-// for the caller to tell and ask about once the bot exists), and then the VR idempotency keys older than 24 hours.
+// for the caller to tell and ask about once the bot exists), then the VR idempotency keys older than 24 hours, and last the IB days sent
+// before the stored plan get their parts (`backfillDayPlans`).
 export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<{ expiredChoices: { chatId: string; unanswered: number }[]; requeued: { chatId: string; count: number }[] }> {
   try {
     const swept = await repos.simRepo.sweepDrafts(new Date(now.getTime() - SIM_DRAFT_MAX_AGE_DAYS * 86_400_000))
@@ -61,6 +64,12 @@ export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<{
   if (repos.vrIdempotencyRepo) {
     const n = await sweepVrIdempotency(repos.vrIdempotencyRepo, now)
     if (n > 0) console.log(`[main] swept ${n} VR idempotency key(s) older than 24 hours`)
+  }
+  try {
+    const n = await backfillDayPlans(repos, (m) => console.error(`[main] ${m}`))
+    if (n > 0) console.log(`[main] ib day plans: ${n} parts written`)
+  } catch (e) {
+    console.error('[main] IB day plan backfill failed (continuing):', e)
   }
   return { expiredChoices, requeued }
 }

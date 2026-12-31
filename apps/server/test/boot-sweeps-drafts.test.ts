@@ -19,7 +19,7 @@ async function sweepDraftsAged(at: Date, agesMs: number[]) {
   }
   const log = spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, captureChoiceRepo: { deleteOlderThan: async () => [], requeueUnfinished: async () => [] }, ibDayLogRepo: { sweepPendingDelivery: async () => 0 } }, at)
+    await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, captureChoiceRepo: { deleteOlderThan: async () => [], requeueUnfinished: async () => [] }, ibDayLogRepo: { sweepPendingDelivery: async () => 0, unplanned: async () => [], get: async () => null }, ibDayPlanRepo: { backfill: async () => 0 } }, at)
     return { ids, survivors: f.simRuns.map((r) => r.id), lines: log.mock.calls.map((c) => String(c[0])) }
   } finally {
     log.mockRestore()

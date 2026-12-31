@@ -49,6 +49,18 @@ test('main clears a crash\'s untold books-changed marks after the pending-delive
   for (const later of ['createBot({', 'startJobs(dayDeps', 'runIbStartupPass(dayDeps', 'Bun.serve({']) expect(clear).toBeLessThan(at(later))
 })
 
+test('the backfill has finished before the first job starts', async () => {
+  const main = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  expect(main.indexOf('await runBootSweeps(')).toBeGreaterThan(-1)
+  expect(main.indexOf('await runBootSweeps(')).toBeLessThan(main.indexOf('startJobs(dayDeps'))
+  // the last step of the sweeps, awaited
+  const src = await Bun.file(new URL('../src/wire/boot-sweeps.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const backfill = at('await backfillDayPlans(')
+  for (const earlier of ['sweepDrafts(new', 'sweepOrphans(todayEt', 'deleteOlderThan(new', 'sweepPendingDelivery()', 'requeueUnfinished()', 'await sweepVrIdempotency(']) expect(at(earlier)).toBeLessThan(backfill)
+  expect(backfill).toBeLessThan(at('return { expiredChoices, requeued }'))
+})
+
 test('main logs a failure of the IB start-up pass and has no start-up check of changed orders', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   expect(src).toMatch(/runIbStartupPass\(dayDeps, [^\n]*\.catch\(\(e\) => console\.error\('\[main\] IB start-up failed:'/)

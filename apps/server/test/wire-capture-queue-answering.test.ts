@@ -183,7 +183,8 @@ describe('photos that expire', () => {
         simRepo: { sweepDrafts: async () => 0 },
         captureImageRepo: { sweepOrphans: async () => [] },
         captureChoiceRepo: a.repos.captureChoiceRepo,
-        ibDayLogRepo: { sweepPendingDelivery: async () => 0 },
+        ibDayLogRepo: { sweepPendingDelivery: async () => 0, unplanned: async () => [], get: async () => null },
+        ibDayPlanRepo: { backfill: async () => 0 },
       }, a.clock.now);
     } finally {
       log.mockRestore();
