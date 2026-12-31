@@ -113,10 +113,18 @@ describe('IbRunCyclesPanel', () => {
     expect(cells('ibRunDay-2026-12-02').slice(4, 7)).toEqual(['—', '04:30 ET', 'not counted yet']);
   });
 
-  it('a cancelled day says so in the Sent column, with nothing filled', async () => {
+  it('a cancelled day says so in the Sent column, and its booked fill shows as any day\'s', async () => {
     days.json = { days: [{ ...IB_RUN_DAYS[2]!, cancelled: true }], total: 1 };
     await mount();
     expect(cells('ibRunDay-2026-11-30').slice(5, 7)).toEqual(['04:30 ET · cancelled', 'booked bought 6']);
+    days.json = { days: IB_RUN_DAYS, total: 29 };
+  });
+
+  it('a cancelled day with no booked fill says that no fill is booked', async () => {
+    const day = IB_RUN_DAYS[2]!;
+    days.json = { days: [{ ...day, cancelled: true, filled: { ...day.filled, booked: null } }], total: 1 };
+    await mount();
+    expect(cells('ibRunDay-2026-11-30').slice(5, 7)).toEqual(['04:30 ET · cancelled', 'no fill booked']);
     days.json = { days: IB_RUN_DAYS, total: 29 };
   });
 

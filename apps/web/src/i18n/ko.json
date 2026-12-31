@@ -382,6 +382,7 @@
   "ib.cycles.detail.showEarlierMany": "이전 행 {n}개 보기",
   "ib.cycles.filled.assumed": "가정 {what}",
   "ib.cycles.filled.booked": "기록됨 {what}",
+  "ib.cycles.filled.cancelledNone": "기록된 체결 없음",
   "ib.cycles.filled.early": "익절 {n}주 체결로 가정 ({time}부터 30분 사이, {session})",
   "ib.cycles.filled.notCountedYet": "아직 집계 전",
   "ib.cycles.filled.ordersOut": "주문 전송됨",

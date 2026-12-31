@@ -47,71 +47,84 @@ describe('runSentText', () => {
 
 describe('runFilledText', () => {
   it('words the booked fills and the assumed ones apart, with the sim\'s words for the figures', () => {
-    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 6, sold: 0 } }, sent: [M] })).toBe('booked bought 6');
-    expect(runFilledText(t, { filled: { ...NONE, assumed: { bought: 6, sold: 0, takeProfit: null } }, sent: [M] })).toBe('assumed bought 6');
-    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 2, sold: 3 } }, sent: [M] })).toBe('booked bought 2 · sold 3');
+    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 6, sold: 0 } }, sent: [M], cancelled: false })).toBe('booked bought 6');
+    expect(runFilledText(t, { filled: { ...NONE, assumed: { bought: 6, sold: 0, takeProfit: null } }, sent: [M], cancelled: false })).toBe('assumed bought 6');
+    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 2, sold: 3 } }, sent: [M], cancelled: false })).toBe('booked bought 2 · sold 3');
   });
 
   it('a booked sale is not said to be at the close; an assumed sale at the close still is', () => {
-    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 0, sold: 3 } }, sent: [M] })).toBe('booked sold 3');
-    expect(runFilledText(t, { filled: { ...NONE, assumed: { bought: 0, sold: 3, takeProfit: null } }, sent: [M] })).toBe('assumed sold 3 at the close');
+    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 0, sold: 3 } }, sent: [M], cancelled: false })).toBe('booked sold 3');
+    expect(runFilledText(t, { filled: { ...NONE, assumed: { bought: 0, sold: 3, takeProfit: null } }, sent: [M], cancelled: false })).toBe('assumed sold 3 at the close');
   });
 
   it('an assumed day with nothing filled does not read "assumed nothing filled"', () => {
     const empty = { bought: 0, sold: 0, takeProfit: null };
-    expect(runFilledText(t, { filled: { ...NONE, assumed: empty }, sent: [M] })).toBe('nothing filled');
-    expect(runFilledText(t, { filled: { ...NONE, assumed: empty, notCountedYet: true }, sent: [M] })).toBe('not counted yet');
-    expect(runFilledText(t, { filled: { ...NONE, assumed: { ...empty, takeProfit: { outcome: 'uncertain' } } }, sent: [M] })).toBe(
+    expect(runFilledText(t, { filled: { ...NONE, assumed: empty }, sent: [M], cancelled: false })).toBe('nothing filled');
+    expect(runFilledText(t, { filled: { ...NONE, assumed: empty, notCountedYet: true }, sent: [M], cancelled: false })).toBe('not counted yet');
+    expect(runFilledText(t, { filled: { ...NONE, assumed: { ...empty, takeProfit: { outcome: 'uncertain' } } }, sent: [M], cancelled: false })).toBe(
       'assumed take-profit not reached',
     );
   });
 
   it('an assumed take-profit is worded as the simulator words it', () => {
     const assumed = { bought: 0, sold: 0, takeProfit: { outcome: 'filled', shares: 27, place: 'before-close', seen: CANDLE } } as const;
-    expect(runFilledText(t, { filled: { ...NONE, assumed }, sent: [M] })).toBe('assumed take-profit reached 10:00 ET (regular session): sold 27');
+    expect(runFilledText(t, { filled: { ...NONE, assumed }, sent: [M], cancelled: false })).toBe('assumed take-profit reached 10:00 ET (regular session): sold 27');
   });
 
   it('an early take-profit is named with its half hour and session', () => {
-    expect(runFilledText(t, { filled: { ...NONE, early: { shares: 6, seen: CANDLE }, notCountedYet: true }, sent: [M] })).toBe(
+    expect(runFilledText(t, { filled: { ...NONE, early: { shares: 6, seen: CANDLE }, notCountedYet: true }, sent: [M], cancelled: false })).toBe(
       'take-profit 6 assumed (half hour from 10:00 ET, regular session) · not counted yet',
     );
   });
 
   it('a day whose close is not stored says so', () => {
-    expect(runFilledText(t, { filled: { ...NONE, notCountedYet: true }, sent: [M] })).toBe('not counted yet');
+    expect(runFilledText(t, { filled: { ...NONE, notCountedYet: true }, sent: [M], cancelled: false })).toBe('not counted yet');
   });
 
   it('the order day with orders out reads "orders out" in place of "nothing filled"; booked fills and an early take-profit come first', () => {
     const today = { ...NONE, orderDay: true };
-    expect(runFilledText(t, { filled: today, sent: [M] })).toBe('orders out');
-    expect(runFilledText(tr('ko'), { filled: today, sent: [M] })).not.toBe('orders out');
-    expect(runFilledText(t, { filled: { ...today, booked: { bought: 6, sold: 0 } }, sent: [M] })).toBe('booked bought 6');
-    expect(runFilledText(t, { filled: { ...today, early: { shares: 6, seen: CANDLE } }, sent: [M] })).toBe('take-profit 6 assumed (half hour from 10:00 ET, regular session)');
-    expect(runFilledText(t, { filled: { ...today, flag: 'misfit' }, sent: [M] })).toBe(assumedFlagText(t, 'misfit'));
-    expect(runFilledText(t, { filled: today, sent: [] })).toBe('—');
+    expect(runFilledText(t, { filled: today, sent: [M], cancelled: false })).toBe('orders out');
+    expect(runFilledText(tr('ko'), { filled: today, sent: [M], cancelled: false })).not.toBe('orders out');
+    expect(runFilledText(t, { filled: { ...today, booked: { bought: 6, sold: 0 } }, sent: [M], cancelled: false })).toBe('booked bought 6');
+    expect(runFilledText(t, { filled: { ...today, early: { shares: 6, seen: CANDLE } }, sent: [M], cancelled: false })).toBe('take-profit 6 assumed (half hour from 10:00 ET, regular session)');
+    expect(runFilledText(t, { filled: { ...today, flag: 'misfit' }, sent: [M], cancelled: false })).toBe(assumedFlagText(t, 'misfit'));
+    expect(runFilledText(t, { filled: today, sent: [], cancelled: false })).toBe('—');
   });
 
   it('a sent day with nothing filled says so; a day with nothing sent is "—"', () => {
-    expect(runFilledText(t, { filled: NONE, sent: [M] })).toBe('nothing filled');
-    expect(runFilledText(t, { filled: NONE, sent: [] })).toBe('—');
+    expect(runFilledText(t, { filled: NONE, sent: [M], cancelled: false })).toBe('nothing filled');
+    expect(runFilledText(t, { filled: NONE, sent: [], cancelled: false })).toBe('—');
   });
 
   it('a flagged day reads its flag', () => {
-    expect(runFilledText(t, { filled: { ...NONE, flag: 'misfit' }, sent: [M] })).toBe(assumedFlagText(t, 'misfit'));
+    expect(runFilledText(t, { filled: { ...NONE, flag: 'misfit' }, sent: [M], cancelled: false })).toBe(assumedFlagText(t, 'misfit'));
   });
 
   it('a no-close day whose early take-profit counts does not say nothing is assumed', () => {
     const noClose = { ...NONE, flag: 'no-close', early: { shares: 6, seen: CANDLE } } as const;
-    expect(runFilledText(t, { filled: noClose, sent: [M] })).toBe(
+    expect(runFilledText(t, { filled: noClose, sent: [M], cancelled: false })).toBe(
       "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00 ET, regular session); book that day's fills.",
     );
-    expect(runFilledText(t, { filled: { ...noClose, early: null }, sent: [M] })).toBe(assumedFlagText(t, 'no-close'));
-    expect(runFilledText(t, { filled: { ...noClose, flag: 'misfit' }, sent: [M] })).toBe(assumedFlagText(t, 'misfit'));
+    expect(runFilledText(t, { filled: { ...noClose, early: null }, sent: [M], cancelled: false })).toBe(assumedFlagText(t, 'no-close'));
+    expect(runFilledText(t, { filled: { ...noClose, flag: 'misfit' }, sent: [M], cancelled: false })).toBe(assumedFlagText(t, 'misfit'));
   });
 
   it('a booked day that also has assumed fills reads both', () => {
     expect(
-      runFilledText(t, { filled: { ...NONE, booked: { bought: 1, sold: 0 }, assumed: { bought: 2, sold: 0, takeProfit: null } }, sent: [M] }),
+      runFilledText(t, { filled: { ...NONE, booked: { bought: 1, sold: 0 }, assumed: { bought: 2, sold: 0, takeProfit: null } }, sent: [M], cancelled: false }),
     ).toBe('booked bought 1 · assumed bought 2');
+  });
+
+  it('a cancelled day with no booked fill says that no fill is booked, never that nothing filled', () => {
+    expect(runFilledText(t, { filled: NONE, sent: [M], cancelled: true })).toBe('no fill booked');
+    expect(runFilledText(t, { filled: NONE, sent: [], cancelled: true })).toBe('no fill booked');
+    const ko = runFilledText(tr('ko'), { filled: NONE, sent: [M], cancelled: true });
+    expect(ko).toBe(lookup('ko', 'ib.cycles.filled.cancelledNone'));
+    expect(ko).not.toBe(lookup('ko', 'ib.sim.filled.nothing'));
+    expect(runFilledText(t, { filled: NONE, sent: [M], cancelled: false })).toBe('nothing filled');
+  });
+
+  it('a cancelled day with booked fills reads as any day with them', () => {
+    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 0, sold: 3 } }, sent: [M], cancelled: true })).toBe('booked sold 3');
   });
 });

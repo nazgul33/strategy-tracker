@@ -4,6 +4,7 @@ import { cycleDates, cycleList, headOf } from '../src/domain/ib/cycle-days'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { wire } from '../src/domain/ib/day-log'
 import { loadIbParts, type IbParts } from '../src/domain/ib/load'
+import { backfillDayPlans } from '../src/domain/ib/plan-backfill'
 import type { IbLogKind } from '../src/domain/ib/repo-types'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup, latestCycle } from './ib-assumed-fixture'
 import { candlesKit, nyAt } from './ib-candles-fixture'
@@ -90,16 +91,29 @@ describe('the days of a cycle', () => {
     })
   })
 
-  test('a head whose state is unreadable: kind, t, ref null, the day listed', async () => {
+  const UNREADABLE = {
+    tradeDate: '2026-12-14', kind: 'morning', engineVersion: 4, ordersJson: '[]', explainJson: '[]', stateJson: 'not json', at: nyAt('2026-12-14', '04:30'),
+  } as const
+
+  test('an unreadable head state on a row left without parts (a failed backfill): kind, t, ref null, the day listed, nothing sent', async () => {
     const s = await twoCycles()
-    await insertLogRow(s.f.repos, {
-      runId: s.runId, tradeDate: '2026-12-14', kind: 'morning', engineVersion: 4, ordersJson: '[]', explainJson: '[]', stateJson: 'not json', at: nyAt('2026-12-14', '04:30'),
-    })
+    await insertLogRow(s.f.repos, { runId: s.runId, ...UNREADABLE })
     const parts = await s.partsAt('2026-12-15')
     const day = (await s.days(parts, parts.cycles[1]!))[0]!
     expect(day).toMatchObject({ date: '2026-12-14', headKind: 'morning', kind: null, reverseDay: null, t: null, refPrice: null, refSource: null })
     // A row alone, with no stored part, says nothing about what was sent.
     expect(day.sent).toEqual([])
+  })
+
+  test('an unreadable head state with the parts the backfill gives it: both moments, no prices', async () => {
+    const s = await twoCycles()
+    await insertLogRow(s.f.repos, { runId: s.runId, ...UNREADABLE })
+    await backfillDayPlans(s.f.repos, () => {})
+    const parts = await s.partsAt('2026-12-15')
+    const day = (await s.days(parts, parts.cycles[1]!))[0]!
+    const at = nyAt('2026-12-14', '04:30')
+    expect(day).toMatchObject({ date: '2026-12-14', headKind: 'morning', kind: null, t: null, refPrice: null, refSource: null })
+    expect(day.sent).toEqual([{ part: 'limit', at, price: null, source: null }, { part: 'close', at, price: null, source: null }])
   })
 
   test('books are the next morning\'s: a buy of 2 at 38.10 dated d shows 2 shares on d, avg 38.10', async () => {

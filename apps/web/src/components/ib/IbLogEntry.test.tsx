@@ -277,4 +277,18 @@ describe('IbLogEntry', () => {
     await mount(ibLog({ kind: 'morning' }));
     expect(container.querySelector('[data-testid="ibLogCheck"]')).not.toBeNull();
   });
+
+  it('a notice row shows no orders at all; a sent row and a skipped row show their logged orders as before', async () => {
+    for (const kind of ['changed', 'cancelled'] as const) {
+      await mount(ibLog({ kind, checkable: false, orders: [], explain: [] }));
+      expect(container.textContent).not.toContain('Logged orders');
+      expect(container.textContent).not.toContain('No orders were logged for this day.');
+    }
+    await mount(ibLog({ kind: 'morning' }));
+    expect(container.textContent).toContain('Logged orders');
+    expect(container.querySelector('[data-testid="ibLogOrders"]')).not.toBeNull();
+    await mount(ibLog({ kind: 'skipped', orders: [] }));
+    expect(container.textContent).toContain('Logged orders');
+    expect(container.textContent).toContain('No orders were logged for this day.');
+  });
 });

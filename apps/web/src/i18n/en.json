@@ -382,6 +382,7 @@
   "ib.cycles.detail.showEarlierMany": "show the {n} earlier rows",
   "ib.cycles.filled.assumed": "assumed {what}",
   "ib.cycles.filled.booked": "booked {what}",
+  "ib.cycles.filled.cancelledNone": "no fill booked",
   "ib.cycles.filled.early": "take-profit {n} assumed (half hour from {time}, {session})",
   "ib.cycles.filled.notCountedYet": "not counted yet",
   "ib.cycles.filled.ordersOut": "orders out",

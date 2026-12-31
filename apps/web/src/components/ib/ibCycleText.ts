@@ -16,9 +16,10 @@ export function runSentText(t: Translate, day: Pick<IbRunDayDto, 'sent' | 'headK
 
 /**
  * The Filled column: booked fills, then what is assumed, an early take-profit and the day whose close is not counted yet. Where none of those
- * says anything, the order day with orders out reads "orders out" and any other day with a stored part "nothing filled".
+ * says anything, a cancelled day reads "no fill booked" (an order may have filled before the cancel, which only a booked fill tells), the order
+ * day with orders out "orders out" and any other day with a stored part "nothing filled".
  */
-export function runFilledText(t: Translate, day: Pick<IbRunDayDto, 'filled' | 'sent'>): string {
+export function runFilledText(t: Translate, day: Pick<IbRunDayDto, 'filled' | 'sent' | 'cancelled'>): string {
   const { booked, assumed, flag, early, notCountedYet, orderDay } = day.filled;
   if (flag !== null) return assumedFlagText(t, flag, early);
   const parts: string[] = [];
@@ -39,6 +40,7 @@ export function runFilledText(t: Translate, day: Pick<IbRunDayDto, 'filled' | 's
   }
   if (notCountedYet) parts.push(t('ib.cycles.filled.notCountedYet'));
   if (parts.length > 0) return parts.join(' · ');
+  if (day.cancelled) return t('ib.cycles.filled.cancelledNone');
   if (day.sent.length === 0) return '—';
   return orderDay ? t('ib.cycles.filled.ordersOut') : t('ib.sim.filled.nothing');
 }

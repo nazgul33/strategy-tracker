@@ -98,9 +98,10 @@ The Sent cell (`runSentText`) lists the New York times the day's parts were fixe
 The Filled cell (`runFilledText`), in this order of precedence:
 1. a flag: the flag's text alone; a `no-close` flag with an `early` entry says that only its take-profit is assumed ([`assumedFlagText`](assumed.md#a-day-the-app-cannot-judge-is-flagged)), the opened day's flag too (`IbRunDayDetail` takes the cell's `early`);
 2. else the parts that apply, joined: booked fills as "booked bought 6 · sold 4" (`ib.cycles.filled.booked` over `ib.sim.filled.bought` and `ib.cycles.filled.sold`, each side only when it has shares), an open assumed day's rows as "assumed ..." (`ib.cycles.filled.assumed` over the simulator's `simFilledText`, only when something was bought or sold or the take-profit has an outcome), the early take-profit with its half hour and session (`ib.cycles.filled.early`; one seen only in the day's high reads as the simulator's `ib.sim.filled.tpHigh`), and "not counted yet" (`ib.cycles.filled.notCountedYet`);
-3. else "—" for a day with no stored part;
-4. else "orders out" (`ib.cycles.filled.ordersOut`) for the order day (`filled.orderDay`);
-5. else "nothing filled".
+3. else "no fill booked" (`ib.cycles.filled.cancelledNone`) for a cancelled day: an order may have filled before the cancel, such a fill is booked by hand, and the day is not assumed, so the app cannot say that nothing filled;
+4. else "—" for a day with no stored part;
+5. else "orders out" (`ib.cycles.filled.ordersOut`) for the order day (`filled.orderDay`);
+6. else "nothing filled".
 - Code: `apps/web/src/components/ib/ibCycleText.ts` (`runSentText`, `runFilledText`)
 - Tests: `apps/web/src/components/ib/ibCycleText.test.ts`, `apps/web/src/components/ib/IbRunDayDetail.test.tsx`
 
@@ -119,6 +120,7 @@ The Filled cell (`runFilledText`), in this order of precedence:
 - The Daily log tab, `IbLogPanel` and `IbCyclesPanel` are gone: the Cycles tab is the cycle view. What became of the paged log route is in [IB: Day log](day-log.md#removed-or-legacy).
 
 ## Known limits
+- A day sent before the stored plan whose `morning` row names one cycle and whose re-sent row names the next gets its parts for the next cycle at start-up, so the first cycle's list shows the row's kind and "—" for it, with no send time.
 - The cycle list and every page of a cycle's days read all of the run's light log rows and build all of the cycle's days before slicing: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
 - The Close of the last day of a cycle that has a next one is empty when the next trading day has no log row in the run: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
 - After the day's close (`sessionCloseOf`: 16:00, 13:00 early) the order day is the next trading day, so the day that has just closed reads "not counted yet" until its close is stored: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
