@@ -3,13 +3,14 @@ import { wire } from '../src/domain/ib/day-log'
 import type { IbLogKind } from '../src/domain/ib/repo-types'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 import { nyAt } from './ib-candles-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const NOW = '2026-12-10T15:00:00Z'
 const D1 = '2026-12-07'
 const D2 = '2026-12-08'
 const D3 = '2026-12-09'
 
-const logAt = (s: IbSetup, runId: number, day: string, kind: IbLogKind, hhmm: string, state: Record<string, unknown>) => s.f.repos.ibDayLogRepo.insert({
+const logAt = (s: IbSetup, runId: number, day: string, kind: IbLogKind, hhmm: string, state: Record<string, unknown>) => insertLogRow(s.f.repos, {
   runId, tradeDate: day, kind, engineVersion: 4, ordersJson: '[]', explainJson: '[]', at: nyAt(day, hhmm), stateJson: wire(state),
 })
 

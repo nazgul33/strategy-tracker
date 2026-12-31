@@ -3,6 +3,7 @@ import { logRow } from '../src/domain/ib/day-log'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 import { nyNow } from './ny-now-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const DAY = '2026-12-08'
 const NEXT = '2026-12-09'
@@ -26,7 +27,7 @@ async function sentAtMorning(s: IbSetup, id: number): Promise<void> {
   const run = (await s.f.repos.ibRunRepo.get(id))!
   const { plan, cycle } = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(DAY, '04:30') })
   expect(plan).toMatchObject({ kind: 'second-half', provisional: false, blocked: null })
-  await s.f.repos.ibDayLogRepo.insert(logRow('morning', id, cycle.seq, plan))
+  await insertLogRow(s.f.repos, logRow('morning', id, cycle.seq, plan))
 }
 
 const bodyOf = async (s: IbSetup, id: number, over: Record<string, unknown> = {}) => {

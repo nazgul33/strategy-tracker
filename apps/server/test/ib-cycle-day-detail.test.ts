@@ -7,6 +7,7 @@ import { fillDto } from '../src/domain/ib/entry-views'
 import { assumedDayViews } from '../src/domain/ib/assumed-views'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
 import { nyAt } from './ib-candles-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const ROW = { engineVersion: IB_ENGINE_VERSION, explainJson: '[]', stateJson: '{"cycleSeq":1}' }
 
@@ -14,7 +15,7 @@ const ROW = { engineVersion: IB_ENGINE_VERSION, explainJson: '[]', stateJson: '{
 async function setup() {
   const s = await assumedSetup()
   await s.fill('buy', 100, 315_000n, '2026-12-01')
-  const log = (kind: 'morning' | 'resend' | 'provisional', hhmm: string, orders: IbOrder[] = DAY_ORDERS) => s.f.repos.ibDayLogRepo.insert({
+  const log = (kind: 'morning' | 'resend' | 'provisional', hhmm: string, orders: IbOrder[] = DAY_ORDERS) => insertLogRow(s.f.repos, {
     runId: s.runId, tradeDate: A_DAY, kind, ordersJson: JSON.stringify(orders.map(orderDto)), at: nyAt(A_DAY, hhmm), ...ROW,
   })
   const ids = { morning: await log('morning', '04:30'), resend: await log('resend', '11:00'), provisional: await log('provisional', '13:00', []) }

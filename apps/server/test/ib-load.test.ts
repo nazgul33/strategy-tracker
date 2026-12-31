@@ -6,6 +6,7 @@ import type { DayBar } from '../src/domain/repo-types'
 import { makeFakes } from './http-fakes'
 import { ibRunInput } from './ib-day-fixture'
 import { candle, startOf } from './price-bar-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const START = '2026-12-02'
 const ORDER_DAY = '2026-12-09'
@@ -18,7 +19,7 @@ const dto = (over: Record<string, unknown> = {}) => ({ side: 'buy', type: 'loc',
 async function setup() {
   const f = makeFakes()
   const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', START))
-  const log = (tradeDate: string, kind: IbLogKind, orders: unknown, state: unknown = { cycleSeq: 1 }) => f.repos.ibDayLogRepo.insert({
+  const log = (tradeDate: string, kind: IbLogKind, orders: unknown, state: unknown = { cycleSeq: 1 }) => insertLogRow(f.repos, {
     runId, tradeDate, kind, engineVersion: 3, explainJson: '[]',
     stateJson: typeof state === 'string' ? state : JSON.stringify(state), ordersJson: typeof orders === 'string' ? orders : JSON.stringify(orders),
   })
@@ -67,8 +68,11 @@ describe('loadIbParts', () => {
   })
 
   test('the newest row of a day wins whatever its kind: a morning row logged after a resend', async () => {
-    const { log, load } = await setup()
-    const resent = await log('2026-12-03', 'resend', [dto({ shares: 2 })])
+    const { f, runId, log, load } = await setup()
+    // Inserted as it is: `log` writes the first sent row of a day as a `morning` row.
+    const resent = await f.repos.ibDayLogRepo.insert({
+      runId, tradeDate: '2026-12-03', kind: 'resend', engineVersion: 3, explainJson: '[]', stateJson: '{"cycleSeq":1}', ordersJson: JSON.stringify([dto({ shares: 2 })]),
+    })
     const morning = await log('2026-12-03', 'morning', [dto({ shares: 1 })])
     expect(morning).toBeGreaterThan(resent)
     expect(withoutRows((await load()).sent)).toEqual([
@@ -170,7 +174,7 @@ describe('loadIbParts', () => {
     const { f, log, load } = await setup()
     const first = await log('2026-12-03', 'morning', [dto({ shares: 1 })])
     const second = await log('2026-12-03', 'resend', [dto({ shares: 2 })], { cycleSeq: 2 })
-    f.ib.logs.find((r) => r.id === second)!.createdAt = '2026-11-15 00:00:30'
+    f.ib.logs.find((r) => r.id === second)!.createdAt = '2026-12-03 09:30:30' // the first is at 04:30 New York, 09:30:00 UTC
     const [day] = (await load()).sent
     expect(day!.rows.map((r) => [r.id, r.cycleSeq, r.orders![0]!.shares])).toEqual([[first, 1, 1], [second, 2, 2]])
     expect(day!.rows[1]!.sentAt - day!.rows[0]!.sentAt).toBe(30)

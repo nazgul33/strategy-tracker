@@ -6,6 +6,7 @@ import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assume
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { nyNow } from './ny-now-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const CHATS = ['42', '43']
 /** Tuesday 2026-12-08, 10:00 New York. */
@@ -127,7 +128,7 @@ describe('a settings save "now"', () => {
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 100_000n, source: 'premarket' })
     const run = (await s.f.repos.ibRunRepo.get(id))!
     const { plan, cycle } = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(DAY, '04:30') })
-    await s.f.repos.ibDayLogRepo.insert(logRow('morning', id, cycle.seq, plan))
+    await insertLogRow(s.f.repos, logRow('morning', id, cycle.seq, plan))
     const { run: shown } = (await s.req('GET', `/api/ib/runs/${id}`)).body
     const body = { ...shown.settings, costPpm: shown.costPpm, reverseAboveTenths: 174, reverseFrom: 'now' }
     expect(await s.req('POST', `/api/ib/runs/${id}/settings`, body)).toEqual({ status: 200, body: { resent: true, delivered: true } })

@@ -5,13 +5,14 @@ import { renderIbOrders, type IbOrdersView } from '@st/telegram/ib'
 import { createRun } from './http-fakes'
 import { ibSetup, listIbLog, newIbRun, seedClose, seedIbFill, type IbSetup } from './ib-http-fixture'
 import { priceAtLastClose, seedRef } from './ib-day-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const THU_AM = '2026-12-03T15:00:00Z'
 const TUE_AM = '2026-12-08T15:00:00Z'
 const TUE_17H = '2026-12-08T22:00:00Z'
 
 const addLog = (s: IbSetup, runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused' = 'morning') =>
-  s.f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{"kind":"first-buy"}', ordersJson: '[]', explainJson: '[]', engineVersion: IB_ENGINE_VERSION })
+  insertLogRow(s.f.repos, { runId, tradeDate, kind, stateJson: '{"kind":"first-buy"}', ordersJson: '[]', explainJson: '[]', engineVersion: IB_ENGINE_VERSION })
 
 /** Logs the plan through the resend route, which sends it; what was sent is forgotten, so that a test counts its own messages. */
 async function saveLog(s: IbSetup, runId: number): Promise<number> {

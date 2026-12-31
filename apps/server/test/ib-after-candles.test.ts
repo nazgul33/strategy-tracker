@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { A_START, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { candlesKit } from './ib-candles-fixture'
 import { REACHED, TP_PRICE, TUE, WED, secondRun, setup } from './ib-after-candles-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const REPLACES = 'These replace the orders sent earlier today.'
 
@@ -146,7 +147,7 @@ describe('the orders after a past day gains candles', () => {
     const second = await secondRun(t.f)
     await candlesKit(t.f, second, A_TICKER).fill('buy', 100, 315_000n, A_START)
     for (const { id: _id, createdAt, ...row } of t.f.ib.logs.filter((r) => r.runId === t.runId)) {
-      const id = await t.f.repos.ibDayLogRepo.insert({ ...row, runId: second })
+      const id = await insertLogRow(t.f.repos, { ...row, runId: second })
       t.f.ib.logs.find((r) => r.id === id)!.createdAt = createdAt
     }
     t.candle(TUE, '17:30', 'post', REACHED)

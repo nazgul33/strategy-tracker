@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { ibSetup, newIbRun } from './ib-http-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const TUE_AM = '2026-12-08T15:00:00Z'
 
@@ -14,7 +15,7 @@ describe('pause intervals', () => {
   test('pausing after the morning was sent starts on the next trading day', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
-    await s.f.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-12-08', kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
+    await insertLogRow(s.f.repos, { runId: id, tradeDate: '2026-12-08', kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
     await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
     expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-09', toDate: null, reason: 'owner' })
   })

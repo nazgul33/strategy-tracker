@@ -6,6 +6,7 @@ import { makeSplitRecorder } from '../src/market/splits'
 import { makeIbAfterSplit, releaseExplainedHolds } from '../src/wire/ib-after-split'
 import type { IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, priceOfToday, seedCloses, silence } from './ib-day-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const FRI = '2026-12-04'
 const THU = '2026-12-03'
@@ -35,7 +36,7 @@ async function held(trigger: IbSplitTrigger | null, from = IB_TODAY, over: { sta
 /** A `premarket` hold of today beside a `morning` row of today whose orders were sent at 04:30; `now` is the moment of the record. */
 async function heldAndSent(now: () => Date = AT_09_40) {
   const s = await held('premarket')
-  await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1,"provisional":true}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
+  await insertLogRow(s.f.repos, { runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1,"provisional":true}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
   return { ...s, after: makeIbAfterSplit({ ...deps(s), now }) }
 }
 const status = async (s: Setup) => (await s.f.repos.ibRunRepo.get(s.runId))!
@@ -142,7 +143,7 @@ describe('a recorded split releases the IB split holds it explains', () => {
     const restore = silence()
     try {
       const s = await held('closes')
-      await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
+      await insertLogRow(s.f.repos, { runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
       expect(kinds(s)).toEqual(['morning'])
@@ -215,7 +216,7 @@ describe('a recorded split and the other runs on the ticker', () => {
     try {
       const s = await held('closes')
       const other = await secondHeld(s, 'closes', IB_TODAY)
-      await s.f.repos.ibDayLogRepo.insert({ runId: other, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
+      await insertLogRow(s.f.repos, { runId: other, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
       await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
       expect(await s.f.repos.ibRunRepo.get(other)).toMatchObject({ status: 'active', holdReason: null })

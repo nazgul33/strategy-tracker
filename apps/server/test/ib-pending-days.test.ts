@@ -5,6 +5,7 @@ import { orderDto } from '../src/domain/ib/order-wire'
 import { loadDaysExpected } from '../src/domain/ib/pending-days'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup, order } from './ib-assumed-fixture'
 import { candlesKit } from './ib-candles-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 type Setup = Awaited<ReturnType<typeof assumedSetup>>
 const read = async (s: Setup, dates: string[]) => loadDaysExpected((await s.f.repos.ibRunRepo.get(s.runId))!, dates, s.f.repos)
@@ -14,7 +15,7 @@ describe('what a day expected', () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, DAY_ORDERS)
     const resent = [order('buy', 'loc', 'main', 300_000n, 7)]
-    await s.sent(A_DAY, resent, { kind: 'resend' })
+    await s.sent(A_DAY, resent)
     await s.close(A_DAY, 310_200n, 318_000n)
     const day = (await read(s, [A_DAY])).get(A_DAY)!
     expect(day).toEqual({ date: A_DAY, rows: ibAssumeDay(resent, 310_200n, 318_000n), checked: true, close: 310_200n, high: 318_000n })
@@ -46,7 +47,7 @@ describe('what a day expected', () => {
     const s = await assumedSetup()
     // Each of these carries real orders: only the kind keeps them from counting as sent.
     for (const kind of ['skipped', 'paused', 'provisional'] as const) {
-      await s.f.repos.ibDayLogRepo.insert({
+      await insertLogRow(s.f.repos, {
         runId: s.runId, tradeDate: A_DAY, kind, engineVersion: 3, explainJson: '[]', stateJson: '{}', ordersJson: JSON.stringify(DAY_ORDERS.map(orderDto)),
       })
     }

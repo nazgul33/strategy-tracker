@@ -8,6 +8,7 @@ import { makeFakes } from './http-fakes'
 import { order } from './ib-assumed-fixture'
 import { ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const AM = nyNow('2026-12-08', '05:00')
 const base = (over: Partial<IbSettings> = {}): IbSettings => ({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ...over })
@@ -81,7 +82,7 @@ describe('checkIbSettings', () => {
     await ibFill(f, runId, 'buy', 150, 100_000n, '2026-12-03')
     await seedCloses(f, 'TQQQ', [['2026-12-07', 100_000n]])
     // The orders sent for 12-07: a 40-share LOC buy at 10.00 that the 10.00 close fills, so the day is assumed (not settled): cash 500.00 - 400.00 = 100.00.
-    await f.repos.ibDayLogRepo.insert({
+    await insertLogRow(f.repos, {
       runId, tradeDate: '2026-12-07', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }),
       ordersJson: JSON.stringify([orderDto(order('buy', 'loc', 'main', 100_000n, 40))]),
     })
@@ -97,7 +98,7 @@ describe('checkIbSettings', () => {
     const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
     await ibFill(f, runId, 'buy', 150, 100_000n, '2026-12-03')
     await seedCloses(f, 'TQQQ', [['2026-12-07', 100_000n]])
-    await f.repos.ibDayLogRepo.insert({
+    await insertLogRow(f.repos, {
       runId, tradeDate: '2026-12-07', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }),
       ordersJson: JSON.stringify([orderDto(order('buy', 'loc', 'main', 100_000n, 40))]),
     })
@@ -115,7 +116,7 @@ describe('checkIbSettings', () => {
     const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
     await ibFill(f, runId, 'buy', 150, 100_000n, '2026-12-03')
     await seedCloses(f, 'TQQQ', [['2026-12-07', 100_000n]])
-    await f.repos.ibDayLogRepo.insert({
+    await insertLogRow(f.repos, {
       runId, tradeDate: '2026-12-07', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }),
       ordersJson: JSON.stringify([orderDto(order('buy', 'loc', 'main', 100_000n, 40))]),
     })

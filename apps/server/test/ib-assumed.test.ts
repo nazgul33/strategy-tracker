@@ -157,7 +157,7 @@ describe('assumption', () => {
     expect(a.notCountedYet).toBe(A_DAY)
     expect(a.days.map((d) => [d.date, d.flag])).toEqual([['2026-12-04', null]])
     // Also a row that cannot be read: nothing is said about the day before its close is in.
-    await s.sent(A_DAY, 'not json', { kind: 'resend' })
+    await s.sent(A_DAY, 'not json')
     expect(assumedOf(await s.partsAt(A_NEXT))).toMatchObject({ notCountedYet: A_DAY, days: [{ date: '2026-12-04' }] })
   })
 
@@ -182,7 +182,7 @@ describe('assumption', () => {
   it('the resend of a day replaces its morning orders', async () => {
     const s = await daySetup()
     const resent = [order('buy', 'loc', 'main', 314_000n, 5)]
-    await s.sent(A_DAY, resent, { kind: 'resend' })
+    await s.sent(A_DAY, resent)
     const day = assumedOf(await s.partsAt(A_NEXT)).days[0]!
     expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: feeCents(310_200n, 5, A_COST_PPM), place: 'close', seen: null, highReached: false }])
     expect(day.fills).toMatchObject([{ id: ASSUMED_FILL_ID_BASE, side: 'buy', shares: 5, price: 310_200n }])

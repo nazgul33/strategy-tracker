@@ -4,6 +4,7 @@ import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { listIbLog } from './ib-http-fixture'
 import { assumedHttp, fillBody, type AssumedHttp } from './ib-assumed-http-fixture'
 import { priceAtLastClose } from './ib-day-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York. */
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -104,7 +105,7 @@ describe('the IB daily log with assumed days', () => {
 
   it('a row logged without the assumed days is listed and checked as before', async () => {
     const { s } = await tuesdayLogged()
-    const old = await s.f.repos.ibDayLogRepo.insert({
+    const old = await insertLogRow(s.f.repos, {
       runId: s.runId, tradeDate: A_NEXT, kind: 'morning', stateJson: '{"kind":"second-half","cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: IB_ENGINE_VERSION,
     })
     const [entry] = await entries(s)

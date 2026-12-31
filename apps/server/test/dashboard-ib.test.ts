@@ -3,6 +3,7 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { buildDashboard, loadDashboard, type DashboardRunInput } from '../src/domain/dashboard'
 import { makeFakes } from './http-fakes'
 import { decideReject } from './ib-review-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const TODAY = '2026-11-26'
 const EXPECTED = '2026-11-25'
@@ -78,7 +79,7 @@ describe('loadDashboard: infinite buying', () => {
     const id = await f.repos.ibRunRepo.create(ibInput('I'))
     await f.repos.ibFillRepo.insert(buy(id, 4, 100_000n))
     // 11-25: a buy of 9 at $11.00 or less was sent and the day closed at $10.50. Nothing is booked for that day.
-    await f.repos.ibDayLogRepo.insert({
+    await insertLogRow(f.repos, {
       runId: id, tradeDate: '2026-11-25', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: '{"cycleSeq":1}',
       ordersJson: JSON.stringify([{ side: 'buy', type: 'loc', kind: 'main', price: '110000', shares: 9, remarks: [] }]),
     })
@@ -97,7 +98,7 @@ describe('loadDashboard: infinite buying', () => {
     const id = await f.repos.ibRunRepo.create(ibInput('I'))
     f.ib.runs.find((r) => r.id === id)!.assumeFrom = '2026-11-02'
     await f.repos.ibFillRepo.insert(buy(id, 4, 100_000n))
-    const sent = (tradeDate: string, orders: unknown[]) => f.repos.ibDayLogRepo.insert({
+    const sent = (tradeDate: string, orders: unknown[]) => insertLogRow(f.repos, {
       runId: id, tradeDate, kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: '{"cycleSeq":1}', ordersJson: JSON.stringify(orders),
     })
     const bought = { side: 'buy', type: 'loc', kind: 'main', price: '110000', shares: 9, remarks: [] }
@@ -127,7 +128,7 @@ describe('loadDashboard: infinite buying', () => {
     const other = await f.repos.ibRunRepo.create(ibInput('O', 'SOXL'))
     f.ib.runs.find((r) => r.id === id)!.assumeFrom = '2026-11-02'
     await f.repos.ibFillRepo.insert(buy(id, 4, 100_000n))
-    await f.repos.ibDayLogRepo.insert({
+    await insertLogRow(f.repos, {
       runId: id, tradeDate: '2026-11-25', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: '{"cycleSeq":1}',
       ordersJson: JSON.stringify([{ side: 'buy', type: 'loc', kind: 'main', price: '110000', shares: 9, remarks: [] }]),
     })

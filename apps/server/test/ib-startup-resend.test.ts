@@ -6,6 +6,7 @@ import { runIbStartupPass } from '../src/pipeline/ib-startup'
 import { runIbStartupResend } from '../src/pipeline/ib-startup-resend'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { deferred } from './deferred'
+import { insertLogRow } from './ib-plan-fixture'
 
 const REPLACE = 'These replace the orders sent earlier today.'
 const at = (hhmm: string, day = IB_TODAY) => () => new Date(`${day}T${hhmm}:00-05:00`)
@@ -82,9 +83,9 @@ describe('the start-up check: what it sends', () => {
     const stale = { tradeDate: IB_TODAY, kind: 'morning' as const, stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 }
     const provisionalId = await addIbRun(s.f, 'UPRO', 'Up') // a morning row that differs, but no reference price: the plan is provisional
     await seedCloses(s.f, 'UPRO', [[IB_PREV, 100_000n]])
-    await s.f.repos.ibDayLogRepo.insert({ ...stale, runId: provisionalId })
+    await insertLogRow(s.f.repos, { ...stale, runId: provisionalId })
     const blockedId = await addIbRun(s.f, 'SPXL', 'Sp') // a morning row that differs, but no last close: the plan is blocked
-    await s.f.repos.ibDayLogRepo.insert({ ...stale, runId: blockedId })
+    await insertLogRow(s.f.repos, { ...stale, runId: blockedId })
 
     const before = s.f.ib.logs.length
     expect(await runIbStartupResend(s.deps)).toEqual({ sent: 0 })

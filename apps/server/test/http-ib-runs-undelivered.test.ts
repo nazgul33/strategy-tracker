@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { IbDelivery, IbLogKind } from '../src/domain/ib/repo-types'
 import { ibSetup, newIbRun, seedClose } from './ib-http-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const DAY = '2026-12-08'
 const AM = '2026-12-08T10:00:00Z' // 05:00 New York
@@ -9,7 +10,7 @@ async function setup() {
   const s = await ibSetup(AM)
   const id = await newIbRun(s, { costPpm: 0 })
   await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
-  const row = (kind: IbLogKind, delivery: IbDelivery | null, tradeDate = DAY) => s.f.repos.ibDayLogRepo.insert({
+  const row = (kind: IbLogKind, delivery: IbDelivery | null, tradeDate = DAY) => insertLogRow(s.f.repos, {
     runId: id, tradeDate, kind, engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }), ordersJson: '[]', delivery,
   })
   const undelivered = async () => (await s.req('GET', `/api/ib/runs/${id}`)).body.undelivered

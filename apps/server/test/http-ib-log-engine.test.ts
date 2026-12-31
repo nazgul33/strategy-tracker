@@ -1,12 +1,13 @@
 import { describe, test, expect } from 'bun:test'
 import { IB_ENGINE_VERSION } from '@st/strategies/infinite-buying'
 import { ibSetup, newIbRun, type IbSetup } from './ib-http-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const THU_AM = '2026-12-03T15:00:00Z'
 const DAY = '2026-12-03'
 
 const addLog = (s: IbSetup, runId: number, engineVersion: number) =>
-  s.f.repos.ibDayLogRepo.insert({ runId, tradeDate: DAY, kind: 'morning', stateJson: '{"kind":"first-buy","cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion })
+  insertLogRow(s.f.repos, { runId, tradeDate: DAY, kind: 'morning', stateJson: '{"kind":"first-buy","cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion })
 
 const dayRows = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}/cycles/1/days/${DAY}`)).body.rows as any[]
 

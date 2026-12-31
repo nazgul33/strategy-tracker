@@ -3,6 +3,7 @@ import type { DayBar } from '../src/domain/repo-types'
 import { nyAt } from './ib-candles-fixture'
 import { makeCapture } from './wire-capture-fakes'
 import { MORNING, TODAY, buy, seedIb, sellMarket, type Harness } from './wire-ib-status-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 type Kind = 'morning' | 'resend' | 'provisional'
 
@@ -11,7 +12,7 @@ const TOMORROW = '2026-11-11'
 const EVENING = () => new Date('2026-11-10T22:00:00Z')
 
 const logRow = (h: Harness, runId: number, kind: Kind, orders: object[], tradeDate: string, at?: number) =>
-  h.repos.ibDayLogRepo.insert({
+  insertLogRow(h.repos, {
     runId, tradeDate, kind, stateJson: JSON.stringify({ cycleSeq: 1, kind: 'second-half' }), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1,
     ...(at === undefined ? {} : { at }),
   })

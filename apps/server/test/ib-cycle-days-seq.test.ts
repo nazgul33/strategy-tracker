@@ -10,6 +10,7 @@ import { checkLog } from '../src/domain/ib/log-check'
 import type { IbLogKind } from '../src/domain/ib/repo-types'
 import { nyAt } from './ib-candles-fixture'
 import { makeFakes } from './http-fakes'
+import { insertLogRow } from './ib-plan-fixture'
 
 const D1 = '2026-12-07'
 const D2 = '2026-12-08'
@@ -23,7 +24,7 @@ async function twoCycles() {
   const runId = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: D1 })
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
-  const log = (day: string, kind: IbLogKind, stateJson: string) => f.repos.ibDayLogRepo.insert({
+  const log = (day: string, kind: IbLogKind, stateJson: string) => insertLogRow(f.repos, {
     runId, tradeDate: day, kind, engineVersion: IB_ENGINE_VERSION, ordersJson: '[]', explainJson: '[]', stateJson, at: nyAt(day, '04:30'),
   })
   await fill('buy', 9, 110_000n, D1)

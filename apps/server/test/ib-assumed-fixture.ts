@@ -6,7 +6,9 @@ import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbCycleRow, IbSettledHow, NewIbPending } from '../src/domain/ib/repo-types'
 import type { IbAssumedSplitView, IbSplitMismatchView } from '../src/domain/ib/split-views'
 import type { ReadDraft } from '../src/domain/vision-records-types'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 import { makeFakes } from './http-fakes'
+import { insertSentDay } from './ib-plan-fixture'
 
 type Fakes = ReturnType<typeof makeFakes>
 
@@ -37,13 +39,19 @@ export const DAY_ORDERS: IbOrder[] = [
 
 /** What a test adds to an IB run of `f`: sent orders, closes, booked fills, marks; and the parts as a reader of `orderDay` loads them. */
 export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
-  /** `orders`: the engine's orders, or the raw text of the row for one that cannot be read. */
-  const sent = (day: string, orders: readonly IbOrder[] | string, o: { kind?: 'morning' | 'resend'; cycleSeq?: number | null } = {}) =>
-    f.repos.ibDayLogRepo.insert({
-      runId, tradeDate: day, kind: o.kind ?? 'morning', engineVersion: 3, explainJson: '[]',
-      stateJson: JSON.stringify(o.cycleSeq === null ? {} : { cycleSeq: o.cycleSeq ?? 1 }),
+  /**
+   * `orders`: the engine's orders, or the raw text of the row for one that cannot be read. The first call for a day writes the sent day with its
+   * parts; a later one only a `resend` row, as "Resend" does.
+   */
+  const sent = async (day: string, orders: readonly IbOrder[] | string, o: { cycleSeq?: number | null } = {}): Promise<number> => {
+    const cycleSeq = o.cycleSeq === undefined ? 1 : o.cycleSeq
+    if ((await f.repos.ibDayPlanRepo.forDates(runId, [day])).length === 0) return insertSentDay(f.repos, { runId, tradeDate: day, orders, cycleSeq, engineVersion: 3 })
+    return f.repos.ibDayLogRepo.insert({
+      runId, tradeDate: day, kind: 'resend', engineVersion: 3, explainJson: '[]', at: nyInstant(day, '04:30'),
+      stateJson: JSON.stringify(cycleSeq === null ? {} : { cycleSeq }),
       ordersJson: typeof orders === 'string' ? orders : JSON.stringify(orders.map(orderDto)),
     })
+  }
   const close = (day: string, price: bigint, high: bigint | null = null) => f.repos.priceHistoryRepo.upsertClose({ ticker, tradeDate: day, close: price, high })
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, orderKind: IbOrderKind | null = null, fee = 0) =>
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind, orderPrice: null })

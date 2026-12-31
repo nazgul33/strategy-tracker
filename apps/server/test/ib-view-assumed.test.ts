@@ -142,7 +142,7 @@ describe('the run detail and summary with assumed days', () => {
 
   it('a sent row for today that cannot be read counts as differing', async () => {
     const s = await tuesdaySent()
-    await s.sent(A_NEXT, 'not json', { kind: 'resend' })
+    await s.sent(A_NEXT, 'not json')
     expect((await detailOf(s)).sent).toBe('differs')
   })
 

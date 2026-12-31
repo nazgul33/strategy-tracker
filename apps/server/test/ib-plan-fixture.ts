@@ -1,4 +1,13 @@
+import type { ISODate } from '@st/core'
+import { IB_ENGINE_VERSION, type IbOrder } from '@st/strategies/infinite-buying'
+import { logRow, wire } from '../src/domain/ib/day-log'
+import { loggedSeq } from '../src/domain/ib/log-light'
+import { splitOrders } from '../src/domain/ib/day-plan'
 import { nyNowOf } from '../src/domain/ib/order-day'
+import { orderDto } from '../src/domain/ib/order-wire'
+import type { IbDelivery, IbPlanPartName, IbPlanPrice, IbRepos, IbRunRow, NewIbDayLog } from '../src/domain/ib/repo-types'
+import { orderDayPlan } from '../src/domain/ib/resend'
+import { ordersOf } from '../src/domain/ib/sent-orders'
 import type { IbPlanDeps, IbViewDeps } from '../src/domain/ib/runs'
 import { createApp } from '../src/http/app'
 import { runIbMorning } from '../src/pipeline/ib-day'
@@ -55,4 +64,76 @@ export const fixedDay: typeof holdingDay = async (o) => {
   const day = await holdingDay(o)
   await runIbMorning(day.deps, { kind: 'early' })
   return day
+}
+
+type SentRepos = Pick<IbRepos, 'ibDayLogRepo' | 'ibDayPlanRepo'>
+interface SentDay {
+  runId: number; tradeDate: ISODate
+  /** Epoch seconds; 04:30 New York of the day when absent. */
+  sentAt?: number
+  /** 1 when absent. */
+  cycleSeq?: number | null
+  price?: IbPlanPrice | null; state?: Record<string, unknown>; delivery?: IbDelivery | null; engineVersion?: number
+}
+
+const textOf = (orders: readonly IbOrder[] | string): string => (typeof orders === 'string' ? orders : wire(orders.map(orderDto)))
+
+async function insertParts(
+  repos: SentRepos, i: SentDay, orders: string, parts: readonly (readonly [IbPlanPartName, string])[], named: 'limit' | 'both',
+): Promise<number> {
+  const cycleSeq = i.cycleSeq === undefined ? 1 : i.cycleSeq
+  const stateJson = wire(i.state ?? (cycleSeq === null ? {} : { cycleSeq }))
+  const at = i.sentAt ?? nyInstant(i.tradeDate, '04:30')
+  const common = { runId: i.runId, tradeDate: i.tradeDate, stateJson, explainJson: '[]', engineVersion: i.engineVersion ?? IB_ENGINE_VERSION }
+  const id = await repos.ibDayPlanRepo.fix(
+    parts.map(([part, ordersJson]) => ({ ...common, part, ordersJson, cycleSeq, price: i.price ?? null, fixedAt: at })),
+    { ...common, kind: 'morning', ordersJson: orders, at, parts: named, delivery: i.delivery ?? null },
+  )
+  if (id === null) throw new Error(`ib run ${i.runId}: ${i.tradeDate} has its parts or a cancel mark`)
+  return id
+}
+
+/**
+ * What the morning writes: the `morning` log row and both parts; the log row's id. `orders`: the engine's orders, or a raw text for a day that
+ * cannot be read, which goes whole into the close part.
+ */
+export function insertSentDay(repos: SentRepos, i: SentDay & { orders: readonly IbOrder[] | string }): Promise<number> {
+  const split = typeof i.orders === 'string' ? null : splitOrders(i.orders)
+  const limit = textOf(split?.limit ?? [])
+  const close = textOf(split?.close ?? i.orders)
+  return insertParts(repos, i, textOf(i.orders), [['limit', limit], ['close', close]], 'both')
+}
+
+/** The same with only the limit part. */
+export function insertLimitOnly(repos: SentRepos, i: SentDay & { limit: readonly IbOrder[] }): Promise<number> {
+  return insertParts(repos, i, textOf(i.limit), [['limit', textOf(i.limit)]], 'limit')
+}
+
+const stateOf = (json: string): Record<string, unknown> | null => {
+  try {
+    const state: unknown = JSON.parse(json)
+    return typeof state === 'object' && state !== null && !Array.isArray(state) ? (state as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * For a test that builds its log rows itself: the first `morning` or `resend` row of a day is written as the sent day (`insertSentDay`, so as a
+ * `morning` row), with the row's orders, state, moment, delivery and engine version. Every other row goes into the log as it is: another kind, a
+ * later row of a day that has its parts, and one whose state is not a JSON object.
+ */
+export async function insertLogRow(repos: SentRepos, row: NewIbDayLog): Promise<number> {
+  const state = stateOf(row.stateJson)
+  if ((row.kind !== 'morning' && row.kind !== 'resend') || state === null || (await repos.ibDayPlanRepo.forDates(row.runId, [row.tradeDate])).length > 0) return repos.ibDayLogRepo.insert(row)
+  return insertSentDay(repos, {
+    runId: row.runId, tradeDate: row.tradeDate, orders: ordersOf(row.ordersJson) ?? row.ordersJson, sentAt: row.at,
+    cycleSeq: loggedSeq(row.stateJson), state, delivery: row.delivery, engineVersion: row.engineVersion,
+  })
+}
+
+/** The state the morning would store for the run's order day, as `plans` reads it. */
+export async function stateOfDay(run: IbRunRow, plans: IbPlanDeps): Promise<Record<string, unknown>> {
+  const { cycle, plan } = await orderDayPlan(run, plans)
+  return JSON.parse(logRow('morning', run.id, cycle.seq, plan).stateJson)
 }

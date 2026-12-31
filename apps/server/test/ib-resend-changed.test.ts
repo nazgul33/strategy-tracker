@@ -6,6 +6,7 @@ import { logIbPlan, resendIfChanged } from '../src/domain/ib/resend'
 import { makeFakes } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 
@@ -61,9 +62,9 @@ describe('resendIfChanged', () => {
     const { ordersJson, stateJson } = s.f.ib.logs[0]!
     s.f.ib.logs.length = 0
     const row = { runId: s.runId, ordersJson, stateJson, explainJson: '[]', engineVersion: 3 }
-    await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_PREV, kind: 'morning' })
-    await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_TODAY, kind: 'provisional' })
-    await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_TODAY, kind: 'skipped' })
+    await insertLogRow(s.f.repos, { ...row, tradeDate: IB_PREV, kind: 'morning' })
+    await insertLogRow(s.f.repos, { ...row, tradeDate: IB_TODAY, kind: 'provisional' })
+    await insertLogRow(s.f.repos, { ...row, tradeDate: IB_TODAY, kind: 'skipped' })
     expect(await s.changed()).not.toBeNull()
     expect(s.rows()).toEqual([['morning', IB_PREV], ['provisional', IB_TODAY], ['skipped', IB_TODAY], ['resend', IB_TODAY]])
   })
@@ -96,14 +97,14 @@ describe('resendIfChanged', () => {
   test('the newest sent row of the day is the one compared', async () => {
     const s = await setup()
     await s.log()
-    await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    await insertLogRow(s.f.repos, { runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
     expect(await s.changed()).not.toBeNull()
     expect(s.f.ib.logs).toHaveLength(3)
   })
 
   test('a sent row that cannot be read counts as changed', async () => {
     const s = await setup()
-    await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 3 })
+    await insertLogRow(s.f.repos, { runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 3 })
     expect(await s.changed()).not.toBeNull()
     expect(s.rows()).toEqual([['morning', IB_TODAY], ['resend', IB_TODAY]])
   })
@@ -128,11 +129,11 @@ describe('resendIfChanged', () => {
 
   test('onlyReplace: a plan with no price of the day and a blocked plan answer null even with orders sent for the day', async () => {
     const unpriced = await setup({ ref: false })
-    await unpriced.f.repos.ibDayLogRepo.insert({ runId: unpriced.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    await insertLogRow(unpriced.f.repos, { runId: unpriced.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
     expect(await resendIfChanged(await unpriced.run(), 'en', unpriced.deps, { onlyReplace: true })).toBeNull()
 
     const paused = await setup()
-    await paused.f.repos.ibDayLogRepo.insert({ runId: paused.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    await insertLogRow(paused.f.repos, { runId: paused.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
     await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused', null)
     expect(await resendIfChanged(await paused.run(), 'en', paused.deps, { onlyReplace: true })).toBeNull()
     expect(paused.f.ib.logs).toHaveLength(1)

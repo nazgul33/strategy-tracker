@@ -2,9 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { activeRun, makeCapture } from './wire-capture-fakes'
 import { IB_NO_LOG, MORNING, buy, seedIb, sellMarket, type Harness } from './wire-ib-status-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional' | 'skipped', state: object, orders: object[], tradeDate = '2026-11-10') =>
-  h.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
+  insertLogRow(h.repos, { runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
 
 const IB_TODAY = 'IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nToday: second half  T: 5.000'
 
@@ -85,7 +86,7 @@ describe('IB blocks in /status', () => {
 
   // 11-05: the sent orders cannot be read. 11-06: the buy was sent and the close stayed above it. 11-09: the close filled the buy.
   async function threeDays(h: Harness, id: number): Promise<void> {
-    await h.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-11-05', kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
+    await insertLogRow(h.repos, { runId: id, tradeDate: '2026-11-05', kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
     await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-06')
     await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
     h.repos.priceHistoryRepo.listForTicker = async () => [
@@ -176,7 +177,7 @@ describe('IB blocks in /orders', () => {
     const bad = await seedIb(h, 'Bad', 'TQQQ')
     const good = await seedIb(h, 'Good', 'SOXL')
     await logRow(h, good, 'morning', { kind: 'second-half' }, [buy])
-    await h.repos.ibDayLogRepo.insert({ runId: bad, tradeDate: '2026-11-10', kind: 'morning', stateJson: '{}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
+    await insertLogRow(h.repos, { runId: bad, tradeDate: '2026-11-10', kind: 'morning', stateJson: '{}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
     h.repos.orderRepo.listOpenForDate = async () => [{
       id: 1, runId: 1, bucketIdx: 0, kind: 'buy_loc', limitPrice: 1_700_000n, shares: 10, tradeDate: '2026-11-10',
       status: 'open', skipReason: null, cancelReason: null, reportedAt: null,

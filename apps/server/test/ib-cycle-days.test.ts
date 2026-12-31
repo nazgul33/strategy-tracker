@@ -8,6 +8,7 @@ import type { IbLogKind } from '../src/domain/ib/repo-types'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup, latestCycle } from './ib-assumed-fixture'
 import { candlesKit, nyAt } from './ib-candles-fixture'
 import { makeFakes } from './http-fakes'
+import { insertLogRow } from './ib-plan-fixture'
 
 const D1 = '2026-12-07'
 const D2 = '2026-12-08'
@@ -26,7 +27,7 @@ async function twoCycles() {
   const runId = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: D1 })
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
-  const log = (day: string, kind: IbLogKind, hhmm: string, s: State) => f.repos.ibDayLogRepo.insert({
+  const log = (day: string, kind: IbLogKind, hhmm: string, s: State) => insertLogRow(f.repos, {
     runId, tradeDate: day, kind, engineVersion: 4, ordersJson: '[]', explainJson: '[]', at: nyAt(day, hhmm),
     stateJson: wire({ kind: s.kind, reverseDay: s.reverseDay, t: s.t, ref: s.ref && { price: s.ref[0], source: s.ref[1] }, lastClose: s.lastClose, cycleSeq: s.cycleSeq }),
   })
@@ -89,7 +90,7 @@ describe('the days of a cycle', () => {
 
   test('a head whose state is unreadable: kind, t, ref null, the day listed', async () => {
     const s = await twoCycles()
-    await s.f.repos.ibDayLogRepo.insert({
+    await insertLogRow(s.f.repos, {
       runId: s.runId, tradeDate: '2026-12-14', kind: 'morning', engineVersion: 4, ordersJson: '[]', explainJson: '[]', stateJson: 'not json', at: nyAt('2026-12-14', '04:30'),
     })
     const parts = await s.partsAt('2026-12-15')
