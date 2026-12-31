@@ -22,7 +22,7 @@ export interface IbActionDeps {
   lang: LangSource
   today: () => string
   now?: () => Date
-  /** The 04:30 job's pre-market fetch, for the orders a split answer sends (`sendWaitingOrders`); left out, they go out on the stored price or provisional. */
+  /** The provider's price of today, for the orders a split answer sends (`sendWaitingOrders`); left out, they go out on the stored price or provisional. */
   fetchPriceOfToday?: IbWaitingSendDeps['fetchPriceOfToday']
 }
 

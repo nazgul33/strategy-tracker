@@ -14,7 +14,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 - [Mode](states.md#mode): `first-buy`, `first-half`, `second-half`, `reverse`, `held`, `cycle-ended`.
 - [Day](states.md#day): order day, not counted yet, an early take-profit, assumed, flagged, settled, a settle undone.
 - [Plan blocked](states-plan.md#plan-blocked): the nine `blocked` values in `planView`'s order.
-- [Reference price](states-plan.md#reference-price): provisional, final, replaced before 09:30, or by the button from 04:30 with no 09:30 limit.
+- [Reference price](states-plan.md#reference-price): provisional, final, or final with orders that differ from the sent ones.
 - [Split and answer](states-more.md#a-recorded-split-and-the-runs-answer): assumed, answered, denied, taken back, locked.
 - [Pair](states-more.md#an-owners-split-and-its-pair): owner's row, pair, merged, kept apart, removed.
 - [Hold](states-more.md#hold): `owner`, `no-data`, `split-suspected` (`closes`, `missing`, `premarket`), released.
@@ -36,7 +36,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [reverse-settings.md](reverse-settings.md) | Reverse settings | `apps/server/src/domain/ib/settings-check.ts` |
 | [morning.md](morning.md) | The 04:30 job | `apps/server/src/pipeline/ib-day.ts` |
 | [morning-resend.md](morning-resend.md) | "Resend" | `apps/server/src/domain/ib/resend.ts` |
-| [reference.md](reference.md) | The reference price | `apps/server/src/wire/ib-premarket.ts` |
+| [reference.md](reference.md) | The reference price | `apps/server/src/wire/ib-price-today.ts` |
 | [telegram.md](telegram.md) | Orders, reply | `packages/telegram/src/ib.ts` |
 | [telegram-gained.md](telegram-gained.md) | After gained candles | `apps/server/src/wire/ib-after-candles.ts` |
 | [telegram-days.md](telegram-days.md) | Day messages | `apps/server/src/pipeline/ib-day-skip.ts` |

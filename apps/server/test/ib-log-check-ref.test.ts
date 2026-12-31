@@ -2,6 +2,8 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { loadIbParts } from '../src/domain/ib/load'
 import { checkLog } from '../src/domain/ib/log-check'
 import type { IbDayLogRow } from '../src/domain/ib/repo-types'
+import { nyNowOf } from '../src/domain/ib/order-day'
+import { logIbPlan } from '../src/domain/ib/resend'
 import { IB_TODAY } from './ib-day-fixture'
 import { ibSetup, newIbRun, seedClose } from './ib-http-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
@@ -14,11 +16,13 @@ async function check(s: Pick<Setup, 'f' | 'runId'>, row: IbDayLogRow) {
 }
 
 describe('the log check judges a row by the reference it was sent with', () => {
-  test('the provisional morning row and the resend row that replaced it both check same', async () => {
+  test('the provisional morning row and a resend row on the stored price both check same', async () => {
     const s = await premarketSetup()
     await s.pass('04:30')
     s.price.value = 101_000n
     await s.pass('05:00')
+    const read = await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
+    if (read !== 'blocked') read.turn.done()
     expect(s.kinds()).toEqual(['morning', 'resend'])
     expect(s.f.ib.refs).toHaveLength(1)
     const [morning, resend] = s.f.ib.logs

@@ -55,7 +55,6 @@ const ROWS: Row[] = [
   ['cycleDay', (a) => a.cycleDay(5, 2, '2026-12-01'), undefined, '/api/ib/runs/5/cycles/2/days/2026-12-01'],
   ['checkLog', (a) => a.checkLog(5, 21), undefined, '/api/ib/runs/5/log/21/check'],
   ['resend', (a) => a.resend(5), 'POST', '/api/ib/runs/5/resend', {}],
-  ['fetchReference', (a) => a.fetchReference(5), 'POST', '/api/ib/runs/5/reference', {}],
   ['settleByHand', (a) => a.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL]), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', SETTLE_BODY],
   ['settleByHand with no fill', (a) => a.settleByHand(5, '2026-12-08', []), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', { fills: [] }],
 ];

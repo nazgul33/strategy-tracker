@@ -6,7 +6,6 @@ import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assume
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { nyNow } from './ny-now-fixture'
-import { priceOfToday } from './ib-day-fixture'
 
 const CHATS = ['42', '43']
 /** Tuesday 2026-12-08, 10:00 New York. */
@@ -115,10 +114,9 @@ describe('POST /api/ib/runs/:id/resend answers delivered', () => {
   })
 })
 
-describe('a settings save "now" and a reference press', () => {
+describe('a settings save "now"', () => {
   const DAY = '2026-12-08'
   const AM = '2026-12-08T10:00:00Z' // 05:00 New York
-  const SIX = '2026-12-08T11:00:00Z'
 
   test('a settings save "now" answers delivered true when the chat got the orders, false beside resent false', async () => {
     const s = await ibSetup(AM)
@@ -135,18 +133,5 @@ describe('a settings save "now" and a reference press', () => {
     expect(await s.req('POST', `/api/ib/runs/${id}/settings`, body)).toEqual({ status: 200, body: { resent: true, delivered: true } })
     const again = await s.req('POST', `/api/ib/runs/${id}/settings`, { ...body, reverseAboveTenths: 174 })
     expect(again.body).toEqual({ resent: false, delivered: false })
-  })
-
-  test('a reference press answers delivered true when the chat got the orders, and too-early answers delivered false', async () => {
-    const s = await ibSetup(SIX, { askSplits: async () => false, fetchPriceOfToday: async (_t, d) => priceOfToday(105_000n, d), morningIdle: async () => {} })
-    const id = await newIbRun(s, { costPpm: 0 })
-    await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
-    const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
-    await s.f.repos.ibDayLogRepo.insert({
-      runId: id, tradeDate: DAY, kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }), ordersJson: JSON.stringify(plan.orders),
-    })
-    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: true, delivered: true } })
-    s.setNow('2026-12-08T09:10:00Z') // 04:10 New York
-    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'too-early', resent: false, delivered: false } })
   })
 })

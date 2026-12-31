@@ -1,10 +1,9 @@
 import { Hono } from 'hono'
-import { jsonBig, type HttpDeps } from '../app'
+import { httpPriceEnv, jsonBig, type HttpDeps } from '../app'
 import { ibCyclesRouter } from './ib-cycles'
 import { ibEntriesRouter, ibRunParam } from './ib-entries'
 import { ibLogRouter } from './ib-log'
 import { ibPendingRouter } from './ib-pending'
-import { httpReplaceEnv, ibReferenceRouter } from './ib-reference'
 import { ibSettingsRouter } from './ib-settings'
 import { ibSimRouter } from './ib-sim'
 import { RUN_STATUSES_SERVER } from '../../domain/run-transitions'
@@ -54,7 +53,7 @@ export function ibRouter(deps: HttpDeps): Hono {
     // A price stored while the run was paused may show a split on its own morning: the resumed run is held at once.
     if (status === 'active' && orderDay(now) === now.today) {
       const resumed = await deps.repos.ibRunRepo.get(run.id)
-      if (resumed) await holdSplitJumps(httpReplaceEnv(deps), resumed.ticker, [resumed])
+      if (resumed) await holdSplitJumps(httpPriceEnv(deps), resumed.ticker, [resumed])
     }
     return c.json({ ok: true })
   })
@@ -63,6 +62,5 @@ export function ibRouter(deps: HttpDeps): Hono {
   r.route('/', ibEntriesRouter(deps))
   r.route('/', ibPendingRouter(deps))
   r.route('/', ibLogRouter(deps))
-  r.route('/', ibReferenceRouter(deps))
   return r
 }

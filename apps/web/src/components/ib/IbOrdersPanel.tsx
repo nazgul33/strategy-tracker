@@ -1,9 +1,8 @@
-// "Orders for <date>": the day's orders (or why there are none), their warnings and explanation, and the Resend and
-// "Try fetching the current price" buttons.
+// "Orders for <date>": the day's orders (or why there are none), their warnings and explanation, and the Resend button.
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbOrderDto, IbReferenceOutcome, IbRunDetailDto } from '../../api.ib.types';
+import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
@@ -11,7 +10,7 @@ import { Button, EmptyNote, ErrorNote, SectionTitle } from '../ui';
 import { IbExplain } from './IbExplain';
 import { IbOrderTable } from './IbOrderTable';
 import { earlyNote, earlyOnPlanDay, notCountedYetText } from './ibSeenText';
-import { blockedText, warningText, type IbResent } from './ibText';
+import { blockedText, warningText } from './ibText';
 
 export interface IbOrdersPanelProps {
   detail: IbRunDetailDto;
@@ -21,29 +20,11 @@ export interface IbOrdersPanelProps {
   hideNotCountedYet?: boolean;
 }
 
-const FETCH_REF_KEYS: Record<Exclude<IbReferenceOutcome, 'stored'>, string> = {
-  final: 'ib.fetchRef.final',
-  blocked: 'ib.fetchRef.blocked',
-  'not-today': 'ib.fetchRef.notToday',
-  'too-early': 'ib.fetchRef.tooEarly',
-  'no-price': 'ib.fetchRef.noPrice',
-  'split-held': 'ib.fetchRef.splitHeld',
-};
-
-/** The press stored nothing and the orders stay provisional (or blocked): not a success. */
-const NEUTRAL_OUTCOMES: readonly IbReferenceOutcome[] = ['blocked', 'not-today', 'too-early', 'no-price', 'split-held'];
-
-/** The method's reference price is the one at 04:30 New York; the server refuses an earlier press. */
-const REFERENCE_FROM = '04:30';
-
 interface Note {
   testId: string;
   text: string;
   tone: 'positive' | 'warning';
 }
-
-const fetchRefKey = (outcome: IbReferenceOutcome, { resent, delivered }: IbResent): string =>
-  outcome === 'stored' ? (!resent ? 'ib.fetchRef.stored' : delivered ? 'ib.fetchRef.storedSent' : 'ib.fetchRef.storedLogged') : FETCH_REF_KEYS[outcome];
 
 const sameOrder = (a: IbOrderDto, b: IbOrderDto): boolean =>
   a.side === b.side && a.type === b.type && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
@@ -63,39 +44,25 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
     </p>
   );
   const runId = detail.run.id;
-  const [busy, setBusy] = useState<'send' | 'fetch' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const canFetch = plan.provisional && plan.blocked === null && plan.date === detail.today && detail.nowTime >= REFERENCE_FROM;
 
-  const run = async (kind: 'send' | 'fetch', act: () => Promise<Note>) => {
-    setBusy(kind);
+  const send = async () => {
+    setBusy(true);
     setNote(null);
     setError(null);
     try {
-      setNote(await act());
+      const res = await ibApi.resend(runId);
+      const key = !res.sent ? 'ib.resendNoSend' : res.delivered ? 'ib.resendSent' : 'ib.resendLogged';
+      setNote({ testId: 'ibResendNote', text: t(key, { id: res.logId }), tone: res.sent && res.delivered ? 'positive' : 'warning' });
       onChanged();
     } catch (err) {
       setError(errorText(err, t, 'ibErr'));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
-  const send = () =>
-    run('send', async () => {
-      const res = await ibApi.resend(runId);
-      const key = !res.sent ? 'ib.resendNoSend' : res.delivered ? 'ib.resendSent' : 'ib.resendLogged';
-      return { testId: 'ibResendNote', text: t(key, { id: res.logId }), tone: res.sent && res.delivered ? 'positive' : 'warning' };
-    });
-  const fetchRef = () =>
-    run('fetch', async () => {
-      const res = await ibApi.fetchReference(runId);
-      return {
-        testId: 'ibFetchRefNote',
-        text: t(fetchRefKey(res.outcome, res)),
-        tone: NEUTRAL_OUTCOMES.includes(res.outcome) || (res.resent && !res.delivered) ? 'warning' : 'positive',
-      };
-    });
 
   // A blocked plan keeps the assumed-day steps of its explanation.
   const explanation = (plan.blocked === null || plan.explain.length > 0) && (
@@ -167,14 +134,9 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
           )}
           {explanation}
           <div className="flex flex-wrap items-center gap-2">
-            <Button busy={busy === 'send'} disabled={busy !== null} onClick={() => void send()}>
+            <Button busy={busy} disabled={busy} onClick={() => void send()}>
               {t('ib.resend')}
             </Button>
-            {canFetch && (
-              <Button data-testid="ibFetchRef" busy={busy === 'fetch'} disabled={busy !== null} onClick={() => void fetchRef()}>
-                {t('ib.fetchRef')}
-              </Button>
-            )}
           </div>
         </>
       )}

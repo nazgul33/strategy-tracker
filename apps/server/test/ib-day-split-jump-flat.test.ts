@@ -45,7 +45,7 @@ describe('a jump morning with a run that holds shares and one with none (the own
     expect(await s.sentNow(b)).toBe('same')
   })
 
-  test('provisional at 04:30, the price at 05:00: A is held, B\'s provisional orders are replaced once', async () => {
+  test('provisional at 04:30, the price at 05:00: A is held, B\'s provisional orders are not replaced', async () => {
     const { s, a, b } = await twoRuns()
     expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 2 })
     expect(s.sent).toHaveLength(2)
@@ -54,16 +54,12 @@ describe('a jump morning with a run that holds shares and one with none (the own
     expect((await s.f.repos.ibRunRepo.get(a))!.status).toBe('paused')
     expect(s.f.ib.holds.map((h) => h.runId)).toEqual([a])
     expect(s.kinds(a)).toEqual(['morning', 'paused'])
-    expect(s.kinds(b)).toEqual(['morning', 'resend'])
-    expect(s.sent).toHaveLength(4)
+    expect(s.kinds(b)).toEqual(['morning'])
+    expect(s.sent).toHaveLength(3)
     expect(s.sent.filter(holdMessage)).toHaveLength(1)
-    const hold = s.sent.find(holdMessage)!
-    expect(hold).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    const replacement = s.sent[3]!.split('\n')
-    expect(replacement[1]).toBe(t('ib-orders-replace', 'en'))
-    expect(replacement[2]).toBe(t('ib-orders-replace-provisional', 'en'))
+    expect(s.sent.find(holdMessage)).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
     expect(await s.pass('06:00')).toEqual(NONE)
-    expect(s.sent).toHaveLength(4)
-    expect(await s.sentNow(b)).toBe('same')
+    expect(s.sent).toHaveLength(3)
+    expect(await s.sentNow(b)).toBe('differs')
   })
 })

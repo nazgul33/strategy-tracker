@@ -1,7 +1,6 @@
 import type { ISODate } from '@st/core'
 import { t } from '@st/telegram/i18n'
 import { createApp } from '../src/http/app'
-import type { CollectOutcome } from '../src/market/price-bars'
 import type { IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
@@ -9,7 +8,6 @@ import { json, loginAs, makeDeps } from './http-fakes'
 
 export const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 export const JUMP = 50_500n // $5.05 against the last close of $10.00: a 2-for-1 split band
-export const STORED: Record<string, CollectOutcome> = { TQQQ: 'stored' }
 export const replaced = (message: string): boolean => message.includes(t('ib-orders-replace', 'en'))
 
 type Setup = Awaited<ReturnType<typeof premarketSetup>>

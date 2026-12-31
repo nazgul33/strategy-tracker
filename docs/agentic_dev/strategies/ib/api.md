@@ -1,7 +1,7 @@
 # IB: Routes (runs, settings, cycles, log, entries)
 Scope: the common rules of every HTTP route under `/api/ib`, then one row per route of the runs, the settings, the cycles and the log, the fills and corrections and the settles: route file, domain function, success answer and the error answers in the order the code decides them, with a link to the section that owns the route. The owner's split, waiting-row, kept-screenshot and sim routes and the shared routes the IB pages use are in [api-more.md](api-more.md).
 Read with: [api-more.md](api-more.md), [writes.md](writes.md), [settles.md](settles.md), [splits.md](splits.md), [reverse.md](reverse.md), [reference.md](reference.md).
-Main code: `apps/server/src/http/routes/ib.ts`, `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/http/routes/ib-settings.ts`, `apps/server/src/http/routes/ib-cycles.ts`, `apps/server/src/http/routes/ib-log.ts`, `apps/server/src/http/routes/ib-reference.ts`
+Main code: `apps/server/src/http/routes/ib.ts`, `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/http/routes/ib-settings.ts`, `apps/server/src/http/routes/ib-cycles.ts`, `apps/server/src/http/routes/ib-log.ts`
 
 ## Common rules
 `ibRouter` is mounted at `/api/ib`; every address needs the session, as the rest of `/api`. A body that is not JSON reads as `{}`. `:id` must be a canonical positive decimal (no sign, no leading zero) that is a safe integer (`parseId`) and name an IB run (`ibRunParam`: a run of another strategy has no `ib_runs` row): otherwise 404 `{ "error": "not found" }`, checked before anything else (a cycle's days checks `offset` and `limit` first). An entry id (`:fillId`, `:corrId`, `:settleId`, `:pid`) that is not such a decimal is the same 404.
@@ -41,10 +41,9 @@ The detail's `lastClose` is the newest stored close (up to `closedOn` for a clos
 | `GET /api/ib/runs/:id/cycles/:seq/days/:date` ([a day](cycle-view.md#get-apiibrunsidcyclesseqdaysdate)) | `apps/server/src/http/routes/ib-cycles.ts` | `cycleDayDetail` | 200 `{ date, cycleSeq, rows, headId, assumed, open, fills, notCountedYet }` | 404 `not found` (a malformed `seq` or a date that is no real day, an unknown run, a cycle that is not there, a date that is no day of the cycle) |
 | `GET /api/ib/runs/:id/log/:logId/check` ([the log check](day-log.md#the-log-check)) | `apps/server/src/http/routes/ib-log.ts` | `logStanding`, `checkLog` | 200 `{ same, fields, ordersChanged, now }` | 404 `not found` (run, malformed id, no row of the run); 409 `ib-log-not-checkable` |
 | `POST /api/ib/runs/:id/resend` (["Resend"](morning-resend.md#resend)) | `apps/server/src/http/routes/ib-log.ts` | `logIbPlan`, `sendIbOrdersFrom` | 200 `{ logId, sent, delivered }`, `sent` false only when no copy was recorded, `delivered` true when a chat got the message; reads no body | 404 `not found`; 409 `ib-nothing-to-send` (a blocked plan, nothing written; `split-pending` while a split of the ticker is pending) |
-| `POST /api/ib/runs/:id/reference` (["Try fetching the current price"](reference.md#try-fetching-the-current-price)) | `apps/server/src/http/routes/ib-reference.ts` | `fetchIbReferenceResult`, `serveStoredReference`, `sendChangedOrders` | 200 `{ outcome, resent, delivered }`: `too-early` (`resent: false, delivered: false`) at once before 04:30 New York; after the wait for a pass `stored`, `final`, `blocked`, `not-today`, `too-early`, `no-price` or `split-held` | 404 `not found`; 503 `off` (no `askSplits`); after the wait for a pass, 409 `ib-split-pending` |
 
-- Code: `apps/server/src/http/routes/ib-cycles.ts` (`ibCyclesRouter`), `apps/server/src/http/routes/ib-log.ts` (`ibLogRouter`), `apps/server/src/http/routes/ib-reference.ts` (`ibReferenceRouter`)
-- Tests: `apps/server/test/http-ib-cycles.test.ts`, `apps/server/test/http-ib-log.test.ts`, `apps/server/test/http-ib-reference.test.ts`
+- Code: `apps/server/src/http/routes/ib-cycles.ts` (`ibCyclesRouter`), `apps/server/src/http/routes/ib-log.ts` (`ibLogRouter`)
+- Tests: `apps/server/test/http-ib-cycles.test.ts`, `apps/server/test/http-ib-log.test.ts`
 
 ## Fills and corrections
 | Method and path | Route file | Domain function | Success | Errors, in order |
@@ -71,4 +70,5 @@ The detail's `lastClose` is the newest stored close (up to `closedOn` for a clos
 - Tests: `apps/server/test/http-ib-settle.test.ts`, `apps/server/test/http-ib-settle-by-hand.test.ts`, `apps/server/test/http-ib-settle-undo.test.ts`
 
 ## Removed or legacy
+- `POST /api/ib/runs/:id/reference` is gone ([reference.md](reference.md#removed-or-legacy)).
 - `GET /api/ib/runs/:id/log` (the paged log) answers 404: [day-log.md](day-log.md#removed-or-legacy).

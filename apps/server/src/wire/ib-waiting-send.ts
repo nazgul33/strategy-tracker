@@ -12,7 +12,7 @@ import { sessionCloseOf } from '../domain/ib/session-close'
 import { withRunLock } from '../domain/run-lock'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
-import { serveStoredReference } from './ib-premarket'
+import { serveStoredPrice } from './ib-price-today'
 
 export interface IbWaitingSendDeps {
   repos: IbSendDeps['repos'] & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<IbRepos, 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
@@ -22,7 +22,7 @@ export interface IbWaitingSendDeps {
   lang: LangSource
   today: () => string
   now?: () => Date
-  /** The 04:30 job's pre-market fetch; left out, only the day's stored 04:00 candle can give the day's reference price, and with none the orders go out provisional on the last close. */
+  /** The provider's price of today; without one, the day's newest finished pre-market or regular candle gives the reference price, and with neither the orders go out provisional on the last close. */
   fetchPriceOfToday?: (ticker: string, date: ISODate) => Promise<PriceOfToday | null>
 }
 
@@ -70,14 +70,13 @@ async function unblocked(deps: IbWaitingSendDeps, runs: readonly IbRunRow[], day
  * Nothing when the order day (`orderDay`) is not today or the day's real close (`sessionCloseOf`) has passed: the orders are left to
  * the next morning's job and one line says so; that guard runs once there is a run to send. Nothing either while a split of the ticker
  * is pending (the stored prices are on the old basis: `resendIfChanged`), and then no reference price is stored.
- * Today's reference price is stored first when it is not (once for the ticker): the pre-market price, else the close of the day's stored
- * 04:00 candle, never the last close; with neither the orders go out provisional (one line says so). When this call's own insert stored
- * it, the ticker's runs are first served with it (`serveStoredReference`): a jump holds them, these included, and the others' provisional
- * orders are replaced before 09:30. A failure there is logged and these runs are sent all the same.
+ * Today's reference price is stored first when it is not (once for the ticker): the provider's price of today, else the day's newest
+ * finished pre-market or regular candle, never the last close; with neither the orders go out provisional (one line says so). When this
+ * call's own insert stored it, the ticker's runs are first served with it (`serveStoredPrice`): a jump holds them, these included.
+ * A failure there is logged and these runs are sent all the same.
  * A run sent since is left alone, so a second call sends nothing. A run whose id is in `resendSame` (its released `premarket` hold told the owner to cancel the orders sent) is sent
  * the orders even when they equal the last sent ones (`evenIfSame`); the replace line is written only when they differ. Each run's lock is taken here, never held by the caller.
- * `label` names the caller in the log lines (`a recorded split`, `a calendar read`, `a dismissal`). Answers the ids of those runs sent (not
- * of the others whose orders were replaced). Never rejects.
+ * `label` names the caller in the log lines (`a recorded split`, `a calendar read`, `a dismissal`). Answers the ids of those runs sent. Never rejects.
  */
 export async function sendWaitingOrders(
   deps: IbWaitingSendDeps, ticker: string, also: readonly IbRunRow[] = [], label = 'an unblocking event', resendSame: ReadonlySet<number> = new Set(),
@@ -91,7 +90,7 @@ export async function sendWaitingOrders(
     const runs = await unblocked(deps, candidates, now.today, label)
     if (runs.length === 0) return sent
     // The event came before the close of the day the runs were skipped. After it the order day is tomorrow's: storing its reference price
-    // now would take the place of the pre-market price the 04:30 job stores, and its orders would go out the evening before.
+    // now would take the place of the price the 04:30 job stores, and its orders would go out the evening before.
     const day = orderDay(now)
     if (day !== now.today || now.time >= sessionCloseOf(now.today)) {
       console.log("ib waiting orders: the day's close has passed or the order day is not today, the orders are left to the morning job:", { ticker: normTicker(ticker), today: now.today, time: now.time, orderDay: day })
@@ -107,7 +106,7 @@ export async function sendWaitingOrders(
     if (ref?.storedNow) {
       try {
         const env = { repos, today: deps.today, now: deps.now, notify, lang: langOf(deps.lang) }
-        await serveStoredReference(env, ticker, await repos.ibRunRepo.list(), runs.map((r) => r.id))
+        await serveStoredPrice(env, ticker, await repos.ibRunRepo.list())
       } catch (e) {
         console.error(`ib orders after ${label} failed:`, normTicker(ticker), String(e))
       }

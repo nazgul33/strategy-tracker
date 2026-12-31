@@ -91,9 +91,7 @@ export interface HttpDeps {
   collectBars?: (ticker: string, size: BarSize, range: CollectRange) => Promise<CollectOutcome>
   /** resolves when no pass of the 04:30 job is running; `ibMorningIdle` when absent */
   morningIdle?: () => Promise<void>
-  /** optional: the 04:30 pass's split step for a ticker (`askTickerSplits` over the job's deps); without it POST /api/ib/runs/:id/reference answers 503 off */
-  askSplits?: (ticker: string, today: string) => Promise<boolean>
-  /** optional: the provider's pre-market price, as the 04:30 job reads it */
+  /** optional: the provider's price of today, as the 04:30 job reads it */
   fetchPriceOfToday?: (ticker: string, date: string) => Promise<PriceOfToday | null>
   /** optional: the owner's answer to a refused split calendar (`answerRefusal` over the job's deps); without it POST /api/split-calendar/refusal answers 503 off */
   answerRefusal?: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
@@ -123,10 +121,18 @@ import { priceBarsCollectRouter } from './routes/price-bars-collect'
 import { splitCalendarRouter } from './routes/split-calendar'
 import { brokerAccountsRouter } from './routes/broker-accounts'
 import { runBrokerRouter } from './routes/run-broker'
+import { httpNotify } from './routes/ib-entries'
+import type { PriceEnv } from '../wire/ib-price-today'
+import { langOf } from '@st/telegram/i18n'
 
 export function jsonBig(x: unknown): unknown {
   return JSON.parse(JSON.stringify(x, (_k, v) => typeof v === 'bigint' ? v.toString() : v))
 }
+
+/** What serving a stored price (the jump hold) needs, from the HTTP deps. */
+export const httpPriceEnv = (deps: HttpDeps): PriceEnv => ({
+  repos: deps.repos, today: deps.today, now: deps.now, notify: httpNotify(deps), lang: langOf(deps.live.lang),
+})
 
 export function createApp(deps: HttpDeps): Hono {
   const app = new Hono()

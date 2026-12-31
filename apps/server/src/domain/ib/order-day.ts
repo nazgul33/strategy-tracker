@@ -5,7 +5,7 @@ import { etTime, todayEt } from '../ny-time'
 /** `at`: the same instant in whole epoch seconds; a row written under this clock and no `clock` of its own is stamped with it. */
 export interface NyNow { today: ISODate; time: string; at: number }
 export const IB_SESSION_END = '16:00'
-/** The 04:30 New York of the morning pass: the boundary of its reference price request and of the "Try fetching the current price" button. */
+/** The 04:30 New York of the morning pass: the boundary of a provisional plan's row, `provisional` before it and `resend` from it. */
 export const MORNING_PASS_AT = '04:30'
 
 // One instant when a clock is injected; otherwise today first, so a skew across midnight can only make the date older.

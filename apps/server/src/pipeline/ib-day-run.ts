@@ -92,11 +92,10 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   }
   if (lastClose === null) return afterWaiting(await skippedDay(deps, listed.id, today, 'no-data', pass.retried))
 
-  // Inside a pass only the step before the loop stores the day's price (the request, else the stored 04:00 candle); the loop only reads it,
-  // and with none stored the plan is provisional. A price that appears meanwhile is stored by the next pass's step or candle run, which
-  // replaces every provisional run on the ticker once.
-  // The stored row is read under the run lock, right before the plan: a price stored meanwhile by the candle job's reference step, which then
-  // finds nothing sent and sends nothing, is in the plan, and the row is final and not one nobody replaces.
+  // Inside a pass only the step before the loop stores the day's price (a price of today, else the day's newest finished pre-market or regular
+  // candle); the loop only reads it, and with none stored the plan is provisional. A price that appears meanwhile is stored by the next
+  // pass's step, and nothing replaces the orders already sent.
+  // The stored row is read under the run lock, right before the plan: a price stored meanwhile by the waiting orders' sender is in the plan.
   const step = await withRunLock(listed.id, async () => {
     const run = await repos.ibRunRepo.get(listed.id)
     if (!run || run.status !== 'active') return null

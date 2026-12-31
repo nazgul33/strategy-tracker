@@ -26,7 +26,6 @@ export type IbExplainCode =
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
 export type IbBlocked = 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled';
-export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'too-early' | 'no-price' | 'split-held';
 export type IbSide = 'buy' | 'sell';
 
 export interface IbSettingsDto {

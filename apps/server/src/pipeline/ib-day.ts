@@ -5,7 +5,7 @@ import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { IbPassKind } from '../domain/ib/session-close'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
-import { finalizePass } from '../wire/ib-premarket'
+import { storePassPrices } from '../wire/ib-price-today'
 import { fetchCloseOutcome, type CloseOutcome } from './close'
 import { anyLiveRun } from './close-catchup'
 import type { DayDeps } from './day'
@@ -72,7 +72,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   if ((runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, await closedTell(deps, listed, today)))) return 'market-closed'
   const pending = await askForSplits(deps, runs, today)
   await noticeSplitFractions(deps, runs, today, pending)
-  await finalizePass(deps, runs, listed, pending)
+  await storePassPrices(deps, runs, listed, pending)
   const asked = new Map<string, Promise<CloseOutcome>>()
   for (const run of runs) {
     const outcome = await processRun(deps, run, today, { late, splitPending: pending.has(normTicker(run.ticker)), asked })

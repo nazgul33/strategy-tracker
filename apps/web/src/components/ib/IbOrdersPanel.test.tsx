@@ -129,11 +129,10 @@ describe('IbOrdersPanel', () => {
     expect(rows()).toEqual([['Sell', 'Market on close (MOC)', '19', 'market on close', 'Reverse sell', '']]);
   });
 
-  it('labels a provisional plan and offers Resend and the fetch', async () => {
+  it('labels a provisional plan and offers Resend', async () => {
     await render(withPlan(ibPlan({ provisional: true })));
     expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent to Telegram by themselves; after that, the orders shown here change and "Resend to Telegram" sends them.');
     expect(findButton('Resend to Telegram')).toBeDefined();
-    expect(findButton('Try fetching the current price')).toBeDefined();
   });
 
   const WAITING = 'The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.';

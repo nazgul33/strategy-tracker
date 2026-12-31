@@ -1,16 +1,13 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import type { CollectOutcome } from '../src/market/price-bars'
 import { holdSplitJumps } from '../src/wire/ib-split-jump'
-import { referenceAfterCandles } from '../src/wire/ib-premarket'
+import { storePassPrices } from '../src/wire/ib-price-today'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const JUMP = 50_500n // $5.05 against the last close of $10.00: a 2-for-1 split band
-const STORED: Record<string, CollectOutcome> = { TQQQ: 'stored' }
-const yes = () => true
 
 let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
 let logs: ReturnType<typeof spyOn<typeof console, 'log'>>
@@ -33,7 +30,7 @@ const envOf = (s: Awaited<ReturnType<typeof premarketSetup>>) => ({
 const status = async (s: Awaited<ReturnType<typeof premarketSetup>>, id = s.runId) => (await s.f.repos.ibRunRepo.get(id))!
 
 describe('the IB passes hold a run that holds shares when the pre-market price moved like a split', () => {
-  test('04:30 with a jump price: the step stores it, holds the run before replacing, one hold message with the pre-market line and no cancel line, counts all 0', async () => {
+  test('04:30 with a jump price: the step stores it, holds the run before planning, one hold message with the pre-market line and no cancel line, counts all 0', async () => {
     const s = await holding()
     s.price.value = JUMP
     expect(await s.pass('04:30')).toEqual(NONE)
@@ -51,7 +48,7 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     ])
   })
 
-  test('no price at 04:30 (provisional orders out), the jump price at 05:00: held, the message has the cancel line with 04:30, no replacement is sent, one sent row', async () => {
+  test('no price at 04:30 (provisional orders out), the jump price at 05:00: held, the message has the cancel line with 04:30, nothing replaces the orders, one sent row', async () => {
     const s = await holding()
     expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1 })
     s.price.value = JUMP
@@ -68,11 +65,12 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     expect(s.sent).toHaveLength(2)
   })
 
-  test('the candle step at 10:03 stores the 04:00 candle: the run is held, after 09:30 too', async () => {
+  test('a price stored from the 04:00 candle at 10:03 holds the run, after 09:30 too', async () => {
     const s = await holding()
     s.at('10:03')
     s.candle(JUMP)
-    expect(await referenceAfterCandles(s.deps, STORED, yes)).toBe(0)
+    const runs = await s.f.repos.ibRunRepo.list()
+    await storePassPrices(s.deps, runs, runs, new Set())
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(s.f.ib.holds[0]).toMatchObject({ splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: JUMP })

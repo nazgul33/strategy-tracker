@@ -10,7 +10,6 @@ import type {
   IbFillDto,
   IbFillInput,
   IbLogCheckDto,
-  IbReferenceOutcome,
   IbRunDetailDto,
   IbRunSummaryDto,
   IbSettingsCheckDto,
@@ -73,8 +72,6 @@ export interface IbApi {
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
   /** `sent`: the orders were logged; `delivered`: a chat got them. */
   resend(id: number): Promise<{ logId: number; sent: boolean; delivered: boolean }>;
-  /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders were logged, `delivered` whether a chat got them. */
-  fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
   settleByHand(id: number, date: string, fills: IbSettleFillInput[], accept?: IbAccept): Promise<IbSettleByHandDto>;
   updatePending(id: number, pendingId: number, input: IbPendingInput): Promise<void>;
@@ -205,7 +202,6 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     removeSplit: (id, effectiveOn, accept) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)).then(() => undefined),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean; delivered: boolean }>('POST', `${base(id)}/resend`, {}),
-    fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>('POST', `${base(id)}/reference`, {}),
     settleByHand: (id, date, fills, accept) =>
       send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody), ...acceptBody(accept) }),
     updatePending: (id, pendingId, input) =>

@@ -18,7 +18,6 @@ import { makeCachedBarReader } from './market/bars'
 import { makeSplitRecorder } from './market/splits'
 import { crossCheckOncePerDay } from './pipeline/cross-check'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
-import { askTickerSplits } from './pipeline/ib-day'
 import { runIbStartupPass } from './pipeline/ib-startup'
 import { runIbStartupResend } from './pipeline/ib-startup-resend'
 import { answerRefusal } from './pipeline/split-calendar-refusal'
@@ -224,7 +223,6 @@ async function main(): Promise<void> {
     runBroker: broker.runCreate,
     brokerPanel: broker.panel,
     collectBars: dayDeps.priceBars!.collect,
-    askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPriceOfToday: dayDeps.fetchPriceOfToday,
     answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
     afterSplitAnswer: afterSplitAnswer.run,
