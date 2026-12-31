@@ -46,6 +46,8 @@ export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 
  * Call under the run lock. Plans the run's `day` from its stored price and writes both parts of the plan with the `morning` row, once: a day
  * that has a part or a cancel mark is left alone, and a blocked plan writes nothing. `lang` is read once, right before the text is built.
  * `deps.repos` must not be bound to an open transaction: `ibDayPlanRepo.fix` opens its own.
+ * The caller has checked, under the same lock, that the day has no sent row (`SENT_KINDS`): a row written without parts does not stop this
+ * call, so for as long as such rows are written, skipping the check sends the day a second message.
  */
 export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, deps: IbPlanDeps): Promise<IbFixAnswer> {
   const { repos } = deps
@@ -73,7 +75,7 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
   })
 }
 
-/** `fixDayLocked` under the run lock. */
+/** `fixDayLocked` under the run lock. It does not look for a sent row either: a caller that may meet one takes the lock, checks and calls `fixDayLocked`. */
 export function fixDay(id: number, day: ISODate, lang: () => Lang, deps: IbPlanDeps): Promise<IbFixAnswer> {
   return withRunLock(id, () => fixDayLocked(id, day, lang, deps))
 }
