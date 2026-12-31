@@ -17,6 +17,8 @@ const LOG_KIND_KEY: Record<IbLogKind, string> = {
   provisional: 'ib.logKind.provisional',
   skipped: 'ib.logKind.skipped',
   paused: 'ib.logKind.paused',
+  changed: 'ib.logKind.changed',
+  cancelled: 'ib.logKind.cancelled',
 };
 
 export const logKindText = (t: Translate, kind: IbLogKind): string => t(LOG_KIND_KEY[kind]);

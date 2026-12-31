@@ -1,7 +1,9 @@
+import type { ISODate } from '@st/core'
 import { isTakeProfitLimit, type IbOrder } from '@st/strategies/infinite-buying'
 import { logRow, wire } from './day-log'
-import { orderDto } from './order-wire'
-import type { IbRefPriceRow, NewIbDayPart } from './repo-types'
+import { orderDto, sameOrders } from './order-wire'
+import type { IbDayPartRow, IbPlanPartName, IbPlanPrice, IbRefPriceRow, NewIbDayPart } from './repo-types'
+import { ordersOf } from './sent-orders'
 import type { IbPlanView } from './view'
 
 /** An order of the day's `limit` part: the resting limit take-profit. Every other order waits for the close (`close`). */
@@ -23,4 +25,43 @@ export function partsOfPlan(i: { runId: number; cycleSeq: number; plan: IbPlanVi
     price: { price: i.ref.price, source: i.ref.source, at: i.ref.pricedAt, candle: null },
     stateJson: row.stateJson, explainJson: row.explainJson, engineVersion: row.engineVersion, fixedAt: i.at,
   }))
+}
+
+export interface IbStoredPart { orders: IbOrder[] | null; price: IbPlanPrice | null; fixedAt: number }
+/** `orders`: the union (`unionOrders`); null when a part that exists cannot be read. */
+export interface IbStoredDay { tradeDate: ISODate; cycleSeq: number | null; limit: IbStoredPart | null; close: IbStoredPart | null; orders: IbOrder[] | null }
+
+const partOf = (r: IbDayPartRow | undefined): IbStoredPart | null => (r === undefined ? null : { orders: ordersOf(r.ordersJson), price: r.price, fixedAt: r.fixedAt })
+
+/** Ascending trade date; the days of `cancelled` are left out. */
+export function storedDaysOf(rows: readonly IbDayPartRow[], cancelled: readonly ISODate[] = []): IbStoredDay[] {
+  const dates = [...new Set(rows.map((r) => r.tradeDate))].filter((d) => !cancelled.includes(d)).sort()
+  return dates.map((tradeDate) => {
+    const own = rows.filter((r) => r.tradeDate === tradeDate)
+    const newest = [...own].sort((a, b) => a.fixedAt - b.fixedAt || a.id - b.id).at(-1)!
+    const limit = partOf(own.find((r) => r.part === 'limit'))
+    const close = partOf(own.find((r) => r.part === 'close'))
+    const unreadable = [limit, close].some((p) => p !== null && p.orders === null)
+    return { tradeDate, cycleSeq: newest.cycleSeq, limit, close, orders: unreadable ? null : unionOrders(limit?.orders ?? [], close?.orders ?? []) }
+  })
+}
+
+const PARTS = ['limit', 'close'] as const
+
+/** The fixed parts whose orders are not the plan's part of the same name (an unreadable part differs). */
+export function dayAgainst(day: IbStoredDay, planOrders: readonly IbOrder[]): IbPlanPartName[] {
+  const planned = splitOrders(planOrders)
+  return PARTS.filter((name) => {
+    const part = day[name]
+    return part !== null && (part.orders === null || !sameOrders(part.orders.map(orderDto), planned[name].map(orderDto)))
+  })
+}
+
+/**
+ * The one rule of "the orders sent no longer match", for the notice, the cancel and the run page: every fixed part when the plan's cycle is not the
+ * day's or the plan is blocked `unsettled` or `no-funds` (the cycle looks finished); none for any other block; else `dayAgainst`.
+ */
+export function differsFrom(day: IbStoredDay, plan: Pick<IbPlanView, 'blocked' | 'orders'>, cycleSeq: number): IbPlanPartName[] {
+  if (cycleSeq !== day.cycleSeq || plan.blocked === 'unsettled' || plan.blocked === 'no-funds') return PARTS.filter((name) => day[name] !== null)
+  return plan.blocked === null ? dayAgainst(day, plan.orders) : []
 }

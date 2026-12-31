@@ -24,7 +24,7 @@ export type IbExplainCode =
   | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'reverse-stay-test' | 'returned' | 't' | 't-running' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
-export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
+export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused' | 'changed' | 'cancelled';
 export type IbBlocked = 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | 'no-price';
 export type IbSide = 'buy' | 'sell';
 

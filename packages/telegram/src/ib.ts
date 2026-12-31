@@ -5,6 +5,7 @@ import type { IbOrderLine, IbOrdersEarly, IbOrdersView } from './ib-views'
 import { px, word } from './ib-words'
 
 export { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitSeenBy, type IbTakeProfitView } from './ib-take-profit'
+export { renderIbBooksChanged, type IbBooksChangedView } from './ib-day'
 export { renderIbCycleEnds, renderIbCycleEndBlocked, type IbCycleEndView, type IbCycleEndBlockedView } from './ib-cycle-end'
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 export { formatPct } from './ib-format'

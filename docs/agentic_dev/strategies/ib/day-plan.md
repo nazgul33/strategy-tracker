@@ -1,7 +1,7 @@
 # IB: Day plan
-Scope: the tables of a day's stored orders (`ib_day_plans`) and of its cancel mark (`ib_day_cancels`), their repositories, the one writer of a day, "Resend" and the retry of an undelivered message from the stored parts, and what a log row says of the parts it carried.
+Scope: the tables of a day's stored orders (`ib_day_plans`) and of its cancel mark (`ib_day_cancels`), their repositories, the one writer of a day, "Resend" and the retry of an undelivered message from the stored parts, the notice that the sent orders no longer match, and what a log row says of the parts it carried.
 Read with: [Changed orders](morning-resend.md), [Day log](day-log.md), [The 04:30 job](morning.md), [After a split](split-after.md), [the migration](../../shared/migrations.md).
-Main code: `apps/server/src/domain/ib/fix-day.ts`, `apps/server/src/wire/ib-stored-send.ts`, `apps/server/src/domain/ib/plan-state.ts`, `apps/server/src/domain/ib/day-plan.ts`, `apps/server/src/domain/ib/repo-types-plan.ts`, `apps/server/src/db/repos-ib-plan.ts`, `apps/server/src/db/schema-ib.ts`
+Main code: `apps/server/src/domain/ib/fix-day.ts`, `apps/server/src/wire/ib-stored-send.ts`, `apps/server/src/domain/ib/plan-state.ts`, `apps/server/src/domain/ib/day-plan.ts`, `apps/server/src/domain/ib/day-change.ts`, `apps/server/src/wire/ib-after-write.ts`, `apps/server/src/domain/ib/repo-types-plan.ts`, `apps/server/src/db/repos-ib-plan.ts`, `apps/server/src/db/schema-ib.ts`
 
 ## The two tables
 `ib_day_plans` holds one row per part of a run's trade date: `part` is `limit` or `close`, unique on run, trade date and part. A row holds the cycle number (`cycle_seq`, nullable), the orders, the state and the explanation as text, the engine version, `fixed_at` and the price it was planned on: `price`, `price_source` (`premarket`, `regular`, `candle`, `last-close`, `provisional-close`), `price_at` (when the price was seen) and, for a candle, `candle_size` (`30m`, `1h`) and `candle_start_at`. The price columns are all null for a row without a price. Moments are epoch seconds. A row is written once: the repository has no update and no delete.
@@ -32,6 +32,22 @@ The passes send a day again when its newest `SENT_KINDS` row has delivery `none`
 - Code: `apps/server/src/pipeline/ib-day-paused.ts` (`sendAgain`), `apps/server/src/wire/ib-stored-send.ts` (`logStoredDay`), `apps/server/src/domain/ib/delivery.ts` (`dayDelivery`)
 - Tests: `apps/server/test/ib-day-undelivered.test.ts`, `apps/server/test/ib-day-insert-throw.test.ts`
 
+## When the sent orders no longer match
+`storedDaysOf` reads part rows as days, ascending, leaving out the cancelled dates; a day's orders are the union of its parts', null when a part cannot be read. `differsFrom` is the one rule of "the orders sent no longer match", given a day, a plan and the plan's cycle number: every fixed part when the plan's cycle is not the day's or the plan is blocked `unsettled` or `no-funds` (the cycle looks finished); none for any other block; else the parts whose orders are not the plan's part of the same name (`dayAgainst`; an unreadable part differs). So a change that moves only the buys leaves the `limit` part the same, and a fill dated today moves nothing.
+
+`dayChange` holds the plan of the order day (`orderDayPlan`, the plan the run page shows) against the day's stored parts, under the run lock. It answers null when the run is not active, the day has a cancel mark or no part, or nothing differs; else the plan, its cycle number, the stored day and the parts that differ. It writes no part and no log row; like every read of the run it freezes the next cycle when the last one has ended.
+- Code: `apps/server/src/domain/ib/day-plan.ts` (`storedDaysOf`, `dayAgainst`, `differsFrom`, `IbStoredDay`, `IbStoredPart`), `apps/server/src/domain/ib/day-change.ts` (`dayChange`, `dayChangeLocked`, `orderDayPlan`)
+- Tests: `apps/server/test/ib-day-change.test.ts`
+
+## The plain notice
+`noticeBooksChanged` tells the owner, once per run and day, that the orders sent no longer match the books (`dayChange` answers). The stored orders stay: no part is written and no orders are sent again. No path calls it.
+
+The text (`ib-books-changed`): "{name}  {ticker} — The orders sent today ({date}) no longer match the books. They stay as sent, nothing is sent again; changes apply from the next trading morning. Check them at your broker." A second line (`ib-books-changed-ended`) is added when the plan's cycle is not the parts' or the plan is `unsettled` or `no-funds`: "The cycle now looks finished: the orders sent today belong to a finished cycle." For `unsettled` the assumed splits and days follow as the waiting message words them, with their buttons. It goes to every allowed chat (notice kind `ib-orders-changed`).
+
+The `books-changed` mark ([marks](telegram.md#marks-in-ib_day_notices)) is claimed under the run lock, in the same hold as the comparison, and the message is sent after the lock. The notice is told when a chat got every chunk, or, with no chat allowed, when the web copy was recorded; a copy recorded for a chat whose send failed does not count. A notice not told has its mark removed under the lock, so a later call sends it (each try records its own copy in the web feed). A told one writes a log row of kind `changed` (the plan's state under the parts' cycle number, so that the day stays in one cycle; no orders, no delivery), which is not checkable ([day-log.md](day-log.md)). `stillCurrent` is asked before the claim. The call never throws and answers whether it told now; a caller never holds the run's lock.
+- Code: `apps/server/src/wire/ib-after-write.ts` (`noticeBooksChanged`, `IbAfterWriteDeps`), `packages/telegram/src/ib-day.ts` (`renderIbBooksChanged`), `packages/telegram/src/i18n-ib-day.ts` (`IB_DAY_CATALOG`)
+- Tests: `apps/server/test/ib-books-changed.test.ts`, `packages/telegram/test/ib-day.test.ts`
+
 ## The order of a day's orders
 The `limit` part is the resting limit take-profit (`isTakeProfitLimit`); every other order is the `close` part, a take-profit of type `loc` and the orders of a reverse day included. A day with nothing held has an empty `limit` part, stored all the same. Both parts hold the day's reference price, its source and its moment, and the same state and explanation. `unionOrders` is the close orders and then the limit orders, which is the engine's own order (the limit take-profit comes last), so the union of a day's parts compares equal to its plan.
 - Code: `apps/server/src/domain/ib/day-plan.ts` (`isLimitPart`, `splitOrders`, `unionOrders`, `partsOfPlan`), `packages/strategies/src/ib/take-profit.ts` (`isTakeProfitLimit`)
@@ -49,4 +65,5 @@ The `limit` part is the resting limit take-profit (`isTakeProfitLimit`); every o
 - "Resend" and the retry build the text in the language set now, not in the one of the first message.
 - A booked take-profit share count named in the first message is not repeated: it is not part of the state.
 - An old day sent on the last close cannot be sent again.
+- A crash between the claim of the `books-changed` mark and the send leaves the day marked and the owner untold.
 - A `resend` row of changed orders has no parts: "Resend" and the retry send the stored orders all the same, and a day with no part is not retried.

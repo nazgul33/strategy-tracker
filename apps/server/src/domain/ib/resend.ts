@@ -3,15 +3,13 @@ import { renderIbOrders } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
-import { assumption } from './assumed'
+import { orderDayPlan, type OrderDayPlan } from './day-change'
 import { bookedTakeProfitShares, logRow, ordersViewOf } from './day-log'
 import { guardPending, liftDayHold } from './fix-day'
 import type { IbParts } from './load'
-import type { IbCycleRow, IbRunRow } from './repo-types'
-import { readForPlan, type IbPlanDeps } from './runs'
-import { planFor, sentAgainst, type IbPlanView } from './view'
-
-export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
+import type { IbRunRow } from './repo-types'
+import type { IbPlanDeps } from './runs'
+import { sentAgainst, type IbPlanView } from './view'
 
 /**
  * True while the provider's split of the run's ticker is reported and not recorded: the stored prices are still on the old basis, so
@@ -19,15 +17,6 @@ export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanV
  * second line of defence: a read of the pending rows made before the plan is read, under the same lock.
  */
 const splitPendingFor = async (run: IbRunRow, deps: IbPlanDeps): Promise<boolean> => (await deps.repos.priceSplitPendingRepo.list(run.ticker)).length > 0
-
-/** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
-export async function orderDayPlan(run: IbRunRow, deps: IbPlanDeps): Promise<OrderDayPlan> {
-  const { parts, cycle, morning, waiting, waitingClose, target, expectedSplit, storedRef, splitBlock, splitPending } = await readForPlan(run, deps)
-  const plan = planFor(parts, cycle, morning, {
-    storedRef, date: target, waiting, waitingClose, expectedSplit, splitBlock, splitPending, assumed: { days: assumption(parts, cycle), on: target },
-  })
-  return { parts, cycle, plan }
-}
 
 export interface IbResendOpts {
   /** Orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null. */

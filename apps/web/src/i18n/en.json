@@ -488,6 +488,8 @@
   "ib.logCheck": "Check against current books",
   "ib.logCheckChanged": "These values are different now:",
   "ib.logCheckSame": "No difference: the books now give the same plan.",
+  "ib.logKind.cancelled": "Orders cancelled",
+  "ib.logKind.changed": "Notice: books changed",
   "ib.logKind.morning": "Morning orders",
   "ib.logKind.paused": "Paused",
   "ib.logKind.provisional": "Provisional view",

@@ -47,10 +47,12 @@ export const cycleOfLog = <C extends { startDate: string; seq: number }>(cycles:
  * Where a log row stands. It is checkable only in the latest cycle of a run that is not closed, and only when it was written by this engine:
  * an ended cycle stands on its own records, whatever the stored prices become, and says which splits came after it; a row of another engine
  * version was written under rules that no longer exist. Both say which splits came after the cycle.
+ * A `changed` or `cancelled` row is never checkable: it carries no orders to replay.
  */
-export function logStanding(r: Pick<IbDayLogRow, 'tradeDate' | 'engineVersion' | 'stateJson'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
+export function logStanding(r: Pick<IbDayLogRow, 'kind' | 'tradeDate' | 'engineVersion' | 'stateJson'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
   const cycle = cycleOfLog(ctx.cycles, { tradeDate: r.tradeDate, cycleSeq: loggedSeq(r.stateJson) })
-  return { checkable: !ctx.runClosed && cycle?.ended === false && r.engineVersion === IB_ENGINE_VERSION, laterSplits: cycle?.laterSplits ?? [] }
+  const notice = r.kind === 'changed' || r.kind === 'cancelled'
+  return { checkable: !notice && !ctx.runClosed && cycle?.ended === false && r.engineVersion === IB_ENGINE_VERSION, laterSplits: cycle?.laterSplits ?? [] }
 }
 
 export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {

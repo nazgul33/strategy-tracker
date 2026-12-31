@@ -488,6 +488,8 @@
   "ib.logCheck": "현재 장부와 비교",
   "ib.logCheckChanged": "지금은 다음 값이 달라졌습니다:",
   "ib.logCheckSame": "차이 없음: 지금 장부로 계산해도 같은 계획이 나옵니다.",
+  "ib.logKind.cancelled": "주문 취소",
+  "ib.logKind.changed": "안내: 장부 변경",
   "ib.logKind.morning": "아침 주문",
   "ib.logKind.paused": "일시정지",
   "ib.logKind.provisional": "임시 화면",

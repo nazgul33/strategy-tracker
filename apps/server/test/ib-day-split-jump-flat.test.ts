@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { orderDayPlan } from '../src/domain/ib/resend'
+import { orderDayPlan } from '../src/domain/ib/day-change'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
