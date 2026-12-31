@@ -37,7 +37,7 @@ async function setup(o: { allowedChatIds?: string[] } = {}) {
     return runIbMorning(s.deps, { kind })
   }
   const rows = () => s.f.ib.logs.map((l) => [l.kind, l.delivery])
-  const served = async () => servedToday(s.f.repos, await run(), IB_TODAY)
+  const served = async () => servedToday(s.f.repos, await run(), IB_TODAY, 0)
   const detail = async (time: string, day = IB_TODAY) => loadIbDetail(await run(), { repos: s.f.repos, now: nyNow(day, time) })
   const notify = () => ({ allowedChatIds: s.deps.allowedChatIds, send: s.deps.send, notificationRepo: s.f.repos.notificationRepo })
   return { ...s, net, clock, texts, run, pass, rows, served, detail, notify }

@@ -1,18 +1,19 @@
 import { isTradingDay, type ISODate } from '@st/calendar'
 import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
+import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { IbPassKind } from '../domain/ib/session-close'
 import { noticeChangedRuns } from '../wire/ib-books-notices'
-import { repeatOwedCancels } from '../wire/ib-day-cancel'
+import { cancelDueDays } from '../wire/ib-due-cancels'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { storePassPrices } from '../wire/ib-price-today'
 import { fetchCloseOutcome, type CloseOutcome } from './close'
 import { anyLiveRun } from './close-catchup'
 import type { DayDeps } from './day'
 import { unsentAtFinal, servedToday } from './ib-day-skip'
-import { processRun } from './ib-day-run'
+import { cancelDepsOf, processRun } from './ib-day-run'
 import { marketClosedToday, type IbClosedTell } from './ib-market-closed'
 import { ibMorningBusy, ibMorningIdle, noticeOnce, registerPass } from './ib-morning-state'
 import { notifyDay } from './notify'
@@ -50,7 +51,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   const today = deps.today()
   if (!isTradingDay(today)) return 'closed'
   // Before the runs are listed: a hold done now changes a run's status.
-  await repeatOwedCancels(deps.repos, today)
+  await cancelDueDays(cancelDepsOf(deps))
   const counts: Counts = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
   let runs: IbRunRow[]
   try {
@@ -114,7 +115,7 @@ async function sentToday(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<
 /** `servedToday`, with a read that fails counted as not served: the run goes through `processRun`, which reports a failure of its own. */
 async function servedOrUnknown(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<boolean> {
   try {
-    return await servedToday(deps.repos, run, today)
+    return await servedToday(deps.repos, run, today, nyNowOf(deps).at)
   } catch (e) {
     console.error('ib morning served check failed:', { runId: run.id }, String(e))
     return false

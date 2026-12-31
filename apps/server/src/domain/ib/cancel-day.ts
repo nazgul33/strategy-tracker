@@ -1,8 +1,9 @@
 import { nextTradingDay, type ISODate } from '@st/calendar'
+import { utcStampDate } from '../../db/utc-stamp'
 import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
 import { storedDaysOf } from './day-plan'
-import type { IbCancelBy, IbHoldEvidence, IbRepos } from './repo-types'
+import type { IbCancelBy, IbDayLogRow, IbHoldEvidence, IbRepos } from './repo-types'
 
 type IbCancelRepos = Pick<IbRepos, 'ibDayCancelRepo' | 'ibDayPlanRepo' | 'ibDayLogRepo'>
 
@@ -38,11 +39,37 @@ export function markCancelled(repos: IbCancelRepos, runId: number, day: ISODate,
   return withRunLock(runId, () => markCancelledLocked(repos, runId, day, by))
 }
 
+/** How long a `cancelled` row may stay `pending` before its message counts as not told: well above `SEND_TURN_WAIT_MS`. */
+export const CANCEL_PENDING_STALE_SECONDS = 600
+
+// When this process last claimed a row to send it again. The row keeps the moment it was written, so a claimed old row would look stale at once.
+const claimedAt = new WeakMap<object, Map<number, number>>()
+
+type IbCancelRow = Pick<IbDayLogRow, 'id' | 'delivery' | 'createdAt'>
+
 /**
- * For a marked day: true once its newest `cancelled` row is told or needs no message. False with no row, and with one that reached no chat:
- * the passes send the cancel message.
+ * Whether a `cancelled` row's message has to be sent again at `now` (epoch seconds): it reached no chat, or its row is still `pending` more
+ * than `CANCEL_PENDING_STALE_SECONDS` after the later of its writing and its last claim, so no send is on its way any more.
  */
-export async function cancelToldOf(repos: Pick<IbRepos, 'ibDayLogRepo'>, runId: number, day: ISODate): Promise<boolean> {
+export function cancelUntold(repos: Pick<IbRepos, 'ibDayLogRepo'>, row: IbCancelRow, now: number): boolean {
+  if (row.delivery === 'none') return true
+  if (row.delivery !== 'pending') return false
+  const since = Math.max(utcStampDate(row.createdAt).getTime() / 1000, claimedAt.get(repos.ibDayLogRepo)?.get(row.id) ?? 0)
+  return now - since > CANCEL_PENDING_STALE_SECONDS
+}
+
+/** Call under the run lock: the row is `pending` and claimed at `now`, so that no other pass sends it meanwhile. */
+export async function claimCancelLocked(repos: Pick<IbRepos, 'ibDayLogRepo'>, logId: number, now: number): Promise<void> {
+  await repos.ibDayLogRepo.setDelivery(logId, 'pending')
+  const mine = claimedAt.get(repos.ibDayLogRepo) ?? new Map<number, number>()
+  claimedAt.set(repos.ibDayLogRepo, mine.set(logId, now))
+}
+
+/**
+ * For a marked day: true once its newest `cancelled` row is told, needs no message or is being sent. False with no row, and with one whose
+ * message is not told (`cancelUntold`): the passes send it.
+ */
+export async function cancelToldOf(repos: Pick<IbRepos, 'ibDayLogRepo'>, runId: number, day: ISODate, now: number): Promise<boolean> {
   const row = await repos.ibDayLogRepo.latestForDate(runId, day, ['cancelled'])
-  return row !== null && row.delivery !== 'none'
+  return row !== null && !cancelUntold(repos, row, now)
 }

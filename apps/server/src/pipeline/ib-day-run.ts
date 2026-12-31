@@ -27,7 +27,7 @@ import { notifyDay } from './notify'
  */
 export interface Pass { late: boolean; splitPending: boolean; retried?: boolean; asked?: Map<string, Promise<CloseOutcome>> }
 
-const cancelDepsOf = (deps: DayDeps) =>
+export const cancelDepsOf = (deps: DayDeps) =>
   ({ repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.digestLang, today: deps.today, now: deps.now })
 
 /** A run's own last-close request, made once per ticker in a pass: the runs after the first on a ticker read its outcome. */

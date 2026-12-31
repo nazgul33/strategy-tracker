@@ -8,7 +8,7 @@ import { splitBlockFor, type IbSplitBlock } from '../domain/ib/split-block'
 import { pauseForJump } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
 import { broadcastNotice } from './broadcast'
-import { oweCancel, sendHoldMessage } from './ib-day-cancel'
+import { sendHoldMessage } from './ib-day-cancel'
 import type { PriceEnv } from './ib-price-today'
 
 type JumpBlock = Extract<IbSplitBlock, { kind: 'jump' }>
@@ -19,7 +19,7 @@ type JumpBlock = Extract<IbSplitBlock, { kind: 'jump' }>
  * (`splitBlockFor`) and a calendar entry that blocks the plan comes before the jump, so a run blocked by either is not held. Under the run
  * lock the run is read and judged; outside it `pauseForJump` pauses it with the evidence and one message goes out (kind `ib-split`),
  * which says to cancel the orders sent today when there are some; that message is then the day's cancel message (`sendHoldMessage`).
- * Answers the ids held. Never throws; a run that goes wrong is logged, the others go on, and the next pass judges it again (`oweCancel`).
+ * Answers the ids held. Never throws; a run that goes wrong is logged, the others go on, and a run with orders out is judged again by the next pass (`cancelDueDays`).
  */
 export async function holdSplitJumps(env: PriceEnv, ticker: string, runs: readonly IbRunRow[]): Promise<number[]> {
   const held: number[] = []
@@ -37,7 +37,6 @@ export async function holdSplitJumps(env: PriceEnv, ticker: string, runs: readon
           broadcastNotice(env.notify, listed.id, renderIbSplitHold({ ...paused.view, sent }, env.lang), { kind: 'ib-split' }))
       } catch (e) {
         console.error('[ib-split-jump] run failed:', { runId: listed.id }, String(e))
-        oweCancel(env.repos, `jump|${listed.id}`, now.today, () => holdSplitJumps(env, ticker, [listed]))
       }
     }
   } catch (e) {

@@ -32,7 +32,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [engine.md](engine.md) | Replay, T, budget, orders | `packages/strategies/src/ib/` |
 | [day-log.md](day-log.md) | `ib_day_logs` | `apps/server/src/domain/ib/day-log.ts` |
 | [day-plan.md](day-plan.md) | Stored day orders, "Resend", books-changed notice | `apps/server/src/db/repos-ib-plan.ts` |
-| [day-cancel.md](day-cancel.md) | A day's voided orders: the mark, the cancel message, its repeat | `apps/server/src/wire/ib-day-cancel.ts` |
+| [day-cancel.md](day-cancel.md) | A day's voided orders: the mark, the cancel message, its repeat, the cancels still owed | `apps/server/src/wire/ib-day-cancel.ts` |
 | [reverse.md](reverse.md) | Reverse threshold | `apps/server/src/domain/ib/reverse-change.ts` |
 | [reverse-settings.md](reverse-settings.md) | Reverse settings | `apps/server/src/domain/ib/settings-check.ts` |
 | [morning.md](morning.md) | The 04:30 job | `apps/server/src/pipeline/ib-day.ts` |

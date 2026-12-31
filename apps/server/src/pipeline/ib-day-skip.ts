@@ -27,15 +27,15 @@ export type IbOutcome = 'sent' | 'paused' | 'skipped' | 'waiting' | 'failed' | '
 export const DAY_HOLD_REASONS: ReadonlySet<IbSkipReason> = new Set<IbSkipReason>(['no-data', 'split-pending', 'split-expected', 'split-merge', 'split-books', 'no-price'])
 
 /**
- * Whether no pass has anything left to do for a run today. A day with a cancel mark is served once its cancel message is told (`cancelToldOf`),
+ * Whether no pass has anything left to do for a run at `now` (epoch seconds) today. A day with a cancel mark is served once its cancel message is told (`cancelToldOf`),
  * whatever else holds. Else an active run is served by a sent row of today, unless the day's newest orders
  * message is a `morning` or `resend` row sent to no chat (`dayDelivery(...).retry`: the passes send it again), or by a latest skipped row of
  * today written for `no-funds` (its cycle cannot open until the owner closes the run); a paused run by its `paused` row of today or by a sent row of today (a run paused after its orders went out: no pass writes a `paused` row for it). A run
  * skipped `unsettled` is not served: a settle that day can unblock it.
  */
-export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: ISODate): Promise<boolean> {
+export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: ISODate, now: number): Promise<boolean> {
   const { ibDayLogRepo } = repos
-  if ((await repos.ibDayCancelRepo.get(run.id, today)) !== null) return cancelToldOf(repos, run.id, today)
+  if ((await repos.ibDayCancelRepo.get(run.id, today)) !== null) return cancelToldOf(repos, run.id, today, now)
   if (run.status === 'paused') return (await ibDayLogRepo.latestForDate(run.id, today, ['paused'])) !== null || (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) !== null
   if (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return !(await dayDelivery(repos, run.id, today)).retry
   const skipped = await withTexts(ibDayLogRepo, await ibDayLogRepo.latestForDate(run.id, today, ['skipped']))

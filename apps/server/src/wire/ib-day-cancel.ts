@@ -3,7 +3,7 @@ import type { IbOrder } from '@st/strategies/infinite-buying'
 import { renderIbDayCancelled, type IbSplitHoldSent } from '@st/telegram/ib'
 import { langOf } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
-import { markCancelledLocked, type IbCancelLogged } from '../domain/ib/cancel-day'
+import { cancelUntold, claimCancelLocked, markCancelledLocked, type IbCancelLogged } from '../domain/ib/cancel-day'
 import { orderDayPlan } from '../domain/ib/day-change'
 import { differsFrom, storedDaysOf } from '../domain/ib/day-plan'
 import { ibNowOf, orderDay } from '../domain/ib/order-day'
@@ -23,22 +23,6 @@ async function writeDelivery(dayLogs: Pick<IbDayLogRepo, 'setDelivery'>, logId: 
   } catch (e) {
     console.error('ib cancel delivery not written:', { logId, delivery }, String(e))
   }
-}
-
-// The cancels and jump holds whose writes failed, by the repositories they were for. In memory: a restart forgets them.
-const owed = new WeakMap<object, Map<string, { day: ISODate; again: () => Promise<unknown> }>>()
-
-/** Keeps a failed step for the next pass of `day` (`repeatOwedCancels`), once per `key`. `again` must not throw, and owes itself when it fails. */
-export function oweCancel(repos: Pick<IbRepos, 'ibDayCancelRepo'>, key: string, day: ISODate, again: () => Promise<unknown>): void {
-  const mine = owed.get(repos.ibDayCancelRepo) ?? new Map()
-  owed.set(repos.ibDayCancelRepo, mine.set(key, { day, again }))
-}
-
-/** A pass's first step: does again, one after the other, what a failed write left undone today; the steps of an earlier day are dropped. */
-export async function repeatOwedCancels(repos: Pick<IbRepos, 'ibDayCancelRepo'>, today: ISODate): Promise<void> {
-  const due = [...(owed.get(repos.ibDayCancelRepo)?.values() ?? [])].filter((o) => o.day === today)
-  owed.delete(repos.ibDayCancelRepo)
-  for (const step of due) await step.again()
 }
 
 const linesOf = (orders: readonly IbOrder[] | null | undefined) => orders?.map((o) => ({ ...o, remarks: [...o.remarks] })) ?? null
@@ -98,15 +82,20 @@ export async function sendHoldMessage(
   logged: IbCancelLogged | null, send: (sent: IbSplitHoldSent | undefined) => Promise<NoticeResult>,
 ): Promise<void> {
   const { repos, runId, day } = hold
+  // The run is paused already: a message without the orders is better than none.
+  const out = () => ordersOut(repos, runId, day).catch((e: unknown) => {
+    console.error('ib hold message without the orders out:', { runId, day }, String(e))
+    return undefined
+  })
   const turn = logged?.turn
   if (!logged || !turn) {
-    await send(await ordersOut(repos, runId, day))
+    await send(await out())
     return
   }
   let delivery: IbDelivery = 'none'
   try {
     await turn.wait()
-    const sent = await ordersOut(repos, runId, day)
+    const sent = await out()
     const res = await send(sent)
     if (sent !== undefined) delivery = deliveryOf(hold.allowedChats, res)
   } finally {
@@ -116,14 +105,15 @@ export async function sendHoldMessage(
 }
 
 /**
- * A marked day whose cancel message is not told: one that reached no chat is sent again, on the same row; a mark with no `cancelled` row gets
- * the row now and its message. Told ones answer `nothing`.
+ * A marked day whose cancel message is not told (`cancelUntold`): it is sent again, on the same row; a mark with no `cancelled` row gets
+ * the row now and its message. Told ones, and one being sent, answer `nothing`.
  */
 export async function cancelAgain(deps: IbAfterWriteDeps, run: IbRunRow, day: ISODate): Promise<'sent' | 'failed' | 'nothing'> {
   const { repos } = deps
   const claimed = await withRunLock(run.id, async () => {
     const row = await repos.ibDayLogRepo.latestForDate(run.id, day, ['cancelled'])
-    if (row !== null && row.delivery !== 'none') return null
+    const at = ibNowOf(deps).clock()
+    if (row !== null && !cancelUntold(repos, row, at)) return null
     const current = (await repos.ibRunRepo.get(run.id)) ?? run
     if (row === null) {
       const mark = await repos.ibDayCancelRepo.get(run.id, day)
@@ -132,7 +122,7 @@ export async function cancelAgain(deps: IbAfterWriteDeps, run: IbRunRow, day: IS
       console.log('ib cancel mark had no cancelled row, written now:', { runId: run.id, day })
       return { run: current, logged }
     }
-    await repos.ibDayLogRepo.setDelivery(row.id, 'pending')
+    await claimCancelLocked(repos, row.id, at)
     return { run: current, logged: { logId: row.id, day, turn: takeSendTurn(repos.ibDayLogRepo, run.id) } }
   })
   if (claimed === null) return 'nothing'
@@ -158,20 +148,21 @@ async function cancelLocked(id: number, effectiveOn: ISODate, day: ISODate, read
  * After a split of `split.effectiveOn` was recorded, amended, entered or removed: every active run on the ticker whose latest cycle assumes a
  * split of that day, with orders fixed for today that the books no longer give (the plan is blocked, or differs from the parts), has its day
  * cancelled and is told to cancel at the broker. A split dated after the order day, and a day whose close has passed, cancel nothing.
- * Each run's lock is taken here and let go before its message is sent. `label` names the caller in the log lines. Answers the ids cancelled.
- * Never throws; a run that goes wrong is logged, the others go on, and the next pass calls this again (`oweCancel`).
+ * Each run's lock is taken here and let go before its message is sent. `label` names the caller in the log lines; `onlyRun` limits it to
+ * that run. Answers the ids cancelled.
+ * Never throws; a run that goes wrong is logged, the others go on, and the next pass finds it again in the stored rows (`cancelDueDays`).
  */
 export async function cancelForSplit(
-  deps: IbAfterWriteDeps, split: { ticker: string; effectiveOn: ISODate }, label: string,
+  deps: IbAfterWriteDeps, split: { ticker: string; effectiveOn: ISODate }, label: string, onlyRun?: number,
 ): Promise<Set<number>> {
   const cancelled = new Set<number>()
-  const owe = () => oweCancel(deps.repos, `split|${normTicker(split.ticker)}|${split.effectiveOn}`, deps.today(), () => cancelForSplit(deps, split, label))
   try {
     const { repos } = deps
     const { now, clock } = ibNowOf(deps)
     const day = orderDay(now)
     if (day !== now.today || split.effectiveOn > day) return cancelled
-    const runs = (await repos.ibRunRepo.list()).filter((r) => r.status === 'active' && normTicker(r.ticker) === normTicker(split.ticker))
+    const runs = (await repos.ibRunRepo.list())
+      .filter((r) => r.status === 'active' && normTicker(r.ticker) === normTicker(split.ticker) && (onlyRun === undefined || r.id === onlyRun))
     for (const { id } of runs) {
       try {
         const found = await withRunLock(id, () => cancelLocked(id, split.effectiveOn, day, { repos, now, clock }))
@@ -181,12 +172,10 @@ export async function cancelForSplit(
         await sendDayCancelled(deps, found.run, found.logged)
       } catch (e) {
         console.error(`ib day not cancelled after ${label}:`, { runId: id }, String(e))
-        owe()
       }
     }
   } catch (e) {
     console.error(`ib days not cancelled after ${label}:`, normTicker(split.ticker), String(e))
-    owe()
   }
   return cancelled
 }
