@@ -73,7 +73,7 @@ async function noFundsTold(repo: DayRepoSurface['ibDayLogRepo'], runId: number, 
  * A run that is not active any more, whose close part was fixed meanwhile or whose day is cancelled, answers `nothing`.
  * `no-funds` is told once per cycle end: a later day writes its skipped row (the run is served) and sends nothing when an earlier skipped row of the same
  * cycle was blocked `no-funds` (`noFundsTold`); the run page's banner stays.
- * From the day's cutoff on (a press), the message has no retry line, and so no held line.
+ * From the day's cutoff on (a press), the message has no retry line; a reason that holds the day still says so.
  * The message takes a send turn right after the skipped row (`takeSendTurn`) and waits for it after the lock, so that the orders a trigger
  * sends right after the skip arrive behind it; the turn is done in a `finally`, whatever the text build or the send does.
  */

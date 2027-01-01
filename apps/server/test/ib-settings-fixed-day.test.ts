@@ -5,8 +5,9 @@ import { takeBackReverseChange } from '../src/domain/ib/reverse-take-back'
 import { patchIbSettings, setIbStatus } from '../src/domain/ib/runs'
 import { checkIbSettings } from '../src/domain/ib/settings-check'
 import { parseIbSettingsPatch } from '../src/domain/ib/settings-parse'
+import { runIbMorning } from '../src/pipeline/ib-day'
 import { DAY_ORDERS } from './ib-assumed-fixture'
-import { IB_TODAY } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertSentDay } from './ib-plan-fixture'
 
 const NEXT = '2026-12-09'
@@ -49,6 +50,23 @@ describe('a reverse change and the day\'s fixed parts', () => {
     await setIbStatus(run, 'paused', plans)
     await setIbStatus(run, 'active', plans)
     expect(await patchIbSettings(runId, REVERSE, plans, 'order-day')).toEqual({ honoured: false, changeOn: NEXT })
+  })
+
+  test('the check answers no flip on a cancelled day of a resumed run', async () => {
+    // 175 shares at 10.00 are T 17.500 of the 20 splits, so a threshold of 17.4 flips the mode.
+    const checked = async (cancel: boolean) => {
+      const day = await holdingDay()
+      await ibFill(day.f, day.runId, 'buy', 165, 100_000n, IB_PREV)
+      await runIbMorning(day.deps, { kind: 'early' })
+      if (cancel) {
+        await setIbStatus(day.run, 'paused', day.plans)
+        await setIbStatus(day.run, 'active', day.plans)
+      }
+      const proposal = parseIbSettingsPatch({ reverseAboveTenths: 174 }, day.run).settings
+      return checkIbSettings(day.run, proposal, undefined, day.plans)
+    }
+    expect(await checked(false)).toMatchObject({ flip: 'enters', date: NEXT, closeFixed: true })
+    expect(await checked(true)).toMatchObject({ flip: null, date: NEXT, closeFixed: true })
   })
 
   test('the check judges the day the change would apply from and offers no choice for a fixed day', async () => {

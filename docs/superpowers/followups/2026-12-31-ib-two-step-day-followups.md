@@ -50,7 +50,7 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - `nowTime` is still sent on the wire and no web code reads it: `apps/server/src/domain/ib/view.ts`.
 - `askTickerSplits` is exported only for a test: `apps/server/src/pipeline/ib-day.ts`.
 - With no allowed chat, `ib.assumed.resultSent` says the orders went out to Telegram and the run page does not flag them: `apps/web/src/i18n/en.json`.
-- A reverse question left open while the day gets fixed shows no fixed-day line, and a paused run never calls the check, so a reverse change on a cancelled day gets no date line: `apps/web/src/components/ib/IbSettingsModal.tsx`.
+- A reverse question left open while the day gets fixed shows no fixed-day line, and a paused run never calls the check, so a reverse change to a run still paused on a cancelled day gets no date line (an active run's save does show it): `apps/web/src/components/ib/IbSettingsModal.tsx`.
 - A jump found after a split already cancelled the day tells the owner to cancel a second time: `apps/server/src/wire/ib-day-cancel.ts`.
 - A suspect day that the latest cycle does not assume still turns off the passes' jump check (skip it only when the cycle assumes one of the days): `apps/server/src/wire/ib-due-cancels.ts`.
 - A split fixed on and then entered within one second is missed if its cancel also fails: `apps/server/src/wire/ib-due-cancels.ts`.
@@ -63,6 +63,8 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - The split hold and cancel texts are not chunked: at the 30-row ladder maximum, with a 128-character name and a remark on every line, they stay near 3,300 characters, under Telegram's 4,096; a higher row limit needs chunking: `packages/telegram/src/ib-day.ts`.
 - `ib.pauseVoids` says "Today's orders were sent" also when the orders message reached no chat (the pause cancels that day too): `apps/web/src/components/ib/IbStatusConfirmModal.tsx`.
 - The cancel message of a suspected split ends with `ib-split-answer`, which opens "No orders today." right after the list of today's orders to cancel: `packages/telegram/src/ib-day.ts`.
+- Before today's close "Add fill" prefills the previous trading day (`fillDay`, `apps/server/src/domain/ib/order-day.ts`, sent as `fillDate` by `apps/server/src/domain/ib/view.ts`; the cycle's start date when that is later), and `apps/web/src/pages/IbRun.tsx` puts today instead only while today's take-profit is assumed, which a cancel ends (`earlyDaysOf`, `apps/server/src/domain/ib/assumed-early.ts`): on a cancelled day, an owner who follows "If one of them filled already, add the fill on the run's page." gets the previous day prefilled and must change it.
+- A candle hold and a split recorded within the same second leave the ticker held (`apps/server/src/domain/hold-adjusted.ts` compares to the second, strictly; a documented rule; the e2e story moves the hold back for that reason): not reachable in practice, noted because the smoke met it about one run in ten before the story was fixed.
 - A pause that cancels nothing is still two writes (the owner's hold, then the status): `apps/server/src/domain/ib/runs.ts`.
 - The `split-pending` and `split-expected` skip heads say the orders "go out by themselves" without naming the day's close: `packages/telegram/src/i18n-ib.ts`.
 - `checkOnBooks`, `takeProfitOn` and `afterBuys` repeat `checkOrders`, `tpOf` and the average loop: `scripts/e2e-ib-candles-kit.ts`.
@@ -93,6 +95,7 @@ Open from the build:
 - A calendar entry or a pending split that appears after the send tells nothing until the split is recorded, entered or removed: should the orders be cancelled earlier (`apps/server/src/wire/ib-day-cancel.ts`)?
 - The outside calendar's "closed" answer is kept in memory only, so after a restart first orders can go out on a day already told as closed: a failed ask counts as open and the pass serves every run, and until a pass has asked again (never from the cutoff on) a write, a recorded split or a calendar read can send them to an unmarked run that an earlier pass that day skipped or whose split hold of that day was released. Store the closed day in a `settings` key (`apps/server/src/domain/ib/closed-answer.ts`)?
 - A day sent by the old version whose start-up backfill fails could be sent twice after a first start between 04:30 and the close. This was accepted with the deploy check below, no guard. Keep it so, or add a guard in the fix path (`apps/server/src/domain/ib/fix-day.ts`)?
+- Should "Add fill" prefill today on a day whose orders were cancelled (in this design's PR 3, the web, or earlier)? Today, until today's close, it prefills the previous trading day (`fillDay`, `apps/server/src/domain/ib/order-day.ts`).
 
 ## Deploy
 - Before the deploy, look (read-only) at production's `ib_day_logs` rows of kinds `morning` and `resend` per trade date (a day with two differing sends keeps only the newest one's orders after the backfill) and at `ib_settled_days` for the one closed run: production has only two IB days, of one closed run.
