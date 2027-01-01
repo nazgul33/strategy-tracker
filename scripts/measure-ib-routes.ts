@@ -101,7 +101,7 @@ async function main(): Promise<void> {
       if (res.status !== 200) throw new Error(`settings/check ${JSON.stringify(over)}: ${res.status} ${await res.text()}`)
       return (await res.json()) as any
     }
-    // A threshold that flips the order day's mode. The day's orders are out, so the change would apply from the next trading day.
+    // A threshold that flips the mode of the trading day after the order day (the answer's `date`): the order day's orders are out (`closeFixed`).
     const tThousandths = BigInt(String(detail.plan.t).replace('.', ''))
     let flipTenths: number | null = null
     for (const v of [Number(tThousandths / 100n) - 1, 199, 100]) {
@@ -109,7 +109,7 @@ async function main(): Promise<void> {
       const a = await check({ reverseAboveTenths: v })
       if (a.flip !== null && a.closeFixed === true) { flipTenths = v; break }
     }
-    if (flipTenths === null) throw new Error(`no threshold flips ${orderDay} (T ${detail.plan.t}, ${detail.plan.kind})`)
+    if (flipTenths === null) throw new Error(`no threshold flips the trading day after ${orderDay} (on ${orderDay}: T ${detail.plan.t}, ${detail.plan.kind})`)
 
     interface Row { label: string; run: () => Promise<Response>; verify?: (res: Response) => Promise<void> }
     const day365 = story.dates[364]!

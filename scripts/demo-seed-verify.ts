@@ -37,6 +37,9 @@ export async function verify(s: Shared, made: Made[], app: ReturnType<typeof cre
     const got = (fixed?.parts ?? []).map((p: any) => p.part).join()
     check(got === parts && (fixed === null || fixed.date === today), `${m.label}: today's stored parts are '${parts}' (got '${got}')`)
   }
+  // `unplanned` answers the sent days with no part at all, of every run: the past days too.
+  const unplanned = await s.repos.ibDayLogRepo.unplanned()
+  check(unplanned.length === 0, `every day with a morning or resend row has stored parts (without: ${JSON.stringify(unplanned)})`)
 
   // A
   {
