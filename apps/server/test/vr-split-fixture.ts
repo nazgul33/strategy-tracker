@@ -89,3 +89,24 @@ export async function vrSplitFixture(o: { shares?: number; start?: string; time?
   return { w, f, repos, runId, deps, clock, moveTo, sent, market, fill, cycle, run, events, event, pause, answer, confirm, edited, noSplit, send, morning, resume, bookFill }
 }
 export type VrSplitFixture = Awaited<ReturnType<typeof vrSplitFixture>>
+
+/** The trading day after TODAY. */
+export const NEXT = '2027-02-11'
+/** The cycle messages that went out. */
+export const ladders = (x: VrSplitFixture) => x.sent.filter((s) => s.includes('VR cycle'))
+/** Whether the run's newest event keeps a ladder back. */
+export const waits = async (x: VrSplitFixture) => (await x.event()).ordersWait
+/** A screenshot fill of one share that waits in Pending. */
+export const waiting = (x: VrSplitFixture, filledOn: string) => x.repos.vrPendingRepo.insertMany([{
+  runId: x.runId, captureId: 1, side: 'buy', shares: 1, price: 756_600n, fee: null, filledOn, dateRead: true, dupPrice: null, orderPrice: null,
+}])
+
+/** Stopped by the recorded 2 for 1 and answered with its figures. */
+export async function answered(o: Parameters<typeof vrSplitFixture>[0] = {}) {
+  const x = await vrSplitFixture(o)
+  x.market.close = 604_000n
+  x.w.recorded()
+  await x.pause()
+  await x.confirm()
+  return x
+}

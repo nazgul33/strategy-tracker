@@ -1,0 +1,86 @@
+import { describe, expect, test } from 'bun:test'
+import { quietConsole } from './split-events-fixture'
+import { DUE, NEXT, TODAY, answered, ladders, vrSplitFixture, waiting, waits, type VrSplitFixture } from './vr-split-fixture'
+
+quietConsole()
+
+describe('a due step on a day with a fill does not roll', () => {
+  const ROLL_NEXT = async (x: VrSplitFixture) => {
+    expect([x.sent, x.f.vr.cycles.length]).toEqual([[], 1])
+    x.f.vr.pending.length = 0
+    x.moveTo(NEXT)
+    await x.morning()
+    expect(x.f.vr.cycles).toHaveLength(2)
+    expect(ladders(x)).toHaveLength(1)
+  }
+
+  test('a booked sale: the reply names it, the voided rungs and the ratio, and the next morning rolls', async () => {
+    const x = await answered({ start: DUE })
+    await x.fill('sell', 66, TODAY, 511_700n)
+    const out = await x.send()
+    expect(out).toMatchObject({ kind: 'fill', fills: [{ side: 'sell', shares: 66, price: 511_700n, waiting: false }], numerator: 2, denominator: 1 })
+    expect(out.kind === 'fill' && out.voided.map((o) => [o.side, o.shares, o.then?.shares])).toEqual([
+      ['buy', 1, 2], ['buy', 1, 2], ['sell', 33, 66], ['sell', 33, 66],
+    ])
+    await ROLL_NEXT(x)
+  })
+
+  test('a waiting fill: the same reply, not a bare "step due"', async () => {
+    const x = await answered({ start: DUE })
+    await waiting(x, TODAY)
+    expect(await x.send()).toMatchObject({ kind: 'fill', fills: [{ side: 'buy', shares: 1, waiting: true }], numerator: 2, denominator: 1 })
+    await ROLL_NEXT(x)
+  })
+
+  test('after "no split" a fill stops no step', async () => {
+    const x = await vrSplitFixture({ start: DUE })
+    x.w.jump()
+    await x.pause()
+    await x.fill('sell', 1, TODAY)
+    await x.noSplit()
+    expect(await x.send()).toEqual({ kind: 'sent', same: false })
+    expect(x.f.vr.cycles).toHaveLength(2)
+  })
+
+  test('no close: "no-close" and no warning of a skipped morning', async () => {
+    const x = await answered({ start: DUE })
+    x.market.close = null
+    expect(await x.send()).toEqual({ kind: 'none', why: 'no-close' })
+    expect([x.sent, x.f.vr.cycles.length]).toEqual([[], 1])
+    expect(await waits(x)).toBe(true)
+    x.market.close = 604_000n
+    x.moveTo(NEXT)
+    await x.morning()
+    expect(x.f.vr.cycles).toHaveLength(2)
+    expect(await waits(x)).toBe(false)
+  })
+})
+
+describe('a plain Resume of a run that never had a split', () => {
+  const NOTHING_DUE = { kind: 'resumed', today: { kind: 'none', why: 'nothing-due' } } as const
+  async function pausedByHim() {
+    const x = await vrSplitFixture()
+    x.run().status = 'paused'
+    return x
+  }
+  const noneFollows = async (x: VrSplitFixture) => {
+    x.market.close = 1_201_000n
+    x.moveTo(NEXT)
+    await x.morning()
+    expect(x.sent).toEqual([])
+  }
+
+  test('with no close: nothing was voided, so no order is promised', async () => {
+    const x = await pausedByHim()
+    x.market.close = null
+    expect(await x.resume()).toEqual(NOTHING_DUE)
+    await noneFollows(x)
+  })
+
+  test('with a fill of today: the same', async () => {
+    const x = await pausedByHim()
+    await x.fill('sell', 1, TODAY)
+    expect(await x.resume()).toEqual(NOTHING_DUE)
+    await noneFollows(x)
+  })
+})

@@ -35,7 +35,10 @@ export async function sendVrNoticeOnce(
     throw e
   }
   if (force) {
-    if (recorded > 0) await notices.put(runId, day, kind)
+    // The notice is out: a row that cannot be written is logged, never thrown over that.
+    if (recorded > 0) {
+      await notices.put(runId, day, kind).catch((e) => console.error('vr day notice: recording a sent notice failed:', { runId, day, kind }, String(e)))
+    }
   } else if (recorded === 0) {
     await dropClaim(deps, runId, day, kind)
   }

@@ -1,31 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { deleteVrFill } from '../src/domain/vr/booking'
 import { quietConsole } from './split-events-fixture'
-import { DUE, TODAY, vrSplitFixture, type VrSplitFixture } from './vr-split-fixture'
+import { DUE, NEXT, TODAY, answered, ladders, vrSplitFixture, waiting, waits } from './vr-split-fixture'
 
 quietConsole()
 
 const SENT = { kind: 'sent', same: false } as const
 const SAME = { kind: 'sent', same: true } as const
 const SAME_LINE = 'Nothing changed. Place again only what you cancelled.'
-const NEXT = '2027-02-11'
-
-const ladders = (x: VrSplitFixture) => x.sent.filter((s) => s.includes('VR cycle'))
-const waits = async (x: VrSplitFixture) => (await x.event()).ordersWait
-const waiting = (x: VrSplitFixture, filledOn: string) => x.repos.vrPendingRepo.insertMany([{
-  runId: x.runId, captureId: 1, side: 'buy', shares: 1, price: 756_600n, fee: null, filledOn, dateRead: true, dupPrice: null, orderPrice: null,
-}])
-
-/** Stopped by the recorded 2 for 1 and answered with its figures. */
-async function answered(o: Parameters<typeof vrSplitFixture>[0] = {}) {
-  const x = await vrSplitFixture(o)
-  x.market.close = 604_000n
-  x.w.recorded()
-  await x.pause()
-  await x.confirm()
-  return x
-}
-
 describe('one ladder after a split, and none twice (N8)', () => {
   test('nothing before his resume, one ladder after it, none by the passes after', async () => {
     const x = await vrSplitFixture()

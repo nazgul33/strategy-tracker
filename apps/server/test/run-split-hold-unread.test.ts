@@ -60,7 +60,7 @@ describe('a listed split whose ratio cannot be read holds the run', () => {
     const v = await vrWorld()
     unread(v.f)
     expect((await v.call('GET', `/runs/${v.runId}/split`)).body).toEqual(VIEW_UNREAD)
-    expect((await v.call('GET', '/vr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
+    expect((await v.call('GET', '/vr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO, found: 'due', question: true, seen: null })
     v.f.settings.splitHoldFrom = '2026-12-09'
     expect((await v.call('GET', `/runs/${v.runId}/split`)).body.hold).toBeNull()
   })
