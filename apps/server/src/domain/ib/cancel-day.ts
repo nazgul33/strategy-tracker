@@ -1,6 +1,7 @@
 import { nextTradingDay, type ISODate } from '@st/calendar'
 import { utcStampDate } from '../../db/utc-stamp'
 import { withRunLock } from '../run-lock'
+import type { SplitEventWrite } from '../run-split-types'
 import { takeSendTurn, type SendTurn } from '../send-turns'
 import { storedDaysOf } from './day-plan'
 import type { IbCancelBy, IbCancelWrite, IbDayLogRow, IbRepos } from './repo-types'
@@ -12,20 +13,21 @@ export interface IbCancelLogged { logId: number; day: ISODate; turn: SendTurn | 
 
 /**
  * Call under the run lock. Voids the orders sent for `day` in one write (`ibDayCancelRepo.cancel`): the day's cancel mark with its cause, a
- * `cancelled` log row and the day hold. With `pause` the run is paused in the same write (`IbCancelWrite.pause`), also when nothing is fixed.
+ * `cancelled` log row and the day hold. With `pause` the run is paused in the same write (`IbCancelWrite.pause`), also when nothing is fixed;
+ * with `also.event` a split event is written in it instead (`IbCancelWrite.event`), also when nothing is fixed.
  * The row carries the state of the day's newest part, so that it stands in that part's cycle, and no orders. Its delivery is `pending`, or
  * null for a day fixed with no orders: there is nothing to cancel at the broker. The parts are not touched.
  * Null when no row was written: nothing is fixed, or the day has its mark and row already.
  * The answer carries the message's send turn: the sender waits for it after the lock and marks it done in a `finally`.
  */
 export async function markCancelledLocked(
-  repos: IbCancelRepos, runId: number, day: ISODate, by: IbCancelBy, pause?: IbCancelWrite['pause'],
+  repos: IbCancelRepos, runId: number, day: ISODate, by: IbCancelBy, pause?: IbCancelWrite['pause'], also: { event?: SplitEventWrite } = {},
 ): Promise<IbCancelLogged | null> {
   const parts = await repos.ibDayPlanRepo.full(runId, day)
   const newest = [...parts].sort((a, b) => a.fixedAt - b.fixedAt || a.id - b.id).at(-1)
   const tell = storedDaysOf(parts)[0]?.orders?.length !== 0
   const logId = await repos.ibDayCancelRepo.cancel({
-    runId, tradeDate: day, by, dayHoldTo: nextTradingDay(day), ...(pause === undefined ? {} : { pause }),
+    runId, tradeDate: day, by, dayHoldTo: nextTradingDay(day), ...(pause === undefined ? {} : { pause }), ...also,
     row: newest === undefined ? null : {
       runId, tradeDate: day, kind: 'cancelled', stateJson: newest.stateJson, explainJson: '[]', ordersJson: '[]',
       engineVersion: newest.engineVersion, parts: null, delivery: tell ? 'pending' : null,
