@@ -1,10 +1,12 @@
 /**
  * The runs and states of the demo seed that show the candle health and the split calendar (see demo-seed.ts): H, an IB run blocked by a listed
- * split; I, an early take-profit seen by a candle; J, a take-profit filled after the close, seen by a post-market candle and booked; and the states: DEMOX held for changed prices, DEMOY failing, a refused calendar read.
+ * split; I, an early take-profit seen by a candle; J, a take-profit filled after the close, seen by a post-market candle and booked, with today's
+ * orders cancelled by a pause; and the states: DEMOX held for changed prices, DEMOY failing, a refused calendar read.
  * The provider is fake, so the candles, holds and outcomes are stored through the repositories, not fetched.
  */
 import { addDays, type ISODate } from '../packages/calendar/src/index'
 import { parseUsd } from '../packages/core/src/money'
+import { t } from '../packages/telegram/src/i18n'
 import type { IntradayBar } from '../packages/market-data/src/intraday'
 import { addTradingDays } from '../apps/server/src/domain/split-calendar'
 import { SPLIT_CALENDAR_REFUSAL, judgeRead, readRefusal, type RefusalState } from '../apps/server/src/domain/split-calendar-refusal'
@@ -117,8 +119,14 @@ export async function storyJ(s: Shared): Promise<Made> {
     check(res.status === 201, `DEMOJ ${fri}: typed ${r.side} ${r.shares} sh @ ${usdS(r.fillPrice)}${r.kind === 'take-profit' ? ' after the close' : ''} -> 201`)
   }
   await morningOf(st, s.today)
+  // With today's orders out the owner pauses the run, which cancels the day, and resumes it at once: the day stays cancelled.
+  st.k.clock(s.today, '04:40')
+  for (const status of ['paused', 'active']) {
+    const res = await st.k.send('PATCH', `/ib/runs/${st.id}`, { status })
+    check(res.status === 200, `DEMOJ ${s.today}: PATCH status ${status} -> 200 (got ${res.status})`)
+  }
   closeStory(st)
-  return { id: st.id, name: st.name, ticker: st.ticker, label: 'J', look: `Fills tab: the take-profit sell of ${fri} is placed after the close; the 16:00 post-market candle reached its price` }
+  return { id: st.id, name: st.name, ticker: st.ticker, label: 'J', look: `Fills tab: the take-profit sell of ${fri} is placed after the close; the 16:00 post-market candle reached its price. Today is cancelled (paused and resumed): run page, cycle view, day detail, the cancel notice` }
 }
 
 // ---- the states: a held ticker, a failing ticker, a refused calendar ------------------------------------------------------------------
@@ -142,7 +150,7 @@ export async function seedStates(s: Shared): Promise<void> {
   await settingsRepo.set(SPLIT_CALENDAR_REFUSAL, JSON.stringify(state))
 }
 
-// ---- the checks of this module: thirteen ------------------------------------------------------------------------------------------------
+// ---- the checks of this module: fifteen -------------------------------------------------------------------------------------------------
 export async function verifySplits(s: Shared, made: Made[]): Promise<void> {
   const get = async (path: string): Promise<any> => {
     const res = await s.c.req('GET', path, undefined, s.c.token)
@@ -161,6 +169,10 @@ export async function verifySplits(s: Shared, made: Made[]): Promise<void> {
   const row = (ticker: string): any => status.find((r) => r.ticker === ticker)
   const sinceThen = new Date(s.at.getTime() + 30 * 86_400_000)
   const stored = readRefusal(await s.repos.settingsRepo.getAll())
+  const dj = await get(`/ib/runs/${j.id}`)
+  const jDay = (await get(`/ib/runs/${j.id}/cycles/1/days?offset=0&limit=10`)).days.find((d: any) => d.date === s.today)
+  const jNotices = (await get(`/runs/${j.id}/notifications`)) as { text: string }[]
+  const cancelHead = t('ib-day-cancelled-pause', 'en', { name: j.name, ticker: j.ticker, date: s.today })
 
   check(entry('DEMOH')?.effectiveOn === s.today && entry('DEMOH').state === 'waiting', `DEMOH: the split calendar lists its entry of ${s.today} as waiting`)
   check((await ibRunLog(get, h.id)).filter((e) => e.tradeDate === s.today && e.kind === 'skipped').length === 1, `DEMOH: the day log holds one skipped row on ${s.today}`)
@@ -171,6 +183,9 @@ export async function verifySplits(s: Shared, made: Made[]): Promise<void> {
     `DEMOI: the early take-profit is assumed, seen by the 05:00 pre-market candle: ${JSON.stringify(early?.seen)}`)
   check((row('DEMOI')?.state === 'backfilling' || row('DEMOI')?.state === 'ok') && row('DEMOI').count30m === 3, `DEMOI: the status route lists 3 candles, ${row('DEMOI')?.state}`)
   check(fills.filter((f) => f.side === 'sell').length === 1 && sale.dayPart === 'after-close' && sale.filledOn === s.P(1), `DEMOJ: the one sell is the take-profit of ${s.P(1)}, placed after the close: ${JSON.stringify(sale)}`)
+  check(dj.run.status === 'active' && dj.fixed?.cancelled?.cause === 'pause' && dj.sent === 'none' && dj.plan.blocked === 'cancelled',
+    `DEMOJ: the run is active again and ${s.today} stays cancelled by the pause: ${JSON.stringify(dj.fixed?.cancelled)}, sent ${dj.sent}, blocked ${dj.plan.blocked}`)
+  check(jDay?.cancelled === true && jNotices.filter((n) => n.text.startsWith(cancelHead)).length === 1, `DEMOJ: the cycle view marks ${s.today} cancelled and the cancel message is recorded once`)
   check(row('DEMOX')?.state === 'terms-changed' && row('DEMOX').hold?.factorPpm === 2_000_000, `DEMOX: terms-changed with the hold's figures: ${JSON.stringify(row('DEMOX')?.hold)}`)
   check(board.decisions.some((d: any) => d.kind === 'prices-changed' && d.ticker === 'DEMOX'), "DEMOX: the board's decisions hold prices-changed")
   check(row('DEMOY')?.state === 'failing' && row('DEMOY').why === 'request-failed', `DEMOY: failing, request-failed: ${row('DEMOY')?.state} ${row('DEMOY')?.why}`)

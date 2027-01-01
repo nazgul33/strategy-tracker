@@ -8,12 +8,12 @@
  * applies the migrations, seeds the runs on fake tickers DEMOA..DEMOJ over the trading days that end "today" (New York), verifies them through
  * the in-process HTTP app and prints a table. The database stays for a server to be started against it.
  *   A  take-profit and a buy on one day, assumed     B  three kinds of days, one flagged     C  the cycle looks finished (assumed sell-out)
- *   D  many unsettled days                           E  closed with a day to settle           F  assumes from a later day
+ *   D  many unsettled days, sent orders differ       E  closed with a day to settle           F  assumes from a later day
  *   G  screenshot fills waiting: one row of every label, made through the real intake (a fake vision endpoint answers the uploads, every
  *      upload sends a sample picture), and one kept screenshot with an edited, confirmed fill and a rejected one (Vision review page)
  *   H  blocked by a split the calendar lists for today (1 : 10), with a second entry five trading days ahead
  *   I  an early take-profit seen by a pre-market candle of today
- *   J  a take-profit filled after the close (seen by a post-market candle) and booked
+ *   J  a take-profit filled after the close (seen by a post-market candle) and booked; today's orders cancelled by a pause and a resume
  *   and the states: DEMOX held for changed prices, DEMOY failing, and a refused split calendar read (twelve keys, unanswered)
  *
  * Without `--at` the real clock is used and the script refuses after 16:00 New York and on a day the market is closed, because then the real
