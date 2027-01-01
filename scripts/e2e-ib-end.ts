@@ -111,6 +111,8 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   await checkOrders(k, D(13), k.texts().at(-1)!, linesOn(books2(), true))
   await checkVoidDay(k, D(12), books2().b)
   await k.settle(D(13))
+  k.clock(D(13), '17:10')
+  await checkVoidDay(k, D(12), books2().b)
   await checkSplitHolds(k, cycle2)
 
   // ---- 13. paused after the orders went out, resumed the same day ------------------------
