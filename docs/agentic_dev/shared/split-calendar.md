@@ -142,8 +142,8 @@ It answers `{ rows, announced }` (the rows of the answer and the entries told; t
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar), `docs/superpowers/specs/2026-12-06-ib-split-mornings-design.md`, `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decisions 9, 15, 17, 18)
 
 ## A read and a decision pause the runs
-Every read calls [`openSplitEvents`](split-pause.md#pausing) for all tickers, for all three strategies: an applied one right after applying and before the orders of the gone entries, a refused or failed one before its notices. So a listed split of the day pauses the runs it applies to, and a dropped entry closes their events as gone; the runs stay paused, and get no orders, until the owner resumes them. A dismissal and a restore on [the decision route](split-decisions.md#post-apisplit-calendariddecision) call it for the entry's ticker before they answer, a dismissal before the waiting orders are sent.
-- Code: `apps/server/src/pipeline/split-calendar.ts` (`readCalendar`), `apps/server/src/http/routes/split-calendar.ts` (`splitCalendarRouter`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`), `apps/server/src/http/pause-deps.ts` (`httpPauseDeps`)
+Every read calls [`openSplitEvents`](split-pause.md#pausing) for all tickers, for all three strategies: an applied one right after applying and before the orders of the gone entries, a refused or failed one before its notices. So a listed split of the day pauses the runs it applies to, and a dropped entry closes their events as gone; the runs stay paused, and get no orders, until the owner resumes them. [The decision route](split-decisions.md#post-apisplit-calendariddecision) calls it too, for a dismissal and a restore.
+- Code: `apps/server/src/pipeline/split-calendar.ts` (`readCalendar`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`)
 - Tests: `apps/server/test/split-calendar-pause.test.ts`
 
 ## The advance notice

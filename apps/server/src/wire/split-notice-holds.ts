@@ -2,6 +2,8 @@ import type { ISODate } from '@st/core'
 import { t, type Lang } from '@st/telegram/i18n'
 import type { SplitRecordedView } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
+import { cycleAssumes } from '../domain/ib/split-cycles-rule'
+import { differingRatio, splitAnswerOn } from '../domain/ib/splits'
 import type { NewPriceSplit, RunStatus } from '../domain/repo-types'
 import { answerFor, tradingDayOf } from '../domain/run-split-hold'
 import type { RunPauseCause } from '../domain/run-split-types'
@@ -16,9 +18,16 @@ export type SplitRunGroups = Required<Pick<SplitRecordedView, 'held' | 'paused' 
   ib: HoldRun[]
 }
 
+/** Whether the IB run answered the split day with a split of another ratio, on a cycle that the split touches. */
+async function ibAnswerDiffers(repos: SplitNoticeHoldRepos, runId: number, split: NewPriceSplit): Promise<boolean> {
+  const answer = splitAnswerOn(await repos.ibCorrectionRepo.listForRun(runId), split.effectiveOn)
+  return differingRatio(answer, split) !== null && cycleAssumes(await repos.ibCycleRepo.latest(runId), split.effectiveOn)
+}
+
 /**
  * The active and paused runs of the ticker by what the owner can do: a run with a split open waits for his answer (`held`), or for Resume when
- * it has no question (`paused`), as does a run that a split paused and nothing is open for. The other MR and VR runs answered with the recorded
+ * it has no question (`paused`), as does a run that a split paused and nothing is open for (an IB one with a differing answer is left in `ib`,
+ * to be told of that). The other MR and VR runs answered with the recorded
  * ratio and day (`answered`), or with another ratio or day, or "no split" (he is told to check it); an `auto` answer is named only when it
  * matches. A run that cannot be read is logged, and left out (an IB run: kept in `ib`). With no reads given, only `ib` is filled.
  */
@@ -46,7 +55,8 @@ export async function splitRunGroups(
       }
       const stopped = run.status === 'paused' && run.pauseCause === 'split'
       if (ib) {
-        if (stopped) out.paused.push(named)
+        // A differing answer is told before Resume: he must not resume on a ratio that the record contradicts.
+        if (stopped && !(await ibAnswerDiffers(repos, run.id, split))) out.paused.push(named)
         else out.ib.push(run)
         continue
       }

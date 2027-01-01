@@ -56,7 +56,7 @@ export function setup(o: Opts = {}) {
   const settings: Record<string, string> = o.calendar?.readAt === undefined ? {} : { [SPLIT_CALENDAR_READ_AT]: o.calendar.readAt }
   if (o.hold) settings[SPLIT_HOLD_FROM] = o.hold.from ?? '2026-11-20'
   if (o.hold?.pauseFrom) settings[SPLIT_PAUSE_FROM] = o.hold.pauseFrom
-  const holdRepos = o.hold === undefined ? {} : {
+  const holdRepos = {
     splitEventRepo: { listForRun: async (runId: number) => o.hold?.events?.[runId] ?? [] },
     priceSplitPendingRepo: { list: async () => [] }, priceHistoryRepo: { listForTicker: async () => [] }, ibRefPriceRepo: { get: async () => null },
     runSplitRepo: {
@@ -69,14 +69,15 @@ export function setup(o: Opts = {}) {
     },
   }
   const recorded = [...(o.recorded ?? []), ...(o.hold === undefined ? [] : [{ effectiveOn: SPLIT.effectiveOn, source: 'provider' as const, numerator: SPLIT.numerator, denominator: SPLIT.denominator }])]
-  const calendarRepos = o.calendar === undefined && o.hold === undefined ? {} : {
+  const calendarRepos = {
     splitCalendarRepo: { listForTicker: async (ticker: string) => { if (o.calendar?.failRead) throw new Error('db-down'); return cal.splitCalendarRepo.listForTicker(ticker) } },
     settingsRepo: { getAll: async () => ({ ...settings }) },
   }
+  const reads = o.hold !== undefined ? { ...calendarRepos, ...holdRepos } : o.calendar !== undefined ? calendarRepos : {}
   const notice = makeSplitNotice({
     now: () => new Date('2026-12-08T15:00:00Z'),
     repos: {
-      ...calendarRepos, ...holdRepos,
+      ...reads,
       runRepo: { list: list('mr') },
       vrRunRepo: { list: list('vr') },
       ibRunRepo: { list: list('ib') },

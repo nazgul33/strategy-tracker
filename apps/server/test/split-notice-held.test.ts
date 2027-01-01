@@ -1,6 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { HEAD, logged, setup, SPLIT, type Run } from './split-notice-fixture'
 import { ctxOf } from './recorded-ctx'
+import type { DayRepoSurface } from '../src/domain/repo-types'
+import type { SplitNoticeDeps } from '../src/wire/split-notice'
 
 // SPLIT is the provider's 2-for-1 of 2026-12-08; the clock reads 2026-12-08 at 10:00 New York.
 const mr = (id: number, name: string, extra: Partial<Run> = {}): Run => ({ id, name, ticker: 'TQQQ', status: 'active', createdAt: '2026-11-01 10:00:00', ...extra })
@@ -78,6 +80,34 @@ describe('makeSplitNotice: the paused runs of all three strategies', () => {
     })
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent[0]![1].split('\n')).toEqual([HEAD, HELD('#200001 Denied'), RESUME('#1 Old split')])
+  })
+
+  test('a paused IB run that answered with another ratio is told of it, not to resume; one whose cycle began after the split waits for Resume', async () => {
+    const answered = (ratioNum: number, ratioDen: number) => [{ id: 1, kind: 'split' as const, effectiveOn: '2026-12-08', ratioNum, ratioDen }]
+    const s = setup({
+      hold: { pauseFrom: '2026-11-20' }, cycles: { 200003: '2026-12-09' },
+      ib: [paused(200001, 'Other ratio'), paused(200002, 'Same ratio'), paused(200003, 'New cycle')],
+      corrections: { 200001: answered(3, 2), 200002: answered(2, 1), 200003: answered(3, 2) },
+    })
+    await s.notice(SPLIT, ctxOf(false))
+    expect(s.sent[0]![1].split('\n')).toEqual([
+      HEAD,
+      'IB runs answered with another ratio. Take the answer back and answer again, or fix shares and price: #200001 Other ratio (3-for-2).',
+      RESUME('#200002 Same ratio, #200003 New cycle'),
+    ])
+  })
+})
+
+describe('makeSplitNotice: its reads', () => {
+  test('the reads of an open split are given whole or not at all: the type checker refuses a set with one missing', () => {
+    const given = (repos: DayRepoSurface): SplitNoticeDeps['repos'][] => [
+      repos,
+      // @ts-expect-error one of the reads is missing
+      { ...repos, splitEventRepo: undefined },
+      // @ts-expect-error the calendar's two are missing while the others are given
+      { ...repos, splitCalendarRepo: undefined, settingsRepo: undefined },
+    ]
+    expect(given).toBeDefined()
   })
 })
 

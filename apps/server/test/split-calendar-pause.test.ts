@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { SPLIT_HOLD_FROM, SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
+import { SPLIT_CALENDAR_REFUSAL } from '../src/domain/split-calendar-refusal'
 import { addIbRun, seedCloses, seedRef } from './ib-day-fixture'
 import { json, loginAs, makeDeps } from './http-fakes'
 import { at, listed, setup, WED } from './split-calendar-fixture'
@@ -47,6 +48,17 @@ describe('the split calendar pauses the runs of a ticker', () => {
     const t = await world()
     t.script.answer = [listed('TQQQ', WED)]
     await t.run()
+    expect(await t.statuses()).toEqual([...PAUSED])
+    expect(await t.events()).toMatchObject(t.ids.map((runId) => ({ runId, effectiveOn: WED, found: 'due', closedAt: null })))
+  })
+
+  it.each(['refused', 'failed'] as const)('a %s read pauses the runs by the stored entry of today', async (result) => {
+    const t = await world()
+    t.cal.seed([{ ticker: 'TQQQ', effectiveOn: WED, announcedAt: 1 }])
+    if (result === 'failed') t.script.fail = true
+    // A stored refusal holding a key the answer lacks refuses it again.
+    else t.f.settings[SPLIT_CALENDAR_REFUSAL] = JSON.stringify({ token: 'abcdef012345', since: '2026-12-15T09:15:00.000Z', keys: ['ZZZ|2026-12-30'] })
+    expect(await t.run()).toBe(result)
     expect(await t.statuses()).toEqual([...PAUSED])
     expect(await t.events()).toMatchObject(t.ids.map((runId) => ({ runId, effectiveOn: WED, found: 'due', closedAt: null })))
   })
