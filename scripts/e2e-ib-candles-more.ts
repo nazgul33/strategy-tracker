@@ -1,21 +1,25 @@
 /**
  * The Infinite Buying candles step, days 5 to 8 (e2e-ib-candles.ts has the first four):
  *   day 5   a take-profit fill typed on a day whose take-profit is assumed early: the day says `booked`, the sale counts once, no second line
- *   day 6   a settle of the day before at 11:00 changes the plan, so the orders are sent again with another take-profit price: the first row's price,
- *           reached at 10:00, stays assumed; on day 7 a waiting screenshot row at that price is as expected, and its press is stored before the close
+ *   day 6   a settle of the day before at 11:00 changes the books: the orders sent stay, with one plain notice, and the stored take-profit, reached
+ *           at 10:00, stays assumed; on day 7 the orders are on the new books, a waiting screenshot row at that price is as expected, and its press
+ *           is stored before the close
  *   day 7   no candle is stored (the collector does not run): the take-profit is judged by the day's high, as before this change
  *   day 8   the owner settled the day with a typed buy, and the candles show the take-profit reached: the settled line, and no figure moves
  */
 import { formatUsd } from '../packages/core/src/money'
 import { t } from '../packages/telegram/src/i18n'
+import { ibOrdersBlocks } from '../apps/server/src/wire/ib-status'
 import { jsonOf } from './e2e-ctx'
 import { at, pendingOf, pressRow, readFill, upload } from './e2e-ib-capture-kit'
-import { CN, CN_NAME, S, dayOf, morningOf, netShares, nothing, px, proceeds, same, settledLine, startOf, toldLine, tpOf, tpRow, type CandlesKit, type TpOrder } from './e2e-ib-candles-kit'
+import { partsOf, sentOf } from './e2e-ib-assumed-kit'
+import { CN, S, afterBuys, checkOnBooks, dayOf, morningOf, netShares, nothing, px, proceeds, same, settledLine, startOf, toldLine, tpOf, tpRow, type Books, type CandlesKit, type TpOrder } from './e2e-ib-candles-kit'
+import { booksChanged, partsText } from './e2e-ib-day-kit'
 import { row } from './e2e-ib-kit'
 
 export async function checkCandlesMore(k: CandlesKit): Promise<void> {
   await typedTakeProfit(k)
-  const sold = await resendDuringTheDay(k)
+  const sold = await booksChangeDuringTheDay(k)
   await noCandles(k, sold)
   await settledDay(k)
 }
@@ -58,8 +62,8 @@ async function typedTakeProfit(k: CandlesKit): Promise<void> {
   c.ok(d3.books.shares === d2.books.shares + netShares(a), 'the books count the sale once, beside the buys at the close')
 }
 
-// ---- day 6: orders sent again during the day, with another take-profit price ---------------------------------------------------------------
-async function resendDuringTheDay(k: CandlesKit): Promise<{ price: bigint; shares: number }> {
+// ---- day 6: the books change during the day; the orders sent stay ------------------------------------------------------------------------
+async function booksChangeDuringTheDay(k: CandlesKit): Promise<{ price: bigint; shares: number; books: Books }> {
   const { c } = k
   const day = S(6)
   const id = k.state.id
@@ -73,23 +77,28 @@ async function resendDuringTheDay(k: CandlesKit): Promise<{ price: bigint; share
   // 11:00: day 5 is settled by hand with its buys at 9.50 instead of 9.00: the average rises and so does the take-profit price
   k.clock(day, '11:00')
   const buys = dayOf(d1, S(5)).rows.filter((r: any) => r.outcome === 'filled' && r.side === 'buy')
-  const webBefore = k.httpSent.length
+  const parts = await partsText(k, day)
+  const since = await k.mark()
   const edit = await k.send('PUT', `/ib/runs/${id}/assumed/${S(5)}`, { fills: buys.map((r: any) => ({ side: 'buy', shares: r.shares, price: '9.50', orderKind: r.kind })) })
   const body = await jsonOf(edit)
   const d2 = await k.detail()
   const second = tpOf(d2)
-  c.ok(edit.status === 201 && body.resent === true && second.price > first.price && second.shares === first.shares, `PUT /assumed/${S(5)} -> resent: the take-profit goes from ${px(first.price)} to ${px(second.price)}, same shares`)
-  const web = k.web(webBefore)
-  c.ok(web.length === 1 && web[0]!.includes(t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: day, cycle: 1 })) && web[0]!.includes('These replace the orders sent earlier today.')
-    && web[0]!.includes(row('sell', 'limit', 'take-profit', second.shares, second.price)) && !web[0]!.includes(row('sell', 'limit', 'take-profit', first.shares, first.price)),
-  'one message: the orders replace the earlier ones, with the new take-profit and not the old')
-  c.ok(web[0]!.split('\n')[2] === `Today's take-profit (${first.shares} @ ${px(first.price)}) is already assumed filled: the price was reached in the half hour from 10:00 New York (regular session). Place the take-profit below only if that order did not fill.`,
-    "the message's line right after the replace line says that the day's take-profit, the first row's, is already assumed filled, with its half hour")
-  c.ok(same(await k.sentRows(day), [{ kind: 'morning', tp: first.price }, { kind: 'resend', tp: second.price }]) && d2.sent === 'same', "the day's log has the morning row and one resend row, the orders stand as sent")
-  const stamps = (await k.repos.ibDayLogRepo.listForDate(id, day)).filter((r) => r.kind === 'morning' || r.kind === 'resend').map((r) => r.at)
-  c.ok(same(stamps, [Date.parse(`${day}T09:30:00Z`) / 1000, Date.parse(`${day}T16:00:00Z`) / 1000]), 'both writers of a sent row (the job at 04:30 and the HTTP route at 11:00) stamped it with the clock they planned with: the rows carry the story\'s clock, the moments the windows start from')
+  c.ok(edit.status === 201 && body.orders === 'differ' && second.price > first.price && second.shares === first.shares, `PUT /assumed/${S(5)} -> differ: the plan's take-profit goes from ${px(first.price)} to ${px(second.price)}, same shares`)
+  const notice = await since()
+  c.ok(same(notice.web, [booksChanged(k, day)]) && notice.msgs.length === 0 && notice.rows === 1, `one message, the plain notice, and no orders message: ${JSON.stringify(notice.web)}`)
+  c.ok((await partsText(k, day)) === parts && same((await sentOf(k, day)).find((o) => o.kind === 'take-profit'), first.order), `the stored parts are unchanged: the day's take-profit stays ${first.shares} sh at ${px(first.price)}`)
+  const [block] = await ibOrdersBlocks(k.repos, 'en', day, day)
+  const assumed = `Today's take-profit (${first.shares} @ ${px(first.price)}) is already assumed filled: the price was reached in the half hour from 10:00 New York (regular session). Place the take-profit below only if that order did not fill.`
+  c.ok(block!.split('\n').includes(assumed) && block!.includes(row('sell', 'limit', 'take-profit', first.shares, first.price)) && !block!.includes(row('sell', 'limit', 'take-profit', second.shares, second.price)),
+    "/orders lists the stored take-profit, not the plan's new one, and says that it is already assumed filled, with its half hour")
+  c.ok(same(await k.sentRows(day), [{ kind: 'morning', tp: first.price }]) && (await k.log()).filter((e) => e.tradeDate === day && e.kind === 'changed').length === 1 && d2.sent === 'differs',
+    "the day's log has the morning row and one changed row, no resend row, and the run page says the orders differ")
+  const stamps = (await k.repos.ibDayLogRepo.listForDate(id, day)).filter((r) => r.kind === 'morning' || r.kind === 'changed').map((r) => r.at)
+  const sentAt = Date.parse(`${day}T09:30:00Z`) / 1000
+  c.ok(same(stamps, [sentAt, Date.parse(`${day}T16:00:00Z`) / 1000]) && (await partsOf(k, day)).every((p) => p.fixedAt === sentAt),
+    "both writers (the job at 04:30 and the HTTP route at 11:00) stamped their rows with the clock they planned with: the rows and the parts carry the story's clock, the moments the windows start from")
   c.ok(same(d2.plan.early, [{ date: day, order: first.order, seen: { by: 'candle', at: startOf(day, '10:00'), session: 'regular' }, place: 'before-close', why: 'assumed' }]),
-    "the first row's price, reached at 10:00, stays assumed (its order, not the new one)")
+    "the stored take-profit, reached at 10:00, stays assumed (its order, not the new one)")
   c.ok(d2.books.shares === d1.books.shares && d2.pendingCount === d1.pendingCount - 1, 'the sale still fits and is counted once; day 5 is settled')
   c.ok((await k.collect(day, '11:03')).msgs.length === 0, 'the 11:03 run tells nothing: the line was told once for the day')
 
@@ -98,32 +107,33 @@ async function resendDuringTheDay(k: CandlesKit): Promise<{ price: bigint; share
   const a = dayOf(d3, day)
   const tps = a.rows.filter((r: any) => r.kind === 'take-profit')
   c.ok(tps.length === 1 && tps[0].price === first.order.price && tps[0].outcome === 'filled' && tps[0].place === 'before-close' && d3.pendingCount === 1,
-    "the assumed day has one take-profit: the first row's, assumed filled before the close")
-  return { price: first.price, shares: first.shares }
+    "the assumed day has one take-profit: the stored one, assumed filled before the close")
+  return { price: first.price, shares: first.shares, books: afterBuys(d2.books, a.rows) }
 }
 
 // ---- day 7: the waiting row is as expected; no candle of the day is stored -----------------------------------------------------------------------
-async function noCandles(k: CandlesKit, sold: { price: bigint; shares: number }): Promise<void> {
+async function noCandles(k: CandlesKit, sold: { price: bigint; shares: number; books: Books }): Promise<void> {
   const { c } = k
   const day = S(7)
   const id = k.state.id
   const morning = await k.pass(day, '04:30')
   c.ok(morning.counts.sent === 1 && morning.msgs.length === 1 && morning.msgs[0]!.includes(seenLine(sold, '10:00')), `the morning explains day 6 line by line, with the half hour of the take-profit: ${seenLine(sold, '10:00')}`)
+  await checkOnBooks(k, day, morning.msgs[0]!, sold.books)
 
-  // a screenshot row at the price of the first row
+  // a screenshot row at the price of day 6's take-profit
   const order = { side: 'sell', type: 'limit', kind: 'take-profit', price: sold.price, shares: sold.shares, remarks: [] } as unknown as TpOrder & { price: bigint }
   const read = { ...readFill(order as never, S(6), formatUsd(sold.price), sold.shares), ticker: CN, orderPrice: at(sold.price) }
   await upload(k, [read], 'ibcn-day-6')
   const [waiting] = await pendingOf(k)
   c.ok(waiting.label === 'as-expected' && waiting.order.kind === 'take-profit' && waiting.order.price === sold.price.toString() && waiting.order.outcome === 'filled' && waiting.dupPrice === null,
-    `the waiting row at the first row's price is as expected: ${waiting?.label}`)
+    `the waiting row at the price of the stored take-profit is as expected: ${waiting?.label}`)
   const before = await k.detail()
   const confirmSince = await k.mark()
   const known = new Set((await k.fills()).map((f) => f.id))
   const confirm = await pressRow(k, waiting.id)
   const confirmed = await jsonOf(confirm)
   const fill = (await k.fills()).find((f) => !known.has(f.id))
-  c.ok(confirm.status === 200 && confirmed.days[0].status === 'done' && confirmed.days[0].booked === 1 && confirmed.resent === false && nothing(await confirmSince()) && fill.source === 'capture' && fill.orderKind === 'take-profit' && fill.dayPart === 'before-close' && String(fill.orderPrice) === sold.price.toString(),
+  c.ok(confirm.status === 200 && confirmed.days[0].status === 'done' && confirmed.days[0].booked === 1 && confirmed.orders === null && nothing(await confirmSince()) && fill.source === 'capture' && fill.orderKind === 'take-profit' && fill.dayPart === 'before-close' && String(fill.orderPrice) === sold.price.toString(),
     'a press of the row: stored as a capture fill of the take-profit, before the close (the place of the order it answers), with its order price, and nothing is sent (the stand-in fill changes no order)')
   const after = await k.detail()
   c.ok(same(after.books, before.books) && after.pendingCount === before.pendingCount && after.waitingCount === 0, 'the take-profit stands as booked: no figure moves')

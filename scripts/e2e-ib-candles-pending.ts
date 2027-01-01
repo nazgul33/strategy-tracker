@@ -1,6 +1,6 @@
 /**
  * The Infinite Buying candles step, the end of day 13: "Edit and book" at 16:30, on the finished day whose close is not stored yet.
- * The take-profit of the day (the orders were sent again at 09:00) is reached in the 10:00 candle, told at 10:33 and counted early. At 16:30 the
+ * The take-profit of the day (the orders were sent again by "Resend" at 09:00) is reached in the 10:00 candle, told at 10:33 and counted early. At 16:30 the
  * run page lists that day as `closePendingDay`, its `book` naming every order of the day with what can be told without a close (the
  * take-profit filled by the candle, every other order uncertain); the owner books nothing filled; the early sale stops counting and the figures
  * are the ones before it; the evening close at 17:00 (with the late-bound daily hook of e2e-ctx.ts) sends nothing and moves nothing.
@@ -49,7 +49,7 @@ export async function checkClosePendingBook(k: CandlesKit): Promise<void> {
   const since = await k.mark()
   const put = await k.send('PUT', `/ib/runs/${id}/assumed/${day}`, { fills: [] })
   const body = await jsonOf(put)
-  c.ok(put.status === 201 && body.ids.length === 0 && body.resent === false && nothing(await since())
+  c.ok(put.status === 201 && body.ids.length === 0 && body.orders === null && nothing(await since())
     && same((await k.repos.ibSettledDayRepo.listForRun(id)).map((m) => `${m.tradeDate} ${m.how}`).slice(-1), [`${day} manual`]),
   `PUT /assumed/${day} { fills: [] } -> 201: the day is settled as manual, no fill is stored and nothing is sent`)
   const d3 = await k.detail()

@@ -2,7 +2,7 @@
  * Plumbing of the Infinite Buying candles step (e2e-ib-candles*.ts): a run of its own on ticker IBCN over thirteen trading days, the IB kit's fake
  * provider for the closes and pre-market prices, and the candle job over the candle story's fake chart endpoint (e2e-price-bars-kit.ts), run
  * for real: `runPriceBars` with the real collector, repositories and notifier, so that the steps after a collector run (the told line, the
- * orders sent again) run as the job calls them and their messages are recorded like every other message of the story.
+ * notice that the sent orders no longer match) run as the job calls them and their messages are recorded like every other message of the story.
  *
  * The story has one direct write, here: the rows of IBCN in `price_bars` and `price_bar_tickers` are deleted when the story ends (`cleanup`),
  * so that the candle story's empty status route holds. A sent row's moment (which the judgement of a day reads as the moment orders were sent)
@@ -11,7 +11,7 @@
  * The days are New York time in February and March (EST, UTC-5): the run lives on thirteen trading days from the one after the split calendar's.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
-import { ceilDiv, formatUsd, parseUsd } from '../packages/core/src/money'
+import { ceilDiv, formatUsd, parseUsd, roundDiv } from '../packages/core/src/money'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
@@ -19,8 +19,9 @@ import { runPriceBars } from '../apps/server/src/pipeline/price-bars'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { makePriceBarsDeps } from '../apps/server/src/wire/price-bars'
 import type { E2eCtx } from './e2e-ctx'
+import { orderLine, orderLinesIn, partsOf, sentOf } from './e2e-ib-assumed-kit'
 import { P } from './e2e-ib-capture-kit'
-import { makeIbKit } from './e2e-ib-kit'
+import { makeIbKit, type IbKit } from './e2e-ib-kit'
 import { iso, makeProvider, only, slotAt, type Pool, type Repos } from './e2e-price-bars-kit'
 
 export const CN = 'IBCN'
@@ -65,6 +66,36 @@ export function tpOf(detail: any): { order: TpOrder; price: bigint; shares: numb
   return { order, price: BigInt(order.price), shares: order.shares }
 }
 
+/** The shares held and their average, as the run page writes it. */
+export interface Books { shares: number; avg: string }
+
+/** `books` after the filled buys of an assumed day's rows, in their order (a sale leaves the average as it is). */
+export function afterBuys(books: Books, rows: any[]): Books {
+  let shares = BigInt(books.shares)
+  let avg = BigInt(books.avg)
+  for (const r of rows.filter((x) => x.outcome === 'filled' && x.side === 'buy')) {
+    avg = roundDiv(avg * shares + BigInt(r.fillPrice) * BigInt(r.shares), shares + BigInt(r.shares))
+    shares += BigInt(r.shares)
+  }
+  return { shares: Number(shares), avg: avg.toString() }
+}
+
+/** The take-profit on those books: 15 % over the average, rounded up to the cent, for what is left after the quarter. */
+export const takeProfitOn = (books: Books): { price: bigint; shares: number } =>
+  ({ price: ceilDiv(BigInt(books.avg) * 1_150_000n, 100_000_000n) * 100n, shares: books.shares - Math.floor(books.shares / 4) })
+
+/** The orders of `day` are fixed and sent on `books`: both parts, equal to the run page's plan, and the only order lines of `message`. */
+export async function checkOnBooks(k: IbKit, day: ISODate, message: string, books: Books): Promise<void> {
+  const parts = (await partsOf(k, day)).map((p) => p.part).sort().join()
+  const orders = await sentOf(k, day)
+  const plan = (await k.detail()).plan
+  const want = takeProfitOn(books)
+  const tp = orders.find((o) => o.kind === 'take-profit')
+  k.c.ok(parts === 'close,limit' && plan.shares === books.shares && plan.avg === books.avg && same(orders, plan.orders) && tp?.shares === want.shares && tp.price === want.price.toString()
+    && orderLinesIn(message).join('\n') === orders.map(orderLine).join('\n'),
+  `the orders of ${day} are fixed and sent on the new books (${books.shares} sh at ${px(BigInt(books.avg))}): take-profit ${want.shares} sh @ ${px(want.price)} (got ${orders.map(orderLine).join(' | ')})`)
+}
+
 /** What a step reads of the clock: the time of a candle's start as an ISO instant. */
 export const startOf = (date: ISODate, hhmm: string): string => iso(slotAt(date, hhmm))
 
@@ -78,8 +109,8 @@ export const netShares = (day: any): number => day.rows.filter((r: any) => r.out
 export const proceeds = (price: bigint, shares: number): number => Number((price * BigInt(shares)) / 100n)
 
 export async function makeCandlesKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[], repos: Repos, pool: Pool) {
-  // Every close is 9.00, so that the buy rows of a day (all above it) fill at the close and no sell does; the 04:30 request answers 9.10 on every
-  // morning of the story but the last two, whose steps say what the reference price is then. No daily high is stored but where a step sets one.
+  // Every close is 9.00, so that the buy rows of a day (all above it) fill at the close and no sell does; the provider's price of today is 9.10 on
+  // every morning of the story but days 11 and 12, whose steps say what the reference price is then. No daily high is stored but where a step sets one.
   const CLOSE: Record<string, string> = {}
   const PRE: Record<string, string> = {}
   for (let d = prevTradingDay(S(1)), n = 0; n <= 13; d = nextTradingDay(d), n++) CLOSE[d] = '9.00'

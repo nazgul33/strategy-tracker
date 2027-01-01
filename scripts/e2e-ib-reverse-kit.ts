@@ -10,8 +10,8 @@ import type { IbKit } from './e2e-ib-kit'
 export const RV = 'IBRV'
 export const RV_NAME = 'E2E IB reverse'
 export const days: ISODate[] = [nextTradingDay(S(13))]
-while (days.length < 5) days.push(nextTradingDay(days.at(-1)!))
-/** The n-th trading day of the story (1 to 5; day 5 is only a date a change is dated). */
+while (days.length < 6) days.push(nextTradingDay(days.at(-1)!))
+/** The n-th trading day of the story (1 to 6; day 6 is only a date a change is dated). */
 export const R = (n: number): ISODate => days[n - 1]!
 
 /** The whole proposed save: the run's settings and fee rate with the threshold given (null: empty), and what else the caller adds. */

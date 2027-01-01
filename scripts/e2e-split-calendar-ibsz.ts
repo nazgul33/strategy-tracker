@@ -32,7 +32,7 @@ export async function ibsz(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
     k.state.id = ((await jsonOf(created)) as { id: number }).id
     const id = k.state.id
     const runs = runList([{ id, name }])
-    const final = (text: string): boolean => !text.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.') && !text.includes('The earlier orders used the last close because no pre-market price was available; these use the pre-market price.')
+    const final = (text: string): boolean => !/provisional/i.test(text)
     const entryOf = async (day: string) => (await repos.splitCalendarRepo.listForTicker('IBSZ')).find((e) => e.effectiveOn === day)!
     const skipText = (day: string, num: number, den: number): string => [
       t('ib-skipped-split-expected', 'en', { name, ticker: 'IBSZ', date: day, ratio: t('ib-expected-ratio', 'en', { num, den }) }), t('ib-skipped-retry', 'en', { until: '15:00' }), t('ib-skipped-held', 'en'),
@@ -69,7 +69,7 @@ export async function ibsz(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
       `two messages, the orders of ${z2} and then the gone message that says they were sent: ${JSON.stringify(gone)}`)
     c.ok(k.normalLines(z2, true).every((line) => gone[0]!.includes(line)) && final(gone[0]!), "the orders message holds the day's rows and is final (the pre-market price)")
     const page2 = await k.detail()
-    c.ok(same(await dayRows(k, z2), ['resend', 'skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 0 && page2.sent === 'same' && page2.plan.provisional === false, 'the day has its skipped row and one resend row, no hold; the run page says the orders are sent and final')
+    c.ok(same(await dayRows(k, z2), ['morning', 'skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 0 && page2.sent === 'same' && page2.plan.provisional === false, 'the day has its skipped row and one morning row, no hold; the run page says the orders are sent and final')
 
     // ---- 4. the 20:15 read of day 2 lists a new entry: it is told, and nothing else is sent or written
     await k.evening(z2)
@@ -97,7 +97,7 @@ export async function ibsz(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
       `POST /split-calendar/:id/decision dismiss -> 200 { ok: true }: exactly one message, the orders of ${z3}: ${JSON.stringify(web.map((x) => x.slice(0, 60)))}`)
     c.ok(k.normalLines(z3, true).every((line) => web[0]!.includes(line)) && final(web[0]!), "the orders message holds the day's rows and is final (the pre-market price)")
     const page3 = await k.detail()
-    c.ok(same(await dayRows(k, z3), ['resend', 'skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 0 && page3.sent === 'same' && page3.plan.provisional === false, 'the day has its skipped row and one resend row, no hold, the orders stand as sent and final')
+    c.ok(same(await dayRows(k, z3), ['morning', 'skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 0 && page3.sent === 'same' && page3.plan.provisional === false, 'the day has its skipped row and one morning row, no hold, the orders stand as sent and final')
     const again = await k.send('POST', `/split-calendar/${entry.id}/decision`, { action: 'dismiss' })
     c.ok(again.status === 409 && (await jsonOf(again)).error === 'not-open' && k.httpSent.length === web0 + 1 && k.texts().length === texts2, 'a second dismissal -> 409 not-open and nothing is sent, by the route or by the job')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'closed' })).status === 200, 'the run of IBSZ is closed')
