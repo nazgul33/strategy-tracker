@@ -25,7 +25,7 @@ export const VR_CATALOG = {
   'vr-no-cycle': { en: 'No cycle yet', ko: '아직 사이클이 없습니다' },
   'vr-paused-line': { en: 'Paused.', ko: '일시정지 중입니다.' },
   'vr-waiting': { en: 'Fills waiting to be confirmed: {n}', ko: '확인을 기다리는 체결: {n}건' },
-  'vr-orders-held': { en: 'Held for a split: answer it on the run page before using these orders.', ko: '분할로 보류 중입니다. 이 주문을 쓰기 전에 런 페이지에서 분할에 답하세요.' },
+  'vr-orders-unchecked': { en: 'The split check of this run could not be read, so its orders are not shown. Send /orders again.', ko: '이 런의 분할 확인을 읽지 못해 주문을 표시하지 않습니다. /orders를 다시 보내세요.' },
   'vr-warn-data-error': {
     en: 'VR market data error — the last close for {ticker} is missing or out of date, so run #{id} was skipped this morning. It will be retried on the next morning run; orders already placed are not affected.',
     ko: 'VR 시세 데이터 오류 — {ticker}의 최근 종가가 없거나 오래되어 오늘 아침에는 런 #{id}을(를) 건너뛰었습니다. 다음 아침 실행에서 다시 시도하며, 이미 낸 주문에는 영향이 없습니다.',

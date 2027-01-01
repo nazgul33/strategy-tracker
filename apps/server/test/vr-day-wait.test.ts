@@ -101,7 +101,7 @@ describe('VR morning job: the bounded wait for screenshot reads in flight', () =
     await runMorningPipeline(w.deps)
     expect(s.slept).toEqual([])
     expect(w.f.vr.cycles).toHaveLength(1)
-    expect(w.sent.some((x) => x.includes('is held for the split'))).toBe(true)
+    expect(w.sent.some((x) => x.includes('VR cycle'))).toBe(false)
   })
 
   // A Telegram photo that names no run, answered and being read (claimed, image still held), parked an hour before NOW.

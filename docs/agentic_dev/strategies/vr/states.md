@@ -1,15 +1,15 @@
 # VR: States
 Scope: every state machine of a VR run: the run status, the morning step (the run's phase as the job sees it), a ladder rung, a waiting screenshot row and a VR screenshot, plus the day notices, a fill's identity and the enums the VR tables hold.
 Read with: [method.md](method.md), [books.md](books.md), [capture.md](capture.md), [api.md](api.md).
-Main code: `apps/server/src/db/schema-vr.ts`, `apps/server/src/db/schema.ts`, `apps/server/src/domain/vr/repo-types.ts`, `apps/server/src/pipeline/vr-day.ts`, `apps/server/src/domain/vr/runs.ts`, `apps/server/src/domain/vr/pending.ts`, `apps/server/src/domain/vr/capture.ts`
+Main code: `apps/server/src/db/schema-vr.ts`, `apps/server/src/db/schema.ts`, `apps/server/src/domain/vr/repo-types.ts`, `apps/server/src/pipeline/vr-day.ts`, `apps/server/src/pipeline/vr-day-decide.ts`, `apps/server/src/domain/vr/runs.ts`, `apps/server/src/domain/vr/pending.ts`, `apps/server/src/domain/vr/capture.ts`
 
 ## Run status
-The status is `strategy_runs.status` (`active`, `paused`, `closed`; `RunStatus`), shared by every strategy ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)). A run is created `active`; `PATCH /api/vr/runs/:id` moves it under the run lock along `RUN_TRANSITIONS`, and the write touches only a run that has a `vr_runs` row. From every status, any move the table does not list, the same status included, is 409 `invalid transition`.
+The status is `strategy_runs.status` (`active`, `paused`, `closed`; `RunStatus`), shared by every strategy ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)). A run is created `active`; `PATCH /api/vr/runs/:id` moves it along `RUN_TRANSITIONS`: to `paused` or `closed` under the run lock, the write touching only a run that has a `vr_runs` row, and to `active` through [the one way to resume](../../shared/runs-and-locks.md#the-one-way-to-resume). From every status, any move the table does not list, the same status included, is 409 `invalid transition`. [A split](../../shared/split-pause.md#pausing) pauses an active run by itself (`pauseCause` `split`), and only the owner resumes it.
 
 ```mermaid
 stateDiagram-v2
   [*] --> active: POST /api/vr/runs
-  active --> paused: PATCH status paused
+  active --> paused: PATCH status paused, or a split
   paused --> active: PATCH status active
   active --> closed: PATCH status closed
   paused --> closed: PATCH status closed
@@ -19,20 +19,23 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `active` | create | `createVrRun` |
 | `active` | `paused` or `closed` | `PATCH /api/vr/runs/:id` | `setVrStatus` |
-| `paused` | `active` or `closed` | `PATCH /api/vr/runs/:id` | `setVrStatus` |
+| `active` | `paused` | a split of the ticker | `openSplitEvents` |
+| `paused` | `active` | `PATCH /api/vr/runs/:id`: 409 `split-unanswered` with the split while one has a question | `resumeRun` |
+| `paused` | `closed` | `PATCH /api/vr/runs/:id` | `setVrStatus` |
 | `closed` | (none) | final: every move is 409 `invalid transition` | `RUN_TRANSITIONS` |
 
 What each status means for VR:
 - `active`: the morning job serves it; a screenshot handed in for the strategy `vr` can land on it (unless the run is on a broker account); `/status` lists it, and `/orders` does when it has a rung or a buy line.
-- `paused`: the morning job only asks it its split question or answers that itself (a run paused between the job's list and its lock is skipped too, and once active again it opens at most one cycle); it is no candidate for an un-pinned screenshot; `/status` lists it (marked) and `/orders` does not; the dashboard still values it.
-- `closed`: the morning job does not ask it anything, it is no candidate for an un-pinned screenshot, and `/status`, `/orders` and the dashboard leave it out; the run page's status and Settings buttons: [the run page](web.md#the-run-page), [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
+- `paused`: the morning job leaves it alone (a run paused between the job's list and its lock is skipped too, and once active again it opens at most one cycle); it is no candidate for an un-pinned screenshot; `/status` lists it (marked) and `/orders` does not; the dashboard still values it.
+- `closed`: the morning job does not serve it, it is no candidate for an un-pinned screenshot, and `/status`, `/orders` and the dashboard leave it out; the run page's status and Settings buttons: [the run page](web.md#the-run-page), [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
 - A pinned screenshot is taken in for an `active` or `paused` run without a broker account (a closed run answers `run-closed`, a broker account run `account-run`).
+- Closing a run with rungs still open sends [the close notice](telegram.md#closing-a-run).
 - Every status: fill, cash and settings writes are taken unless the run is closed ([writes take the run lock; a closed run refuses them](books.md#writes-take-the-run-lock-a-closed-run-refuses-them)).
-- Code: `apps/server/src/domain/run-transitions.ts` (`RUN_STATUSES_SERVER`, `RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/schema.ts` (`strategyRuns`)
-- Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
+- Code: `apps/server/src/domain/run-transitions.ts` (`RUN_STATUSES_SERVER`, `RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/wire/run-resume.ts` (`resumeRun`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/schema.ts` (`strategyRuns`)
+- Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/http-vr-split-pause.test.ts`, `apps/server/test/vr-split-state-rows.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
 
 ## The morning step
-A run's phase is not stored: the morning job reads it from the latest `vr_cycles` row, the books and the waiting rows, and answers one of `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close` or nothing (`Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`). A paused run is not stepped: the job only runs `holdStepOfPaused` on it (its split question, or its own answer). The order of the checks is [the morning job's decision](method.md#the-morning-jobs-decision).
+A run's phase is not stored: the morning job reads it from the latest `vr_cycles` row, the books and the waiting rows, and answers one of `vr-buy`, `vr-cycle`, `vr-held`, `needs-close`, `deleted-fills` or nothing (`Decision`, `Held`, `NEEDS_CLOSE`, `DELETED_FILLS`). A paused run is not stepped. The order of the checks is [the morning job's decision](method.md#the-morning-jobs-decision).
 
 ```mermaid
 stateDiagram-v2
@@ -60,13 +63,15 @@ stateDiagram-v2
 | In cycle, shares held | same | a morning before the due day: nothing (no message, nothing written), unless its cycle message was never recorded and a close is usable: it is sent again | `decide`, `cycleDue` |
 | In cycle, any | same, the next cycle | the due morning with a usable close and nothing waiting: roll (a cycle that opened with no share has no ladder until the next one) | `decide`, `nextScheduledStart` |
 | In cycle, no share | same | a morning before the due day: buy instruction, target the cycle's V | `decide` |
-| any phase | same | a split of the ticker holds the run before any book or cycle is read (checked before the close fetch and again after it, for a split the fetch recorded): `vr-split-held`, the held line is sent and no cycle or book is written (the step may store the split question and a notice, and a run that [qualifies](../../shared/run-split-holds-answer.md#the-answer) (a known ratio, no share before the split, no fill dated on or after its day, nothing unbooked) is answered by itself and goes on; [the VR step and the split hold](../../shared/run-split-holds-jobs.md#the-vr-step-and-the-split-hold)) | `decide`, `processVrRun`, `SplitHeld` |
+| any phase | same | a split of the ticker is [open for the run](../../shared/split-pause.md#the-split-that-stops-a-run): nothing is written or sent, asked under the lock after the close fetch | `decide` |
+| a step is due, or no share | same | he deleted fills today to answer a split and they are not booked again: `deleted-fills`, a message once a day, nothing written | `decide`, `stopForFills` |
+| in cycle, before the due day | same | a split stop kept the ladder back (`orders_wait`): [the ladder goes out again](method.md#a-split-stops-the-run-and-the-ladder-goes-out-again) | `processVrRun`, `sendWaitingLadder` |
 | any phase with something due | same | a waiting row, or an open Telegram photo not pinned to another run: `vr-held`, nothing written ([the hold](capture.md#waiting-fills-hold-the-next-cycle-step)) | `decide`, `processVrRun` |
 | any phase with something due | same | no usable close: `needs-close`, the data-error message, the run counts as failed | `decide`, `processVrRun` |
 | in cycle | same | the cycle started today: no second cycle on one day (nothing, unless its message was never recorded: it is sent again) | `decide` |
 | any | (changed by a write) | a fill or cash movement typed, edited or deleted, a waiting row booked, or a split answered | `addVrFill`, `confirmCheckedVr` |
 
-- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`, `processVrRun`, `processVrRuns`), `apps/server/src/pipeline/split-hold-step.ts` (`holdStepOfPaused`), `packages/strategies/src/value-rebalancing.ts` (`cycleDue`, `nextScheduledStart`)
+- Code: `apps/server/src/pipeline/vr-day-decide.ts` (`decide`, `Decision`, `Held`, `NEEDS_CLOSE`, `DELETED_FILLS`), `apps/server/src/pipeline/vr-day.ts` (`processVrRun`, `processVrRuns`, `sendWaitingLadder`), `apps/server/src/domain/today-fills.ts` (`stopForFills`), `packages/strategies/src/value-rebalancing.ts` (`cycleDue`, `nextScheduledStart`)
 - Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day-schedule.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`, `apps/server/test/vr-day-failures.test.ts`
 
 ## A ladder rung
@@ -159,7 +164,7 @@ stateDiagram-v2
 - Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/vr-pending.test.ts`, `apps/server/test/vr-set-aside.test.ts`, `apps/server/test/vr-capture-reads.test.ts`
 
 ## A day notice
-`vr_day_notices` marks a once-a-day message a run has sent, keyed (`run_id`, `day`, `kind`); `put` of a key that is there is ignored, `has` reads it and `drop` removes it (a claim whose notice recorded nothing). The kinds (`VrDayNoticeKind`) are `vr-held` (the held-day message), `vr-split-held` (the split-held message) and `vr-cycle` (the cycle message of the cycle that started on `day`). A cycle opened before migration `0048` has a `vr-cycle` row written by the migration, so that row does not say a message was sent. The buy instruction (`vr-buy`) has no notice: it re-sends each morning, as mean reversion's plan does. `vr_idempotency_keys` (`vrIdempotencyRepo`: `get` a run's key, `sweep` the keys stored before a cutoff, across runs) holds the keys of typed fills and cash movements (a key is case-sensitive: `idem_key` is `ascii_bin`, a collation the Drizzle schema does not carry, so a generated `MODIFY` of the column would drop it): route `fill` or `cash`, a 64-character hash of the body and the id the first request created.
+`vr_day_notices` marks a once-a-day message a run has sent, keyed (`run_id`, `day`, `kind`); `put` of a key that is there is ignored, `has` reads it and `drop` removes it (a claim whose notice recorded nothing). The kinds (`VrDayNoticeKind`) are `vr-held` (the held-day message, also the one for deleted fills), `vr-split-held` (in the type and in stored rows; the VR step writes none) and `vr-cycle` (the cycle message of the cycle that started on `day`). A cycle opened before migration `0048` has a `vr-cycle` row written by the migration, so that row does not say a message was sent. The buy instruction (`vr-buy`) has no notice: it re-sends each morning, as mean reversion's plan does. `vr_idempotency_keys` (`vrIdempotencyRepo`: `get` a run's key, `sweep` the keys stored before a cutoff, across runs) holds the keys of typed fills and cash movements (a key is case-sensitive: `idem_key` is `ascii_bin`, a collation the Drizzle schema does not carry, so a generated `MODIFY` of the column would drop it): route `fill` or `cash`, a 64-character hash of the body and the id the first request created.
 - Code: `apps/server/src/db/schema-vr.ts` (`vrDayNotices`, `vrIdempotencyKeys`), `apps/server/src/db/repos-vr-notices.ts` (`getVrNoticeRepos`), `apps/server/src/domain/vr/repo-types.ts` (`VrDayNoticeKind`, `VrDayNoticeRepo`, `VrIdempotencyRepo`)
 - Tests: `apps/server/test/db-vr.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (ruling 9, R8)
@@ -186,7 +191,7 @@ stateDiagram-v2
 | `vr_idempotency_keys.route` | `fill`, `cash` | a VARCHAR typed `'fill' \| 'cash'` |
 | `VrCaptureOutcome` | `duplicate`, or `{ waiting, dropped, possibleDuplicates, droppedFills?, setAside? }` | what an intake did |
 | `VrExisting.kind` | `booked`, `waiting`, `rejected` | the matcher's entries, tried in that order |
-| the morning outcome | `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close`, none | [the morning step](#the-morning-step) |
+| the morning outcome | `vr-buy`, `vr-cycle`, `vr-held`, `needs-close`, `deleted-fills`, none | [the morning step](#the-morning-step) |
 
 - Code: `apps/server/src/db/schema-vr.ts` (`vrRuns`, `vrCycles`, `vrFills`, `vrCashMoves`, `vrPendingFills`), `packages/strategies/src/value-rebalancing.ts` (`VrFormula`, `VrCashKind`), `apps/server/src/domain/vr/capture.ts` (`VrCaptureOutcome`), `apps/server/src/domain/vr/capture-match.ts` (`VrExisting`)
 - Tests: `apps/server/test/db-vr.test.ts`
