@@ -1027,7 +1027,7 @@ reads them yet. Nothing is fetched at start-up: the first scheduled run of a tra
     are filled in a run). What comes back is only what the provider still serves, so 30-minute candles
     older than 60 trading days are lost. Until the candles are fetched again, Infinite Buying
     judges the open days of that ticker by the day's high; no orders are sent again (a run whose
-    orders then no longer match is told, whatever the dialog says about sending them again).
+    orders then no longer match is told).
     (The next run fetches them: within half an hour during a trading
     day's runs; a run before 08:00 New York brings only the last 5 days, and the rest follows from
     08:00.) Use it when the provider never reports the split. If the

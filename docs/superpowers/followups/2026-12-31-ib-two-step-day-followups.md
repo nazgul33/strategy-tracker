@@ -41,7 +41,6 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - The day-price writers read, then write, with no lock: two racing writers can miss a change report, and a restart loses the queued after-closes steps: `apps/server/src/wire/ib-after-closes.ts`.
 
 ## Follow-ups
-- The "Start again" dialog still says orders that change "are sent again", which no path does (`settings.bars.restartBody`, both languages; a code change): `apps/web/src/i18n/en.json`.
 - The price-of-today tests have no negative, non-numeric or empty-answer close, and do not pin the inclusive edges 04:00 and 15:59: `packages/market-data/test/price-of-today.test.ts`.
 - `candlePriceOfToday`'s second `session === 'post'` test is unreachable and only narrows the type: `apps/server/src/domain/ib/reference-price.ts`.
 - The comment of `splitSuspected` still says "as soon as a pre-market price is stored": `apps/server/src/domain/ib/split-check.ts`.
