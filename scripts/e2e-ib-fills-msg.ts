@@ -94,8 +94,3 @@ export function ordersMessage(o: MessageSpec): string {
   ].join('\n')
 }
 
-/** The same message with the line that says it replaces the earlier orders put right after its head (what the morning's message becomes when resent). */
-export function asReplacement(text: string): string {
-  const [first, ...rest] = text.split('\n')
-  return [first, 'These replace the orders sent earlier today.', ...rest].join('\n')
-}

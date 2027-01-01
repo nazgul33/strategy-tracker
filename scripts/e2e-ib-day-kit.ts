@@ -12,6 +12,12 @@ export const partsText = async (k: IbKit, day: ISODate): Promise<string> => JSON
 
 export const markOf = (k: IbKit, day: ISODate) => k.repos.ibDayCancelRepo.get(k.state.id, day)
 
+/** The kinds of the day's log rows, sorted by name. */
+export const kindsOf = async (k: IbKit, day: ISODate): Promise<string> => (await k.log()).filter((e) => e.tradeDate === day).map((e) => e.kind).sort().join()
+
+/** Orders as the message words them, one line each: what two lists of orders are compared by. */
+export const linesText = (orders: readonly OrderWire[]): string => orders.map(orderLine).join('\n')
+
 /** The plain notice of the day: the orders sent no longer match the books. */
 export const booksChanged = (k: IbKit, day: ISODate): string => t('ib-books-changed', 'en', { name: k.name, ticker: k.ticker, date: day })
 

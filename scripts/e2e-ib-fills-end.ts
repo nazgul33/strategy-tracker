@@ -2,8 +2,9 @@
 import { formatUsd } from '../packages/core/src/money'
 import type { IbCycleParams } from '../packages/strategies/src/infinite-buying'
 import { jsonOf } from './e2e-ctx'
-import { filledKinds, logOf, morning, usd } from './e2e-ib-assumed-kit'
+import { filledKinds, logOf, morning, sentOf, usd } from './e2e-ib-assumed-kit'
 import { call, fillsOf, marksOf } from './e2e-ib-capture-kit'
+import { linesText } from './e2e-ib-day-kit'
 import { cycle1, eve, F, heldOf, lf, mark, NOTHING, reserveOf, wireFill } from './e2e-ib-fills-kit'
 import { dayBlock, firstBuyOrders, normalOrders, ordersMessage } from './e2e-ib-fills-msg'
 import { SPLITS, VOLATILITY_PPM, type IbKit } from './e2e-ib-kit'
@@ -23,35 +24,38 @@ async function sellOutBooksDays(k: IbKit): Promise<IbCycleParams> {
   const ledger = k.ledger.fills
   const close = usd('38.00')
   await eve(k, F(4))
-  // Day 3's orders were planned on the fills before it; day 4's on those before it, the sale the owner booked for day 3 included.
+  // Day 3's orders were planned on the fills before it; day 4's on those before it too, but not on the sale the owner booked for day 3 during
+  // day 4: a day's orders are stored once, and they are what is judged.
   const plan3 = normalOrders(cycle1, ledger.filter((f) => f.filledOn < F(3)), F(3))
-  const plan4 = normalOrders(cycle1, ledger, F(4))
-  const [main4, average4, , , tp4] = plan4 as [typeof plan4[0], typeof plan4[0], typeof plan4[0], typeof plan4[0], typeof plan4[0]]
-  c.ok(tp4.kind === 'take-profit' && main4.shares === 1 && average4.shares === 1 && plan4.length === 5, `day 4's orders: ${plan4.map((o) => `${o.kind} ${o.shares}`).join(', ')}`)
-  // The high 50.00 of day 4 reaches the take-profit (a sell before the close) and the close 38.00 fills the main row and the average row.
+  const plan4 = normalOrders(cycle1, ledger.filter((f) => f.side !== 'sell'), F(4))
+  const [main4, average4, ladder4, , tp4] = plan4 as [typeof plan4[0], typeof plan4[0], typeof plan4[0], typeof plan4[0], typeof plan4[0]]
+  c.ok(tp4.kind === 'take-profit' && main4.shares === 1 && average4.shares === 1 && plan4.length === 5 && linesText(await sentOf(k, F(4))) === linesText(plan4), `day 4's orders: ${plan4.map((o) => `${o.kind} ${o.shares}`).join(', ')}`)
+  // The high 50.00 of day 4 reaches the take-profit (a sell before the close) and the close 33.00 fills the main, average and ladder rows.
   lf(k, 'sell', tp4.shares, formatUsd(BigInt(tp4.price!)), F(4), 'before-close')
-  lf(k, 'buy', main4.shares, '38.00', F(4))
-  lf(k, 'buy', average4.shares, '38.00', F(4))
+  lf(k, 'buy', main4.shares, '33.00', F(4))
+  lf(k, 'buy', average4.shares, '33.00', F(4))
+  lf(k, 'buy', ladder4.shares, '33.00', F(4))
   const day5 = await morning(k, F(5))
   k.clock(F(5), '10:00')
   const block3 = dayBlock(F(3), '38.00', plan3, { main: close, average: close, 'take-profit': 'booked' })
-  const block4 = dayBlock(F(4), '38.00', plan4, { main: close, average: close, 'take-profit': BigInt(tp4.price!) })
+  const close4 = usd('33.00')
+  const block4 = dayBlock(F(4), '33.00', plan4, { main: close4, average: close4, ladder: close4, 'take-profit': BigInt(tp4.price!) })
   c.ok(day5.counts.sent === 1 && same(day5.msgs, [ordersMessage({
-    date: F(5), cycle: 1, params: cycle1, fills: ledger, last: '$38.00', ref: '$38.00', blocks: [block3, block4], orders: normalOrders(cycle1, ledger, F(5)),
-  })]), 'day 5: one message, whole: day 3 (its take-profit booked by the owner) and day 4 (its take-profit filled at 45.08) explained as assumed')
+    date: F(5), cycle: 1, params: cycle1, fills: ledger, last: '$33.00', ref: '$33.00', blocks: [block3, block4], orders: normalOrders(cycle1, ledger, F(5)),
+  })]), 'day 5: one message, whole: day 3 (its take-profit booked by the owner) and day 4 (its take-profit filled at 45.24) explained as assumed')
 
   // The fills these two days book, from the story's own tables: a take-profit reached in the day comes before the buys at the close.
-  const buy = (o: typeof main4) => ({ side: 'buy', kind: o.kind, shares: o.shares, price: close.toString() })
+  const buy = (o: typeof main4, price = close) => ({ side: 'buy', kind: o.kind, shares: o.shares, price: price.toString() })
   const book = [
     { date: F(3), fills: [buy(plan3[0]!), buy(plan3[1]!)] },
-    { date: F(4), fills: [{ side: 'sell', kind: 'take-profit', shares: tp4.shares, price: tp4.price }, buy(main4), buy(average4)] },
+    { date: F(4), fills: [{ side: 'sell', kind: 'take-profit', shares: tp4.shares, price: tp4.price }, buy(main4, close4), buy(average4, close4), buy(ladder4, close4)] },
   ]
   const detail = await k.detail()
   const shares = heldOf(ledger)
   const booked = heldOf(((await fillsOf(k)) as any[]).map((f) => ({ ...f, price: 0n })))
-  c.ok(filledKinds(detail.plan.assumedDays.find((d: any) => d.date === F(3))).join() === 'main,average' && filledKinds(detail.plan.assumedDays.find((d: any) => d.date === F(4))).join() === 'main,average,take-profit'
+  c.ok(filledKinds(detail.plan.assumedDays.find((d: any) => d.date === F(3))).join() === 'main,average' && filledKinds(detail.plan.assumedDays.find((d: any) => d.date === F(4))).join() === 'main,average,ladder,take-profit'
     && detail.pendingCount === 2 && detail.books.shares === shares && booked === shares && shares > 0,
-  `days 3 and 4 are open assumed days (day 3 two buys; day 4 a take-profit sell before the close and two buys at it) whose fills net to nothing: the books count ${shares} sh, the booked ones ${booked}`)
+  `days 3 and 4 are open assumed days (day 3 two buys; day 4 a take-profit sell before the close and three buys at it) whose fills net to nothing: the books count ${shares} sh, the booked ones ${booked}`)
 
   const sale = { side: 'sell', shares, price: '44.00', filledOn: F(5) }
   const fillsBefore = (await fillsOf(k)).length
@@ -136,8 +140,8 @@ async function flaggedBlocksEnd(k: IbKit, cycle2: IbCycleParams): Promise<void> 
   `a typed sell-out of the 1 sh dated ${F(8)} -> 422 ib-cycle-end-blocked, asked to accept or not (not 409 ib-cycle-ends): day 7 is flagged and cannot be booked as assumed; nothing is written or sent`)
 
   const settled = await call(k, 'PUT', `/assumed/${F(7)}`, { fills: [] })
-  c.ok(settled.status === 201 && same(await jsonOf(settled), { ids: [], resent: false, delivered: false }) && (await marksOf(k)).some((m) => m === `${F(7)} manual`) && !(await k.detail()).plan.assumedDays.some((d: any) => d.date === F(7))
-    && same(sentBlocked(), NOTHING), '"Edit and book" for day 7 with no fills -> 201 with resent false, nothing sent: the day is settled by hand')
+  c.ok(settled.status === 201 && same(await jsonOf(settled), { ids: [], orders: null }) && (await marksOf(k)).some((m) => m === `${F(7)} manual`) && !(await k.detail()).plan.assumedDays.some((d: any) => d.date === F(7))
+    && same(sentBlocked(), NOTHING), '"Edit and book" for day 7 with no fills -> 201 with orders null, nothing sent: the day is settled by hand')
   const asked = await call(k, 'POST', '/fills', sale)
   const askedBody = await jsonOf(asked)
   c.ok(asked.status === 409 && TOKEN.test(askedBody.token) && same(askedBody, { error: 'ib-cycle-ends', endsOn: F(9), seq: 2, book: [], token: askedBody.token, leaves: [] }) && (await fillsOf(k)).length === fillsBefore && same(sentBlocked(), NOTHING),
