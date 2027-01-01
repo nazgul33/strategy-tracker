@@ -8,7 +8,7 @@ import { orderLine, orderLinesIn, partsOf, sentOf, type OrderWire } from './e2e-
 import type { IbKit } from './e2e-ib-kit'
 
 /** Every stored part of the day, whole (orders, state, price, `fixedAt`), as one text. */
-export const partsText = async (k: IbKit, day: ISODate): Promise<string> => JSON.stringify(await partsOf(k, day), (_key, v) => (typeof v === 'bigint' ? v.toString() : v))
+export const partsText = async (k: Pick<IbKit, 'repos' | 'state'>, day: ISODate): Promise<string> => JSON.stringify(await partsOf(k, day), (_key, v) => (typeof v === 'bigint' ? v.toString() : v))
 
 export const markOf = (k: IbKit, day: ISODate) => k.repos.ibDayCancelRepo.get(k.state.id, day)
 
@@ -19,7 +19,7 @@ export const kindsOf = async (k: IbKit, day: ISODate): Promise<string> => (await
 export const linesText = (orders: readonly OrderWire[]): string => orders.map(orderLine).join('\n')
 
 /** The plain notice of the day: the orders sent no longer match the books. */
-export const booksChanged = (k: IbKit, day: ISODate): string => t('ib-books-changed', 'en', { name: k.name, ticker: k.ticker, date: day })
+export const booksChanged = (k: Pick<IbKit, 'name' | 'ticker'>, day: ISODate): string => t('ib-books-changed', 'en', { name: k.name, ticker: k.ticker, date: day })
 
 /** The cancel message of the day, listing `orders` (the ones sent). */
 export function cancelText(k: IbKit, day: ISODate, orders: readonly OrderWire[], by: { cause: 'split'; splitOn: ISODate } | { cause: 'pause' }): string {

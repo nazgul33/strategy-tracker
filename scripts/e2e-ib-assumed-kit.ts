@@ -149,7 +149,7 @@ export function pressButton(k: IbKit) {
 // ---- reading the run ------------------------------------------------------------------------------------------------------------------
 export type Ledger = ReturnType<typeof fill>[]
 /** The day's stored parts, whole. */
-export const partsOf = (k: IbKit, day: string) => k.repos.ibDayPlanRepo.full(k.state.id, day)
+export const partsOf = (k: Pick<IbKit, 'repos' | 'state'>, day: string) => k.repos.ibDayPlanRepo.full(k.state.id, day)
 /** The orders fixed for `day`: the union of its stored parts, the close orders and then the limit take-profit; none with no part. */
 export async function sentOf(k: IbKit, day: string): Promise<OrderWire[]> {
   const parts = await partsOf(k, day)
