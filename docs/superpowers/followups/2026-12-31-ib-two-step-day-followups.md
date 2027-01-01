@@ -39,6 +39,9 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - A swept or timed-out `none` row may have reached the owner, who then gets the message twice; after the cutoff an undelivered day is sent again only by "Resend": `apps/server/src/domain/ib/delivery.ts`.
 - The `split-fraction` mark is read, sent and put in separate steps, so two concurrent senders can both send: `apps/server/src/wire/ib-split-fraction.ts`.
 - The day-price writers read, then write, with no lock: two racing writers can miss a change report, and a restart loses the queued after-closes steps: `apps/server/src/wire/ib-after-closes.ts`.
+- The day hold is lifted after the fix transaction, so a process kill between the two leaves a fixed day held: a later pass or "Resend" lifts it, after the day's last pass only "Resend" (the reverse replay skips a held day): `apps/server/src/domain/ib/fix-day.ts`.
+- The closed-market message is not repeated when its send fails (the once-a-day claim is used up before the send); the run page still offers the button: `apps/server/src/pipeline/ib-market-closed.ts`.
+- A write made while the day's first orders message is still undelivered raises the plain notice at once, and the pass that then delivers the orders adds no remark: `apps/server/src/wire/ib-after-write.ts`. Holding the notice back on `dayDelivery(...).retry` alone would also silence it after the day's last pass, and while a split is pending or expected, when nothing delivers the orders.
 
 ## Follow-ups
 - The price-of-today tests have no negative, non-numeric or empty-answer close, and do not pin the inclusive edges 04:00 and 15:59: `packages/market-data/test/price-of-today.test.ts`.
@@ -51,7 +54,13 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - A jump found after a split already cancelled the day tells the owner to cancel a second time: `apps/server/src/wire/ib-day-cancel.ts`.
 - A suspect day that the latest cycle does not assume still turns off the passes' jump check (skip it only when the cycle assumes one of the days): `apps/server/src/wire/ib-due-cancels.ts`.
 - A split fixed on and then entered within one second is missed if its cancel also fails: `apps/server/src/wire/ib-due-cancels.ts`.
-- `ibDayCancelRepo.put` has no app caller, only tests: `apps/server/src/domain/ib/repo-types-plan.ts`.
+- `markCancelled` (`apps/server/src/domain/ib/cancel-day.ts`) and `ibDayCancelRepo.put` are called only by tests: `apps/server/src/domain/ib/repo-types-plan.ts`.
+- The Close dialog does not say that the orders still stand at the broker (`ib.closeAssumes`; with planner's call 35): `apps/web/src/components/ib/IbStatusConfirmModal.tsx`.
+- `ib.settingsSavedDiffer` blames the settings also when an earlier booking caused the difference, and omits that the fee rate applies at once, while `ib.ordersDiffer` and `ib-books-changed` say "books" after a settings save: `apps/web/src/i18n/en.json`.
+- `ib.marketOpen.noOrders` points to a Telegram message that a second press does not send, and `ib.marketOpen.sent` shows for a day fixed with no orders: `apps/web/src/components/ib/IbOrdersPanel.tsx`.
+- `/status` does not mention a day cancelled before a same-day resume, and `/orders` never says that a day differs: `apps/server/src/wire/ib-status.ts`.
+- `ib.blocked.unsettledClose` on a fixed day says the next cycle's orders go out once the day is settled; they come the next trading morning: `apps/web/src/i18n/en.json`.
+- The split hold and cancel texts are not chunked: at the 30-row ladder maximum, with a 128-character name and a remark on every line, they stay near 3,300 characters, under Telegram's 4,096; a higher row limit needs chunking: `packages/telegram/src/ib-day.ts`.
 - A pause that cancels nothing is still two writes (the owner's hold, then the status): `apps/server/src/domain/ib/runs.ts`.
 - The `split-pending` and `split-expected` skip heads say the orders "go out by themselves" without naming the day's close: `packages/telegram/src/i18n-ib.ts`.
 - `checkOnBooks`, `takeProfitOn` and `afterBuys` repeat `checkOrders`, `tpOf` and the average loop: `scripts/e2e-ib-candles-kit.ts`.
@@ -86,4 +95,5 @@ Open from the build:
 ## Deploy
 - Before the deploy, look (read-only) at production's `ib_day_logs` rows of kinds `morning` and `resend` per trade date (a day with two differing sends keeps only the newest one's orders after the backfill) and at `ib_settled_days` for the one closed run: production has only two IB days, of one closed run.
 - Make the first start outside 04:30 to the close (New York) of a trading day.
+- If the backfill's first query fails, every run sent that morning is exposed to a second send, not one; the rule above and the log check below stand: `apps/server/src/domain/ib/plan-backfill.ts`.
 - Then check the log for `[main] ib day plans: {n} parts written` and for no `[main] ib day plan not written: run {id}, {date}: …` or `[main] IB day plan backfill failed (continuing): …` line: [migration 0061](../../agentic_dev/shared/migrations.md).
