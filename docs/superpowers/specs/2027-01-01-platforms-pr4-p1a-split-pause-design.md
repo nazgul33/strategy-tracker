@@ -102,7 +102,7 @@ Verified at head.
   record that explains a suspicion releases the run by itself (`releaseExplainedHolds`).
 - **The jump test is IB's alone.** `splitBand` (`packages/strategies/src/ib/math.ts`) holds the tolerance. `splitJumpOf` compares the last
   close with the day's stored price, per IB run, and only for a run with shares. That price is the first price of today that was found
-  (`storeReference` in `apps/server/src/domain/ib/reference-price.ts`), one row per ticker and day in `ib_ref_prices`. MR and VR never ask
+  (`storeReference` in `apps/server/src/domain/ib/reference-price.ts`), one row per ticker and day in `ib_reference_prices`. MR and VR never ask
   for a price of today.
 - **MR and VR** stay `active`. `loadSplitHold` (`apps/server/src/domain/run-split-hold.ts`) works out on each read whether a recorded or due
   split has no answer. Pending splits and jumps are not in it. A pending split stops a plan only because `fetchCloseOutcome`
@@ -269,7 +269,7 @@ and `cancelDueDays` call `testJumpNow`, never `lookForJumps`. Once the day's pri
 with no price yet is asked again by the next pass. On a day that the outside calendar calls closed it is not run.
 
 **The day's price is stored once.** A fall later in the day is seen the next morning, by comparison 2. IB's plan uses the same stored price,
-as it does today. `ib_ref_prices` keeps its name although it is shared now: over 40 test files name it. `AGENTS.md` lists it as shared.
+as it does today. `ib_reference_prices` keeps its name although it is shared now: over 40 test files name it. `AGENTS.md` lists it as shared.
 
 **Closed for this run** means one of these:
 - The event row is closed by `resumed`.
