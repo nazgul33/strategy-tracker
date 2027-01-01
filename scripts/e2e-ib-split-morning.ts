@@ -1,7 +1,7 @@
 /**
  * A split on its own morning, the last Infinite Buying step of the operator e2e (G2): one run on a ticker of its own (IBSM: 20 splits, pool 2000.00,
  * cost 0) over three trading days after the fills step's last, through the real HTTP app and the real 04:30 job family. The closes: 10.00 the day
- * before day 1 and on day 1, 5.00 on day 2; the pre-market prices: 10.00 on day 1, none at 04:30 on day 2 (5.02 from 05:00) and 4.00 on day 3.
+ * before day 1 and on day 1, 5.00 on day 2, 4.00 on day 3; the pre-market prices: 10.00 on day 1, none at 04:30 on day 2 (5.02 from 05:00) and 4.00 on day 3.
  *   day 1      the first buy is sent on the pre-market price; 100 shares are typed at 10.00
  *   day 2      04:30: no price, so no orders (the day is skipped `no-price` and held); 05:00: the pre-market price 5.02 against the last close 10.00
  *              holds the run (hold trigger `premarket`), one message with no cancel line, nothing being out; the owner answers "no split" (dated
@@ -50,7 +50,7 @@ const head = (date: ISODate): string => t('ib-orders-head', 'en', { name: SM_NAM
 
 /**
  * The story's clock: New York wall time `hhmm` on `day`. The days of this story fall in daylight time (EDT, UTC-4), where the IB kit's own clock
- * is fixed to EST (UTC-5), so that its "04:30" would read 05:30 New York in the hold message's cancel line.
+ * is fixed to EST (UTC-5) and would run each step an hour later than the New York time the story names.
  */
 function clock(http: HttpDeps, day: ISODate, hhmm: string): void {
   const [h, m] = hhmm.split(':').map(Number)

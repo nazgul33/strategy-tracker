@@ -59,11 +59,11 @@ function clock(http: HttpDeps, day: ISODate, hhmm: string): void {
   http.today = () => day
 }
 
-/** The 04:30 job family at `hhmm` of `day`: its counts and the new messages about the ticker. */
-async function morning(k: IbKit, http: HttpDeps, day: ISODate, hhmm = '04:30') {
+/** The 04:30 job family at `hhmm` of `day` (`retry` from 07:00, as the cron table runs it): its counts and the new messages about the ticker. */
+async function morning(k: IbKit, http: HttpDeps, day: ISODate, hhmm = '04:30', kind: 'early' | 'retry' = 'early') {
   clock(http, day, hhmm)
   const before = k.texts().length
-  const counts: any = await runIbMorning({ ...k.deps(day), now: () => http.now!() }, { kind: 'early' })
+  const counts: any = await runIbMorning({ ...k.deps(day), now: () => http.now!() }, { kind })
   return { counts, msgs: k.texts().slice(before) }
 }
 
@@ -222,11 +222,11 @@ async function pauseDay(k: IbKit, http: HttpDeps): Promise<void> {
   clock(http, day, '11:30')
   const resuming = sentSince(k)
   const resumed = await k.send('PATCH', runs, { status: 'active' })
-  const pass = await morning(k, http, day, '12:00')
+  const pass = await morning(k, http, day, '12:00', 'retry')
   const detail = await k.detail()
-  c.ok(resumed.status === 200 && pass.counts.sent === 0 && pass.counts.failed === 0 && same(resuming(), NOTHING) && detail.run.status === 'active' && detail.plan.blocked === 'cancelled'
+  c.ok(resumed.status === 200 && pass.counts === 'idle' && same(resuming(), NOTHING) && detail.run.status === 'active' && detail.plan.blocked === 'cancelled'
     && detail.plan.orders.length === 0 && detail.sent === 'none' && (await partsText(k, day)) === parts && (await kindsOf(k, day)) === 'cancelled,morning',
-  `resumed at 11:30: no orders, by the resume or by a pass; the plan is blocked cancelled: ${JSON.stringify(pass.counts)}`)
+  `resumed at 11:30: no orders, by the resume or by the 12:00 retry pass, which answers idle; the plan is blocked cancelled: ${JSON.stringify(pass.counts)}`)
   await k.evening(day)
   await checkVoidDay(k, D(2), { shares: 10, cashCents: 168_000 }, 'reached')
 }

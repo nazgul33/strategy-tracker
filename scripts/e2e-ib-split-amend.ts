@@ -102,12 +102,18 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
     clock(http, A(2), '10:00')
     splits[A(2)] = { numerator: 3, denominator: 1 }
     const before = k.texts().length
+    const webBeforeAmend = k.httpSent.length
     const outcome = await fetchCloseOutcome({ ...k.deps(A(2)), now: () => http.now!() }, SA, A(2))
     const msgs = k.texts().slice(before)
     c.ok(outcome.checked?.closeDate === A(1) && !outcome.splitsPending, `a close request of ${A(2)} stores the close of ${A(1)} on the corrected basis`)
     const amended = msgs.filter((m) => m.startsWith(t('split-amended-head', 'en', { ticker: SA, num: 3, den: 1, date: A(2), oldNum: 2, oldDen: 1 })))
-    c.ok(msgs[0] === amended[0] && msgs[1] === cancelText(k, A(2), onTwoForOne, { cause: 'split', splitOn: A(2) }) && msgs.every((m) => !m.includes(head(A(2)))),
-      `then exactly the cancel message, whole, with the orders to cancel, and no orders message: ${msgs[1]}`)
+    const notice = renderSplitRecorded({
+      ticker: SA, effectiveOn: A(2), numerator: 3, denominator: 1, replacedOwner: false, refreshed: true, amendedFrom: { numerator: 2, denominator: 1 },
+      ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, older: [],
+    }, 'en')
+    c.ok(amended.length === 1 && amended[0]!.includes(t('split-amended-ib', 'en', { num: 3, den: 1, list })), `exactly one notice names the corrected ratio and the run: ${JSON.stringify(msgs)}`)
+    c.ok(same(msgs, [notice, cancelText(k, A(2), onTwoForOne, { cause: 'split', splitOn: A(2) })]) && k.httpSent.length === webBeforeAmend,
+      `the amendment sends exactly two messages, the notice and then the cancel message, whole, with the orders to cancel, and no orders message: ${JSON.stringify(msgs)}`)
     const amendedPage = await k.detail()
     const mark = await markOf(k, A(2))
     c.ok(amendedPage.books.shares === 300 && amendedPage.sent === 'none' && amendedPage.plan.blocked === 'cancelled' && amendedPage.plan.orders.length === 0 && mark?.by.cause === 'split' && mark.by.splitOn === A(2)
@@ -121,10 +127,7 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
       `a later pass sends nothing and "Resend" -> 409 ib-nothing-to-send: ${JSON.stringify(later.counts)} ${resent.status}`)
     const stored = (await http.repos.priceSplitRepo.listForTicker(SA)).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`)
     c.ok(same(stored, [`${A(2)} 3:1 provider`]), 'the recorded split reads 3:1')
-    c.ok(msgs[0] === renderSplitRecorded({
-      ticker: SA, effectiveOn: A(2), numerator: 3, denominator: 1, replacedOwner: false, refreshed: true, amendedFrom: { numerator: 2, denominator: 1 },
-      ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, older: [],
-    }, 'en'), 'the notice is the spec\'s text')
+    c.ok(msgs[0] === notice, 'the notice is the spec\'s text')
 
     // ---- day 3: the day's orders, and nothing of the amendment
     const cash = amendedPage.books.cashCents as number
