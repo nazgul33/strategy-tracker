@@ -1,7 +1,7 @@
 import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import { feeCents } from '@st/core/money'
 import { vrBooks, type VrCashKind, type VrCashMove, type VrFill, type VrSplit } from '@st/strategies/value-rebalancing'
-import type { SplitHoldRepos } from '../run-split-hold'
+import type { OpenSplitRepos } from '../split-open'
 import { withRunLock } from '../run-lock'
 import { vrSplitGate } from '../split-gate'
 import { MIN_DATE, parseFeeCents, parseFilledOn, parseSideSharesPrice } from '../fill-fields'
@@ -16,7 +16,7 @@ export { VrNotFoundError }
 
 /** What the date, gate, share and books checks of a fill read. */
 export interface VrCheckDeps {
-  repos: Pick<VrRepos, 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos
+  repos: Pick<VrRepos, 'vrFillRepo' | 'vrCashRepo'> & OpenSplitRepos
   today: ISODate
 }
 

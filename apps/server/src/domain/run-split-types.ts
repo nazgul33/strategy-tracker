@@ -1,28 +1,29 @@
 import type { ISODate, RunState } from '@st/core'
 import type { IbHoldEvidence } from './ib/repo-types'
 import type { NewLedgerEntry } from './repo-types'
+import type { JumpSeen } from './split-jump'
 
 /** How a run's split was answered: the pre-fill taken, the owner's figures, "no split", or no shares held on the day (answered by itself). */
 export type SplitAnswerKind = 'confirmed' | 'edited' | 'none' | 'auto'
 
 /** The settings key that holds the New York day of the first start after the deploy: a split dated before it holds no run. */
 export const SPLIT_HOLD_FROM = 'splitHoldFrom'
+/** The same for an IB run: the New York day of the first start with the split pause. */
+export const SPLIT_PAUSE_FROM = 'splitPauseFrom'
 
 /** Why the app paused a run; a paused run without a cause was paused by the owner. */
 export type RunPauseCause = 'split'
 export type SplitFound = 'missing' | 'jump' | 'due' | 'pending' | 'recorded' | 'removed'
 export type SplitClosedBy = 'answered' | 'resumed' | 'gone'
-/** A price jump: the two prices compared, their days, when the later one was seen, and the ratio they fit. */
-export interface SplitSeen { before: bigint; beforeOn: ISODate; after: bigint; afterOn: ISODate; afterAt: number | null; ratioNum: number; ratioDen: number }
 /** A split that stops a run, one per run and day; open while `closedAt` is null. Moments are epoch seconds. */
 export interface SplitEventRow {
   runId: number; effectiveOn: ISODate; found: SplitFound; numerator: number | null; denominator: number | null
-  seen: SplitSeen | null; was: 'active' | 'paused'; openedAt: number; toldAt: number | null; askedAt: number | null
+  seen: JumpSeen | null; was: 'active' | 'paused'; openedAt: number; toldAt: number | null; askedAt: number | null
   voidedIds: number[]; ordersWait: boolean; hadFills: boolean; closedAt: number | null; closedBy: SplitClosedBy | null
 }
 export interface SplitEventWrite {
   runId: number; effectiveOn: ISODate; found: SplitFound; numerator: number | null; denominator: number | null
-  seen: SplitSeen | null; was: 'active' | 'paused'; hadFills: boolean; at: number
+  seen: JumpSeen | null; was: 'active' | 'paused'; hadFills: boolean; at: number
   /**
    * The open row of the same split under another day: it moves to `effectiveOn`. A row already at that day is replaced; the voided ids of an open
    * one join the moved row's, and a moved row without a ratio takes its ratio and `asked_at`.

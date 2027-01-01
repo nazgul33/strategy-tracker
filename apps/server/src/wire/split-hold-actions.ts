@@ -12,6 +12,7 @@ export interface SplitHoldActionDeps {
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   lang: LangSource
   today: () => ISODate
+  now?: () => Date
   /** What follows a stored answer (the day's orders of the run); left out, nothing does. A throw is logged and the reply stands. */
   afterSplitAnswer?: (runId: number) => Promise<void>
 }
@@ -57,7 +58,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
         }
       }
       const input = { effectiveOn: day, sharesBefore: view.prefill.sharesBefore }
-      const row = await answerSplit(repos, run, confirmedCash === null ? { ...input, kind: 'none' } : { ...input, kind: 'confirmed', cashInLieuCents: confirmedCash }, deps.today())
+      const row = await answerSplit(repos, run, confirmedCash === null ? { ...input, kind: 'none' } : { ...input, kind: 'confirmed', cashInLieuCents: confirmedCash }, deps.today(), Math.floor((deps.now?.() ?? new Date()).getTime() / 1000))
       return { text: await storedAnswerText(repos, run, row, lang), stored: true }
     } catch (e) {
       const kind = e instanceof DomainError ? e.kind : null

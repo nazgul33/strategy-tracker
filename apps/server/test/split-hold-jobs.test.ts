@@ -14,7 +14,7 @@ const QUIET: RecordedContext = { replacedOwner: false, refreshed: true, announce
 /** The run answered through the service, as a press or the web would. */
 async function answerNow(w: World, runId: number, kind: 'confirmed' | 'none' = 'confirmed') {
   const run = (await findSplitRun(w.f.repos, runId))!
-  return answerSplit(w.f.repos, run, { effectiveOn: SPLIT_DAY, kind, sharesBefore: 10 }, w.deps.today())
+  return answerSplit(w.f.repos, run, { effectiveOn: SPLIT_DAY, kind, sharesBefore: 10 }, w.deps.today(), 0)
 }
 
 describe('the recorder step of a recorded split', () => {
@@ -152,7 +152,7 @@ describe('the day\'s orders after an answer', () => {
     const answered = await answerNow(w, id)
     expect(await planMrToday(w.deps, id)).toBe('planned')
     expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(3)
-    await takeBackSplit(w.f.repos, (await findSplitRun(w.f.repos, id))!, answered.id, w.deps.today())
+    await takeBackSplit(w.f.repos, (await findSplitRun(w.f.repos, id))!, answered.id, w.deps.today(), 0)
     const state = await w.f.repos.bucketRepo.loadState(id)
     expect(state.ages[1]).toBe(3)
     expect(state.buckets[1]!.shares).toBe(10)
@@ -186,7 +186,7 @@ describe('the VR ladder after an answer', () => {
     await buy(w.f, w.vrId, 100, 500_000n, '2026-11-24')
     await openCycle(w.f, cycle1(w.vrId, { scheduledStart: o.start ?? '2026-12-01', startDate: o.start ?? '2026-12-01' }))
     const run = (await findSplitRun(w.f.repos, w.vrId))!
-    await answerSplit(w.f.repos, run, { effectiveOn: SPLIT_DAY, kind, sharesBefore: 100 }, w.deps.today())
+    await answerSplit(w.f.repos, run, { effectiveOn: SPLIT_DAY, kind, sharesBefore: 100 }, w.deps.today(), 0)
     return w
   }
 

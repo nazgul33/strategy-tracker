@@ -3,7 +3,8 @@ import type { ISODate } from '@st/core'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
-import type { RunPauseCause, SplitEventClose, SplitEventRepo, SplitEventRow, SplitEventWrite, SplitSeen } from '../domain/run-split-types'
+import type { RunPauseCause, SplitEventClose, SplitEventRepo, SplitEventRow, SplitEventWrite } from '../domain/run-split-types'
+import type { JumpSeen } from '../domain/split-jump'
 
 const e = s.runSplitEvents
 const runs = s.strategyRuns
@@ -12,7 +13,7 @@ const holds = s.ibHolds
 const ofDay = (runId: number, effectiveOn: ISODate) => and(eq(e.runId, runId), eq(e.effectiveOn, effectiveOn))
 const openHoldsOf = (runId: number) => and(eq(holds.runId, runId), isNull(holds.toDate))
 
-const seenOf = (json: string): SplitSeen => {
+const seenOf = (json: string): JumpSeen => {
   const seen = JSON.parse(json)
   return { ...seen, before: BigInt(seen.before), after: BigInt(seen.after) }
 }

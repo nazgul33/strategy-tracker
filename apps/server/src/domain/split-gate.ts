@@ -1,11 +1,12 @@
 import { DomainError, type ISODate } from '@st/core'
-import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
+import type { HeldSplit, SplitHoldRun } from './run-split-hold'
+import { askedSplit, type OpenSplitRepos } from './split-open'
 import type { RunRepo } from './repo-types'
 import type { RunSplitAnswerRow } from './run-split-types'
 import { requireMrRun } from './mr/require-run'
 
 /**
- * The split gate of a write that touches fills dated `dates`, from what the hold rule and the answers say. Throws
+ * The split gate of a write that touches fills dated `dates`, from the run's open split that has a question and from its answers. Throws
  * `DomainError('split-held')` when the run is held and a date is on or after the hold's day (skipped with `held: false`, for a delete, which
  * is how the owner clears the fills an answer waits on), and `DomainError('split-answered')` when an answer that is not `none` has a day
  * after a date: the shares of such a fill are in the old terms and the answer's balance is set from them (C3).
@@ -21,23 +22,23 @@ export function splitGateCheck(
 }
 
 /**
- * The gate for a mean reversion run: loads the run, its hold and its answers afresh and checks `dates`. The run is read by id although the
+ * The gate for a mean reversion run: loads the run, its split and its answers afresh and checks `dates`. The run is read by id although the
  * callers (booking, edit, delete) read it already and pass the id: one cheap extra read, of the same row under the same run lock, for a
  * gate that takes nothing but ids.
  */
 export async function mrSplitGate(
-  repos: SplitHoldRepos & { runRepo: Pick<RunRepo, 'get'> }, runId: number, dates: readonly ISODate[], today: ISODate, opts: { held?: boolean } = {},
+  repos: OpenSplitRepos & { runRepo: Pick<RunRepo, 'get'> }, runId: number, dates: readonly ISODate[], today: ISODate, opts: { held?: boolean } = {},
 ): Promise<void> {
   const run = await requireMrRun(repos, runId)
-  const { hold, answers } = await loadSplitHold(repos, run, today)
+  const { hold, answers } = await askedSplit(repos, { ...run, strategy: 'mr' }, today)
   splitGateCheck(hold, answers, dates, opts)
 }
 
-/** The gate for a Value Rebalancing run, which the caller has read: the hold and the answers are loaded afresh and `dates` checked; answers the run's answers, for the books the write is checked against. */
+/** The gate for a Value Rebalancing run, which the caller has read: the split and the answers are loaded afresh and `dates` checked; answers the run's answers, for the books the write is checked against. */
 export async function vrSplitGate(
-  repos: SplitHoldRepos, run: SplitHoldRun, dates: readonly ISODate[], today: ISODate, opts: { held?: boolean } = {},
+  repos: OpenSplitRepos, run: SplitHoldRun, dates: readonly ISODate[], today: ISODate, opts: { held?: boolean } = {},
 ): Promise<RunSplitAnswerRow[]> {
-  const { hold, answers } = await loadSplitHold(repos, run, today)
+  const { hold, answers } = await askedSplit(repos, { ...run, strategy: 'vr' }, today)
   splitGateCheck(hold, answers, dates, opts)
   return answers
 }

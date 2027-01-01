@@ -10,13 +10,19 @@ import { createdOnNy } from './ny-time'
  * A split that applies to a run: its trading day, ratio (after : before; null on both for a calendar entry whose ratio could not be read),
  * whether the provider recorded it and which source it came from.
  */
-export interface HeldSplit { effectiveOn: ISODate; numerator: number | null; denominator: number | null; recorded: boolean; source: 'provider' | 'owner' | 'calendar' }
+export interface HeldSplit { effectiveOn: ISODate; numerator: number | null; denominator: number | null; recorded: boolean; source: 'provider' | 'owner' | 'calendar' | 'pending' | 'prices' }
 export interface SplitHoldRun { id: number; ticker: string; status: 'active' | 'paused' | 'closed'; createdAt: string }
 
 /** The day itself, or the next trading day when it is not one. */
 export const tradingDayOf = (day: ISODate): ISODate => (isTradingDay(day) ? day : nextTradingDay(day))
 
 const isPart = (v: number | null): v is number => v !== null && Number.isSafeInteger(v) && v >= 1
+
+/** A split of `day` reaches a run with this creation time: not before `from`, and only after the run's creation day. */
+export function splitReaches(day: ISODate, from: ISODate, createdAt: string): boolean {
+  const created = createdOnNy(createdAt)
+  return day >= from && (created === null || created < day)
+}
 
 /**
  * The splits that apply to the run on `today`, oldest first: a closed run, no `holdFrom`, a split before `holdFrom` and a split on or
@@ -40,9 +46,8 @@ export function applyingSplits(i: {
       effectiveOn: tradingDayOf(e.effectiveOn), numerator: readable ? e.numerator : null, denominator: readable ? e.denominator : null, recorded: false, source: 'calendar',
     })
   }
-  const created = createdOnNy(i.run.createdAt)
   return found
-    .filter((s) => s.effectiveOn >= i.holdFrom! && (created === null || created < s.effectiveOn))
+    .filter((s) => splitReaches(s.effectiveOn, i.holdFrom!, i.run.createdAt))
     .sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
 }
 
