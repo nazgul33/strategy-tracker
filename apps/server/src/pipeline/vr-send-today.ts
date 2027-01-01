@@ -2,6 +2,7 @@ import { cycleDue, vrBooks } from '@st/strategies/value-rebalancing'
 import { langOf } from '@st/telegram/i18n'
 import { outsideMorningWindow } from '../domain/day-window'
 import { loadSplitHold } from '../domain/run-split-hold'
+import type { TodayAnswer } from '../domain/today-answer'
 import { vrSplitsOf } from '../domain/vr/split-read'
 import { toEngineFill } from '../domain/vr/view'
 import { fetchClose } from './close'
@@ -18,7 +19,7 @@ import { sendVrNoticeOnce, storedScheduleOf } from './vr-day-notices'
  * the morning's step runs instead (`processVrRun`: it rolls the cycle, or holds it and says so, and answers true when it completed), and
  * at any other time nothing is sent and the next morning run rolls.
  */
-export async function sendVrLadderAgain(deps: DayDeps, runId: number): Promise<boolean> {
+async function sendVrLadderAgain(deps: DayDeps, runId: number): Promise<boolean> {
   const run = await deps.repos.vrRunRepo.get(runId)
   if (!run || run.status !== 'active') return false
   const today = deps.today()
@@ -39,4 +40,9 @@ export async function sendVrLadderAgain(deps: DayDeps, runId: number): Promise<b
   const text = renderVrCycleMessage({ kind: 'vr-cycle', cycle, books, fills, answers: step.answers, close: closeThrough(fetched, step, today), schedule }, run, langOf(deps.digestLang))
   await sendVrNoticeOnce(deps, run.id, cycle.startDate, 'vr-cycle', text, true)
   return true
+}
+
+/** `sendVrLadderAgain` as an answer about today's orders. */
+export async function sendVrToday(deps: DayDeps, runId: number): Promise<TodayAnswer> {
+  return (await sendVrLadderAgain(deps, runId)) ? { kind: 'sent', same: false } : { kind: 'none', why: 'nothing-due' }
 }

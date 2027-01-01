@@ -101,6 +101,8 @@ export interface HttpDeps {
   answerRefusal?: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
   /** optional: what follows an answer to a run's split (`afterSplitAnswer` of the wiring: the run's orders or ladder sent again); a throw is logged and the answer stands */
   afterSplitAnswer?: (runId: number) => Promise<void>
+  /** optional: the look at the price and the sender of today's orders that a Resume uses; without them it resumes and sends nothing */
+  splitHooks?: SplitHooks
   /** optional: "The market is open" for an IB run (`openMarket`); without it POST /api/ib/runs/:id/market-open answers 503 off */
   openMarket?: (runId: number) => Promise<IbOpenAnswer>
   /** optional: the broker accounts service; without it every `/api/broker/accounts` route answers 503 off */
@@ -128,7 +130,8 @@ import { splitCalendarRouter } from './routes/split-calendar'
 import { brokerAccountsRouter } from './routes/broker-accounts'
 import { runBrokerRouter } from './routes/run-broker'
 import { httpNotify } from './routes/ib-entries'
-import type { PriceEnv } from '../wire/ib-price-today'
+import type { PriceEnv } from '../wire/ib-split-fraction'
+import type { SplitHooks } from '../wire/run-resume'
 import { langOf } from '@st/telegram/i18n'
 
 export function jsonBig(x: unknown): unknown {

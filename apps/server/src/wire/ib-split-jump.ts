@@ -9,7 +9,7 @@ import { pauseForJump } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
 import { broadcastNotice } from './broadcast'
 import { sendHoldMessage } from './ib-day-cancel'
-import type { PriceEnv } from './ib-price-today'
+import type { PriceEnv } from './ib-split-fraction'
 
 type JumpBlock = Extract<IbSplitBlock, { kind: 'jump' }>
 

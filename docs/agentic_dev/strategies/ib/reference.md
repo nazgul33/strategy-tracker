@@ -37,7 +37,7 @@ A reading never stores: the run page (`loadIbDetail`) and `orderDayPlan` (the ch
 
 ## A stored price: hold and tell
 Whichever path stores the row by its own insert (`storedNow`) calls `serveStoredPrice(env, ticker, runs)`: a call that finds the row stored does neither. It holds every active run of `runs` on the ticker that the price shows a split on (`holdSplitJumps`), tells a fractional move once (`noticePremarketFraction`; both in [split-holds.md](split-holds.md)) and answers the ids held. It sends no orders. A pass hands it every run it listed, the served ones too, for each ticker with a run still to serve. The other places that hold on a stored price: [the pre-market jump](split-holds.md#the-pre-market-jump).
-- Code: `apps/server/src/wire/ib-price-today.ts` (`serveStoredPrice`, `PriceEnv`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/wire/ib-split-fraction.ts` (`noticePremarketFraction`)
+- Code: `apps/server/src/wire/ib-price-today.ts` (`serveStoredPrice`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/wire/ib-split-fraction.ts` (`noticePremarketFraction`, `PriceEnv`)
 - Tests: `apps/server/test/ib-price-today-pass.test.ts`, `apps/server/test/ib-day-split-jump.test.ts`, `apps/server/test/ib-day-split-jump-flat.test.ts`, `apps/server/test/ib-two-runs-pass.test.ts`, `apps/server/test/ib-two-runs-sender.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 4)
 
