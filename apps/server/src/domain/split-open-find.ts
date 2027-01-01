@@ -57,6 +57,11 @@ export function hasQuestion(
   return figuresAnswer(answers, split.effectiveOn) === undefined
 }
 
+/** A closed event of a split he removed: the record it names is gone, and the run had counted it. */
+const isRemoval = (i: FindSplit, e: SplitEventRow): boolean =>
+  e.closedAt !== null && e.found === 'recorded' && e.closedBy !== 'gone' && !i.splits.some((s) => near(s.effectiveOn, e.effectiveOn))
+  && (i.run.strategy === 'ib' ? cycleAssumes(i.cycle, e.effectiveOn) : figuresAnswer(i.answers, e.effectiveOn) !== undefined)
+
 function candidates(i: FindSplit): Candidate[] {
   const own: Candidate[] = i.events
     .filter((e) => e.closedAt === null && (e.found === 'jump' || e.found === 'missing' || e.found === 'removed'))
@@ -67,10 +72,8 @@ function candidates(i: FindSplit): Candidate[] {
         recorded: false, source: removed ? 'owner' as const : 'prices' as const, seen: e.found === 'jump' ? e.seen : null, own: true,
       }
     })
-  // A split he removed: the record the run's closed event names is gone, and the run had counted it.
   const removed: Candidate[] = i.events
-    .filter((e) => e.closedAt !== null && e.found === 'recorded' && e.closedBy !== 'gone' && !i.splits.some((s) => near(s.effectiveOn, e.effectiveOn))
-      && (i.run.strategy === 'ib' ? cycleAssumes(i.cycle, e.effectiveOn) : figuresAnswer(i.answers, e.effectiveOn) !== undefined))
+    .filter((e) => isRemoval(i, e))
     .map((e) => ({
       effectiveOn: e.effectiveOn, found: 'removed', numerator: e.numerator, denominator: e.denominator, recorded: false, source: 'owner', seen: null, own: false,
     }))
@@ -107,7 +110,7 @@ function isClosed(i: FindSplit, split: OpenSplit, events: readonly SplitEventRow
   const recorded = split.found === 'recorded'
   const removed = split.found === 'removed'
   // Resumed. A resume of the split says nothing about its removal, and a record that replaces a removed split or changes its ratio is new.
-  const resumed = events.some((e) => e.closedBy === 'resumed' && (!removed || e.found === 'removed')
+  const resumed = events.some((e) => e.closedBy === 'resumed' && (!removed || e.found === 'removed') && !isRemoval(i, e)
     && !(recorded && (e.found === 'removed' || otherRatio(split, e))))
   if (resumed) return true
   if (!removed && answeredWithFigures(i, split.effectiveOn)) {

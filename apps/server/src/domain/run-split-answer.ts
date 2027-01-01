@@ -5,7 +5,7 @@ import { applyMrSplit } from './mr/split'
 import type { HeldSplit } from './run-split-hold'
 import { fillsAfter, prefillFor, runFillDays, sharesBefore, type SplitAnswerRepos, type SplitRunRef } from './run-split-view'
 import type { NewLedgerEntry } from './repo-types'
-import type { AnswerWrites, RunSplitAnswerRow, SplitAnswerKind, SplitEventWrite } from './run-split-types'
+import type { AnswerWrites, RunRestore, RunSplitAnswerRow, SplitAnswerKind, SplitEventWrite } from './run-split-types'
 import { near } from './split-calendar'
 import { figuresAnswer } from './split-open-find'
 import { hasQuestion, openSplitFor, type OpenSplit, type OpenSplitRead } from './split-open'
@@ -75,7 +75,10 @@ async function answerWrites(
   }
   return {
     replaces: read.answers.find((a) => a.kind === 'none' && near(a.effectiveOn, open.effectiveOn))?.id,
-    closes: { effectiveOn: event?.effectiveOn ?? open.effectiveOn, closedBy: 'answered', at, found: open.found, activate },
+    closes: {
+      effectiveOn: event?.effectiveOn ?? open.effectiveOn, closedBy: 'answered', at, found: open.found,
+      numerator: open.numerator, denominator: open.denominator, activate,
+    },
   }
 }
 
@@ -147,9 +150,9 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
  * `stateBefore` (a fill, a pool edit or any other write fails that), or that state with other ages and forced exits (`ageState`: only they differ,
  * and they alone never refuse); and no order of the run is dated on or after the answer's own day (its New York day) and before `today`, except
  * those the answer cancelled with reason `split` (a held run gets no morning orders, so any other was planned on the new terms and may have
- * filled unbooked); then `stateBefore` is written back (aged to `today` in the second case), the
- * reversing `split` ledger row booked, so the cash matches the ledger, and the run's open orders dated `today` are cancelled with reason `split`
- * with the row (the paused run plans nothing). Value Rebalancing (and a mean reversion answer that stored no state): no fill dated on or after the answer's day
+ * filled unbooked). The transaction that removes the row then also writes `stateBefore` back (aged to `today` in the second case), books the
+ * reversing `split` ledger row, so the cash matches the ledger, and cancels the run's open orders dated `today` with reason `split` (the paused
+ * run plans nothing). Value Rebalancing (and a mean reversion answer that stored no state): no fill dated on or after the answer's day
  * was booked after it, a VR fill by its creation time, an MR fill (its rows carry none) by existing at all, the same thing because C8 stores an
  * answer only while none exists; and for Value Rebalancing no cycle was opened since it, which the answer scaled. `split-answer-not-found` when
  * the run has no answer with this id. `at` is epoch seconds. Under the run lock.
@@ -177,17 +180,16 @@ export function takeBackSplit(
       const planned = (await repos.orderRepo.listForRunFrom(run.id, answeredOn)).filter((o) => o.tradeDate < today && !(o.status === 'cancelled' && o.cancelReason === 'split'))
       if (planned.length > 0) throw used(`orders went out on the new terms on ${planned[0]!.tradeDate}, after the answer of ${answeredOn}`)
     }
+    let restore: RunRestore | undefined
     if (answer.stateBefore !== null) {
       const before = parseState(answer.stateBefore)
       const made = applyMrSplit(before, { effectiveOn: answer.effectiveOn, sharesBefore: answer.sharesBefore, sharesAfter: answer.sharesAfter!, cashInLieuCents: answer.cashInLieuCents })
       const current = await repos.bucketRepo.loadState(run.id)
       const restored = normalized(current) === normalized(made) ? before : books(current) === books(made) ? ageState(before, today, maxAgeDays) : null
       if (restored === null) throw used('the run changed after the answer')
-      await repos.bucketRepo.saveState(run.id, restored)
-      const reversal = lieuEntry(run.id, answer.id, answer.effectiveOn, answer.cashInLieuCents, true)
-      if (reversal !== null) await repos.ledgerRepo.insert(reversal)
+      restore = { state: restored, ledger: lieuEntry(run.id, answer.id, answer.effectiveOn, answer.cashInLieuCents, true) }
     }
-    await repos.runSplitRepo.remove(run.id, answer.id, await reopening(repos, run, answer, today, at))
+    await repos.runSplitRepo.remove(run.id, answer.id, await reopening(repos, run, answer, today, at), restore)
   })
 }
 

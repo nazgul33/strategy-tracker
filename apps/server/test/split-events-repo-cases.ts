@@ -239,6 +239,40 @@ export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
     expect((await repos.runSplitRepo.listForRun(runId)).map((a) => [a.id, a.kind])).toEqual([[id, 'edited']])
   })
 
+  test('a close that knows the ratio stores it; one without leaves the stored ratio', async () => {
+    const { repo, mrRun, w } = await setup()
+    const runId = await mrRun()
+    const ratio = async () => (await repo.listForRun(runId)).map((e) => [e.numerator, e.denominator])
+    await repo.open(w(runId, { found: 'jump', numerator: null, denominator: null }))
+    await repo.close(runId, DAY, { closedBy: 'answered', at: 2000, found: 'recorded', numerator: 3, denominator: 2 })
+    expect(await ratio()).toEqual([[3, 2]])
+    await repo.close(runId, DAY, { closedBy: 'answered', at: 3000, numerator: null, denominator: null })
+    expect(await ratio()).toEqual([[3, 2]])
+  })
+
+  test('taking a state answer back restores the state and the ledger in the same write, or nothing', async () => {
+    const { repos, repo, mrRun, runRow, w } = await setup()
+    const runId = await mrRun()
+    await repo.open(w(runId))
+    const answered = { buckets: [], cashCents: 123, closed: [], ages: {} }
+    const lieu = (amountCents: number) => ({ runId, kind: 'split', amountCents, ref: '{}' })
+    const id = await repos.runSplitRepo.insertWithState(answer(runId), answered, () => lieu(500), { closes })
+    const stored = async () => ({
+      cash: (await repos.bucketRepo.loadState(runId)).cashCents,
+      ledger: (await repos.ledgerRepo.listForRun(runId)).map((l) => l.amountCents),
+      answers: (await repos.runSplitRepo.listForRun(runId)).length,
+      events: (await repo.listForRun(runId)).map((e) => e.closedBy),
+    })
+    const restore = { state: { ...answered, cashCents: 7 }, ledger: lieu(-500) }
+    await expect(repos.runSplitRepo.remove(runId, id, w(runId, { found: 'nope' as 'recorded' }), restore)).rejects.toThrow()
+    expect(await stored()).toEqual({ cash: 123, ledger: [500], answers: 1, events: ['answered'] })
+    expect(await repos.runSplitRepo.remove(runId, id + 1000, w(runId, { at: 3000 }), restore)).toBe(false)
+    expect(await stored()).toEqual({ cash: 123, ledger: [500], answers: 1, events: ['answered'] })
+    expect(await repos.runSplitRepo.remove(runId, id, w(runId, { at: 3000 }), restore)).toBe(true)
+    expect(await stored()).toEqual({ cash: 7, ledger: [500, -500], answers: 0, events: [null] })
+    expect(await runRow(runId)).toEqual({ status: 'paused', pauseCause: 'split' })
+  })
+
   test('taking an answer back opens the event again in the same write', async () => {
     const { repos, repo, mrRun, runRow, w } = await setup()
     const runId = await mrRun()

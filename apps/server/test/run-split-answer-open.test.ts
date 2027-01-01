@@ -90,10 +90,10 @@ describe.each(['mr', 'vr'] as const)('answering a split of a %s run', (kind) => 
     w.recorded(PREV)
     await fill(w, run.id, PREV)
     await fill(w, run.id, TODAY)
-    const before = JSON.stringify(w.f.states.get(run.id) ?? null, (_k, v) => typeof v === 'bigint' ? v.toString() : v)
-    const shares = kind === 'mr' ? await held(w, run.id) : 30
-    expect(await answer({ effectiveOn: PREV, sharesBefore: shares })).toMatchObject({ kind: 'none', sharesAfter: null, cashInLieuCents: 0 })
-    expect(JSON.stringify(w.f.states.get(run.id) ?? null, (_k, v) => typeof v === 'bigint' ? v.toString() : v)).toBe(before)
+    const figures = async () => [await held(w, run.id), JSON.stringify(w.f.states.get(run.id) ?? null, (_k, v) => typeof v === 'bigint' ? v.toString() : v)]
+    const before = await figures()
+    expect(await answer({ effectiveOn: PREV })).toMatchObject({ kind: 'none', sharesAfter: null, cashInLieuCents: 0 })
+    expect(await figures()).toEqual(before)
   })
 
   test('figures with such fills are refused, with the days and counts', async () => {
@@ -170,13 +170,31 @@ describe.each(['mr', 'vr'] as const)('answering a split of a %s run', (kind) => 
     expect(await held(w, run.id)).toBe(30)
   })
 
-  test('a take-back whose write fails keeps the answer and the orders', async () => {
+  test('a take-back whose write fails leaves the books, the ledger, the answer and the event, and can be repeated', async () => {
     const { w, run, ref, edited } = await start()
     w.recorded()
-    const answered = await edited()
+    const answered = await edited(60, { cashInLieuCents: 500 })
+    const booked = () => w.f.ledger.map((l) => l.amountCents)
+    const before = booked()
     w.f.splitEvents.failOpen(run.id)
     await expect(takeBackSplit(w.repos, ref, answered.id, TODAY, AT + 1)).rejects.toThrow('refused')
+    expect(await held(w, run.id)).toBe(60)
+    expect(booked()).toEqual(before)
     expect((await w.repos.runSplitRepo.listForRun(run.id)).length).toBe(1)
+    expect(w.f.splitEvents.events).toMatchObject([{ closedBy: 'answered' }])
+    await takeBackSplit(w.repos, ref, answered.id, TODAY, AT + 2)
+    expect(await held(w, run.id)).toBe(30)
+    expect(booked()).toEqual(kind === 'mr' ? [...before, -500] : before)
+  })
+
+  test('an answer to a record that no pass has put on a jump\'s event stores the ratio, which a removal then shows', async () => {
+    const { w, run, edited } = await start()
+    w.event(run.id, { found: 'jump', numerator: null, denominator: null })
+    w.recorded(TODAY, 2, 1, 'owner')
+    await edited()
+    expect(w.f.splitEvents.events).toMatchObject([{ found: 'recorded', numerator: 2, denominator: 1 }])
+    w.f.priceSplits.length = 0
+    expect(await w.dto(run)).toMatchObject({ found: 'removed', numerator: 2, denominator: 1 })
   })
 
   test('a take-back after a removal leaves the event open as removed', async () => {
@@ -207,7 +225,7 @@ describe.each(['mr', 'vr'] as const)('answering a split of a %s run', (kind) => 
     const { w, ref, row } = await start(0)
     w.recorded()
     w.event(ref.id)
-    const hold = (await w.find(await w.run(kind, 0, 'SOXL'))) ?? (await splitView(w.repos, ref, TODAY)).hold!
+    const hold = (await splitView(w.repos, ref, TODAY)).hold!
     const auto = await answerAuto(w.repos, ref, hold, TODAY, new Date(AT * 1000))
     expect(auto).toMatchObject({ kind: 'auto', sharesAfter: 0, numerator: 2 })
     expect(w.f.splitEvents.events).toMatchObject([{ closedAt: AT, closedBy: 'answered' }])

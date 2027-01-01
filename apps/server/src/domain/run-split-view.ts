@@ -2,7 +2,7 @@ import type { ISODate, RunState } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import { heldShares } from './mr/split'
 import type { CaptureChoiceRepo } from './capture-choice'
-import type { FillRepo, LedgerRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRepo } from './repo-types'
+import type { FillRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRepo } from './repo-types'
 import type { HeldSplit, SplitHoldRun } from './run-split-hold'
 import { closeOfPrefill, closeThroughAnswers, splitPrefill } from './run-split-prefill'
 import type { RunSplitAnswerRow, RunSplitRepo, SplitEventRepo } from './run-split-types'
@@ -18,11 +18,10 @@ export interface SplitAnswerRepos extends Omit<OpenSplitRepos, 'runSplitRepo' | 
   splitEventRepo: Pick<SplitEventRepo, 'listForRun' | 'put'>
   runRepo: Pick<RunRepo, 'get'>
   vrRunRepo: Pick<VrRunRepo, 'get'>
-  bucketRepo: { loadState(runId: number): Promise<RunState>; saveState(runId: number, state: RunState): Promise<void> }
+  bucketRepo: { loadState(runId: number): Promise<RunState> }
   fillRepo: Pick<FillRepo, 'listForRun'>
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   vrCycleRepo: Pick<VrCycleRepo, 'latest'>
-  ledgerRepo: Pick<LedgerRepo, 'insert'>
   orderRepo: Pick<OrderRepo, 'listForRun' | 'listForRunFrom' | 'setStatus'>
   /** C4 asks instead of answering by itself while the run has fills it has not booked yet: its pending rows and the open capture choices. */
   pendingRepo: Pick<PendingRepo, 'listPending'>

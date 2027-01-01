@@ -200,6 +200,23 @@ describe('what only one strategy has', () => {
     expect(await w.find(r)).toMatchObject({ found: source })
   })
 
+  test.each([['pending', TODAY], ['pending', PREV], ['due', TODAY], ['due', PREV]] as const)(
+    'IB: a %s split of %s that still stands is not closed by the resume of the record he removed, before and after its event is written',
+    async (source, day) => {
+      const w = splitWorld()
+      const r = await w.run('ib')
+      // the resumed record of TODAY; its row of price_splits is gone
+      w.event(r.id, { closedAt: 5, closedBy: 'resumed' })
+      w[source](day)
+      expect(await w.find(r)).toMatchObject({ effectiveOn: day, found: source })
+      await w.repos.splitEventRepo.open({
+        runId: r.id, effectiveOn: day, found: source, numerator: 2, denominator: 1, seen: null, was: 'active', hadFills: false, at: 10,
+      })
+      expect(await w.find(r)).toMatchObject({ effectiveOn: day, found: source })
+      await w.repos.splitEventRepo.close(r.id, day, { closedBy: 'resumed', at: 20 })
+      expect(await w.find(r)).toBeNull()
+    })
+
   test.each(['mr', 'vr'] as const)('%s keeps the removal while its answer stands, and takes the entry that still stands without one', async (kind) => {
     const w = splitWorld()
     const r = await w.run(kind)

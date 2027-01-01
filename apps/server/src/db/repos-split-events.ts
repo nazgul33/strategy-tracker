@@ -115,8 +115,10 @@ export async function writeEventWith(tx: DbOrTx, w: SplitEventWrite): Promise<Sp
 export async function closeEventWith(tx: DbOrTx, runId: number, effectiveOn: ISODate, c: SplitEventClose): Promise<boolean> {
   await lockRun(tx, runId)
   if ((await lockedEvent(tx, runId, effectiveOn)) === null) return false
-  await tx.update(e).set({ closedAt: c.at, closedBy: c.closedBy, ...(c.found === undefined ? {} : { found: c.found }) })
-    .where(ofDay(runId, effectiveOn))
+  await tx.update(e).set({
+    closedAt: c.at, closedBy: c.closedBy, ...(c.found === undefined ? {} : { found: c.found }),
+    ...(c.numerator == null ? {} : { numerator: c.numerator, denominator: c.denominator }),
+  }).where(ofDay(runId, effectiveOn))
   if (c.activate) {
     const [run] = await tx.update(runs).set({ status: 'active', pauseCause: null })
       .where(and(eq(runs.id, runId), eq(runs.status, 'paused'), eq(runs.pauseCause, 'split')))

@@ -17,7 +17,7 @@ import type { CaptureReadRepo, DecisionRecord, IntakeReads } from './vision-reco
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
 export { SPLIT_HOLD_FROM } from './run-split-types'
 export type {
-  AnswerWrites, NewRunSplitAnswer, RunPauseCause, RunSplitAnswerRow, RunSplitRepo, SplitAnswerKind, SplitClosedBy, SplitEventClose, SplitEventRepo,
+  AnswerWrites, NewRunSplitAnswer, RunPauseCause, RunRestore, RunSplitAnswerRow, RunSplitRepo, SplitAnswerKind, SplitClosedBy, SplitEventClose, SplitEventRepo,
   SplitEventRow, SplitEventWrite, SplitFound,
 } from './run-split-types'
 export type { BarSource, DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, SimBar } from './repo-types-price-bars'

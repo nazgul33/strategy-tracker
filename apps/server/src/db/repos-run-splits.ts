@@ -3,7 +3,7 @@ import { DomainError, type RunState } from '@st/core'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
-import type { AnswerWrites, NewLedgerEntry, NewRunSplitAnswer, RunSplitRepo, SplitEventWrite } from '../domain/repo-types'
+import type { AnswerWrites, NewLedgerEntry, NewRunSplitAnswer, RunRestore, RunSplitRepo, SplitEventWrite } from '../domain/repo-types'
 import { saveStateWith } from './repos-mr-runs'
 import { closeEventWith, writeEventWith } from './repos-split-events'
 
@@ -48,11 +48,15 @@ export function getRunSplitRepos(db: DbOrTx) {
         return id
       }))
     },
-    async remove(runId: number, id: number, reopen?: SplitEventWrite) {
+    async remove(runId: number, id: number, reopen?: SplitEventWrite, restore?: RunRestore) {
       return db.transaction(async (tx) => {
         const [res] = await tx.delete(a).where(and(eq(a.runId, runId), eq(a.id, id)))
         if (res.affectedRows === 0) return false
         if (reopen !== undefined) await writeEventWith(tx, reopen)
+        if (restore !== undefined) {
+          if (restore.ledger !== null) await tx.insert(s.mrLedger).values(restore.ledger)
+          await saveStateWith(tx, runId, restore.state)
+        }
         return true
       })
     },

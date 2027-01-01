@@ -17,7 +17,7 @@ The first three of the list (not the events, not a removal) count only when date
 
 ## When it is closed for a run
 Any one of these closes a split for the run:
-- An event of it closed by `resumed`. A resume of the split does not close its removal, and a resume does not close a record that replaces a removed split or has another ratio than the event.
+- An event of it closed by `resumed`. A resume of the split does not close its removal, and a resume does not close a record that replaces a removed split or has another ratio than the event. The resume of a record he has since removed (one the run had counted) closes nothing, also not an entry or a pending row that still stands, before and after the run's new event is written.
 - An answer with figures or an automatic one (MR, VR: a `run_split_answers` row near the day), or a `split` or `manual` correction dated on or after the day (IB). Never for a removal. Not for a record while an event of it is open, nor after a removal (MR and VR: only when the new ratio is not the answer's).
 - A "no split" (a `none` answer near the day; IB: a `none` correction) while nothing is recorded. Once there is a record it counts only when a closed event of the split, not closed as `gone`, has `found` `recorded` (he gave or confirmed it after the record; on IB the correction must be on the record's day), or when it is dated before `splitPauseFrom`.
 
@@ -45,8 +45,8 @@ Inside a caller's transaction that has already read, the caller must hold the ru
 - Tests: `apps/server/test/db-split-events.test.ts`
 
 ## Writes that carry an event
-An answer closes an event, and taking one back opens it, in the answer's transaction: `runSplitRepo.insert` and `insertWithState` take `AnswerWrites` (`replaces`: the answer deleted first; `closes`), `remove` takes a `SplitEventWrite`. `ibDayCancelRepo.cancel` takes one as `event`, written with the cancel in place of `pause`. `orderRepo.setStatus` leaves `cancel_reason` alone when no reason is given and clears it for null.
-- Code: `apps/server/src/db/repos-run-splits.ts` (`getRunSplitRepos`), `apps/server/src/db/repos-ib-plan.ts` (`getIbPlanRepos`), `apps/server/src/db/repos.ts` (`setStatus`), `apps/server/src/domain/run-split-types.ts` (`AnswerWrites`)
+An answer closes an event, and taking one back opens it, in the answer's transaction: `runSplitRepo.insert` and `insertWithState` take `AnswerWrites` (`replaces`: the answer deleted first; `closes`), `remove` takes a `SplitEventWrite` and a `RunRestore` (the state before the answer and the reversing ledger row). A close that knows the ratio stores it; one without leaves the stored ratio. `ibDayCancelRepo.cancel` takes one as `event`, written with the cancel in place of `pause`. `orderRepo.setStatus` leaves `cancel_reason` alone when no reason is given and clears it for null.
+- Code: `apps/server/src/db/repos-run-splits.ts` (`getRunSplitRepos`), `apps/server/src/db/repos-ib-plan.ts` (`getIbPlanRepos`), `apps/server/src/db/repos.ts` (`setStatus`), `apps/server/src/domain/run-split-types.ts` (`AnswerWrites`, `RunRestore`, `SplitEventClose`)
 - Tests: `apps/server/test/split-events-repo-cases.ts`, `apps/server/test/ib-day-plan-repo-cases.ts`, `apps/server/test/db-price-orders-fills.test.ts`
 
 ## The pause cause
