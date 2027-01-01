@@ -155,4 +155,3 @@ describe('a later finding, and a finding only IB sees', () => {
     expect((await x.holds(run.id)).map((h) => [h.reason, h.fromDate, h.toDate])).toEqual([['owner', PREV, null], ['split-suspected', TODAY, TODAY]])
   })
 })
-

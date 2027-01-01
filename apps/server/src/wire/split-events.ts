@@ -44,7 +44,10 @@ function passLocked(deps: SplitPauseDeps, runId: number): Promise<Pass | null> {
   })
 }
 
-/** An MR or VR run with no shares is answered by itself; it stays paused and is told, with nothing to ask. Takes the run lock (`answerAuto`). */
+/**
+ * An MR or VR run with no shares is answered by itself; it stays paused and is told, with nothing to ask. Takes the run lock (`answerAuto`).
+ * The told mark is cleared and put back outside that lock: two passes that overlap at worst repeat one message.
+ */
 async function answerWithoutShares(deps: SplitPauseDeps, pass: Pass): Promise<void> {
   const { run, open, now, answers } = pass
   if (run.strategy === 'ib' || open === null || open.numerator === null) return

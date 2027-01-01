@@ -203,4 +203,3 @@ describe('telling the owner of a split', () => {
     expect(x.told).toHaveLength(1)
   })
 })
-

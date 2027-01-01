@@ -31,9 +31,9 @@ function ratioBefore(e: SplitEventRow | undefined, open: OpenSplit): PauseWritte
   return sameRatio(was, { numerator: open.numerator, denominator: open.denominator }, 0) ? null : was
 }
 
-/** An event's `was`: `paused` only for a run he paused himself, as a split's own pause has a cause. */
+/** An event's `was`: `paused` for a run that something else than a split paused, by him (no cause) or for another cause. */
 export const wasOf = (run: Pick<SplitPauseRun, 'status' | 'pauseCause'>): SplitEventRow['was'] =>
-  (run.status === 'paused' && run.pauseCause === null ? 'paused' : 'active')
+  (run.status === 'paused' && run.pauseCause !== 'split' ? 'paused' : 'active')
 
 /** For cancels that no message of this call will follow: their send turns are let go, and the rows are left for the passes. */
 export async function dropCancels(repos: SplitPauseRepos, written: readonly Pick<PauseWritten, 'cancelled'>[]): Promise<void> {

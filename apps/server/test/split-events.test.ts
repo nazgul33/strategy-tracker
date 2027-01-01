@@ -140,6 +140,17 @@ describe('a split pauses every run on its ticker', () => {
     expect(await x.holds(run.id)).toHaveLength(kind === 'ib' ? 1 : 0)
   })
 
+  // 'platform' stands for a cause that does not exist yet (rows 39 to 41).
+  test.each(KINDS)('%s: a run paused for another cause gets its event as paused and keeps the cause', async (kind) => {
+    const { x, run } = await oneRun(kind)
+    const row = [...x.w.f.runs, ...x.w.f.vr.runs, ...x.w.f.ib.runs].find((r) => r.id === run.id)!
+    Object.assign(row, { status: 'paused', pauseCause: 'platform' })
+    x.w.recorded()
+    await x.pass()
+    expect((await x.events(run.id)).map((e) => [e.was, e.found])).toEqual([['paused', 'recorded']])
+    expect<unknown[]>([...(await x.status(run)), await x.cause(run)]).toEqual(['paused', 'platform'])
+  })
+
   test('an IB run he paused gets a split-suspected hold beside his own for a jump', async () => {
     const { x, run } = await oneRun('ib')
     await pausedByHim(x, run)
