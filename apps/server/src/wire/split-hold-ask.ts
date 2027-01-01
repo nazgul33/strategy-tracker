@@ -52,7 +52,11 @@ async function sendQuestion(deps: SplitHoldAskDeps, run: SplitRunRef, hold: Held
       ? { text: renderSplitHoldNoRatioQuestion(view, lang), reply_markup: buildSplitHoldNoneKeyboard(run.id, hold.effectiveOn, none) }
       : {
           text: renderSplitHoldQuestion(
-            { ...view, numerator: hold.numerator, denominator: hold.denominator, source: hold.source, ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents }, lang,
+            {
+              // the question words three sources; a pending split and a price jump are worded as the provider's
+              ...view, numerator: hold.numerator, denominator: hold.denominator, source: hold.source === 'pending' || hold.source === 'prices' ? 'provider' : hold.source,
+              ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents,
+            }, lang,
           ),
           reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, { confirm: t('split-hold-btn-confirm', lang), none }),
         }

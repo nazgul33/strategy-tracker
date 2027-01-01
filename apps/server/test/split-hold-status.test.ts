@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { splitHoldStatusLines } from '../src/wire/split-hold-status'
 import { answerSplit } from '../src/domain/run-split-answer'
-import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
+import { AT, DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
 import { logged } from './split-notice-fixture'
 
 describe('splitHoldStatusLines', () => {
@@ -20,7 +20,7 @@ describe('splitHoldStatusLines', () => {
     expect(await splitHoldStatusLines(m.f.repos, TODAY, 'en')).toEqual([])
     m.f.runs.find((r) => r.id === m.runId)!.status = 'paused'
     expect(await splitHoldStatusLines(m.f.repos, TODAY, 'en')).toHaveLength(1)
-    await answerSplit(m.f.repos, { ...m.ref, status: 'paused' }, { effectiveOn: DAY, kind: 'none', sharesBefore: 45 }, TODAY)
+    await answerSplit(m.f.repos, { ...m.ref, status: 'paused' }, { effectiveOn: DAY, kind: 'none', sharesBefore: 45 }, TODAY, AT)
     expect(await splitHoldStatusLines(m.f.repos, TODAY, 'en')).toEqual([])
   })
 

@@ -19,6 +19,10 @@ const unread = (f: { cal: { rows: { numerator: number | null; denominator: numbe
 const NO_RATIO = { numerator: null, denominator: null }
 const OLD_CLOSE = { price: '50000', terms: 'old' }
 const PREFILL_UNREAD = { sharesBefore: 45, close: OLD_CLOSE, sharesAfter: null, cashInLieuCents: null }
+const VIEW_UNREAD = {
+  hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar', found: 'due', seen: null },
+  question: true, fillsAfter: [], prefill: PREFILL_UNREAD, answers: [],
+}
 const edited = { effectiveOn: DAY, kind: 'edited', sharesBefore: 45, sharesAfter: 31, cashInLieuCents: 0 }
 
 describe('a listed split whose ratio cannot be read holds the run', () => {
@@ -48,14 +52,14 @@ describe('a listed split whose ratio cannot be read holds the run', () => {
     unread(m.f)
     const res = await m.call('GET', `/runs/${m.runId}/split`)
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar' }, prefill: PREFILL_UNREAD, answers: [] })
+    expect(res.body).toEqual(VIEW_UNREAD)
     expect((await m.call('GET', '/mr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
   })
 
   test('a VR run whose splitHoldFrom covers it is held', async () => {
     const v = await vrWorld()
     unread(v.f)
-    expect((await v.call('GET', `/runs/${v.runId}/split`)).body).toEqual({ hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar' }, prefill: PREFILL_UNREAD, answers: [] })
+    expect((await v.call('GET', `/runs/${v.runId}/split`)).body).toEqual(VIEW_UNREAD)
     expect((await v.call('GET', '/vr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
     v.f.settings.splitHoldFrom = '2026-12-09'
     expect((await v.call('GET', `/runs/${v.runId}/split`)).body.hold).toBeNull()
@@ -187,15 +191,14 @@ describe('answering a hold with no ratio', () => {
     expect(v.f.runSplits.answers[0]).toMatchObject(NO_RATIO)
   })
 
-  test('a run with no shares is answered by itself with a null ratio', async () => {
+  test('a run with no shares is not answered by itself without a ratio: it is asked', async () => {
     const v = await vrWorld({}, 0)
     unread(v.f)
     const hold = (await loadSplitHold(v.f.repos, v.ref, TODAY)).hold!
     expect(hold).toMatchObject(NO_RATIO)
-    const row = await answerAuto(v.f.repos, v.ref, hold, TODAY)
-    expect(row).toMatchObject({ kind: 'auto', ...NO_RATIO, sharesAfter: 0, sharesBefore: 0 })
-    expect((await loadSplitHold(v.f.repos, v.ref, TODAY)).hold).toBeNull()
-    expect((await splitView(v.f.repos, v.ref, TODAY)).hold).toBeNull()
+    expect(await answerAuto(v.f.repos, v.ref, hold, TODAY)).toBeNull()
+    expect(v.f.runSplits.answers).toHaveLength(0)
+    expect(await splitView(v.f.repos, v.ref, TODAY)).toMatchObject({ question: true, prefill: { sharesBefore: 0, sharesAfter: null } })
   })
 
   test('a take-back of a null-ratio answer holds the run again', async () => {

@@ -8,7 +8,10 @@ describe('GET /api/runs/:id/split', () => {
     const m = await mrWorld()
     const res = await m.call('GET', `/runs/${m.runId}/split`)
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ hold: { effectiveOn: DAY, numerator: 1, denominator: 10, recorded: false, source: 'calendar' }, prefill: PREFILL, answers: [] })
+    expect(res.body).toEqual({
+      hold: { effectiveOn: DAY, numerator: 1, denominator: 10, recorded: false, source: 'calendar', found: 'due', seen: null },
+      question: true, fillsAfter: [], prefill: PREFILL, answers: [],
+    })
   })
 
   test('a VR id on the same path', async () => {
@@ -92,12 +95,19 @@ describe('POST /api/runs/:id/split-answers', () => {
     expect((await m.call('POST', '/runs/987654/split-answers', confirm)).status).toBe(404)
   })
 
+  test('a count of 0 is the domain\'s to refuse: 422 for a run that held shares', async () => {
+    const m = await mrWorld()
+    const res = await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, kind: 'edited', sharesAfter: 0, cashInLieuCents: 0 })
+    expect(res).toEqual({ status: 422, body: { error: 'invalid-split-answer' } })
+    expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
   test('400 on a bad shape', async () => {
     const m = await mrWorld()
     const bad: unknown[] = [
       undefined, [], { ...confirm, kind: 'maybe' }, { ...confirm, kind: undefined }, { ...confirm, effectiveOn: '12/08/2026' }, { ...confirm, effectiveOn: undefined },
       { ...confirm, sharesBefore: -1 }, { ...confirm, sharesBefore: 1.5 }, { ...confirm, sharesBefore: '45' }, { ...confirm, sharesBefore: undefined },
-      { ...confirm, kind: 'edited' }, { ...confirm, kind: 'edited', sharesAfter: 0, cashInLieuCents: 0 }, { ...confirm, kind: 'edited', sharesAfter: 2.5, cashInLieuCents: 0 },
+      { ...confirm, kind: 'edited' }, { ...confirm, kind: 'edited', sharesAfter: -1, cashInLieuCents: 0 }, { ...confirm, kind: 'edited', sharesAfter: 2.5, cashInLieuCents: 0 },
       { ...confirm, kind: 'edited', sharesAfter: 2, cashInLieuCents: -1 }, { ...confirm, kind: 'edited', sharesAfter: 2, cashInLieuCents: 1.5 }, { ...confirm, kind: 'auto' },
       { ...confirm, cashInLieuCents: -1 }, { ...confirm, cashInLieuCents: 1.5 }, { ...confirm, cashInLieuCents: '2500' }, { ...confirm, cashInLieuCents: undefined },
     ]

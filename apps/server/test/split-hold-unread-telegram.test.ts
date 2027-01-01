@@ -1,6 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { answerAuto, splitView } from '../src/domain/run-split-answer'
-import { loadSplitHold } from '../src/domain/run-split-hold'
+import { splitView } from '../src/domain/run-split-answer'
 import { makeSplitHoldActions } from '../src/wire/split-hold-actions'
 import { askSplitHold } from '../src/wire/split-hold-ask'
 import { storedAnswerText } from '../src/wire/split-hold-text'
@@ -85,7 +84,10 @@ describe('the Telegram question and presses on a hold with no ratio', () => {
       for (const lang of ['en', 'ko'] as const) {
         const v = await vrWorld({}, 0)
         unread(v.f)
-        await answerAuto(v.f.repos, v.ref, (await loadSplitHold(v.f.repos, v.ref, TODAY)).hold!, TODAY)
+        // such an answer is stored no more (a split with no ratio is asked), but old rows are
+        await v.f.repos.runSplitRepo.insert({
+          runId: v.runId, ticker: 'SOXL', effectiveOn: DAY, ...NO_RATIO, kind: 'auto', sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0, stateBefore: null,
+        })
         const sent: string[] = []
         const actions = makeSplitHoldActions({ repos: v.f.repos, allowedChatIds: ['c1'], lang, today: () => TODAY, send: async (_c, text) => { sent.push(text) } })
         await actions.onSplitHold('c1', `sp:n:${v.runId}:${DAY}`)

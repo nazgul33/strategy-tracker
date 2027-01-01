@@ -1,11 +1,34 @@
 # Shared: Split pause
-Scope: the stored record of a split that stops a run (`run_split_events`), its repository and the writes that go with it, and the cause of a run's pause. The migration makes events of the questions already asked; no other code outside the repositories writes an event or a cause yet.
-Read with: [run-split-holds.md](run-split-holds.md), [runs-and-locks.md](runs-and-locks.md), [the IB day plan](../strategies/ib/day-plan.md).
-Main code: `apps/server/src/db/repos-split-events.ts`, `apps/server/src/domain/run-split-types.ts`, `apps/server/src/db/schema-run-splits.ts`
+Scope: which split stops a run, the stored record of it (`run_split_events`), its repository and the writes that go with it, and the cause of a run's pause. The migration makes events of the questions already asked; outside the repositories only the MR and VR answers and their take-back write an event, and nothing pauses a run for a split found yet.
+Read with: [run-split-holds.md](run-split-holds.md), [the answer and the take-back](run-split-holds-answer.md), [splits.md](splits.md), [runs-and-locks.md](runs-and-locks.md), [the IB day plan](../strategies/ib/day-plan.md).
+Main code: `apps/server/src/domain/split-open.ts`, `apps/server/src/domain/split-open-find.ts`, `apps/server/src/db/repos-split-events.ts`, `apps/server/src/domain/run-split-types.ts`, `apps/server/src/db/schema-run-splits.ts`
+
+## The split that stops a run
+`openSplitFor(repos, run, today)` reads only and answers, for a run of any strategy, the oldest split of its ticker that applies to it and is not [closed for it](#when-it-is-closed-for-a-run) (`open`, null for a closed run), with the run's events, its answers and the ticker's recorded splits. `OpenSplit` is a `HeldSplit` with `found` and `seen`. The findings:
+- a `price_splits` row of either source (`recorded`), a `price_split_pending` row (`pending`), or a calendar entry that is open and that no row answers (`due`), each on its trading day;
+- a jump that `jumpOn` finds now in the stored closes and the day's stored price (`jump`, no ratio, source `prices`);
+- the run's own open event found `jump`, `missing` or `removed`, which holds also when nothing else shows it;
+- a split he removed (`removed`, source `owner`): a closed event found `recorded` and not closed as `gone`, with no `price_splits` row near its day, that the run had counted (IB: its latest cycle assumes the day, `cycleAssumes`; MR and VR: an answer near the day other than `none`).
+
+The first three of the list (not the events, not a removal) count only when dated today or earlier, after the run's creation day, and on or after `splitHoldFrom` for MR and VR, `splitPauseFrom` for IB (`SPLIT_PAUSE_FROM`); without that setting they count for nothing. Findings within three trading days (`near`) of the first of a group are one split. The one that speaks for it: `recorded`, then `removed` (MR and VR, while an answer with figures stands), `pending`, `due`, `removed`, `jump`, `missing`; of two alike, the run's own event. `findOpenSplit` is the pure rule. `askedSplit` answers the oldest open split that has a question, which [the fill gate](run-split-holds-books.md#the-split-gate) takes. `openSplitDto` is what a screen shows: `{ effectiveOn, found, numerator, denominator, seen, question }`. `question` (`hasQuestion`) is false for `removed`; for `recorded` it is true on MR and VR unless an answer with figures stands, and on IB only after a "no split" on the recorded day; otherwise true. With no question, Resume is the action. `liveRuns` lists the active and paused runs of every strategy (of one ticker when given) and `pauseRunOf` the run of an id, each as a `SplitPauseRun`. `SplitPauseRepos` and `SplitPauseDeps` (`pauseDepsOf`) are what the pause reads and writes; `TellSplit` is the type of its message.
+- Code: `apps/server/src/domain/split-open.ts` (`openSplitFor`, `askedSplit`, `openSplitDto`, `liveRuns`, `pauseRunOf`, `OpenSplitRepos`, `SplitPauseRun`), `apps/server/src/domain/split-open-find.ts` (`findOpenSplit`, `hasQuestion`, `OpenSplit`, `FindSplit`), `apps/server/src/domain/split-pause-types.ts` (`SplitPauseRepos`, `SplitPauseDeps`, `pauseDepsOf`, `TellSplit`, `TellWhat`), `apps/server/src/domain/split-jump.ts` (`jumpOn`)
+- Tests: `apps/server/test/split-open.test.ts`, `apps/server/test/split-open-fixture.ts`, `apps/server/test/repo-surface-types.ts`
+- Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (section 2)
+
+## When it is closed for a run
+Any one of these closes a split for the run:
+- An event of it closed by `resumed`. A resume of the split does not close its removal, and a resume does not close a record that replaces a removed split or has another ratio than the event. The resume of a record he has since removed (one the run had counted) closes nothing, also not an entry or a pending row that still stands, before and after the run's new event is written.
+- An answer with figures or an automatic one (MR, VR: a `run_split_answers` row near the day), or a `split` or `manual` correction dated on or after the day (IB). Never for a removal. Not for a record while an event of it is open, nor after a removal (MR and VR: only when the new ratio is not the answer's).
+- A "no split" (a `none` answer near the day; IB: a `none` correction) while nothing is recorded. Once there is a record it counts only when a closed event of the split, not closed as `gone`, has `found` `recorded` (he gave or confirmed it after the record; on IB the correction must be on the record's day), or when it is dated before `splitPauseFrom`.
+
+An event closed by `answered` or `gone` closes nothing by itself.
+- Code: `apps/server/src/domain/split-open-find.ts` (`findOpenSplit`, `figuresAnswer`)
+- Tests: `apps/server/test/split-open-closed.test.ts`
+- Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (section 2)
 
 ## What is stored
 `run_split_events` has one row per run and split day (primary key `run_id`, `effective_on`): what was found (`found`: `missing`, `jump`, `due`, `pending`, `recorded` or `removed`), the ratio (null while unknown), the two prices of a jump (`seen_json`), the run's status when it was found (`was`), `opened_at`, `told_at`, `asked_at`, `voided_json` (MR order ids), `orders_wait`, `had_fills`, `closed_at` and `closed_by` (`answered`, `resumed` or `gone`). A row is open while `closed_at` is null. Moments are epoch seconds.
-- Code: `apps/server/src/db/schema-run-splits.ts` (`runSplitEvents`), `apps/server/src/domain/run-split-types.ts` (`SplitEventRow`, `SplitSeen`, `SplitFound`, `SplitClosedBy`)
+- Code: `apps/server/src/db/schema-run-splits.ts` (`runSplitEvents`), `apps/server/src/domain/run-split-types.ts` (`SplitEventRow`, `SplitFound`, `SplitClosedBy`), `apps/server/src/domain/split-jump.ts` (`JumpSeen`)
 - Tests: `apps/server/test/split-events-repo-cases.ts`, `apps/server/test/db-split-events-migration.test.ts`
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (section 1)
 
@@ -22,8 +45,8 @@ Inside a caller's transaction that has already read, the caller must hold the ru
 - Tests: `apps/server/test/db-split-events.test.ts`
 
 ## Writes that carry an event
-An answer closes an event, and taking one back opens it, in the answer's transaction: `runSplitRepo.insert` and `insertWithState` take `AnswerWrites` (`replaces`: the answer deleted first; `closes`), `remove` takes a `SplitEventWrite`. `ibDayCancelRepo.cancel` takes one as `event`, written with the cancel in place of `pause`. `orderRepo.setStatus` leaves `cancel_reason` alone when no reason is given and clears it for null.
-- Code: `apps/server/src/db/repos-run-splits.ts` (`getRunSplitRepos`), `apps/server/src/db/repos-ib-plan.ts` (`getIbPlanRepos`), `apps/server/src/db/repos.ts` (`setStatus`), `apps/server/src/domain/run-split-types.ts` (`AnswerWrites`)
+An answer closes an event, and taking one back opens it, in the answer's transaction: `runSplitRepo.insert` and `insertWithState` take `AnswerWrites` (`replaces`: the answer deleted first; `closes`), `remove` takes a `SplitEventWrite` and a `RunRestore` (the state before the answer and the reversing ledger row). A close that knows the ratio stores it; one without leaves the stored ratio. `ibDayCancelRepo.cancel` takes one as `event`, written with the cancel in place of `pause`. `orderRepo.setStatus` leaves `cancel_reason` alone when no reason is given and clears it for null.
+- Code: `apps/server/src/db/repos-run-splits.ts` (`getRunSplitRepos`), `apps/server/src/db/repos-ib-plan.ts` (`getIbPlanRepos`), `apps/server/src/db/repos.ts` (`setStatus`), `apps/server/src/domain/run-split-types.ts` (`AnswerWrites`, `RunRestore`, `SplitEventClose`)
 - Tests: `apps/server/test/split-events-repo-cases.ts`, `apps/server/test/ib-day-plan-repo-cases.ts`, `apps/server/test/db-price-orders-fills.test.ts`
 
 ## The pause cause

@@ -2,6 +2,11 @@
 import type { getRepos } from '../src/db/repos'
 import type { RepoSurface } from '../src/domain/mr/booking'
 import type { DayRepoSurface } from '../src/domain/repo-types'
+import type { SplitPauseRepos } from '../src/domain/split-pause-types'
+import type { SplitAnswerRepos } from '../src/domain/run-split-view'
+import type { IbReadDeps } from '../src/domain/ib/runs'
+import type { markCancelledLocked } from '../src/domain/ib/cancel-day'
+import type { IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import type { DashboardRepos } from '../src/domain/dashboard'
 import type { IbLoadRepos } from '../src/domain/ib/load'
 import type { HttpDeps, HttpRepoSurface } from '../src/http/app'
@@ -202,5 +207,8 @@ export type _realVr = Expect<IsNever<ArityMismatches<ReturnType<typeof getVrRepo
 export type _vrFake = Expect<IsNever<ArityMismatches<ReturnType<typeof makeVrFakes>['repos'], VrRepos & { sharedRunRepo: SharedRunRepo }>>>
 export type _realIb = Expect<IsNever<ArityMismatches<ReturnType<typeof getIbRepos>, IbRepos>>>
 export type _ibFake = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>
+export const _httpPauses = (r: HttpRepoSurface): SplitPauseRepos => r
+export const _dayPauses = (r: DayRepoSurface): SplitPauseRepos => r
+export const _pauseServes = (r: SplitPauseRepos): [SplitAnswerRepos, IbReadDeps['repos'], Parameters<typeof markCancelledLocked>[0], IbWaitingSendDeps['repos']] => [r, r, r, r]
 // @ts-expect-error a fake that drops listForRun's date is caught
 export type _neg = Expect<IsNever<ArityMismatches<{ orderRepo: { listForRun(runId: number): Promise<[]> } }, Pick<RepoSurface, 'orderRepo'>>>>

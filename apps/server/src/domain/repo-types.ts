@@ -17,8 +17,8 @@ import type { CaptureReadRepo, DecisionRecord, IntakeReads } from './vision-reco
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
 export { SPLIT_HOLD_FROM } from './run-split-types'
 export type {
-  AnswerWrites, NewRunSplitAnswer, RunPauseCause, RunSplitAnswerRow, RunSplitRepo, SplitAnswerKind, SplitClosedBy, SplitEventClose, SplitEventRepo,
-  SplitEventRow, SplitEventWrite, SplitFound, SplitSeen,
+  AnswerWrites, NewRunSplitAnswer, RunPauseCause, RunRestore, RunSplitAnswerRow, RunSplitRepo, SplitAnswerKind, SplitClosedBy, SplitEventClose, SplitEventRepo,
+  SplitEventRow, SplitEventWrite, SplitFound,
 } from './run-split-types'
 export type { BarSource, DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, SimBar } from './repo-types-price-bars'
 export type {
@@ -209,7 +209,7 @@ export interface RepoSurface {
   brokerEvidenceRepo: BrokerEvidenceRepo
   ledgerRepo: LedgerRepo
   notificationRepo: Pick<NotificationRepo, 'insert'>
-  /** The split gate of a booking path reads the run's answers, the splits and the calendar of its ticker and the hold day (`SplitHoldRepos`). */
+  /** The split gate of a booking path reads what finding the run's open split reads (`OpenSplitRepos`). */
   runSplitRepo: RunSplitRepo
   splitEventRepo: SplitEventRepo
   priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>

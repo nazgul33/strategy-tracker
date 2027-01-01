@@ -25,7 +25,7 @@ const answerRepos = (deps: DayDeps): SplitAnswerRepos => deps.repos
 
 /**
  * The first step of a job over a mean reversion or VR run of an active or paused status, outside any run lock: reads the run's hold; with
- * none it answers so. A run that holds no shares is answered by itself (C4: `answerAuto`) and told in one line; any other held run is asked
+ * none it answers so. A run that holds no shares is answered by itself when the ratio is known (C4: `answerAuto`) and told in one line; any other held run is asked
  * once (`askSplitHold`: serialized per run and day, so the 07:30 job and the recorder step cannot both send it) and answers its hold. A
  * failure of the question is logged by it and does not change the answer; a failed read throws. When the owner answered meanwhile and the
  * re-read finds a newer hold, that one is offered to `answerAuto` once too (no loop) before it is asked.

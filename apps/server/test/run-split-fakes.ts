@@ -1,6 +1,6 @@
 import { DomainError } from '@st/core'
 import type { RunState } from '@st/core'
-import type { AnswerWrites, NewLedgerEntry, NewRunSplitAnswer, RunSplitAnswerRow, RunSplitRepo, SplitEventWrite } from '../src/domain/repo-types'
+import type { AnswerWrites, NewLedgerEntry, NewRunSplitAnswer, RunRestore, RunSplitAnswerRow, RunSplitRepo, SplitEventWrite } from '../src/domain/repo-types'
 import { checkSplitEvent, type SplitEventFake } from './split-pause-fakes'
 
 const byDay = (a: RunSplitAnswerRow, b: RunSplitAnswerRow) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : a.id - b.id)
@@ -11,9 +11,14 @@ const isoOf = (ms: number): string => new Date(ms).toISOString().slice(0, 19).re
  * (the ledger row, then the state): a failing state save takes the ledger row back out of `ledgerRows`, the fixture's ledger table.
  * The repos are called through their objects, so a test that patches one of their methods is seen.
  */
-export function runWriteOver(bucketRepo: { saveState(runId: number, state: RunState): Promise<void> }, ledgerRepo: { insert(l: NewLedgerEntry): Promise<void> }, ledgerRows: unknown[]) {
+export function runWriteOver(
+  bucketRepo: { loadState(runId: number): Promise<RunState>; saveState(runId: number, state: RunState): Promise<void> },
+  ledgerRepo: { insert(l: NewLedgerEntry): Promise<void> }, ledgerRows: unknown[],
+) {
   return {
-    async write(runId: number, state: RunState, entry: NewLedgerEntry | null) {
+    /** Writes both and answers how to take them back, for a later step of the same transaction that fails. */
+    async write(runId: number, state: RunState, entry: NewLedgerEntry | null): Promise<() => Promise<void>> {
+      const before = await bucketRepo.loadState(runId)
       const mark = ledgerRows.length
       if (entry !== null) await ledgerRepo.insert(entry)
       try {
@@ -21,6 +26,10 @@ export function runWriteOver(bucketRepo: { saveState(runId: number, state: RunSt
       } catch (e) {
         ledgerRows.length = mark
         throw e
+      }
+      return async () => {
+        ledgerRows.length = mark
+        await bucketRepo.saveState(runId, before)
       }
     },
   }
@@ -34,7 +43,7 @@ export function runWriteOver(bucketRepo: { saveState(runId: number, state: RunSt
  * event writes to.
  */
 export function makeRunSplitFake(
-  now: () => number = () => Date.UTC(2026, 11, 10, 15), run?: { write(runId: number, state: RunState, entry: NewLedgerEntry | null): Promise<void> },
+  now: () => number = () => Date.UTC(2026, 11, 10, 15), run?: ReturnType<typeof runWriteOver>,
   events?: Pick<SplitEventFake, 'splitEventRepo'>,
 ) {
   const answers: RunSplitAnswerRow[] = []
@@ -85,9 +94,16 @@ export function makeRunSplitFake(
       await closeEvent(a.runId, and?.closes)
       return id
     },
-    async remove(runId: number, id: number, reopen?: SplitEventWrite) {
+    async remove(runId: number, id: number, reopen?: SplitEventWrite, restore?: RunRestore) {
       if (!answers.some((r) => r.runId === runId && r.id === id)) return false
-      if (reopen !== undefined) await eventRepo().open(reopen)
+      if (restore !== undefined && run === undefined) throw new Error('makeRunSplitFake needs the `run` hooks to restore a state')
+      const undo = restore === undefined ? undefined : await run!.write(runId, restore.state, restore.ledger)
+      try {
+        if (reopen !== undefined) await eventRepo().open(reopen)
+      } catch (e) {
+        await undo?.()
+        throw e
+      }
       answers.splice(answers.findIndex((r) => r.runId === runId && r.id === id), 1)
       return true
     },

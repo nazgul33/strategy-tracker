@@ -23,7 +23,8 @@ function parseInput(body: any): { input: SplitAnswerInput } | { bad: string } {
   if (typeof body.effectiveOn !== 'string' || !DATE_RE.test(body.effectiveOn)) return { bad: 'effectiveOn' }
   if (!(KINDS as readonly unknown[]).includes(body.kind)) return { bad: 'kind' }
   if (!isInt(body.sharesBefore, 0)) return { bad: 'sharesBefore' }
-  if (body.kind === 'edited' && !isInt(body.sharesAfter, 1)) return { bad: 'sharesAfter' }
+  // 0 is the count of a run that held no shares before the split; a run that held some is refused it (invalid-split-answer)
+  if (body.kind === 'edited' && !isInt(body.sharesAfter, 0)) return { bad: 'sharesAfter' }
   // an edit may carry the ratio (after : before); both or neither, and a hold with no ratio refuses an edit without one (split-ratio-needed)
   if (body.kind === 'edited' && (body.numerator !== undefined || body.denominator !== undefined)) {
     if (!isInt(body.numerator, 1) || body.numerator > MAX_SPLIT_PART) return { bad: 'numerator' }
@@ -45,6 +46,7 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     const id = parseId(raw)
     return id === null ? null : findSplitRun(deps.repos, id)
   }
+  const epochNow = () => Math.floor((deps.now?.() ?? new Date()).getTime() / 1000)
   const refuse = (c: Context, e: unknown) => {
     if (!(e instanceof DomainError)) throw e
     if (e.kind === 'split-answer-not-found') return c.json({ error: e.kind }, 404)
@@ -65,7 +67,7 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     if ('bad' in parsed) return c.json({ error: `invalid ${parsed.bad}` }, 400)
     let answer: RunSplitAnswerRow
     try {
-      answer = await answerSplit(deps.repos, run, parsed.input, deps.today())
+      answer = await answerSplit(deps.repos, run, parsed.input, deps.today(), epochNow())
     } catch (e) {
       return refuse(c, e)
     }
@@ -82,7 +84,7 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     const answerId = parseId(c.req.param('answerId'))
     if (!run || answerId === null) return c.json({ error: 'not found' }, 404)
     try {
-      await takeBackSplit(deps.repos, run, answerId, deps.today())
+      await takeBackSplit(deps.repos, run, answerId, deps.today(), epochNow())
     } catch (e) {
       return refuse(c, e)
     }

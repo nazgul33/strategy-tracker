@@ -2,10 +2,11 @@ import type { ISODate, RunState } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import { heldShares } from './mr/split'
 import type { CaptureChoiceRepo } from './capture-choice'
-import type { FillRepo, LedgerRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRepo } from './repo-types'
-import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
+import type { FillRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRepo } from './repo-types'
+import type { HeldSplit, SplitHoldRun } from './run-split-hold'
 import { closeOfPrefill, closeThroughAnswers, splitPrefill } from './run-split-prefill'
-import type { RunSplitAnswerRow, RunSplitRepo } from './run-split-types'
+import type { RunSplitAnswerRow, RunSplitRepo, SplitEventRepo } from './run-split-types'
+import { hasQuestion, openSplitFor, type OpenSplit, type OpenSplitRepos } from './split-open'
 import type { VrCycleRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { vrSplitsOf } from './vr/split-read'
 import { toEngineFill } from './vr/view'
@@ -13,14 +14,14 @@ import { toEngineFill } from './vr/view'
 /** A run of either strategy the split routes work on: `id` is the `strategy_runs` id. */
 export interface SplitRunRef { id: number; strategy: 'mr' | 'vr'; ticker: string; status: SplitHoldRun['status']; createdAt: string }
 
-export interface SplitAnswerRepos extends Omit<SplitHoldRepos, 'runSplitRepo'> {
+export interface SplitAnswerRepos extends Omit<OpenSplitRepos, 'runSplitRepo' | 'splitEventRepo' | 'priceHistoryRepo'> {
+  splitEventRepo: Pick<SplitEventRepo, 'listForRun' | 'put'>
   runRepo: Pick<RunRepo, 'get'>
   vrRunRepo: Pick<VrRunRepo, 'get'>
-  bucketRepo: { loadState(runId: number): Promise<RunState>; saveState(runId: number, state: RunState): Promise<void> }
+  bucketRepo: { loadState(runId: number): Promise<RunState> }
   fillRepo: Pick<FillRepo, 'listForRun'>
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   vrCycleRepo: Pick<VrCycleRepo, 'latest'>
-  ledgerRepo: Pick<LedgerRepo, 'insert'>
   orderRepo: Pick<OrderRepo, 'listForRun' | 'listForRunFrom' | 'setStatus'>
   /** C4 asks instead of answering by itself while the run has fills it has not booked yet: its pending rows and the open capture choices. */
   pendingRepo: Pick<PendingRepo, 'listPending'>
@@ -36,7 +37,11 @@ export interface SplitAnswerRepos extends Omit<SplitHoldRepos, 'runSplitRepo'> {
  * has a ratio, the figures it gives. `sharesAfter` and `cashInLieuCents` are null together, when the hold has no ratio.
  */
 export interface SplitPrefill { sharesBefore: number; close: { price: string; terms: 'old' | 'new' } | null; sharesAfter: number | null; cashInLieuCents: number | null }
-export interface SplitView { hold: HeldSplit | null; prefill: SplitPrefill | null; answers: RunSplitAnswerRow[] }
+/** `hold` is the run's open split; `question` is false when there is nothing to answer, and then there is no pre-fill. */
+export interface SplitView {
+  hold: OpenSplit | null; question: boolean; fillsAfter: FillDay[]; prefill: SplitPrefill | null; answers: RunSplitAnswerRow[]
+}
+export interface FillDay { date: ISODate; count: number }
 
 /** The run with this `strategy_runs` id, mean reversion first, then Value Rebalancing; null when it is neither. */
 export async function findSplitRun(repos: Pick<SplitAnswerRepos, 'runRepo' | 'vrRunRepo'>, runId: number): Promise<SplitRunRef | null> {
@@ -50,6 +55,12 @@ export async function findSplitRun(repos: Pick<SplitAnswerRepos, 'runRepo' | 'vr
 export async function runFillDays(repos: SplitAnswerRepos, run: SplitRunRef): Promise<{ id: number; filledOn: ISODate; createdAt: string | null }[]> {
   if (run.strategy === 'mr') return (await repos.fillRepo.listForRun(run.id)).map((f) => ({ id: f.id, filledOn: f.filledOn, createdAt: null }))
   return (await repos.vrFillRepo.listForRun(run.id)).map((f) => ({ id: f.id, filledOn: f.filledOn, createdAt: f.createdAt }))
+}
+
+/** The fills of the run dated on or after the split's day, counted by day: figures cannot be stored over them (C8); "no split" can. */
+export async function fillsAfter(repos: SplitAnswerRepos, run: SplitRunRef, day: ISODate): Promise<FillDay[]> {
+  const days = (await runFillDays(repos, run)).map((f) => f.filledOn).filter((d) => d >= day).sort()
+  return [...new Set(days)].map((date) => ({ date, count: days.filter((d) => d === date).length }))
 }
 
 /** The run's shares before the split of `day`: mean reversion's held buckets in the stored state; VR's books over the fills dated before it. */
@@ -75,10 +86,13 @@ export async function prefillFor(
   return { sharesBefore: before, close: shown, sharesAfter, cashInLieuCents }
 }
 
-/** The hold of the run, the pre-fill of its answer and its answers; no hold, no pre-fill. */
+/** The open split of the run, the pre-fill of its answer and its answers. */
 export async function splitView(repos: SplitAnswerRepos, run: SplitRunRef, today: ISODate): Promise<SplitView> {
-  const { hold, answers, splits } = await loadSplitHold(repos, run, today)
-  if (hold === null) return { hold, prefill: null, answers }
-  const before = await sharesBefore(repos, run, hold.effectiveOn, answers)
-  return { hold, prefill: await prefillFor(repos, run, hold, before, { answers, splits, today }), answers }
+  const { open, answers, splits } = await openSplitFor(repos, run, today)
+  if (open === null) return { hold: null, question: false, fillsAfter: [], prefill: null, answers }
+  const question = hasQuestion(run.strategy, open, answers, [])
+  const after = await fillsAfter(repos, run, open.effectiveOn)
+  if (!question) return { hold: open, question, fillsAfter: after, prefill: null, answers }
+  const before = await sharesBefore(repos, run, open.effectiveOn, answers)
+  return { hold: open, question, fillsAfter: after, prefill: await prefillFor(repos, run, open, before, { answers, splits, today }), answers }
 }

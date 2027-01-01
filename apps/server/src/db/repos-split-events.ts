@@ -3,7 +3,8 @@ import type { ISODate } from '@st/core'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
-import type { RunPauseCause, SplitEventClose, SplitEventRepo, SplitEventRow, SplitEventWrite, SplitSeen } from '../domain/run-split-types'
+import type { RunPauseCause, SplitEventClose, SplitEventRepo, SplitEventRow, SplitEventWrite } from '../domain/run-split-types'
+import type { JumpSeen } from '../domain/split-jump'
 
 const e = s.runSplitEvents
 const runs = s.strategyRuns
@@ -12,7 +13,7 @@ const holds = s.ibHolds
 const ofDay = (runId: number, effectiveOn: ISODate) => and(eq(e.runId, runId), eq(e.effectiveOn, effectiveOn))
 const openHoldsOf = (runId: number) => and(eq(holds.runId, runId), isNull(holds.toDate))
 
-const seenOf = (json: string): SplitSeen => {
+const seenOf = (json: string): JumpSeen => {
   const seen = JSON.parse(json)
   return { ...seen, before: BigInt(seen.before), after: BigInt(seen.after) }
 }
@@ -114,8 +115,10 @@ export async function writeEventWith(tx: DbOrTx, w: SplitEventWrite): Promise<Sp
 export async function closeEventWith(tx: DbOrTx, runId: number, effectiveOn: ISODate, c: SplitEventClose): Promise<boolean> {
   await lockRun(tx, runId)
   if ((await lockedEvent(tx, runId, effectiveOn)) === null) return false
-  await tx.update(e).set({ closedAt: c.at, closedBy: c.closedBy, ...(c.found === undefined ? {} : { found: c.found }) })
-    .where(ofDay(runId, effectiveOn))
+  await tx.update(e).set({
+    closedAt: c.at, closedBy: c.closedBy, ...(c.found === undefined ? {} : { found: c.found }),
+    ...(c.numerator == null ? {} : { numerator: c.numerator, denominator: c.denominator }),
+  }).where(ofDay(runId, effectiveOn))
   if (c.activate) {
     const [run] = await tx.update(runs).set({ status: 'active', pauseCause: null })
       .where(and(eq(runs.id, runId), eq(runs.status, 'paused'), eq(runs.pauseCause, 'split')))

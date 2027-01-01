@@ -4,7 +4,7 @@ import type { SplitEventRow, SplitEventWrite } from '../src/domain/repo-types'
 import { ibRunInput } from './ib-day-fixture'
 
 export type SplitEventRepos = Pick<HttpRepoSurface,
-  'splitEventRepo' | 'runRepo' | 'vrRunRepo' | 'ibRunRepo' | 'ibHoldRepo' | 'ibDayCancelRepo' | 'orderRepo' | 'runSplitRepo'>
+  'splitEventRepo' | 'runRepo' | 'vrRunRepo' | 'ibRunRepo' | 'ibHoldRepo' | 'ibDayCancelRepo' | 'orderRepo' | 'runSplitRepo' | 'bucketRepo' | 'ledgerRepo'>
 
 export const DAY = '2027-02-10'
 export const evidence = { splitTrigger: 'premarket', priceBefore: 1_201_000n, priceAfter: 604_000n } as const

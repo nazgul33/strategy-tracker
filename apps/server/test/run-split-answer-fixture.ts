@@ -7,6 +7,8 @@ import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 export const DAY = '2026-12-08'
 export const TODAY = '2026-12-10'
+/** When the answers of these tests are given, epoch seconds: 10:00 New York of TODAY. */
+export const AT = Date.parse('2026-12-10T15:00:00Z') / 1000
 
 const held = (index: number, filledOn: string): Bucket => ({ index, state: 'held', shares: 15, buyPrice: 1_000_000n, buyFeeCents: 0, filledOn })
 

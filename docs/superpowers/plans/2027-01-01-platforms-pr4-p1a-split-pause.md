@@ -170,6 +170,7 @@ export interface SplitEventWrite {
 }
 export interface SplitEventClose {
   closedBy: SplitClosedBy; at: number; found?: SplitFound
+  numerator?: number | null; denominator?: number | null    // stored when known; without one the stored ratio stays
   /** Active again, but only a run whose cause is `split` (C11). */
   activate?: boolean
   /** IB: the open holds end on this day. */
@@ -203,10 +204,11 @@ setStatus(id: number, status: OrderStatus, cancelReason?: string | null): Promis
  `RunRow` and `SharedRunRow` get `pauseCause: RunPauseCause | null`. Every `updateStatus` and `updateStatusMany` writes `pause_cause = null`: a status he sets himself has no cause.
 
 ```ts
-// RunSplitRepo: two changed methods, both one transaction with the answer
+// RunSplitRepo: three changed methods, each one transaction with the answer
 insert(a: NewRunSplitAnswer, and?: AnswerWrites): Promise<number>
 insertWithState(a: NewRunSplitAnswer, state: RunState, ledger: (answerId: number) => NewLedgerEntry | null, and?: AnswerWrites): Promise<number>
-remove(runId: number, id: number, reopen?: SplitEventWrite): Promise<boolean>
+remove(runId: number, id: number, reopen?: SplitEventWrite, restore?: RunRestore): Promise<boolean>
+export interface RunRestore { state: RunState; ledger: NewLedgerEntry | null }    // an MR take-back
 export interface AnswerWrites { replaces?: number; closes?: SplitEventClose & { effectiveOn: ISODate } }
 
 // IbCancelWrite gets, beside `pause`:
