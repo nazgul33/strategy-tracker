@@ -87,16 +87,18 @@ export function makeSplitEventFake(deps: SplitEventFakeDeps) {
         if (from !== undefined && from.closedAt === null) {
           const there = find(runId, effectiveOn)
           if (there !== undefined) events.splice(events.indexOf(there), 1)
+          if (there?.closedAt === null) from.voidedIds = [...from.voidedIds, ...there.voidedIds]
           from.effectiveOn = effectiveOn
         }
       }
       const stored = find(runId, effectiveOn)
       const voided = w.voidMrDay === undefined ? [] : await voidMrRows(runId, w.voidMrDay)
-      const finding = { found: w.found, numerator: w.numerator, denominator: w.denominator, seen: structuredClone(w.seen) }
+      const { numerator, denominator } = w.numerator === null && stored !== undefined ? stored : w
+      const finding = { found: w.found, numerator, denominator, seen: structuredClone(w.seen) }
       let row: SplitEventRow
       if (stored !== undefined && stored.closedAt === null) {
-        const known = w.numerator === null || (w.numerator === stored.numerator && w.denominator === stored.denominator)
-        row = Object.assign(stored, finding, { askedAt: known ? stored.askedAt : null, voidedIds: [...stored.voidedIds, ...voided] })
+        const askedAt = numerator === stored.numerator && denominator === stored.denominator ? stored.askedAt : null
+        row = Object.assign(stored, finding, { askedAt, voidedIds: [...stored.voidedIds, ...voided] })
       } else {
         row = {
           runId, effectiveOn, ...finding, was: w.was, openedAt: w.at, toldAt: null, askedAt: null, voidedIds: voided, ordersWait: false,

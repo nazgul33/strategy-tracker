@@ -2,10 +2,13 @@ import { test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import type { NewRunSplitAnswer, SplitEventRow } from '../src/domain/repo-types'
 import { DAY, evidence, seen, splitEventSetup, type SplitEventRepos } from './split-events-repo-setup'
+import { splitFindingCases } from './split-events-finding-cases'
 
 /** The cases of the split event repository and of the answers written with it, run on the fake and on the database. `make` hands out the repositories. */
 export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
   const setup = () => splitEventSetup(make)
+
+  splitFindingCases(setup)
 
   test('opens an event and pauses an active run with the cause split, in one write', async () => {
     const { repo, mrRun, runRow, w } = await setup()
@@ -60,29 +63,6 @@ export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
     expect(again).toEqual({ ...first, found: 'recorded', seen, toldAt: 1500, ordersWait: true })
     expect(await repo.listForRun(runId)).toEqual([again])
     expect(await runRow(runId)).toEqual({ status: 'paused', pauseCause: 'split' })
-  })
-
-  test('a ratio where there was none asks again', async () => {
-    const { repo, mrRun, w } = await setup()
-    const runId = await mrRun()
-    const noRatio = { numerator: null, denominator: null }
-    await repo.open(w(runId, { found: 'due', ...noRatio }))
-    await repo.setAsked(runId, DAY, 2000)
-    expect((await repo.open(w(runId, { found: 'due', ...noRatio }))).askedAt).toBe(2000)
-    expect((await repo.open(w(runId))).askedAt).toBeNull()
-    await repo.setAsked(runId, DAY, 3000)
-    expect((await repo.open(w(runId))).askedAt).toBe(3000)
-    expect((await repo.open(w(runId, { numerator: 3 }))).askedAt).toBeNull()
-  })
-
-  test('moves an open event to another day', async () => {
-    const { repo, mrRun, w } = await setup()
-    const runId = await mrRun()
-    await repo.open(w(runId, { found: 'due', effectiveOn: '2027-02-09' }))
-    await repo.setTold(runId, '2027-02-09', 1500)
-    const moved = await repo.open(w(runId, { at: 2000, movesFrom: '2027-02-09' }))
-    expect(moved).toMatchObject({ effectiveOn: DAY, found: 'recorded', openedAt: 1000, toldAt: 1500 })
-    expect(await repo.listForRun(runId)).toEqual([moved])
   })
 
   test('a closed event opens again with nothing told, asked or voided', async () => {

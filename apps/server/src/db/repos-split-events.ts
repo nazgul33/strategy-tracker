@@ -25,6 +25,35 @@ const valuesOf = ({ seen, voidedIds, ...row }: SplitEventRow) => ({
   voidedJson: voidedIds.length === 0 ? null : JSON.stringify(voidedIds),
 })
 
+/**
+ * Every transaction that writes an event takes the run's row first, and before its first plain read: the writers of one run then queue on it, lock in
+ * one order, and read what the one before wrote.
+ */
+export async function lockRun(tx: DbOrTx, runId: number): Promise<void> {
+  await tx.select({ id: runs.id }).from(runs).where(eq(runs.id, runId)).for('update')
+}
+
+/**
+ * The event of the day, locked; null when there is none. A locking read of a row that is not there holds the gap around it, and two runs that hold it
+ * and then insert wait for each other: so a row is locked only once a plain read has seen it.
+ */
+async function lockedEvent(tx: DbOrTx, runId: number, day: ISODate): Promise<SplitEventRow | null> {
+  const seen = await tx.select({ runId: e.runId }).from(e).where(ofDay(runId, day))
+  if (seen.length === 0) return null
+  const [row] = await tx.select().from(e).where(ofDay(runId, day)).for('update')
+  return row === undefined ? null : rowOf(row)
+}
+
+/** Moves the open event of `from` to `to`. A row at `to` is replaced; the voided ids of an open one join the moved row's, so they stay listed. */
+async function moveEvent(tx: DbOrTx, runId: number, from: ISODate, to: ISODate): Promise<void> {
+  const moving = await lockedEvent(tx, runId, from)
+  if (moving === null || moving.closedAt !== null) return
+  const there = await lockedEvent(tx, runId, to)
+  if (there !== null) await tx.delete(e).where(ofDay(runId, to))
+  const voidedIds = there?.closedAt === null ? [...moving.voidedIds, ...there.voidedIds] : moving.voidedIds
+  await tx.update(e).set(valuesOf({ ...moving, effectiveOn: to, voidedIds })).where(ofDay(runId, from))
+}
+
 /** Cancels the run's open mean reversion orders of the day with the reason `split`; their ids. */
 async function voidMrRows(tx: DbOrTx, runId: number, day: ISODate): Promise<number[]> {
   const o = s.mrOrders
@@ -46,27 +75,26 @@ async function writeIbHold(tx: DbOrTx, runId: number, hold: NonNullable<SplitEve
 /** The one writer of a finding (`SplitEventRepo.open`); call inside a transaction. */
 export async function writeEventWith(tx: DbOrTx, w: SplitEventWrite): Promise<SplitEventRow> {
   const { runId, effectiveOn } = w
-  if (w.movesFrom !== undefined && w.movesFrom !== effectiveOn) {
-    const from = await tx.select({ runId: e.runId }).from(e).where(and(ofDay(runId, w.movesFrom), isNull(e.closedAt))).for('update')
-    if (from.length > 0) {
-      await tx.delete(e).where(ofDay(runId, effectiveOn))
-      await tx.update(e).set({ effectiveOn }).where(ofDay(runId, w.movesFrom))
-    }
-  }
-  const [found] = await tx.select().from(e).where(ofDay(runId, effectiveOn)).for('update')
-  const stored = found === undefined ? null : rowOf(found)
+  await lockRun(tx, runId)
+  if (w.movesFrom !== undefined && w.movesFrom !== effectiveOn) await moveEvent(tx, runId, w.movesFrom, effectiveOn)
+  const stored = await lockedEvent(tx, runId, effectiveOn)
   const voided = w.voidMrDay === undefined ? [] : await voidMrRows(tx, runId, w.voidMrDay)
-  const finding = { found: w.found, numerator: w.numerator, denominator: w.denominator, seen: w.seen }
-  // A question already asked stands, unless a ratio is known now that it did not name.
-  const asked = (before: SplitEventRow) =>
-    w.numerator === null || (w.numerator === before.numerator && w.denominator === before.denominator) ? before.askedAt : null
+  // A finding never weakens the stored one: without a ratio it leaves the stored ratio.
+  const { numerator, denominator } = w.numerator === null && stored !== null ? stored : w
+  const finding = { found: w.found, numerator, denominator, seen: w.seen }
+  // A question already asked stands, unless the ratio is not the one it was asked with.
   const row: SplitEventRow = stored !== null && stored.closedAt === null
-    ? { ...stored, ...finding, askedAt: asked(stored), voidedIds: [...stored.voidedIds, ...voided] }
+    ? {
+        ...stored, ...finding, voidedIds: [...stored.voidedIds, ...voided],
+        askedAt: numerator === stored.numerator && denominator === stored.denominator ? stored.askedAt : null,
+      }
     : {
         runId, effectiveOn, ...finding, was: w.was, openedAt: w.at, toldAt: null, askedAt: null, voidedIds: voided, ordersWait: false,
         hadFills: w.hadFills, closedAt: null, closedBy: null,
       }
-  await tx.insert(e).values(valuesOf(row)).onDuplicateKeyUpdate({ set: valuesOf(row) })
+  // A row that the plain read did not see is inserted, never written over: a caller's transaction with an older snapshot fails here.
+  if (stored === null) await tx.insert(e).values(valuesOf(row))
+  else await tx.update(e).set(valuesOf(row)).where(ofDay(runId, effectiveOn))
   const [res] = await tx.update(runs).set({ status: 'paused', pauseCause: 'split' }).where(and(eq(runs.id, runId), eq(runs.status, 'active')))
   if (w.ibHold !== undefined) await writeIbHold(tx, runId, w.ibHold)
   // Only an IB run has the row: its hold reason stays in step with the pause and the hold.
@@ -78,9 +106,10 @@ export async function writeEventWith(tx: DbOrTx, w: SplitEventWrite): Promise<Sp
 
 /** The one writer of a close (`SplitEventRepo.close`); call inside a transaction. */
 export async function closeEventWith(tx: DbOrTx, runId: number, effectiveOn: ISODate, c: SplitEventClose): Promise<boolean> {
-  const [res] = await tx.update(e).set({ closedAt: c.at, closedBy: c.closedBy, ...(c.found === undefined ? {} : { found: c.found }) })
+  await lockRun(tx, runId)
+  if ((await lockedEvent(tx, runId, effectiveOn)) === null) return false
+  await tx.update(e).set({ closedAt: c.at, closedBy: c.closedBy, ...(c.found === undefined ? {} : { found: c.found }) })
     .where(ofDay(runId, effectiveOn))
-  if (res.affectedRows === 0) return false
   if (c.activate) {
     const [run] = await tx.update(runs).set({ status: 'active', pauseCause: null })
       .where(and(eq(runs.id, runId), eq(runs.status, 'paused'), eq(runs.pauseCause, 'split')))
@@ -116,6 +145,7 @@ export function getSplitEventRepos(db: DbOrTx) {
     async put(row: SplitEventRow, cause?: RunPauseCause) {
       try {
         await db.transaction(async (tx) => {
+          await lockRun(tx, row.runId)
           await tx.insert(e).values(valuesOf(row))
           if (cause !== undefined) await tx.update(runs).set({ pauseCause: cause }).where(and(eq(runs.id, row.runId), eq(runs.status, 'paused')))
         })

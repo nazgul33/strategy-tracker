@@ -41,6 +41,6 @@ export interface IbDayLogRepo {
   setDelivery(id: number, delivery: IbDelivery): Promise<void>
   /** Every row whose delivery is 'pending' becomes 'none'; the count. */
   sweepPendingDelivery(): Promise<number>
-  /** The newest `morning` or `resend` row of every run and day that has no row in `ib_day_plans`, ascending id; `at`: epoch seconds of created_at. */
+  /** The newest `morning` or `resend` row of every run and day that has no live row in `ib_day_plans`, ascending id; `at`: epoch seconds of created_at. */
   unplanned(): Promise<{ id: number; runId: number; tradeDate: ISODate; at: number }[]>
 }

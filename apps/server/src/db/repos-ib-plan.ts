@@ -3,7 +3,7 @@ import * as s from './schema'
 import type { DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
 import { retryDeadlocks } from './retry-deadlocks'
-import { writeEventWith } from './repos-split-events'
+import { lockRun, writeEventWith } from './repos-split-events'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type {
   IbCancelBy, IbDayCancelRepo, IbDayCancelRow, IbDayLogRepo, IbDayNoticeRepo, IbDayPartRow, IbDayPlanRepo, NewIbDayLog, NewIbDayPart,
@@ -136,6 +136,8 @@ export function getIbPlanRepos(db: DbOrTx) {
     },
     async cancel({ runId, tradeDate: day, by, row, dayHoldTo, pause, event }) {
       return retried(() => db.transaction(async (tx) => {
+        // The run's row first, as every writer of an event takes it: the plain reads below then see what the cancel before this one wrote.
+        await lockRun(tx, runId)
         if (event !== undefined) await writeEventWith(tx, event)
         if (pause !== undefined) {
           const held = pause === 'owner' ? null : 'split-suspected'

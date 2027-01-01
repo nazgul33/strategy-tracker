@@ -23,7 +23,10 @@ export interface SplitEventRow {
 export interface SplitEventWrite {
   runId: number; effectiveOn: ISODate; found: SplitFound; numerator: number | null; denominator: number | null
   seen: SplitSeen | null; was: 'active' | 'paused'; hadFills: boolean; at: number
-  /** The open row of the same split under another day: it moves to `effectiveOn`. */
+  /**
+   * The open row of the same split under another day: it moves to `effectiveOn`. A row already at that day is replaced, and the voided ids of an
+   * open one join the moved row's.
+   */
   movesFrom?: ISODate
   /** MR: the day whose `open` rows become `cancelled` with the reason `split`; their ids join `voidedIds`. */
   voidMrDay?: ISODate
@@ -43,7 +46,8 @@ export interface SplitEventRepo {
   listOpen(): Promise<SplitEventRow[]>
   /**
    * One transaction. An active run becomes paused with the cause `split`. A closed row opens again: `closed_*`, `told_at`, `asked_at` and the
-   * voided ids are cleared. An open row keeps them, but `asked_at` is cleared when a ratio is known that is not the stored one.
+   * voided ids are cleared. An open row keeps them, but `asked_at` is cleared when a ratio is known that is not the stored one. A write without a
+   * ratio leaves the stored ratio.
    */
   open(w: SplitEventWrite): Promise<SplitEventRow>
   /** One transaction. Also rewrites `closed_by` of a closed row. False when there is no row. */
