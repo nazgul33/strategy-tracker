@@ -55,7 +55,7 @@ function answerOrders(orders: readonly IbMatchedOrder[], booked: readonly IbBook
  * The possible-duplicate marks that loose booked fills give the waiting rows, by row id: every row of a day and side that has a loose booked
  * fill is shown at the price of the oldest such fill. A checked day's fills are tied to its rows, a day not checked yet to the day's orders
  * with no outcome (as `labelUnchecked` does), so a take-profit booked at midday marks no other sell; on any other day (no orders sent, the
- * row unreadable, the day missing from `days`) every booked fill is loose. Then a fill booked from a screenshot (source `capture`) is left
+ * day cancelled, the row unreadable, the day missing from `days`) every booked fill is loose. Then a fill booked from a screenshot (source `capture`) is left
  * out: it still answers its order (`answerOrders` runs over every booked fill of the day) but is never loose itself, as the intake judged the
  * waiting rows to be other fills. Never stored.
  */

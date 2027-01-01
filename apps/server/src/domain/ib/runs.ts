@@ -22,7 +22,7 @@ import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } fr
 
 export { checkReverseFits, IbBadInput, parseIbCreate, parseIbSettings, parseIbSettingsPatch } from './settings-parse'
 
-/** `clock`: the writer's clock, read at the insert of a `resend` row (`logPlan`); absent, the read clock's `now.at` stands. */
+/** `clock`: the writer's clock, read when a day's parts are fixed (`fixDayLocked`) or a `resend` row is written (`logStoredDay`); absent, the read clock's `now.at` stands. */
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow; clock?: () => number }
 /** What the order day's plan is read through (`readForPlan`): the run's reads and the recorder's pending splits (`priceSplitPendingRepo`). */
 export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }

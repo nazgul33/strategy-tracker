@@ -28,7 +28,7 @@ export interface IbOrdersView {
 export interface IbSplitMismatchLine { effectiveOn: string; ratioNum: number; ratioDen: number; recordedNum: number; recordedDen: number }
 export interface IbSplitHoldView {
   runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null
-  /** What raised the hold: `premarket` words the two prices as the last close and the day's pre-market price; absent reads as the two closes. */
+  /** What raised the hold: `premarket` words the two prices as the last close and today's price (pre-market or regular session); absent reads as the two closes. */
   trigger?: 'closes' | 'missing' | 'premarket'
   /** The orders out today, when there are some: the message then lists them to be cancelled. */
   sent?: IbSplitHoldSent | null

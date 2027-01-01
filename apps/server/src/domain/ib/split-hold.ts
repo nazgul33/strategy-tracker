@@ -73,7 +73,8 @@ export function pauseForSplit(
 }
 
 /**
- * Pauses a run for a pre-market jump (decision 5): `pauseForSplit` with the `premarket` evidence, the last close and the day's pre-market price.
+ * Pauses a run for a price of today that jumped like a split (decision 5): `pauseForSplit` with the `premarket` evidence, the last close and the
+ * day's stored price, a pre-market or a regular-session one.
  * Answers `pauseForSplit`'s with the view of the hold message (`renderIbSplitHold`), or null when the run is not active any more. Takes the run
  * lock itself, so call it outside it.
  */

@@ -88,7 +88,7 @@ export function renderIbWaiting(v: IbWaitingView & { until?: string; closeDay?: 
   return chunk([renderIbSkipped({ ...v, reason: 'unsettled' }, lang), ...waitingBody(v, lang)])
 }
 
-/** The last message of a day whose orders never went out: the cutoff the app stopped at and the close the resend works until (both `HH:MM`). */
+/** The last message of a day whose orders never went out: the cutoff the app stopped at and the close until which clearing what blocks the run still sends them (both `HH:MM`). */
 export function renderIbUnsentFinal(v: { name: string; ticker: string; date: string; until: string; close: string }, lang: Lang): string {
   return t('ib-unsent-final', lang, { name: v.name, ticker: v.ticker, date: v.date, until: v.until, close: v.close })
 }

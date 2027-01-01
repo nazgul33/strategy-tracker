@@ -38,7 +38,7 @@ export const CP_NAME = 'E2E IB capture'
 
 const days: ISODate[] = [nextTradingDay(A(14))]
 while (days.length < 14) days.push(nextTradingDay(days.at(-1)!))
-/** The n-th trading day of the story, from the one after the last day of the assumed-fills story. */
+/** The n-th trading day of the story. The first is the date of the assumed-fills story's day 15: the two stories share dates, on tickers of their own. */
 export const P = (n: number): ISODate => days[n - 1]!
 
 export const CLOSES: Record<string, string> = {
