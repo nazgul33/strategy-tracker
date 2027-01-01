@@ -24,6 +24,8 @@ times are New York. Every statement is marked as the owner's **decision**, a **r
 4. "But remember these. - a split detection pauses all run with all strategies. - trade platform unavailability pauses all semi automatic and
    full automatic runs with all strategies."
 5. Seven working rules, quoted under "The seven working rules".
+6. After he read the design of P1a: "A price jump is only noticed on a ticker that an active Infinite Buying run holds. -> a price jump is
+   noticed on a ticker that has any run with any strategy."
 
 Decisions from before that still bind:
 - An account run whose orders the app places has no assumed fills. Its day is settled in full at 20:00 from the broker's fills and fees.
@@ -51,8 +53,9 @@ Decisions from before that still bind:
 
 **Split rule** (*decision 4; the details are calls*). When a split of a ticker is detected, every run on that ticker is paused: every
 strategy, every level, Manual included. "Detected" means recorded, pending at the provider, due in the split calendar, or suspected from a
-price jump, by the checks the code has today. One mechanism replaces two: IB's pause (`pauseForSplit`) and the hold of MR and VR that is
-worked out on each read (`loadSplitHold`). He answers the split question where there is one, and that press lets the run go on.
+price jump. The jump is looked for on every ticker that has a run (*decision 6*), by one shared test with the tolerance the code has today.
+One mechanism replaces two: IB's pause (`pauseForSplit`) and the hold of MR and VR that is worked out on each read (`loadSplitHold`). He
+answers the split question where there is one, and that press lets the run go on.
 
 **Platform rule** (*decision 4; "unavailable" is a call*). The app needs the broker for a Semi or Full run to place, to cancel, to read
 before it places, and to settle. When that fails three times, a minute apart, every Semi and Full run on that platform's accounts is paused.
@@ -98,11 +101,12 @@ P1 is two pieces of work with a design, a plan and a pull request each. Where th
 
 ### P1a. The split pause
 - One stored event per run and split. It pauses the run, asks, and lets the run go on, the same way for all three strategies. Manual runs too.
+- A price jump is looked for on every ticker with a run, before anything is planned for the day.
 - He can answer at once, before the provider records the split. His answer or Resume also sends today's orders again, when the day allows it.
   While a split is pending, MR, VR and IB orders still wait for a price in known terms.
 - **The owner sees:** a split pauses his runs, with one message that says what to cancel and what to answer, and a Resume button where a press is
   all that is needed.
-- **Waits for:** nothing. **Size:** 10 to 12 tasks. Five at once: detection and messages; MR; VR; IB; web.
+- **Waits for:** nothing. **Size:** 11 to 13 tasks. Five at once: detection and messages; MR; VR; IB; web.
 
 ### P1b. The hooks
 - Platform side: place and cancel at Meritz and in the fake, which order types may be placed and when, the broker's trading day, the fees in
@@ -131,7 +135,7 @@ P1 is two pieces of work with a design, a plan and a pull request each. Where th
 - At Manual: one alert per bucket and day, "sell by hand". A line says when prices are delayed or the feed is down.
 - At Semi and Full: store that the stop fired, cancel the target, wait for the broker's word, sell at market, tell him. Dormant until P4.
 - If the cancel is not confirmed, nothing is sold; the run is paused and he is told at once.
-- No firing on a price that looks like a split. MR has no such test today, so P3 adds one.
+- No firing on a price that looks like a split. P3 uses the shared test of P1a on its live price.
 - **The owner sees:** the alert on Manual MR account runs with a cut-loss.
 - **Needs:** P1's gate; from P2 only MR's booking. **Waits for:** the live trade feed (listening sends nothing, so any trading day will do),
   and a plain market sell before firing may be used.
