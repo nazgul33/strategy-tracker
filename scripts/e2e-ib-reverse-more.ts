@@ -30,7 +30,7 @@ export async function takeBackOnDay4(k: IbKit): Promise<void> {
     'DELETE of day 4 -> 409 ib-reverse-change-applies: a change that applies already stays')
 
   const again = await save(k, 180, 'next')
-  c.ok(again.status === 204 && same(await changes(k), [[R(2), 174], [R(4), null], [R(5), 180]]), 'the save of 180 with reverseFrom next writes (day 5, 180) again')
+  c.ok(again.status === 200 && same(await changes(k), [[R(2), 174], [R(4), null], [R(5), 180]]), 'the save of 180 with reverseFrom next writes (day 5, 180) again')
 }
 
 /**
@@ -52,7 +52,7 @@ export async function lockedCycle(k: IbKit): Promise<void> {
   c.ok(sold.status === 201 && (await k.detail()).cycle.seq === 2, 'the same sale with acceptCycleEnd -> 201: cycle 1 ended and the run is in cycle 2')
 
   const next = await save(k, 180, 'next')
-  c.ok(next.status === 204 && same(await changes(k, 2), [[R(5), 180]]), 'in cycle 2 a save of 180 with reverseFrom next writes (cycle 2, day 5, 180)')
+  c.ok(next.status === 200 && same(await changes(k, 2), [[R(5), 180]]), 'in cycle 2 a save of 180 with reverseFrom next writes (cycle 2, day 5, 180)')
 
   const removed = await k.send('DELETE', `${runs}/fills/${fillId}`)
   const edited = await k.send('PUT', `${runs}/fills/${fillId}`, { ...sale, shares: held - 1 })

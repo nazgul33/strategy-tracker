@@ -55,6 +55,7 @@ const ROWS: Row[] = [
   ['cycleDay', (a) => a.cycleDay(5, 2, '2026-12-01'), undefined, '/api/ib/runs/5/cycles/2/days/2026-12-01'],
   ['checkLog', (a) => a.checkLog(5, 21), undefined, '/api/ib/runs/5/log/21/check'],
   ['resend', (a) => a.resend(5), 'POST', '/api/ib/runs/5/resend', {}],
+  ['openMarket', (a) => a.openMarket(5), 'POST', '/api/ib/runs/5/market-open', {}],
   ['settleByHand', (a) => a.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL]), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', SETTLE_BODY],
   ['settleByHand with no fill', (a) => a.settleByHand(5, '2026-12-08', []), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', { fills: [] }],
 ];
@@ -92,14 +93,15 @@ describe('IbApi reverse threshold', () => {
   });
 
   test('saveSettings sends a cleared threshold as null and the choice as reverseFrom', async () => {
-    const { calls, api } = recorder(204);
+    const { calls, api } = recorder(200, { orders: null });
     await api.saveSettings(5, { ...SAVE, reverseAboveTenths: null }, 'next');
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ ...SAVE, reverseAboveTenths: null, reverseFrom: 'next' });
   });
 
-  test('saveSettings resolves { orders } on a 200 and undefined on a 204', async () => {
+  test('saveSettings resolves the orders answer of every save', async () => {
     await expect(recorder(200, { orders: 'sent' }).api.saveSettings(5, SAVE, 'now')).resolves.toEqual({ orders: 'sent' });
-    await expect(recorder(204).api.saveSettings(5, SAVE, 'now')).resolves.toBeUndefined();
+    await expect(recorder(200, { orders: 'differ' }).api.saveSettings(5, SAVE)).resolves.toEqual({ orders: 'differ' });
+    await expect(recorder(200, { orders: null }).api.saveSettings(5, SAVE)).resolves.toEqual({ orders: null });
   });
 });
 

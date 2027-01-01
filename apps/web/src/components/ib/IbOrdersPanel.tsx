@@ -1,7 +1,10 @@
-// "Orders for <date>": the day's orders (or why there are none), their warnings and explanation, and the Resend button.
+// "Orders for <date>": the orders sent once the day is fixed, else the plan's (or why there are none), their warnings and explanation, and the
+// buttons: Resend for a fixed day, "The market is open" while the outside calendar holds the orders back.
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { ibApi } from '../../api.ib';
+import type { IbMarketOutcome } from '../../api.ib';
 import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
@@ -10,11 +13,11 @@ import { Button, EmptyNote, ErrorNote, SectionTitle } from '../ui';
 import { IbExplain } from './IbExplain';
 import { IbOrderTable } from './IbOrderTable';
 import { earlyNote, earlyOnPlanDay, notCountedYetText } from './ibSeenText';
-import { blockedText, warningText } from './ibText';
+import { blockedText, fixedOrders, warningText } from './ibText';
 
 export interface IbOrdersPanelProps {
   detail: IbRunDetailDto;
-  /** A resend logged a row: the page re-reads, so the note about the sent orders is up to date. */
+  /** A button's press was answered: the page reads the run again. */
   onChanged: () => void;
   /** The page shows the not-counted-yet line elsewhere (the Pending tab, with "Edit and book"): the panel leaves it out. */
   hideNotCountedYet?: boolean;
@@ -26,36 +29,38 @@ interface Note {
   tone: 'positive' | 'warning';
 }
 
+const MARKET_KEY: Record<IbMarketOutcome, string> = {
+  sent: 'ib.marketOpen.sent',
+  'no-orders': 'ib.marketOpen.noOrders',
+  'not-needed': 'ib.marketOpen.notNeeded',
+};
+
 const sameOrder = (a: IbOrderDto, b: IbOrderDto): boolean =>
   a.side === b.side && a.type === b.type && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
 
 export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: IbOrdersPanelProps) {
   const t = useT();
-  const { plan } = detail;
+  const { plan, fixed, run } = detail;
+  const cancelled = fixed?.cancelled ?? null;
+  // Once a part is fixed the panel is about what was sent, whether or not the plan is blocked now. A cancelled day has no orders.
+  const sentDay = cancelled === null && fixed !== null && fixed.parts.length > 0 ? fixed : null;
+  const listed = cancelled !== null ? null : sentDay !== null ? fixedOrders(detail) : plan.blocked === null ? plan.orders : null;
   const early = earlyOnPlanDay(plan);
   const notCountedYet = notCountedYetText(t, plan);
-  // The mark stands under the take-profit row when that is the order whose price was reached; any other plan names the order in a line of its own.
-  const markAt = early === null ? -1 : plan.orders.findIndex((o) => sameOrder(o, early.order));
+  // The mark stands under the take-profit row when that is the order whose price was reached; any other list names the order in a line of its own.
+  const markAt = early === null || listed === null ? -1 : listed.findIndex((o) => sameOrder(o, early.order));
   const onRow = early !== null && markAt >= 0 ? earlyNote(t, early) : null;
   const apart = early !== null && onRow === null ? earlyNote(t, early, true) : null;
-  const apartNote = apart !== null && (
-    <p data-testid="ibEarlyNote" className="text-sm text-muted-foreground">
-      {apart}
-    </p>
-  );
-  const runId = detail.run.id;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const send = async () => {
+  const press = async (work: () => Promise<Note>) => {
     setBusy(true);
     setNote(null);
     setError(null);
     try {
-      const res = await ibApi.resend(runId);
-      const key = !res.sent ? 'ib.resendNoSend' : res.delivered ? 'ib.resendSent' : 'ib.resendLogged';
-      setNote({ testId: 'ibResendNote', text: t(key, { id: res.logId }), tone: res.sent && res.delivered ? 'positive' : 'warning' });
+      setNote(await work());
       onChanged();
     } catch (err) {
       setError(errorText(err, t, 'ibErr'));
@@ -64,81 +69,103 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
     }
   };
 
-  // A blocked plan keeps the assumed-day steps of its explanation.
-  const explanation = (plan.blocked === null || plan.explain.length > 0) && (
-    <section>
-      <h3 data-testid="ibExplainTitle" className="mb-2 text-sm font-semibold">
-        {t('ib.explainTitle')}
-      </h3>
-      <IbExplain steps={plan.explain} />
-    </section>
+  const resend = () =>
+    press(async () => {
+      const res = await ibApi.resend(run.id);
+      const key = !res.sent ? 'ib.resendNoSend' : res.delivered ? 'ib.resendSent' : 'ib.resendLogged';
+      return { testId: 'ibResendNote', text: t(key, { id: res.logId }), tone: res.sent && res.delivered ? 'positive' : 'warning' };
+    });
+
+  const openMarket = () =>
+    press(async () => {
+      const { outcome } = await ibApi.openMarket(run.id);
+      return { testId: 'ibMarketOpenNote', text: t(MARKET_KEY[outcome]), tone: outcome === 'sent' ? 'positive' : 'warning' };
+    });
+
+  let ordersArea: ReactNode;
+  if (cancelled !== null) {
+    ordersArea = (
+      <p data-testid="ibCancelled" role="status" className="text-sm text-warning">
+        {t(`ib.cancelled.${cancelled.cause}`)}
+      </p>
+    );
+  } else if (sentDay === null && plan.blocked !== null) {
+    ordersArea = (
+      <p data-testid="ibBlocked" className="text-sm">
+        {blockedText(t, plan.blocked, plan.waitingClose)}
+      </p>
+    );
+  } else if (listed === null) {
+    ordersArea = (
+      <p data-testid="ibOrdersUnreadable" role="status" className="text-sm text-warning">
+        {t('ib.ordersUnreadable')}
+      </p>
+    );
+  } else if (listed.length === 0) {
+    ordersArea = (
+      <EmptyNote>
+        <span data-testid="ibNoOrders">{t('ib.noOrders')}</span>
+      </EmptyNote>
+    );
+  } else {
+    ordersArea = <IbOrderTable orders={listed} note={onRow === null ? undefined : { index: markAt, text: onRow, testId: 'ibEarlyNote' }} />;
+  }
+
+  const warningLine = (testId: string, text: string) => (
+    <p data-testid={testId} role="status" className="text-sm text-warning">
+      {text}
+    </p>
   );
 
   return (
     <div data-testid="ibOrdersPanel" className="space-y-3">
       <SectionTitle>{t('ib.ordersFor', { date: isoDate(plan.date) })}</SectionTitle>
-      {plan.provisional && (
-        <p data-testid="ibProvisional" className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
-          {t('ib.provisional')}
-        </p>
+      {detail.marketClosed && (
+        <div className="flex flex-wrap items-center gap-2">
+          {warningLine('ibMarketClosed', t('ib.marketClosed'))}
+          <Button busy={busy} disabled={busy} onClick={() => void openMarket()}>
+            {t('ib.marketOpen')}
+          </Button>
+        </div>
       )}
       {notCountedYet !== null && !hideNotCountedYet && (
         <p data-testid="ibNotCountedYet" role="status" className="text-sm text-muted-foreground">
           {notCountedYet}
         </p>
       )}
-      {plan.blocked !== null ? (
-        <>
-          <p data-testid="ibBlocked" className="text-sm">
-            {blockedText(t, plan.blocked, plan.waitingClose)}
-          </p>
-          {apartNote}
-          {detail.sent === 'differs' && (
-            <p data-testid="ibOrdersSentBefore" role="status" className="text-sm text-warning">
-              {t('ib.ordersSentBefore')}
-            </p>
-          )}
-          {explanation}
-        </>
-      ) : (
-        <>
-          {plan.orders.length === 0 ? (
-            <EmptyNote>
-              <span data-testid="ibNoOrders">{t('ib.noOrders')}</span>
-            </EmptyNote>
-          ) : (
-            <IbOrderTable orders={plan.orders} note={onRow === null ? undefined : { index: markAt, text: onRow, testId: 'ibEarlyNote' }} />
-          )}
-          {apartNote}
-          {detail.sent === 'differs' && (
-            <p data-testid="ibOrdersDiffer" role="status" className="text-sm text-warning">
-              {t('ib.ordersDiffer')}
-            </p>
-          )}
-          {detail.undelivered && (
-            <p data-testid="ibOrdersUndelivered" role="status" className="text-sm text-warning">
-              {t('ib.ordersUndelivered')}
-            </p>
-          )}
-          {detail.sent === 'none' && !plan.provisional && (
-            <p data-testid="ibOrdersNotSent" role="status" className="text-sm text-warning">
-              {t('ib.ordersNotSent')}
-            </p>
-          )}
-          {plan.warnings.length > 0 && (
-            <ul data-testid="ibWarnings" className="list-disc space-y-1 pl-5 text-sm text-warning">
-              {plan.warnings.map((w) => (
-                <li key={w}>{warningText(t, w)}</li>
-              ))}
-            </ul>
-          )}
-          {explanation}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button busy={busy} disabled={busy} onClick={() => void send()}>
-              {t('ib.resend')}
-            </Button>
-          </div>
-        </>
+      {ordersArea}
+      {apart !== null && (
+        <p data-testid="ibEarlyNote" className="text-sm text-muted-foreground">
+          {apart}
+        </p>
+      )}
+      {detail.sent === 'differs' && warningLine('ibOrdersDiffer', t('ib.ordersDiffer'))}
+      {/* The server sends a day's orders again for an active run only. */}
+      {sentDay !== null && run.status === 'active' && detail.undelivered && warningLine('ibOrdersUndelivered', t('ib.ordersUndelivered'))}
+      {sentDay === null && listed !== null && detail.sent === 'none' && warningLine('ibOrdersNotSent', t('ib.ordersNotSent'))}
+      {sentDay !== null && run.status === 'closed' && warningLine('ibClosedOrdersOut', t('ib.closedOrdersOut', { date: isoDate(sentDay.date) }))}
+      {plan.blocked === null && plan.warnings.length > 0 && (
+        <ul data-testid="ibWarnings" className="list-disc space-y-1 pl-5 text-sm text-warning">
+          {plan.warnings.map((w) => (
+            <li key={w}>{warningText(t, w)}</li>
+          ))}
+        </ul>
+      )}
+      {/* A blocked plan keeps the assumed-day steps of its explanation. */}
+      {(plan.blocked === null || plan.explain.length > 0) && (
+        <section>
+          <h3 data-testid="ibExplainTitle" className="mb-2 text-sm font-semibold">
+            {t('ib.explainTitle')}
+          </h3>
+          <IbExplain steps={plan.explain} />
+        </section>
+      )}
+      {sentDay !== null && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button busy={busy} disabled={busy} onClick={() => void resend()}>
+            {t('ib.resend')}
+          </Button>
+        </div>
       )}
       {note !== null && (
         <p data-testid={note.testId} role="status" className={note.tone === 'positive' ? 'text-sm text-positive' : 'text-sm text-warning'}>

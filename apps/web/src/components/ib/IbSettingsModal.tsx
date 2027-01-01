@@ -70,7 +70,7 @@ export function IbSettingsModal({
     const res = await ibApi.saveSettings(run.id, body, from);
     const reverse = 'reverseAboveTenths' in body || 'reverseOnPrice' in body;
     setAsk(null);
-    setSaved({ orders: res?.orders ?? null, fixedFrom: check?.closeFixed && reverse ? check.date : null });
+    setSaved({ orders: res.orders, fixedFrom: check?.closeFixed && reverse ? check.date : null });
     onSaved();
   };
 

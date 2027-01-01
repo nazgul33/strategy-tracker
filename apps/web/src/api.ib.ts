@@ -27,6 +27,8 @@ export type * from './api.ib.types';
 export type * from './api.ib.pending.types';
 export type * from './api.ib.cycles.types';
 
+export type IbMarketOutcome = 'sent' | 'no-orders' | 'not-needed';
+
 export interface IbApi {
   listRuns(): Promise<IbRunSummaryDto[]>;
   createRun(input: IbCreateInput): Promise<{ id: number }>;
@@ -34,8 +36,8 @@ export interface IbApi {
   setStatus(id: number, status: RunStatus): Promise<void>;
   /** What the save would do to the order day's mode; `flip` null (or absent) means nothing to ask. */
   checkSettings(id: number, s: Partial<IbSettingsDto> & { costPpm?: number }): Promise<IbSettingsCheckDto>;
-  /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' (resolves `{ orders }`) or 'next'. A 204 resolves undefined. */
-  saveSettings(id: number, s: Partial<IbSettingsDto> & { costPpm?: number }, from?: 'now' | 'next'): Promise<{ orders: IbOrdersAnswer } | undefined>;
+  /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' or 'next'. `orders`: what the save did about today's orders. */
+  saveSettings(id: number, s: Partial<IbSettingsDto> & { costPpm?: number }, from?: 'now' | 'next'): Promise<{ orders: IbOrdersAnswer }>;
   /** Takes back a reverse-threshold change dated after the order day; nothing is sent. */
   takeBackReverseChange(id: number, date: string): Promise<void>;
   /** Newest first. */
@@ -73,6 +75,8 @@ export interface IbApi {
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
   /** `sent`: the orders were logged; `delivered`: a chat got them. */
   resend(id: number): Promise<{ logId: number; sent: boolean; delivered: boolean }>;
+  /** "The market is open": overrules the outside calendar's closed answer for the run's orders of today. */
+  openMarket(id: number): Promise<{ outcome: IbMarketOutcome }>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
   settleByHand(id: number, date: string, fills: IbSettleFillInput[], accept?: IbAccept): Promise<IbSettleByHandDto>;
   updatePending(id: number, pendingId: number, input: IbPendingInput): Promise<void>;
@@ -180,10 +184,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     getRun: (id) => get<IbRunDetailDto>(base(id)),
     setStatus: (id, status) => send<unknown>('PATCH', base(id), { status }).then(() => undefined),
     checkSettings: (id, s) => send<IbSettingsCheckDto>('POST', `${base(id)}/settings/check`, settingsBody(s)),
-    saveSettings: (id, s, from) =>
-      send<{ orders?: IbOrdersAnswer } | undefined>('POST', `${base(id)}/settings`, settingsBody(s, from)).then((res) =>
-        res?.orders === undefined ? undefined : { orders: res.orders },
-      ),
+    saveSettings: (id, s, from) => send<{ orders: IbOrdersAnswer }>('POST', `${base(id)}/settings`, settingsBody(s, from)),
     takeBackReverseChange: (id, date) => send<unknown>('DELETE', `${base(id)}/reverse-changes/${date}`).then(() => undefined),
     listCycles: (id) => get<IbRunCycleDto[]>(`${base(id)}/cycles`),
     cycleDays: (id, seq, offset, limit) =>
@@ -203,6 +204,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     removeSplit: (id, effectiveOn, accept) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)).then(() => undefined),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean; delivered: boolean }>('POST', `${base(id)}/resend`, {}),
+    openMarket: (id) => send<{ outcome: IbMarketOutcome }>('POST', `${base(id)}/market-open`),
     settleByHand: (id, date, fills, accept) =>
       send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody), ...acceptBody(accept) }),
     updatePending: (id, pendingId, input) =>

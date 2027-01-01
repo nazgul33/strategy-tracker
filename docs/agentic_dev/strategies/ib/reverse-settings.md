@@ -22,13 +22,12 @@ A change of the reverse settings is dated the order day while that day's close o
 
 ## `reverseFrom`: from the order day, now or next
 `POST /api/ib/runs/:id/settings` takes an optional `reverseFrom`, checked before the body's settings:
-- absent: the change is dated the order day and nothing is sent (204);
-- `'next'`: the change is dated the trading day after the order day (204);
-- `'now'`: the change is dated the order day and the answer is 200 `{ orders }`.
+- absent or `'now'`: the change is dated the order day;
+- `'next'`: the change is dated the trading day after the order day.
 
 Once the order day's close orders are fixed, [every one of them dates the change the trading day after](#the-day-a-reverse-change-applies-from).
 
-Every save, whatever `reverseFrom`, ends in [`afterWrite`](day-plan.md#what-a-write-of-the-owners-sends): orders already sent today stay, with the plain notice when they no longer match; a skipped day the save unblocks gets its first orders. Only `'now'` answers what it did.
+Every save, whatever `reverseFrom`, ends in [`afterWrite`](day-plan.md#what-a-write-of-the-owners-sends): orders already sent today stay, with the plain notice when they no longer match; a skipped day the save unblocks gets its first orders. Every save answers 200 `{ orders }` with what that did (`'sent'`, `'differ'` or null), and the modal words `differ` (`ib.settingsSavedDiffer`).
 - any other value: 400 `invalid reverseFrom`.
 
 Errors in order: as the `POST /api/ib/runs/:id/settings` row of [the API](api.md#settings-and-the-reverse-threshold) lists them.

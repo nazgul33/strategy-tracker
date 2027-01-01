@@ -65,7 +65,8 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
       dayDelivery(deps.repos, run.id, read.target), deps.repos.ibDayPlanRepo.forDates(run.id, [read.target]),
     ])
     const { today } = deps.now
-    const marketClosed = read.parts.run.status === 'active' && (await closedForRun(deps.repos, run.id, today))
+    // the order day is past today once today's close has passed: a press has nothing to start then
+    const marketClosed = read.parts.run.status === 'active' && read.target === today && (await closedForRun(deps.repos, run.id, today))
       && !closeFixedOf(await dayStateOf(deps.repos, run.id, today))
     return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed })
   })

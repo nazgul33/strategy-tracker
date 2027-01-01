@@ -61,9 +61,16 @@ describe('a reverse change and the day\'s fixed parts', () => {
     const { f, runId, req, sent, at } = await fixedDay()
     at('07:00')
     const before = structuredClone(f.ib.plans)
-    expect(await req('POST', `/api/ib/runs/${runId}/settings`, { ladderMaxRows: 2 })).toEqual({ status: 204, body: null })
+    expect(await req('POST', `/api/ib/runs/${runId}/settings`, { ladderMaxRows: 2 })).toEqual({ status: 200, body: { orders: 'differ' } })
     expect(f.ib.plans).toEqual(before)
     expect(sent.filter((s) => s.includes(CHANGED))).toHaveLength(1)
+  })
+
+  test('a save that leaves today\'s orders as they are answers that nothing was done about them', async () => {
+    const { runId, req, sent, at } = await fixedDay()
+    at('07:00')
+    expect(await req('POST', `/api/ib/runs/${runId}/settings`, { compounding: true })).toEqual({ status: 200, body: { orders: null } })
+    expect(sent.filter((s) => s.includes(CHANGED))).toEqual([])
   })
 
   test('the same save chosen "now" answers that the sent orders differ', async () => {

@@ -1,11 +1,11 @@
-// IbOrdersPanel: what it says about the orders it shows and the ones sent (`sent`, `undelivered`), blocked or not, and about a close that is not
-// counted yet.
+// IbOrdersPanel: what it says about the orders sent (`sent`, `undelivered`), blocked or not, and about a close that is not counted yet.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbPlanDto, IbRunDetailDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
-import { IB_DETAIL, ibPlan } from '../../testing/ib';
+import { IB_DETAIL, IB_RUN, ibPlan } from '../../testing/ib';
+import { ibFixed, ibPart } from '../../testing/ibOrdersPanel';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -29,9 +29,8 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const NOT_SENT = 'These orders were not sent. Nothing will be assumed for this day until they are sent.';
-const SENT_BEFORE = "Orders were sent for this day before this changed. Cancel them at your broker; if they stand, tomorrow's assumption counts them.";
-const DIFFER = "These differ from the orders last sent for this day. Tomorrow's assumption uses the sent ones; resend to replace them.";
+const NOT_SENT = 'These orders were not sent.';
+const DIFFER = 'The books changed after these orders were sent. They stay as sent; changes apply from the next trading morning.';
 const NOT_COUNTED = "The close of 2026-12-07 is not stored yet, so that day's fills are not counted yet.";
 const BLOCKED: Partial<IbPlanDto> = { blocked: 'no-funds', kind: 'cycle-ended', orders: [], explain: [] };
 
@@ -60,31 +59,29 @@ describe('IbOrdersPanel notes', () => {
     localStorage.removeItem('st-lang');
   });
 
-  const provisional = ibPlan({ provisional: true });
   const blocked = ibPlan(BLOCKED);
   const uncounted = ibPlan({ notCountedYet: '2026-12-07' });
   const blockedUncounted = ibPlan({ ...BLOCKED, notCountedYet: '2026-12-07' });
+  const fixed = ibFixed();
 
-  // The four notes: differ, not sent, sent before, not counted yet.
+  // The three notes: differ, not sent, not counted yet.
   it.each([
-    ['not blocked, the sent orders are the same', { sent: 'same' }, [null, null, null, null]],
-    ['not blocked, others were sent', { sent: 'differs' }, [DIFFER, null, null, null]],
-    ['not blocked, final, none sent', { sent: 'none' }, [null, NOT_SENT, null, null]],
-    ['provisional, none sent', { sent: 'none', plan: provisional }, [null, null, null, null]],
-    ['blocked after orders went out this morning', { sent: 'differs', plan: blocked }, [null, null, SENT_BEFORE, null]],
-    ['blocked, never sent', { sent: 'none', plan: blocked }, [null, null, null, null]],
-    ['blocked, sent the same', { sent: 'same', plan: blocked }, [null, null, null, null]],
-    ['a close not counted yet', { plan: uncounted }, [null, null, null, NOT_COUNTED]],
-    ['others sent and a close not counted yet', { sent: 'differs', plan: uncounted }, [DIFFER, null, null, NOT_COUNTED]],
-    ['blocked after orders went out, a close not counted yet', { sent: 'differs', plan: blockedUncounted }, [null, null, SENT_BEFORE, NOT_COUNTED]],
+    ['not blocked, the sent orders are the same', { sent: 'same', fixed }, [null, null, null]],
+    ['not blocked, others were sent', { sent: 'differs', fixed }, [DIFFER, null, null]],
+    ['not blocked, none sent', { sent: 'none' }, [null, NOT_SENT, null]],
+    ['blocked after orders went out this morning', { sent: 'differs', fixed, plan: blocked }, [DIFFER, null, null]],
+    ['blocked, never sent', { sent: 'none', plan: blocked }, [null, null, null]],
+    ['blocked, sent the same', { sent: 'same', fixed, plan: blocked }, [null, null, null]],
+    ['a close not counted yet', { sent: 'same', fixed, plan: uncounted }, [null, null, NOT_COUNTED]],
+    ['others sent and a close not counted yet', { sent: 'differs', fixed, plan: uncounted }, [DIFFER, null, NOT_COUNTED]],
+    ['blocked after orders went out, a close not counted yet', { sent: 'differs', fixed, plan: blockedUncounted }, [DIFFER, null, NOT_COUNTED]],
   ] as [string, Partial<IbRunDetailDto>, (string | null)[]][])('%s: says what holds and nothing else', async (_name, over, expected) => {
     await render(over);
-    expect([note('ibOrdersDiffer'), note('ibOrdersNotSent'), note('ibOrdersSentBefore'), note('ibNotCountedYet')]).toEqual(expected);
-    const isBlocked = over.plan?.blocked != null;
-    expect(byId('ibBlocked') !== null).toBe(isBlocked);
-    expect(byId('ibOrderRow') !== null).toBe(!isBlocked);
-    expect(byId('ibProvisional') !== null).toBe(over.plan?.provisional === true);
-    expect(container.querySelector('button')?.textContent ?? null).toBe(isBlocked ? null : 'Resend to Telegram');
+    expect([note('ibOrdersDiffer'), note('ibOrdersNotSent'), note('ibNotCountedYet')]).toEqual(expected);
+    const saysBlocked = over.plan?.blocked != null && over.fixed === undefined;
+    expect(byId('ibBlocked') !== null).toBe(saysBlocked);
+    expect(byId('ibOrderRow') !== null).toBe(!saysBlocked);
+    expect(container.querySelector('button')?.textContent ?? null).toBe(over.fixed === undefined ? null : 'Resend to Telegram');
   });
 
   it('leaves the not-counted-yet line out when the page shows it on the Pending tab', async () => {
@@ -92,18 +89,16 @@ describe('IbOrdersPanel notes', () => {
     expect(byId('ibNotCountedYet')).toBeNull();
   });
 
-  it('shows the undelivered line in the unblocked branch only', async () => {
-    await render({});
+  it('shows the undelivered line of an active run with a fixed day', async () => {
+    await render({ fixed });
     expect(byId('ibOrdersUndelivered')).toBeNull();
-    await render({ undelivered: true });
+    await render({ fixed, undelivered: true });
     const line = byId('ibOrdersUndelivered')!;
-    expect(line.textContent).toBe(
-      'The last orders message for this day did not reach Telegram; press "Resend to Telegram". Until one hour before the close the app also sends it again every half hour.',
-    );
+    expect(line.textContent).toBe('The orders message for this day did not reach Telegram; press "Resend to Telegram".');
     expect(line.getAttribute('role')).toBe('status');
     expect(line.className).toContain('text-warning');
-    await render({ plan: ibPlan({ blocked: 'unsettled', orders: [], explain: [] }), undelivered: true });
-    expect(byId('ibBlocked')).not.toBeNull();
+    // The server refuses to send a paused run's orders again.
+    await render({ fixed, undelivered: true, run: { ...IB_RUN, status: 'paused' }, plan: ibPlan({ blocked: 'paused', orders: [], explain: [] }) });
     expect(byId('ibOrdersUndelivered')).toBeNull();
   });
 
@@ -111,8 +106,11 @@ describe('IbOrdersPanel notes', () => {
     localStorage.setItem('st-lang', 'ko');
     for (const [id, key, over] of [
       ['ibOrdersNotSent', 'ib.ordersNotSent', { sent: 'none' }],
-      ['ibOrdersSentBefore', 'ib.ordersSentBefore', { sent: 'differs', plan: blocked }],
-      ['ibOrdersDiffer', 'ib.ordersDiffer', { sent: 'differs' }],
+      ['ibOrdersDiffer', 'ib.ordersDiffer', { sent: 'differs', fixed }],
+      ['ibOrdersUndelivered', 'ib.ordersUndelivered', { undelivered: true, fixed }],
+      ['ibOrdersUnreadable', 'ib.ordersUnreadable', { fixed: ibFixed({ parts: [ibPart('close', null)] }) }],
+      ['ibCancelled', 'ib.cancelled.split', { fixed: ibFixed({ cancelled: { cause: 'split', splitOn: '2026-12-08' } }) }],
+      ['ibCancelled', 'ib.cancelled.pause', { fixed: ibFixed({ cancelled: { cause: 'pause' } }) }],
     ] as const) {
       await render(over);
       expect(note(id), key).toBe(lookup('ko', key));

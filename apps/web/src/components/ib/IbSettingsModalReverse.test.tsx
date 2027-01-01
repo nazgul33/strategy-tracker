@@ -101,6 +101,14 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(saved).toBe(1);
   });
 
+  it('a save without reverseFrom whose answer is differ warns that the sent orders no longer match', async () => {
+    save.json = { orders: 'differ' };
+    await type('ibVolatilityInput', '25');
+    await press('Save');
+    expect(statusText()).toBe(lookup('en', 'ib.settingsSavedDiffer'));
+    expect(document.querySelector('[role="status"]')!.className).toContain('text-warning');
+  });
+
   it('an emptied field sends null; an answer with no flip counts as none', async () => {
     check.json = { ok: true };
     await mount(withThreshold(174));
@@ -130,9 +138,9 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(saved).toBe(1);
   });
 
-  it('"Now" without a resend (a 204) shows the plain saved note', async () => {
+  it('"Now" with nothing done about today\'s orders shows the plain saved note', async () => {
     check.json = ENTERS;
-    save.status = 204;
+    save.json = { orders: null };
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
     await press('Enter reverse mode now');
@@ -184,7 +192,7 @@ describe('IbSettingsModal reverse threshold', () => {
 
   it('a fixed day with no flip: a price-trigger change says from when it applies', async () => {
     check.json = FIXED_NO_FLIP;
-    save.status = 204;
+    save.json = { orders: null };
     await act(async () => inputByTestId('ibReverseOnPrice').click());
     await press('Save');
     expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true });
@@ -193,7 +201,7 @@ describe('IbSettingsModal reverse threshold', () => {
 
   it('a fixed day with no flip: a change that leaves reverse mode says from when it applies', async () => {
     check.json = FIXED_NO_FLIP;
-    save.status = 204;
+    save.json = { orders: null };
     await mount(withThreshold(100));
     await type('ibReverseAboveInput', '');
     await press('Save');

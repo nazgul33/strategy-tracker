@@ -2,9 +2,12 @@ import { describe, expect, it } from 'bun:test';
 
 import type { IbDayKind, IbOrderKind, IbOrderType, IbRefSource, IbRemark, IbWarning } from '../../api.ib.types';
 import { lookup, type Lang } from '../../i18n/catalog';
+import { IB_ORDERS } from '../../testing/ib';
+import { ibFixed, ibPart } from '../../testing/ibOrdersPanel';
 import {
   IB_DEFAULT_SETTINGS_TEXT,
   defaultPercentText,
+  fixedOrders,
   modeText,
   orderTypeText,
   parseIbSettingsText,
@@ -20,6 +23,22 @@ import {
 const tr = (lang: Lang) => (key: string, params?: Record<string, string | number>) => lookup(lang, key, params);
 const en = tr('en');
 const ko = tr('ko');
+
+describe('fixedOrders', () => {
+  const [close, limit] = [IB_ORDERS.slice(0, 6), IB_ORDERS.slice(6)];
+
+  it('lists the close part before the limit part, whatever order the parts come in', () => {
+    expect(fixedOrders({ fixed: ibFixed({ parts: [ibPart('limit', limit), ibPart('close', close)] }) })).toEqual(IB_ORDERS);
+    expect(fixedOrders({ fixed: ibFixed({ parts: [ibPart('limit', limit)] }) })).toEqual(limit);
+    expect(fixedOrders({ fixed: ibFixed({ parts: [ibPart('close', [])] }) })).toEqual([]);
+  });
+
+  it('is null with nothing fixed and with a part that cannot be read', () => {
+    expect(fixedOrders({ fixed: null })).toBeNull();
+    expect(fixedOrders({ fixed: ibFixed({ parts: [], cancelled: { cause: 'pause' } }) })).toBeNull();
+    expect(fixedOrders({ fixed: ibFixed({ parts: [ibPart('limit', limit), ibPart('close', null)] }) })).toBeNull();
+  });
+});
 
 describe('ppmPercent', () => {
   it('writes ppm as a percent with at most two decimals', () => {

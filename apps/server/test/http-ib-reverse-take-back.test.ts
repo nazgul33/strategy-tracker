@@ -26,7 +26,7 @@ const del = (s: IbSetup, id: number | string, date: string) => s.req('DELETE', `
 describe('DELETE /api/ib/runs/:id/reverse-changes/:date', () => {
   test('204 after a next-day save; GET /api/ib/runs/:id then has reverse.pending null; no message sent', async () => {
     const { s, id } = await seeded()
-    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 180, reverseFrom: 'next' }))).status).toBe(204)
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 180, reverseFrom: 'next' }))).status).toBe(200)
     expect(rows(s)).toEqual([[NEXT, 180]])
     expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: { from: NEXT, aboveTenths: 180, isDefault: false, onPrice: false } })
 

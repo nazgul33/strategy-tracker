@@ -156,7 +156,7 @@ describe('the writes of the owner end in afterWrite', () => {
 
   test('a reverse change taken back raises the notice of books that no longer match', async () => {
     const { f, runId, req, sent } = await fixedDay()
-    expect((await req('POST', `/api/ib/runs/${runId}/settings`, { reverseAboveTenths: 174, reverseFrom: 'next' })).status).toBe(204)
+    expect((await req('POST', `/api/ib/runs/${runId}/settings`, { reverseAboveTenths: 174, reverseFrom: 'next' })).status).toBe(200)
     expect(notices(sent)).toEqual([])
     // Booked behind the routes, so that nothing has told it yet.
     await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)

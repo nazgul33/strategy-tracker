@@ -3,10 +3,12 @@ import type { IbOrdersAnswer } from '../../api.ib.assumed.types';
 import type {
   IbBlocked,
   IbDayKind,
+  IbOrderDto,
   IbOrderKind,
   IbOrderType,
   IbRefSource,
   IbRemark,
+  IbRunDetailDto,
   IbSettingsDto,
   IbSplits,
   IbTakeProfitType,
@@ -207,6 +209,13 @@ export function parseIbSettingsText(s: IbSettingsText): { settings: IbSettingsDt
       ...(s.reverseOnPrice === true ? { reverseOnPrice: true } : {}),
     },
   };
+}
+
+/** The orders fixed for the plan's day, close part before limit part; null with nothing fixed, and when a part cannot be read. */
+export function fixedOrders({ fixed }: Pick<IbRunDetailDto, 'fixed'>): IbOrderDto[] | null {
+  const parts = fixed?.parts ?? [];
+  if (parts.length === 0 || parts.some((p) => p.orders === null)) return null;
+  return (['close', 'limit'] as const).flatMap((name) => parts.find((p) => p.part === name)?.orders ?? []);
 }
 
 /** null when the write did nothing about today's orders. */

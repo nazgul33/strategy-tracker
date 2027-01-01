@@ -23,7 +23,7 @@ Main code: `apps/server/src/domain/ib/fix-day.ts`, `apps/server/src/wire/ib-book
 - Tests: `apps/server/test/ib-stored-send.test.ts`, `apps/server/test/ib-plan-state.test.ts`
 
 ## The "Resend" route
-`POST /api/ib/runs/:id/resend` reads no body: `logStoredDay`, then the message goes to every allowed chat after the run's earlier message (its send turn). The answer is `{ logId, sent, delivered }`, `sent` false only when no copy was recorded and `delivered` true when a chat got the message (the row's delivery is `telegram`; `web` and `none` read false); 409 `ib-nothing-to-send` when `logStoredDay` answers null, nothing written; 404 `not found` for an unknown run. A pending or expected split does not hold the owner's own press back. The web words the log kind `resend` "Sent again" (`ib.logKind.resend`).
+`POST /api/ib/runs/:id/resend` reads no body: `logStoredDay`, then the message goes to every allowed chat after the run's earlier message (its send turn). The answer is `{ logId, sent, delivered }`, `sent` false only when no copy was recorded and `delivered` true when a chat got the message (the row's delivery is `telegram`; `web` and `none` read false); 409 `ib-nothing-to-send` when `logStoredDay` answers null, nothing written; 404 `not found` for an unknown run. A pending or expected split does not hold the owner's own press back. The web words the log kind `resend` "Repeated" (`ib.logKind.resend`).
 - Code: `apps/server/src/http/routes/ib-log.ts` (`ibLogRouter`), `apps/server/src/wire/ib-stored-send.ts` (`logStoredDay`)
 - Tests: `apps/server/test/http-ib-log.test.ts`, `apps/server/test/http-ib-delivered.test.ts`, `apps/server/test/ib-log-kind.test.ts`
 
@@ -62,7 +62,7 @@ At start-up, after the sweeps and before the bot and the jobs exist, `clearUntol
 | a fill add, edit or delete; a cash correction; a correction's delete | `afterWrite`, the answer dropped |
 | the answer to a split on the web (a correction that is not cash) and on Telegram, a decided pair | `afterSplitAnswer` |
 | an entered split, a removed owner's split | [`cancelForSplit`](day-cancel.md#a-split-cancels-the-day), then `sendWaitingOrders` for the ticker |
-| any settings save, a reverse change taken back | `afterWrite`; the save with `reverseFrom: 'now'` answers `orders` |
+| any settings save, a reverse change taken back | `afterWrite`; a settings save answers `orders` |
 
 A screenshot's rows, a pending row's edit or reject, a status change and "Resend" call neither; a pause that [cancels the day](day-cancel.md#the-owners-pause-cancels-the-day) sends its cancel message. A cancelled day gets nothing from any of the writes above.
 - Code: `apps/server/src/wire/ib-after-write.ts` (`afterWrite`, `afterSplitAnswer`, `IbOrdersAnswer`), `apps/server/src/http/routes/ib-entries.ts` (`httpAfterWriteDeps`, `ibRouteHelpers`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/http/routes/ib-settings.ts` (`ibSettingsRouter`), `apps/server/src/wire/ib-actions.ts` (`makeIbActions`)

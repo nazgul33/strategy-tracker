@@ -8,6 +8,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_ORDERS, ibLog } from '../../testing/ib';
 import { IB_RUN_DAY_DETAIL } from '../../testing/ibCycles';
 import { IB_FILLS } from '../../testing/ibEntries';
+import { ibFixed } from '../../testing/ibOrdersPanel';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -124,6 +125,23 @@ describe('IbRunDayDetail', () => {
     await mount({ ...IB_RUN_DAY_DETAIL, rows: [only], headId: only.id, assumed: null, open: false });
     expect(q('ibRunDayHead')!.textContent).toBe('Sent 04:30 ET');
     expect(container.querySelector('[data-testid="ibRunDayEarlier"]')).toBeNull();
+  });
+
+  it('a day cancelled after its orders went out says when they were sent and why they were cancelled', async () => {
+    const parts = ibFixed().parts;
+    const causes = [
+      [{ cause: 'split', splitOn: '2026-12-01' }, 'Sent 11:00 ET, then cancelled after a stock split or a price move like one.'],
+      [{ cause: 'pause' }, 'Sent 11:00 ET, then cancelled when you paused the run.'],
+    ] as const;
+    for (const [cancelled, head] of causes) {
+      await mount({ ...IB_RUN_DAY_DETAIL, fixed: ibFixed({ date: '2026-12-01', parts, cancelled }) });
+      expect(q('ibRunDayHead')!.textContent, cancelled.cause).toBe(head);
+    }
+  });
+
+  it('a cancelled day with no part keeps its head and adds "cancelled"', async () => {
+    await mount({ ...IB_RUN_DAY_DETAIL, fixed: ibFixed({ date: '2026-12-01', parts: [], cancelled: { cause: 'pause' } }) });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 ET (replaced the 04:30 ET orders) · cancelled');
   });
 
   it('a head row that sent nothing is worded by its kind', async () => {

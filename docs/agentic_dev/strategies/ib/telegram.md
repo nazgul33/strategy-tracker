@@ -48,8 +48,8 @@ Right after the head line the message says when the app has something to tell ab
 - Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` (The day itself)
 
 ## The reference line
-`ib-ref-premarket`: "Reference price: {price} (pre-market price)", for a stored row of source `premarket`, the provider's price or a candle's close alike; `ib-ref-regular`: "Reference price: {price} (price of the regular session)". The Korean text of `ib-ref-premarket` is the builder's wording until the owner has read it (issue #224). No orders message is built on the last close; the run page's `ib.provisional` line shows only for an old row or plan that says `provisional`.
-- Code: `packages/telegram/src/i18n-ib.ts` (`IB_CATALOG`), `packages/telegram/src/i18n-ib-assumed.ts` (`IB_ASSUMED_CATALOG`), `apps/web/src/i18n/en.json` (`ib.provisional`)
+`ib-ref-premarket`: "Reference price: {price} (pre-market price)", for a stored row of source `premarket`, the provider's price or a candle's close alike; `ib-ref-regular`: "Reference price: {price} (price of the regular session)". The Korean text of `ib-ref-premarket` is the builder's wording until the owner has read it (issue #224). No orders message is built on the last close.
+- Code: `packages/telegram/src/i18n-ib.ts` (`IB_CATALOG`), `packages/telegram/src/i18n-ib-assumed.ts` (`IB_ASSUMED_CATALOG`)
 - Tests: `packages/telegram/test/ib.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 7)
 

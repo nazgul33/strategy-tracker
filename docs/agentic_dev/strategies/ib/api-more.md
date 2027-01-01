@@ -30,9 +30,9 @@ Each write that succeeds then sends the orders a morning skipped for a split ([t
 | --- | --- | --- | --- | --- |
 | `POST /api/ib/runs/:id/market-open` ([the press](market-closed.md#the-market-is-open)) | `apps/server/src/http/routes/ib.ts` | `openMarket` | 200 `{ outcome: 'sent' \| 'no-orders' \| 'not-needed' }`; no body is read | 404 `not found` (no run); 503 `off` (`openMarket` not wired) |
 
-The run detail (`GET /api/ib/runs/:id`) has `marketClosed`: the outside calendar called today closed (the noted answer), the run is active, and it has no `market-open` mark, no close part and no cancel mark for today.
+The run detail (`GET /api/ib/runs/:id`) has `marketClosed`: the outside calendar called today closed (the noted answer), the run is active, today's close has not passed (the order day is still today), and it has no `market-open` mark, no close part and no cancel mark for today.
 - Code: `apps/server/src/http/routes/ib.ts` (`ibRouter`), `apps/server/src/wire/ib-market-open.ts` (`openMarket`), `apps/server/src/domain/ib/runs.ts` (`loadIbDetail`), `apps/server/src/domain/ib/view-types.ts` (`IbRunDetail`)
-- Tests: `apps/server/test/http-ib-market-open.test.ts`
+- Tests: `apps/server/test/http-ib-market-open.test.ts`, `apps/server/test/ib-market-open-held.test.ts`
 
 ## Kept screenshots
 IB has no routes of its own for them: its page uses the shared `/api/vision-reviews` routes, the list and the summary with `?strategy=ib` and, by capture id, the delete, the sample reads, the test sample and the mask ([the routes](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape), [the sample routes](../../shared/vision-samples.md#marking-and-masking-the-routes-and-the-popup), [IB's use](vision-review.md#ibs-use-of-the-vision-review-routes)). The old `/api/ib/vision-reviews` addresses are gone (404).

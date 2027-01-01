@@ -9,7 +9,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { goOffline } from '../../testing/offline';
-import { IB_DETAIL, IB_RUN, ibPlan } from '../../testing/ib';
+import { IB_DETAIL, IB_RUN } from '../../testing/ib';
 
 GlobalRegistrator.register();
 
@@ -30,7 +30,9 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-import { withPlan, resend } from '../../testing/ibOrdersPanel';
+import { ibFixed, resend } from '../../testing/ibOrdersPanel';
+
+const FIXED: IbRunDetailDto = { ...IB_DETAIL, fixed: ibFixed() };
 
 describe('IbOrdersPanel buttons', () => {
   let container: HTMLDivElement;
@@ -65,14 +67,14 @@ describe('IbOrdersPanel buttons', () => {
   });
 
   it('Resend posts an empty body and shows the note', async () => {
-    await render(IB_DETAIL);
+    await render(FIXED);
     await click('Resend to Telegram');
     expect([...calls]).toEqual([{ method: 'POST', url: `/api/ib/runs/${IB_RUN.id}/resend`, body: {} }]);
     expect(byId('ibResendNote')!.textContent).toBe('Sent to Telegram (entry #31).');
   });
 
   it('a resend asks the page to re-read, a refused one does not', async () => {
-    await render({ ...IB_DETAIL, sent: 'differs' });
+    await render({ ...FIXED, sent: 'differs' });
     await click('Resend to Telegram');
     expect(changed).toBe(1);
     expect(byId('ibResendNote')!.textContent).toContain('#31');
@@ -84,7 +86,7 @@ describe('IbOrdersPanel buttons', () => {
 
   it('Resend answered sent and not delivered shows ib.resendLogged; not sent shows ib.resendNoSend', async () => {
     resend.json = { logId: 31, sent: true, delivered: false };
-    await render(IB_DETAIL);
+    await render(FIXED);
     await click('Resend to Telegram');
     expect(byId('ibResendNote')!.textContent).toBe('Logged but not delivered to Telegram (entry #31).');
     expect(byId('ibResendNote')!.className).toContain('text-warning');
@@ -98,16 +100,15 @@ describe('IbOrdersPanel buttons', () => {
   });
 
   it('there is no "Try fetching the current price"', async () => {
-    await render({ ...withPlan(ibPlan({ provisional: true })), nowTime: '05:00' });
+    await render({ ...FIXED, nowTime: '05:00' });
     expect(byId('ibFetchRef')).toBeNull();
-    expect(byId('ibProvisional')).not.toBeNull();
     expect(container.querySelectorAll('button')).toHaveLength(1);
   });
 
   it('words a refusal and an unreachable server, and clears the old note on the next try', async () => {
     resend.status = 409;
     resend.json = { error: 'ib-nothing-to-send' };
-    await render(IB_DETAIL);
+    await render(FIXED);
     await click('Resend to Telegram');
     expect(document.querySelector('[role="alert"]')!.textContent).toBe(
       'There is nothing to send again: no orders are fixed for this day, they were cancelled, or the run is not active.',
@@ -126,7 +127,7 @@ describe('IbOrdersPanel buttons', () => {
   });
 
   it('disables the button while a request is in flight', async () => {
-    await render(withPlan(ibPlan({ provisional: true })));
+    await render(FIXED);
     const held = holdNext('POST', '/resend');
     await act(async () => findButton('Resend to Telegram')!.click());
     expect(container.querySelector('button')!.disabled).toBe(true);

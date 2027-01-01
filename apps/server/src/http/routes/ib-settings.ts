@@ -48,7 +48,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     }
     if (!saved) return c.json(NOT_FOUND, 404)
     const orders = await afterWrite(run, httpAfterWriteDeps(deps), 'a settings save')
-    return reverseFrom === 'now' ? c.json({ orders }) : c.body(null, 204)
+    return c.json({ orders })
   })
 
   r.delete('/runs/:id/reverse-changes/:date', async (c) => {

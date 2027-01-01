@@ -34,20 +34,20 @@ describe('PATCH /api/ib/runs/:id', () => {
 describe('POST /api/ib/runs/:id/settings', () => {
   const full = (run: Record<string, any>, over: Record<string, unknown> = {}) => ({ ...run.settings, costPpm: run.costPpm, ...over })
 
-  test('204 and the run holds the new values', async () => {
+  test('200 and the run holds the new values', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     const run = await settingsOf(s, id)
     const res = await s.req('POST', `/api/ib/runs/${id}/settings`, full(run, { compounding: true, ladderMaxRows: 10, costPpm: 0 }))
-    expect(res).toEqual({ status: 204, body: null })
+    expect(res).toEqual({ status: 200, body: { orders: null } })
     expect(s.f.ib.runs[0]).toMatchObject({ compounding: true, ladderMaxRows: 10, costPpm: 0 })
   })
   test('a field the body leaves out keeps the stored value: a stale form changing only the volatility leaves the raised pool', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s, { poolCents: 1_000_000, costPpm: 300 })
     const before = await settingsOf(s, id)
-    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { poolCents: 2_000_000 })).status).toBe(204)
-    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { volatilityPpm: 150_000 })).status).toBe(204)
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { poolCents: 2_000_000 })).status).toBe(200)
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { volatilityPpm: 150_000 })).status).toBe(200)
     expect(s.f.ib.runs[0]).toMatchObject({ ...before.settings, poolCents: 2_000_000, volatilityPpm: 150_000, costPpm: 300 })
     expect(s.f.ib.reverseChanges).toEqual([])
   })
@@ -55,7 +55,7 @@ describe('POST /api/ib/runs/:id/settings', () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s, { costPpm: 300 })
     s.f.ib.cycles.at(-1)!.costPpm = 111
-    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { compounding: true })).status).toBe(204)
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { compounding: true })).status).toBe(200)
     expect(s.f.ib.runs[0]).toMatchObject({ compounding: true, costPpm: 300 })
     expect(s.f.ib.cycles.at(-1)!.costPpm).toBe(111)
   })
@@ -116,7 +116,7 @@ describe('POST /api/ib/runs/:id/settings', () => {
     expect(s.f.ib.cycles).toHaveLength(1)
     const { id: _id, strategyKey: _k, ticker: _t, name: _n, status: _s, createdAt: _c, holdReason: _h, costPpm: _p, ...settings } = s.f.ib.runs[0]!
     const res = await s.req('POST', `/api/ib/runs/${id}/settings`, { ...settings, costPpm: 10_000 })
-    expect(res.status).toBe(204)
+    expect(res.status).toBe(200)
     expect(s.f.ib.runs[0]!.costPpm).toBe(10_000)
     expect(s.f.ib.cycles.map((c) => [c.seq, c.costPpm])).toEqual([[1, 0], [2, 10_000]])
   })

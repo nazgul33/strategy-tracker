@@ -143,7 +143,7 @@ async function reverseNextDay(k: IbKit): Promise<void> {
   const since = await mark(k)
   const saved = await save(k, null, 'next')
   const gone = await since()
-  c.ok(saved.status === 204 && gone.msgs.length === 0 && gone.rows === 0, "the save with reverseFrom 'next' -> 204: no message and no new log row")
+  c.ok(saved.status === 200 && gone.msgs.length === 0 && gone.rows === 0, "the save with reverseFrom 'next' -> 200: no message and no new log row")
   const plan = (await k.detail()).plan
   c.ok(plan.kind === 'reverse' && plan.reverseDay === 2 && plan.reverseAboveTenths === 174 && (await k.detail()).sent === 'same', "today's plan is still reverse day 2 with 174, and its orders stand")
   c.ok(JSON.stringify(await changes(k)) === JSON.stringify([[R(2), 174], [R(4), null]]), 'ib_reverse_changes has (day 2, 174) and (day 4, null)')
@@ -163,14 +163,14 @@ async function normalAgain(k: IbKit): Promise<void> {
   c.ok(await checkRows(k, R(2), R(4), 'on day 4') === 4, 'the rows of days 2 to 4 (day 2 has two) all check out')
 
   const next = await save(k, 180, 'next')
-  c.ok(next.status === 204 && JSON.stringify(await changes(k)) === JSON.stringify([[R(2), 174], [R(4), null], [R(5), 180]]), 'a save of 180 with reverseFrom next writes (day 5, 180)')
+  c.ok(next.status === 200 && JSON.stringify(await changes(k)) === JSON.stringify([[R(2), 174], [R(4), null], [R(5), 180]]), 'a save of 180 with reverseFrom next writes (day 5, 180)')
   await takeBackOnDay4(k)
   const quiet = await check(k, 185)
   c.ok(quiet.flip === null && quiet.aboveTenths === 185, `T 17.5 is not above 18.5: the check says flip null: ${JSON.stringify(quiet)}`)
   const since = await mark(k)
   const saved = await save(k, 185)
   const nothing = await since()
-  c.ok(saved.status === 204 && nothing.msgs.length === 0 && nothing.rows === 0 && JSON.stringify(await changes(k)) === JSON.stringify([[R(2), 174], [R(4), 185]]),
+  c.ok(saved.status === 200 && nothing.msgs.length === 0 && nothing.rows === 0 && JSON.stringify(await changes(k)) === JSON.stringify([[R(2), 174], [R(4), 185]]),
     'a save of 185 with no flip saves at once: it deletes the day-5 row, replaces the day-4 row and sends nothing')
   const done = await k.detail()
   c.ok(done.run.settings.reverseAboveTenths === 185 && done.plan.reverseAboveTenths === 185 && done.plan.kind === 'second-half' && done.sent === 'same', "the run reads 185 and today's plan, with it, is unchanged")

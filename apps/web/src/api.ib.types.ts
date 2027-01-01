@@ -264,6 +264,8 @@ export interface IbRunDetailDto {
   lastSettle: IbLastSettleDto | null;
   /** The order day's newest orders message did not reach Telegram (its row is logged with no delivery). */
   undelivered: boolean;
+  /** The outside calendar holds the run's orders of today as for a closed market, and today's close has not passed. */
+  marketClosed: boolean;
   /** Absent from an older server: no line. */
   reverse?: IbReverseDto;
 }

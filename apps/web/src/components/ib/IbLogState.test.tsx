@@ -32,8 +32,8 @@ describe('IbLogState', () => {
     await act(async () => root.render(d(IbLogState, { state })));
     return (elementByTestId('ibLogState').textContent ?? '').replace(/\s+/g, '');
   };
-  const renderWhole = async (state: IbLogStateDto, simulated?: boolean) => {
-    await act(async () => root.render(d(IbLogState, { state, simulated })));
+  const renderWhole = async (state: IbLogStateDto) => {
+    await act(async () => root.render(d(IbLogState, { state })));
     return container.textContent ?? '';
   };
 
@@ -58,9 +58,11 @@ describe('IbLogState', () => {
     expect(unit).not.toContain('Dailybudget');
   });
 
-  it('a provisional state says so, except in a simulated day, which has no Telegram resend to promise', async () => {
-    const state = { ...IB_LOG.state, provisional: true };
-    expect(await renderWhole(state)).toContain('Provisional:');
-    expect(await renderWhole(state, true)).not.toContain('Provisional:');
+  it('a provisional state has no note of its own: the reference price says which close it is', async () => {
+    const state = { ...IB_LOG.state, provisional: true, ref: { price: '600000', source: 'provisional-close' as const } };
+    const text = await renderWhole(state);
+    expect(text).not.toContain('Provisional:');
+    expect(text).not.toContain('Resend to Telegram');
+    expect(text).toContain('last close (provisional)');
   });
 });

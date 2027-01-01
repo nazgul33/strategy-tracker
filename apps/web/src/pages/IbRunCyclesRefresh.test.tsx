@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { IB_DETAIL } from '../testing/ib';
+import { ibFixed } from '../testing/ibOrdersPanel';
 import { vrDialogHelpers } from '../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -42,7 +43,7 @@ describe('IbRunPage cycles after a resend', () => {
       { url: '/notifications', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
-      { url: '/api/ib/runs/5', json: IB_DETAIL },
+      { url: '/api/ib/runs/5', json: { ...IB_DETAIL, fixed: ibFixed() } },
     ]);
     const stub = globalThis.fetch;
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {

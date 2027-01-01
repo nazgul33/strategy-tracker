@@ -75,6 +75,15 @@ describe('the run page\'s marketClosed', () => {
     expect(await closedOf(d)).toBe(false)
   })
 
+  test('true until the day\'s close, false once the order day has moved on', async () => {
+    const d = await closedDay()
+    await runIbMorning(d.deps, { kind: 'early' })
+    d.at('11:00')
+    expect(await closedOf(d)).toBe(true)
+    d.at('16:05')
+    expect(await closedOf(d)).toBe(false)
+  })
+
   test('false with no closed answer of today, for a paused run, with the close part fixed and for a cancelled day', async () => {
     const none = await closedDay()
     expect(await closedOf(none)).toBe(false)

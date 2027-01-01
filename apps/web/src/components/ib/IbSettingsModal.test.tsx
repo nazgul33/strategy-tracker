@@ -29,7 +29,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const post = { method: 'POST' as const, url: '/api/ib/runs/5/settings', status: 200, json: { ok: true } as unknown };
+const post = { method: 'POST' as const, url: '/api/ib/runs/5/settings', status: 200, json: { orders: null } as unknown };
 
 describe('IbSettingsModal', () => {
   let container: HTMLDivElement;
@@ -57,7 +57,7 @@ describe('IbSettingsModal', () => {
 
   beforeEach(async () => {
     post.status = 200;
-    post.json = { ok: true };
+    post.json = { orders: null };
     closed = 0;
     saved = 0;
     calls = installFetchStub([post]);
