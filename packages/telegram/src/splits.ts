@@ -10,8 +10,10 @@ export interface SplitRecordedView {
    * it already has for that day, `ibMismatch` answered with a split of another ratio (its own ratio is listed).
    */
   ib: Run[]; ibAnswered: Run[]; ibMismatch: (Run & { ratioNum: number; ratioDen: number })[]
-  /** The active and paused mean-reversion and VR runs on the ticker that are held until the owner answers. */
+  /** The runs of all three strategies that a split stops and that wait for the owner's answer. */
   held: Run[]
+  /** The runs of all three strategies that a split stopped and that wait for Resume. Absent: none. */
+  paused?: Run[]
   /** The MR and VR runs that answered the split with the ratio and day the provider recorded: their answer stands. Absent: none. */
   answered?: Run[]
   /** The MR and VR runs that answered with another ratio or day, or "no split"; `answered` and `recorded` are the two, as the text says them. */
@@ -63,10 +65,11 @@ export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string {
     const list = v.ibMismatch.map((r) => `#${r.id} ${r.name} (${r.ratioNum}-for-${r.ratioDen})`).join(', ')
     lines.push(t('split-recorded-ib-mismatch', lang, { list }))
   }
-  if (v.held.length) lines.push(t('split-recorded-held', lang, { list: runList(v.held) }))
+  if (v.held.length) lines.push(t('split-recorded-paused-answer', lang, { list: runList(v.held) }))
+  if (v.paused?.length) lines.push(t('split-recorded-paused-resume', lang, { list: runList(v.paused) }))
   if (v.answered?.length) lines.push(t('split-recorded-answered', lang, { list: runList(v.answered) }))
   for (const d of v.answerDiffers) lines.push(t('split-recorded-answer-differs', lang, { id: d.run.id, name: d.run.name, answered: d.answered, recorded: d.recorded }))
-  const listed = v.ib.length + v.ibAnswered.length + v.ibMismatch.length + v.held.length + (v.answered?.length ?? 0) + v.answerDiffers.length
+  const listed = v.ib.length + v.ibAnswered.length + v.ibMismatch.length + v.held.length + (v.paused?.length ?? 0) + (v.answered?.length ?? 0) + v.answerDiffers.length
   if (listed === 0) lines.push(t(v.noneAffected === true ? (v.noneNew === true ? 'split-notice-none-new' : 'split-recorded-none-affected') : 'split-recorded-none', lang))
   if (v.nearOwnerSplit !== null) lines.push(t('split-recorded-near-owner', lang, { date: v.nearOwnerSplit }))
   if (v.notOnCalendar === true) lines.push(t('split-recorded-not-on-calendar', lang))
