@@ -8,12 +8,12 @@ import { todayEt } from '../domain/ny-time'
 import { ordersOutOf } from '../domain/orders-out'
 import type { OrderRecord, RunRow } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
-import type { RunSplitAnswerRow, SplitEventRow } from '../domain/run-split-types'
+import type { RunSplitAnswerRow } from '../domain/run-split-types'
 import { near } from '../domain/split-calendar'
 import { openSplitFor, type OpenSplit, type OpenSplitRead } from '../domain/split-open'
 import { scaleOrders, type NoOrdersWhy, type TodayAnswer } from '../domain/today-answer'
 import { stopForFills } from '../domain/today-fills'
-import { fetchCheckedClose } from './close'
+import { fetchCheckedClose, fetchClose } from './close'
 import type { DayDeps } from './day'
 import { computeAndSave, sendDigest, type PlannedDay } from './mr-day-plan'
 import { notifyDay } from './notify'
@@ -22,41 +22,42 @@ import { closeThrough } from './split-hold-step'
 const none = (why: NoOrdersWhy): TodayAnswer => ({ kind: 'none', why })
 const mrRun = (run: RunRow) => ({ ...run, strategy: 'mr' as const })
 export const voidedForSplit = (o: OrderRecord): boolean => o.status === 'cancelled' && o.cancelReason === 'split'
-const sideOf = (o: OrderRecord): 'buy' | 'sell' => (o.kind === 'buy_loc' ? 'buy' : 'sell')
 
 /** `sendMrToday`'s answer, and the one case `TodayAnswer` has no word for: a split open on a run that is still active. */
 export type MrTodayAnswer = TodayAnswer | { kind: 'split-open'; split: OpenSplit }
 
-/** The split event closed last, with the answer near its day, when an answer closed it on `today` (New York). */
-async function answeredToday(
-  deps: DayDeps, runId: number, today: ISODate,
-): Promise<{ event: SplitEventRow; answer: RunSplitAnswerRow } | null> {
+/** The answer that closed the split event closed last, when an answer closed it on `today` (New York). */
+async function answeredToday(deps: DayDeps, runId: number, today: ISODate): Promise<RunSplitAnswerRow | null> {
   const [events, answers] = await Promise.all([deps.repos.splitEventRepo.listForRun(runId), deps.repos.runSplitRepo.listForRun(runId)])
   const event = events.filter((e) => e.closedAt !== null).sort((a, b) => a.closedAt! - b.closedAt!).at(-1)
   if (event?.closedBy !== 'answered' || todayEt(new Date(event.closedAt! * 1000)) !== today) return null
-  const answer = answers.find((a) => near(a.effectiveOn, event.effectiveOn))
-  return answer === undefined ? null : { event, answer }
+  return answers.find((a) => near(a.effectiveOn, event.effectiveOn)) ?? null
 }
 
 /**
- * After "no split": when the event voided every row of today that is cancelled for `split`, they are the list he placed first, and they are `open`
- * again and listed, with no price asked for; a row with a fill of today booked on its bucket and side is left out. Else null, with nothing written.
+ * After "no split": today's rows cancelled for `split` are `open` again and listed, with no price asked for, when they are one list in the terms of
+ * the books: no kind and bucket twice among them, and no answer with figures given today still stands. A buy with a fill of today booked on its
+ * bucket is left out, and a sell whose bucket is no longer held. Else, or with no row left, null, with nothing written.
  */
-async function reopenVoided(
-  deps: DayDeps, runId: number, today: ISODate, voidedIds: readonly number[],
-): Promise<MrTodayAnswer | null> {
+async function reopenVoided(deps: DayDeps, runId: number, today: ISODate): Promise<MrTodayAnswer | null> {
   const reopened = await withRunLock<MrTodayAnswer | { run: RunRow; chunks: string[] } | null>(runId, async () => {
     const run = await deps.repos.runRepo.get(runId)
     if (!run || run.status !== 'active') return none('inactive')
     const read = await openSplitFor(deps.repos, mrRun(run), today)
     if (read.open !== null) return { kind: 'split-open', split: read.open }
     const voided = (await deps.repos.orderRepo.listForRun(runId, today)).filter(voidedForSplit)
-    if (voided.some((o) => !voidedIds.includes(o.id))) return null
-    const fills = (await deps.repos.fillRepo.listForRun(runId)).filter((f) => f.filledOn === today)
-    const rows = voided.filter((o) => !fills.some((f) => f.bucketIdx === o.bucketIdx && f.side === sideOf(o)))
-    if (rows.length === 0) return null
+    if (new Set(voided.map((o) => `${o.kind}:${o.bucketIdx}`)).size < voided.length) return null
+    const figures = (await deps.repos.runSplitRepo.listForRun(runId)).some((a) => a.kind !== 'none' && todayEt(new Date(a.createdAtMs)) === today)
+    if (figures) return null
     // All the list needs is read before the one write, so that a failure leaves either every row voided or the list to send.
     const state = ageState(await deps.repos.bucketRepo.loadState(runId), today, deps.params(run).maxAgeDays)
+    const fills = (await deps.repos.fillRepo.listForRun(runId)).filter((f) => f.filledOn === today && f.side === 'buy')
+    // A partly sold bucket keeps its sell: its order stays out at the broker, as a partial sell leaves an open row open.
+    const gone = (o: OrderRecord) => o.kind === 'buy_loc'
+      ? fills.some((f) => f.bucketIdx === o.bucketIdx)
+      : state.buckets[o.bucketIdx]!.state === 'empty'
+    const rows = voided.filter((o) => !gone(o))
+    if (rows.length === 0) return null
     const chunks = await listAgain(deps, run, today, rows, state.ages, read)
     await deps.repos.orderRepo.reopen(rows.map((o) => o.id))
     return { run, chunks }
@@ -99,26 +100,26 @@ async function refusal(deps: DayDeps, run: RunRow, today: ISODate, answer: RunSp
 /**
  * Today's orders of a mean reversion run, after a split answer, a Resume, or from the morning job over voided rows. Only on a trading day from
  * 07:30 (before it the morning job plans) to the day's close (`sessionCloseOf`). After "no split" today the voided rows are open again when they
- * are the list he placed first (`reopenVoided`), else the day is planned from the stored state and the close read through the answers, when it has
- * no orders but voided ones and the books miss no fill. The digest is sent after the run lock is let go.
+ * are one list (`reopenVoided`), else the day is planned from the stored state and the close read through the answers, when it has no orders but
+ * voided ones and the books miss no fill. The digest is sent after the run lock is let go. `warn`: a missing close also sends
+ * `warn-data-error`; the job says why itself.
  */
-export async function sendMrTodayOrSplit(deps: DayDeps, runId: number): Promise<MrTodayAnswer> {
+export async function sendMrTodayOrSplit(deps: DayDeps, runId: number, warn = false): Promise<MrTodayAnswer> {
   const today = deps.today()
   const listed = await deps.repos.runRepo.get(runId)
   if (!listed || listed.status !== 'active') return none('inactive')
   const closed = outsideMorningWindow((deps.now ?? (() => new Date()))(), today)
   if (closed !== null) return none(closed)
 
-  const last = await answeredToday(deps, runId, today)
-  if (last?.answer.kind === 'none') {
-    const again = await reopenVoided(deps, runId, today, last.event.voidedIds)
+  const answer = await answeredToday(deps, runId, today)
+  if (answer?.kind === 'none') {
+    const again = await reopenVoided(deps, runId, today)
     if (again !== null) return again
   }
-  const answer = last?.answer ?? null
   const early = await refusal(deps, listed, today, answer)
   if (early !== null) return early
   if ((await deps.repos.priceSplitPendingRepo.list(listed.ticker)).length > 0) return none('prices-pending')
-  const checked = await fetchCheckedClose(deps, listed, today)
+  const checked = warn ? await fetchCheckedClose(deps, listed, today) : await fetchClose(deps, listed.ticker, today)
   if (!checked) return none('no-close')
 
   const planned = await withRunLock<MrTodayAnswer | { run: RunRow; day: PlannedDay }>(runId, async () => {
@@ -138,6 +139,6 @@ export async function sendMrTodayOrSplit(deps: DayDeps, runId: number): Promise<
 
 /** `sendMrTodayOrSplit` in the wire's words, where a run whose split is open is `inactive`. */
 export async function sendMrToday(deps: DayDeps, runId: number): Promise<TodayAnswer> {
-  const answer = await sendMrTodayOrSplit(deps, runId)
+  const answer = await sendMrTodayOrSplit(deps, runId, true)
   return answer.kind === 'split-open' ? none('inactive') : answer
 }

@@ -41,7 +41,7 @@ describe('rows a split voided are no plan of the day', () => {
     expect(m.openOf('sell_loc')).toEqual([[60, 330_000n]])
   })
 
-  test('no checked close: the job says why and counts the run as failed', async () => {
+  test('no checked close: one message says why, and the run counts as failed', async () => {
     const m = await mrSplit()
     m.w.recorded()
     await m.pass()
@@ -49,7 +49,18 @@ describe('rows a split voided are no plan of the day', () => {
     m.deps.fetchLastClose = async () => { throw new Error('no data') }
     expect(await runMorningPipeline(m.deps)).toBe('data-error')
     expect(reasons(m)).toHaveLength(1)
+    expect(m.sent).not.toContain(t('warn-data-error', 'en', { id: m.id, ticker: 'TQQQ' }))
     expect(m.sent).not.toContain(alreadyPlanned(m))
+  })
+
+  test('a Resume with no checked close still warns of the data error', async () => {
+    const m = await mrSplit()
+    m.w.recorded()
+    await m.pass()
+    await m.answer({ kind: 'confirmed' })
+    m.deps.fetchLastClose = async () => { throw new Error('no data') }
+    expect(await m.send()).toEqual({ kind: 'none', why: 'no-close' })
+    expect(m.sent).toContain(t('warn-data-error', 'en', { id: m.id, ticker: 'TQQQ' }))
   })
 
   test('deleted fills over voided rows: the job says why', async () => {

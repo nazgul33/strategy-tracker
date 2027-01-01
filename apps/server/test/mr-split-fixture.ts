@@ -62,6 +62,14 @@ export async function mrSplit(o: { rows?: 'today' | 'yesterday' | 'none'; shares
     digestLang: 'en',
   }
 
+  // The fake stamps every answer at a fixed instant; here an answer is given at the test's clock.
+  const insertAnswer = w.repos.runSplitRepo.insert
+  w.repos.runSplitRepo.insert = async (...args) => {
+    const answerId = await insertAnswer(...args)
+    w.f.runSplits.answers.find((a) => a.id === answerId)!.createdAtMs = clock.at.getTime()
+    return answerId
+  }
+
   const run = () => w.f.runs.find((r) => r.id === id)!
   const orders = () => w.f.orders.filter((x) => x.runId === id)
   const rowStates = () => orders().map((x) => [x.status, x.cancelReason])
