@@ -44,6 +44,13 @@ describe('a reverse change and the day\'s fixed parts', () => {
     expect(await checkIbSettings(run, proposal, undefined, plans)).toMatchObject({ date: NEXT, closeFixed: true, deferrable: false })
   })
 
+  test('a cancelled day is a blocked plan: after a same-day resume no choice is honoured', async () => {
+    const { run, runId, plans } = await fixedDay()
+    await setIbStatus(run, 'paused', plans)
+    await setIbStatus(run, 'active', plans)
+    expect(await patchIbSettings(runId, REVERSE, plans, 'order-day')).toEqual({ honoured: false, changeOn: NEXT })
+  })
+
   test('the check judges the day the change would apply from and offers no choice for a fixed day', async () => {
     const { run, plans } = await fixedDay()
     const proposal = parseIbSettingsPatch(REVERSE, run).settings

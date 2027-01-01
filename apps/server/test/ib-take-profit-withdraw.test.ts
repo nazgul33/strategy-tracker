@@ -21,6 +21,7 @@ async function told() {
   t.candle(WED, '10:00', 'regular', REACHED)
   expect(await t.step()).toBe(1)
   expect(await t.marked()).toBe(true)
+  expect(await mark(t)).toEqual({ price: TP_PRICE })
   return t
 }
 

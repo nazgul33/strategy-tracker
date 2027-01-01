@@ -89,7 +89,8 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
     // An old day, sent again with a limit take-profit marked above the range before the parts were stored.
     const old = await setup()
     await old.oldDayAt(WED, ['04:30', [order('sell', 'loc', 'take-profit', TP_PRICE, 75)]], ['11:00', [order('sell', 'limit', 'take-profit', TP_PRICE, 75, ['above-range'])]])
-    old.candle(WED, '10:00', 'regular', REACHED)
+    // Inside the remarked order's window, which starts with its 11:00 row: only the remark leaves it out.
+    old.candle(WED, '11:30', 'regular', REACHED)
     expect(await earlyAt(old)).toEqual([])
   })
 

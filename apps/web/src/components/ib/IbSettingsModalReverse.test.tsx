@@ -186,6 +186,7 @@ describe('IbSettingsModal reverse threshold', () => {
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
     await press('Save');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174, reverseFrom: 'now' });
     expect(statusText()).toBe(`${lookup('en', 'ib.settingsSavedDiffer')} ${fixedLine}`);
     expect(document.querySelector('[role="status"]')!.className).toContain('text-warning');
   });
