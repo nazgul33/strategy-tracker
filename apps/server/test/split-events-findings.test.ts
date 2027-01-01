@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { answerSplit } from '../src/domain/run-split-answer'
 import { openRunEvent } from '../src/wire/split-events'
 import { KINDS, PREV, PREV2, TODAY, oneRun, quietConsole, splitEventsFixture } from './split-events-fixture'
 
@@ -102,4 +103,56 @@ describe('a later finding, and a finding only IB sees', () => {
     await openRunEvent(x.deps, run, missing, x.tell)
     expect((await x.events(run.id)).map((e) => [e.effectiveOn, e.found])).toEqual([[TODAY, 'recorded']])
   })
+
+  test('openRunEvent leaves a split answered "no split" alone (MR)', async () => {
+    const { x, run } = await oneRun('mr')
+    await openRunEvent(x.deps, run, missing, x.tell)
+    const ref = { id: run.id, strategy: 'mr' as const, ticker: 'TQQQ', status: 'paused' as const, createdAt: run.createdAt }
+    await answerSplit(x.w.repos, ref, { effectiveOn: PREV, kind: 'none', sharesBefore: 30 }, TODAY, 5)
+    await openRunEvent(x.deps, run, missing, x.tell)
+    await x.pass()
+    expect(await x.status(run)).toEqual(['active'])
+    expect((await x.events(run.id)).map((e) => e.closedBy)).toEqual(['answered'])
+    expect(x.told).toHaveLength(1)
+  })
+
+  test('openRunEvent leaves a split answered "no split" alone (IB), and opens one of another time', async () => {
+    const { x, run } = await oneRun('ib')
+    const old = { ...missing, effectiveOn: '2027-01-20' }
+    await openRunEvent(x.deps, run, old, x.tell)
+    await x.w.repos.ibCorrectionRepo.insert({
+      runId: run.id, effectiveOn: '2027-01-20', kind: 'none', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null,
+    })
+    await x.w.repos.splitEventRepo.close(run.id, '2027-01-20', { closedBy: 'answered', at: 5, activate: true, ibHoldEndsOn: TODAY })
+    await openRunEvent(x.deps, run, old, x.tell)
+    expect(await x.status(run)).toEqual(['active'])
+    expect(x.told).toHaveLength(1)
+    await openRunEvent(x.deps, run, missing, x.tell)
+    expect(await x.status(run)).toEqual(['paused'])
+    expect(x.told.map((t) => t.event.effectiveOn)).toEqual(['2027-01-20', PREV])
+  })
+
+  test.each(KINDS)('%s: a run an earlier split paused has was "active" when its split comes back', async (kind) => {
+    const { x, run } = await oneRun(kind)
+    const entry = x.w.due()
+    await x.pass()
+    await x.w.repos.splitCalendarRepo.dismiss(entry.id)
+    await x.pass()
+    x.w.recorded()
+    await x.pass()
+    expect((await x.events(run.id)).map((e) => [e.found, e.was, e.closedAt])).toEqual([['recorded', 'active', null]])
+    expect(await x.cause(run)).toBe('split')
+  })
+
+  test('IB he paused: the suspicion of a jump ends when its record comes, and no second hold of his opens', async () => {
+    const { x, run } = await oneRun('ib')
+    await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    await x.w.repos.ibHoldRepo.insert({ runId: run.id, fromDate: PREV, toDate: null, reason: 'owner' })
+    x.w.jump()
+    await x.pass()
+    x.w.recorded()
+    await x.pass()
+    expect((await x.holds(run.id)).map((h) => [h.reason, h.fromDate, h.toDate])).toEqual([['owner', PREV, null], ['split-suspected', TODAY, TODAY]])
+  })
 })
+

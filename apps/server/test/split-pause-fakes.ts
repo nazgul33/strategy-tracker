@@ -65,8 +65,10 @@ export function makeSplitEventFake(deps: SplitEventFakeDeps) {
   function writeIbHold(runId: number, hold: NonNullable<SplitEventWrite['ibHold']>): void {
     const holds = holdsOf()
     if (hold === 'to-owner') {
-      for (const h of holds) {
-        if (h.runId === runId && h.toDate === null && h.reason === 'split-suspected') Object.assign(h, { reason: 'owner', splitTrigger: null, priceBefore: null, priceAfter: null })
+      const open = holds.filter((h) => h.runId === runId && h.toDate === null)
+      const own = open.some((h) => h.reason === 'owner')
+      for (const h of open) {
+        if (h.reason === 'split-suspected') Object.assign(h, own ? { toDate: h.fromDate } : { reason: 'owner', splitTrigger: null, priceBefore: null, priceAfter: null })
       }
       return
     }
@@ -112,6 +114,7 @@ export function makeSplitEventFake(deps: SplitEventFakeDeps) {
       }
       const paused = deps.statusOf(runId)?.status === 'active'
       if (paused) deps.setRun(runId, { status: 'paused', pauseCause: 'split' })
+      if (paused && row.toldAt !== null) Object.assign(row, { toldAt: null, askedAt: null })
       if (w.ibHold !== undefined) writeIbHold(runId, w.ibHold)
       if (w.ibHold === 'to-owner') deps.setRun(runId, { holdReason: null })
       else if (paused) deps.setRun(runId, { holdReason: 'split-suspected' })

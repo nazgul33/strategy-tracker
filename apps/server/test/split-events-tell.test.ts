@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { withRunLock } from '../src/domain/run-lock'
+import { takeSendTurn } from '../src/domain/send-turns'
+import type { SplitPauseRun } from '../src/domain/split-open'
 import { openRunEvent, openSplitEvents } from '../src/wire/split-events'
-import { KINDS, PREV, oneRun, quietConsole, splitEventsFixture } from './split-events-fixture'
+import { KINDS, PREV, TODAY, activeWithTold, failAfter, oneRun, quietConsole, splitEventsFixture } from './split-events-fixture'
 
 quietConsole()
 
+type Fixture = Awaited<ReturnType<typeof splitEventsFixture>>
 const missing = { effectiveOn: PREV, found: 'missing', numerator: null, denominator: null, recorded: false, source: 'prices', seen: null } as const
 
 describe('telling the owner of a split', () => {
@@ -98,4 +101,106 @@ describe('telling the owner of a split', () => {
     await openSplitEvents(x.deps)
     expect(await x.status(x.runs.mr!, x.runs.vr!, x.runs.ib!)).toEqual(['paused', 'paused', 'paused'])
   })
+
+  test.each(['mr', 'ib'] as const)('%s: a write that fails after a re-pause: the next call tells of the voided day', async (kind) => {
+    const { x, run } = await activeWithTold(kind)
+    if (kind === 'mr') await x.mrRows(run.id)
+    else await x.fixIb(run.id)
+    if (kind === 'mr') failAfter(x, x.w.repos.splitEventRepo, 'open')
+    else failAfter(x, x.w.repos.ibDayCancelRepo, 'cancel')
+    await x.pass()
+    expect(await x.status(run)).toEqual(['paused'])
+    await x.pass()
+    await x.pass()
+    expect(x.told.map((t) => [t.what, t.event.effectiveOn])).toEqual([['pause', TODAY]])
+  })
+
+  test('a failure after the IB day was cancelled lets the send turn go and leaves the row for the passes', async () => {
+    const { x, run } = await activeWithTold('ib')
+    await x.fixIb(run.id)
+    failAfter(x, x.w.repos.ibDayCancelRepo, 'cancel')
+    await x.pass()
+    expect(x.w.f.ib.logs.filter((l) => l.kind === 'cancelled').map((l) => l.delivery)).toEqual(['none'])
+    await takeSendTurn(x.w.repos.ibDayLogRepo, run.id).wait()
+  }, 1000)
+
+  test.each([
+    ['a pass', (x: Fixture, _run: SplitPauseRun) => { x.w.recorded(); return x.pass() }],
+    ['openRunEvent', (x: Fixture, run: SplitPauseRun) => openRunEvent(x.deps, run, missing, x.tell)],
+  ] as const)('the send turn of a cancelled IB day is let go when the run cannot be read again in %s', async (_name, call) => {
+    const { x, run } = await oneRun('ib')
+    await x.fixIb(run.id)
+    failAfter(x, x.w.repos.ibDayCancelRepo, 'cancel', [[x.w.repos.runRepo, 'get']])
+    await call(x, run)
+    expect(x.told).toEqual([])
+    expect(x.w.f.ib.logs.filter((l) => l.kind === 'cancelled').map((l) => l.delivery)).toEqual(['none'])
+    await takeSendTurn(x.w.repos.ibDayLogRepo, run.id).wait()
+  }, 1000)
+
+  test('the send turn of a removed split is let go when a later event of the pass cannot be closed', async () => {
+    const { x, run } = await oneRun('ib')
+    x.w.event(run.id, { effectiveOn: '2027-01-20', toldAt: 5 })
+    x.w.event(run.id, { found: 'pending', toldAt: 5 })
+    await x.fixIb(run.id)
+    failAfter(x, x.w.repos.ibDayCancelRepo, 'cancel', [[x.w.repos.splitEventRepo, 'close']])
+    await x.pass()
+    expect((await x.events(run.id)).map((e) => [e.found, e.closedAt])).toEqual([['removed', null], ['pending', null]])
+    expect(x.w.f.ib.logs.filter((l) => l.kind === 'cancelled').map((l) => l.delivery)).toEqual(['none'])
+    await takeSendTurn(x.w.repos.ibDayLogRepo, run.id).wait()
+  }, 1000)
+
+  test.each([
+    ['its record was removed', (x: Fixture) => { x.w.f.priceSplits.length = 0 }],
+    ['its ratio was amended', (x: Fixture) => { x.w.f.priceSplits[0]!.numerator = 3 }],
+  ] as const)('a write that fails after a told IB event changed because %s: the next call tells it', async (_name, change) => {
+    const { x, run } = await oneRun('ib')
+    x.w.recorded(TODAY, 2, 1, 'owner')
+    await x.pass()
+    change(x)
+    failAfter(x, x.w.repos.splitEventRepo, 'open')
+    await x.pass()
+    await x.pass()
+    await x.pass()
+    expect(x.told.map((t) => t.what)).toEqual(['pause', 'pause'])
+    expect((await x.events(run.id))[0]!.toldAt).not.toBeNull()
+  })
+
+  test('a day voided on a run he paused: a write that fails after it does not lose the message', async () => {
+    const { x, run } = await oneRun('ib')
+    await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    x.w.jump()
+    await x.pass()
+    x.told.length = 0
+    await x.fixIb(run.id)
+    x.w.recorded()
+    failAfter(x, x.w.repos.ibDayCancelRepo, 'cancel')
+    await x.pass()
+    await x.pass()
+    await x.pass()
+    expect(await x.mark(run.id)).toEqual({ cause: 'split', splitOn: TODAY })
+    expect(x.told.map((t) => t.what)).toEqual(['pause'])
+  })
+
+  test.each(['mr', 'vr'] as const)('a failure right after an %s run was answered by itself does not lose the message', async (kind) => {
+    const { x } = await oneRun(kind, 0)
+    x.w.jump()
+    await x.pass()
+    x.w.recorded()
+    failAfter(x, x.w.repos.runSplitRepo, 'insert')
+    await x.pass()
+    await x.pass()
+    await x.pass()
+    expect(x.told.map((t) => t.event.closedBy)).toEqual([null, 'answered'])
+  })
+
+  test('a run with no shares that is not answered by itself keeps its told mark', async () => {
+    const { x, run } = await oneRun('mr', 0)
+    await x.w.repos.fillRepo.insert({ runId: run.id, bucketIdx: 1, side: 'buy', ticker: 'TQQQ', shares: 5, price: 600_000n, fee: 0, filledOn: TODAY, source: 'manual' })
+    x.w.recorded()
+    for (let i = 0; i < 3; i++) await x.pass()
+    expect(x.w.f.runSplits.answers).toEqual([])
+    expect((await x.events(run.id))[0]!.toldAt).not.toBeNull()
+    expect(x.told).toHaveLength(1)
+  })
 })
+

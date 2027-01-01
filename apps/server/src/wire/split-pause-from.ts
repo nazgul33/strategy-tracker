@@ -5,6 +5,7 @@ import { normTicker } from '../db/repos-bars'
 import type { IbHoldRow } from '../domain/ib/repo-types'
 import { cycleAssumes } from '../domain/ib/split-cycles-rule'
 import { holdSplitOn, openSplitHold } from '../domain/ib/split-hold-rule'
+import { wasOf } from '../domain/run-pause'
 import { tradingDayOf } from '../domain/run-split-hold'
 import { SPLIT_PAUSE_FROM, type SplitEventRow } from '../domain/run-split-types'
 import { figuresAnswer } from '../domain/split-open-find'
@@ -58,7 +59,7 @@ export async function ensureSplitPause(repos: FirstStartRepos, today: ISODate, n
       if (!(await counted(repos, run, day))) continue
       await repos.splitEventRepo.put({
         ...toldRow(run.id, day, at), found: 'recorded', numerator: split.numerator, denominator: split.denominator,
-        was: run.status === 'paused' ? 'paused' : 'active', closedAt: at, closedBy: 'answered',
+        was: wasOf(run), closedAt: at, closedBy: 'answered',
       })
     }
   }

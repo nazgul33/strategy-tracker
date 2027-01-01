@@ -93,3 +93,33 @@ export function quietConsole(): void {
   beforeEach(() => { quiet = [spyOn(console, 'error').mockImplementation(() => {}), spyOn(console, 'log').mockImplementation(() => {})] })
   afterEach(() => { for (const s of quiet) s.mockRestore() })
 }
+
+type Calls<K extends string> = Record<K, (...a: never[]) => Promise<unknown>>
+
+/**
+ * After the next `write` of `repo`, the first call among `then` throws, once; by default the next `setTold` or `listForRun` of the split events.
+ */
+export function failAfter<K extends string>(x: SplitEventsFixture, repo: Calls<K>, write: K, then?: [Calls<string>, string][]): void {
+  const events = x.w.repos.splitEventRepo as unknown as Calls<string>
+  const real = repo[write]
+  repo[write] = (async (...a: never[]) => {
+    const written = await real(...a)
+    repo[write] = real
+    const armed = (then ?? [[events, 'setTold'], [events, 'listForRun']]).map(([of, name]) => ({ of, name, call: of[name]! }))
+    const restore = () => { for (const { of, name, call } of armed) of[name] = call }
+    for (const { of, name } of armed) of[name] = async () => { restore(); throw new Error('db down') }
+    return written
+  }) as typeof real
+}
+
+/** An MR or IB run left active with the told event of TODAY: both splits stopped it, and he resumed from the older one. */
+export async function activeWithTold(kind: (typeof KINDS)[number]) {
+  const { x, run } = await oneRun(kind)
+  x.w.recorded()
+  await x.pass()
+  x.w.recorded('2027-01-20', 3, 1)
+  await x.pass()
+  await x.resume(run.id, '2027-01-20')
+  x.told.length = 0
+  return { x, run }
+}

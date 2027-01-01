@@ -7,7 +7,7 @@ import { openSplitHold } from './ib/split-hold-rule'
 import type { SplitEventRow, SplitEventWrite } from './run-split-types'
 import { fillsAfter } from './run-split-view'
 import { near, sameRatio } from './split-calendar'
-import { hasQuestion, type OpenSplit, type OpenSplitRead, type SplitPauseRun } from './split-open'
+import { findOpenSplit, hasQuestion, type OpenSplit, type OpenSplitRead, type SplitPauseRun } from './split-open'
 import type { SplitPauseRepos, TellWhat } from './split-pause-types'
 
 export interface PauseWritten {
@@ -29,6 +29,49 @@ function ratioBefore(e: SplitEventRow | undefined, open: OpenSplit): PauseWritte
   if (e.numerator === null || e.denominator === null || open.numerator === null || open.denominator === null) return null
   const was = { numerator: e.numerator, denominator: e.denominator }
   return sameRatio(was, { numerator: open.numerator, denominator: open.denominator }, 0) ? null : was
+}
+
+/** An event's `was`: `paused` only for a run he paused himself, as a split's own pause has a cause. */
+export const wasOf = (run: Pick<SplitPauseRun, 'status' | 'pauseCause'>): SplitEventRow['was'] =>
+  (run.status === 'paused' && run.pauseCause === null ? 'paused' : 'active')
+
+/** For cancels that no message of this call will follow: their send turns are let go, and the rows are left for the passes. */
+export async function dropCancels(repos: SplitPauseRepos, written: readonly Pick<PauseWritten, 'cancelled'>[]): Promise<void> {
+  const held = written.flatMap(({ cancelled }) => (cancelled?.turn ? [{ logId: cancelled.logId, turn: cancelled.turn }] : []))
+  for (const { turn } of held) turn.done()
+  for (const { logId } of held) await repos.ibDayLogRepo.setDelivery(logId, 'none')
+}
+
+/**
+ * Whether a split only the caller can see is closed for the run: the rule of `openSplitFor`, asked of the finding as if it stood as an open event
+ * of the run. Nothing read from prices, records or the calendar takes part (`from` null), so `open` is `missing` or `jump`.
+ */
+export async function splitClosedFor(repos: SplitPauseRepos, run: SplitPauseRun, read: OpenSplitRead, open: OpenSplit, now: NyNow): Promise<boolean> {
+  const [corrections, cycle] = await Promise.all([
+    run.strategy === 'ib' ? repos.ibCorrectionRepo.listForRun(run.id) : [], run.strategy === 'ib' ? repos.ibCycleRepo.latest(run.id) : null,
+  ])
+  const asOpen: SplitEventRow = {
+    runId: run.id, effectiveOn: open.effectiveOn, found: open.found, numerator: null, denominator: null, seen: open.seen, was: wasOf(run), openedAt: now.at,
+    toldAt: null, askedAt: null, voidedIds: [], ordersWait: false, hadFills: false, closedAt: null, closedBy: null,
+  }
+  return findOpenSplit({
+    run, today: now.today, from: null, pauseFrom: null, events: [...read.events, asOpen], answers: read.answers, splits: read.splits,
+    corrections, cycle, pending: [], entries: [], jump: null,
+  }, (s) => near(s.effectiveOn, open.effectiveOn)) === null
+}
+
+/**
+ * Whether the write makes the message he had of a run already paused wrong: a removal, another IB ratio, or a day of IB orders that it voids.
+ * For an active run the write itself clears the mark.
+ */
+async function outdates(
+  repos: SplitPauseRepos, run: SplitPauseRun, open: OpenSplit, heard: SplitEventRow, ratioWas: PauseWritten['ratioWas'], now: NyNow,
+): Promise<boolean> {
+  if (open.found === 'removed' && heard.found !== 'removed') return true
+  if (run.strategy !== 'ib') return false
+  const day = orderDay(now)
+  return ratioWas !== null || (day === now.today && (await repos.ibDayCancelRepo.get(run.id, day)) === null
+    && (await repos.ibDayPlanRepo.full(run.id, day)).length > 0)
 }
 
 /** The hold that goes with an IB event; undefined when the run's open holds already say it. `from`: the first day with no orders. */
@@ -55,7 +98,7 @@ async function writeLocked(
   const stillFills = from === now.today
   const event: SplitEventWrite = {
     runId: run.id, effectiveOn: open.effectiveOn, found: open.found, numerator: open.numerator, denominator: open.denominator, seen: open.seen,
-    was: run.status === 'paused' ? 'paused' : 'active', at: now.at,
+    was: wasOf(run), at: now.at,
     hadFills: run.strategy !== 'ib' && (await fillsAfter(repos, { ...run, strategy: run.strategy }, open.effectiveOn)).length > 0,
     ...(standing !== undefined && standing.effectiveOn !== open.effectiveOn ? { movesFrom: standing.effectiveOn } : {}),
     ...(run.strategy === 'mr' && stillFills ? { voidMrDay: now.today } : {}),
@@ -80,20 +123,22 @@ export async function pauseForSplitLocked(repos: SplitPauseRepos, run: SplitPaus
   let event = standing
   let cancelled: IbCancelLogged | null = null
   if (event === undefined || run.status === 'active' || isNews(event, open)) {
+    // Cleared before the write, so that a failure between the two only repeats the message.
+    if (standing !== undefined && standing.toldAt !== null && await outdates(repos, run, open, standing, ratioWas, now)) {
+      await repos.splitEventRepo.setTold(run.id, standing.effectiveOn, null)
+      await repos.splitEventRepo.setAsked(run.id, standing.effectiveOn, null)
+    }
     cancelled = await writeLocked(repos, run, open, now, standing)
-    event = (await repos.splitEventRepo.listForRun(run.id)).find((e) => e.effectiveOn === open.effectiveOn)!
-    // Paused once more, a day voided now, or an IB count that changed (MR and VR are only asked again): the message he had is no longer enough.
-    const again = run.status === 'active' || cancelled !== null || (open.found === 'removed' && standing?.found !== 'removed')
-      || (run.strategy === 'ib' && ratioWas !== null)
-    if (again && event.toldAt !== null) {
-      await repos.splitEventRepo.setTold(run.id, event.effectiveOn, null)
-      await repos.splitEventRepo.setAsked(run.id, event.effectiveOn, null)
-      event = { ...event, toldAt: null, askedAt: null }
+    try {
+      event = (await repos.splitEventRepo.listForRun(run.id)).find((e) => e.effectiveOn === open.effectiveOn)!
+    } catch (e) {
+      await dropCancels(repos, [{ cancelled }])
+      throw e
     }
   }
   const recordedNow = run.strategy === 'ib' && standing !== undefined && standing.found !== 'recorded' && event.found === 'recorded'
   const unasked = run.strategy !== 'ib' && event.askedAt === null && hasQuestion(run.strategy, open, answers, [])
-  const tell = event.toldAt === null || ratioWas !== null ? 'pause' : recordedNow ? 'recorded' : unasked ? 'pause' : null
+  const tell = event.toldAt === null || ratioWas !== null || cancelled !== null ? 'pause' : recordedNow ? 'recorded' : unasked ? 'pause' : null
   return { event, tell, cancelled, ratioWas }
 }
 
@@ -106,18 +151,23 @@ export async function endGoneLocked(repos: SplitPauseRepos, run: SplitPauseRun, 
   const { open, splits } = read
   const held = (e: SplitEventRow) => open !== null && (open.effectiveOn < e.effectiveOn || near(open.effectiveOn, e.effectiveOn))
   const owed: PauseWritten[] = []
-  for (const e of read.events) {
-    if (e.closedAt !== null || held(e)) continue
-    if (run.strategy === 'ib' && e.found === 'recorded' && !splits.some((s) => near(s.effectiveOn, e.effectiveOn))
-      && cycleAssumes(await repos.ibCycleRepo.latest(run.id), e.effectiveOn)) {
-      owed.push(await pauseForSplitLocked(repos, run, {
-        effectiveOn: e.effectiveOn, found: 'removed', numerator: e.numerator, denominator: e.denominator, recorded: false, source: 'owner', seen: null,
-      }, now))
-      continue
+  try {
+    for (const e of read.events) {
+      if (e.closedAt !== null || held(e)) continue
+      if (run.strategy === 'ib' && e.found === 'recorded' && !splits.some((s) => near(s.effectiveOn, e.effectiveOn))
+        && cycleAssumes(await repos.ibCycleRepo.latest(run.id), e.effectiveOn)) {
+        owed.push(await pauseForSplitLocked(repos, run, {
+          effectiveOn: e.effectiveOn, found: 'removed', numerator: e.numerator, denominator: e.denominator, recorded: false, source: 'owner', seen: null,
+        }, now))
+        continue
+      }
+      await repos.splitEventRepo.close(run.id, e.effectiveOn, { closedBy: 'gone', at: now.at })
+      const event = { ...e, closedAt: now.at, closedBy: 'gone' as const }
+      if (run.status === 'paused') owed.push({ event, tell: 'gone', cancelled: null, ratioWas: null })
     }
-    await repos.splitEventRepo.close(run.id, e.effectiveOn, { closedBy: 'gone', at: now.at })
-    const event = { ...e, closedAt: now.at, closedBy: 'gone' as const }
-    if (run.status === 'paused') owed.push({ event, tell: 'gone', cancelled: null, ratioWas: null })
+  } catch (e) {
+    await dropCancels(repos, owed)
+    throw e
   }
   return owed
 }

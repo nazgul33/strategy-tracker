@@ -88,6 +88,19 @@ describe('the first start', () => {
     expect(await events(w, ib.id)).toEqual([])
   })
 
+  test('was is "paused" only for a run he paused himself', async () => {
+    const w = before()
+    const held = await heldIb(w, 'premarket')
+    const his = await w.run('mr', 30)
+    await w.repos.runRepo.updateStatus(his.id, 'paused')
+    w.recorded('2027-01-20', 2, 1, 'owner')
+    w.answer(his.id, { effectiveOn: '2027-01-20' })
+    await start(w)
+    const was = async (id: number) => (await events(w, id)).map((e) => [e.effectiveOn, e.was])
+    expect(await was(held.id)).toEqual([['2027-01-20', 'active'], [TODAY, 'active']])
+    expect(await was(his.id)).toEqual([['2027-01-20', 'paused']])
+  })
+
   test('the setting is stored last, and a second start writes nothing', async () => {
     const w = before()
     const run = await heldIb(w, 'premarket')
