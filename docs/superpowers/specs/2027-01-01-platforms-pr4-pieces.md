@@ -155,8 +155,8 @@ P1 is two pieces of work with a design, a plan and a pull request each. Where th
 - One reminder after 60 minutes. The ask ends at the cutoff for close orders, 15:40.
 - A cancel button. His pause and the close of a run deal with live orders. A split cancels live orders without a tap, also at Semi (D16).
 - On VR, "place, and do not ask again in this cycle".
-- After a split that he has checked, the new list raises a new ask, with the lines whose window is still open. If an order of today filled, there
-  is no new list, and the day is his by hand (*call*).
+- After a split that he has checked, the new list raises a new ask, with the lines whose window is still open. If there is a fill of today,
+  by the app or by him, there is no new list, and the day is his by hand (*call*).
 - After any other pause: if nothing of today's list was sent, Resume raises the ask again; if something was, the rest of that day is his by hand
   (*call*).
 - **The owner can:** run any strategy with one tap a day.
