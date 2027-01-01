@@ -6,7 +6,7 @@ import { normTicker } from '../db/repos-bars'
 import { simBarTickers } from '../domain/bar-tickers'
 import { createdOnNy } from '../domain/ny-time'
 import { tradingDayOf } from '../domain/run-split-hold'
-import { SPLIT_HOLD_FROM } from '../domain/run-split-types'
+import { SPLIT_HOLD_FROM, SPLIT_PAUSE_FROM } from '../domain/run-split-types'
 import { isGone, isOpen } from '../domain/split-calendar'
 import type { SplitCalendarRow } from '../domain/repo-types'
 import type { DayDeps } from '../pipeline/day'
@@ -16,9 +16,12 @@ import { broadcastNotice } from './broadcast'
 interface RunLine { id: number; name: string; ticker: string; status: string; createdAt?: string }
 interface Runs {
   byTicker: Map<string, { id: number; name: string }[]>
-  /** The mean reversion and VR runs by ticker, with the day each was created: the ones a split of the ticker holds. */
-  holdable: Map<string, { id: number; name: string; created: string }[]>
+  /** The same runs by ticker with the day each was created: the ones a split of the ticker can pause. */
+  pausable: Map<string, { id: number; name: string; created: string; ib: boolean }[]>
 }
+
+/** The first day a split may have to pause a run, of MR and VR and of IB; null where none is stored or it cannot be read. */
+interface PauseFrom { other: string | null; ib: string | null }
 
 /** The runs a calendar read's sender sent, by `normTicker`. */
 export type SentByTicker = ReadonlyMap<string, readonly { id: number; name: string }[]>
@@ -32,13 +35,14 @@ async function runsByTicker(deps: DayDeps): Promise<Runs | null> {
     const { runRepo, vrRunRepo, ibRunRepo } = deps.repos
     const lists: RunLine[][] = []
     for (const repo of [runRepo, vrRunRepo, ibRunRepo]) lists.push(await repo.list())
-    const out: Runs = { byTicker: new Map(), holdable: new Map() }
+    const out: Runs = { byTicker: new Map(), pausable: new Map() }
     for (const [i, list] of lists.entries()) {
       for (const r of list) {
         if (r.status !== 'active' && r.status !== 'paused') continue
         const ticker = normTicker(r.ticker)
         out.byTicker.set(ticker, [...(out.byTicker.get(ticker) ?? []), { id: r.id, name: r.name }])
-        if (i < 2) out.holdable.set(ticker, [...(out.holdable.get(ticker) ?? []), { id: r.id, name: r.name, created: createdOnNy(r.createdAt) ?? '' }])
+        const created = createdOnNy(r.createdAt) ?? ''
+        out.pausable.set(ticker, [...(out.pausable.get(ticker) ?? []), { id: r.id, name: r.name, created, ib: i === 2 }])
       }
     }
     return out
@@ -48,14 +52,14 @@ async function runsByTicker(deps: DayDeps): Promise<Runs | null> {
   }
 }
 
-// The day the splits start to hold runs from; null when it is not stored or cannot be read (the notice then says nothing of holds).
-async function holdFromOf(settings: { getAll(): Promise<Record<string, string>> }): Promise<string | null> {
+// The days the splits start to pause runs from; the notice says nothing of a pause where one is not stored or cannot be read.
+async function pauseFromOf(settings: { getAll(): Promise<Record<string, string>> }): Promise<PauseFrom> {
   try {
-    const stored = (await settings.getAll())[SPLIT_HOLD_FROM]
-    return stored === undefined || stored === '' ? null : stored
+    const stored = await settings.getAll()
+    return { other: stored[SPLIT_HOLD_FROM] || null, ib: stored[SPLIT_PAUSE_FROM] || null }
   } catch (e) {
-    console.error('[split-calendar] the hold day could not be read:', String(e))
-    return null
+    console.error('[split-calendar] the days the splits pause from could not be read:', String(e))
+    return { other: null, ib: null }
   }
 }
 
@@ -73,17 +77,20 @@ function goneText(row: SplitCalendarRow, sent: SentByTicker, lang: Lang): string
   return runs !== undefined && runs.length > 0 ? `${text} ${t('calendar-gone-sent', lang, { list: runList([...runs]) })}` : text
 }
 
-// The mean reversion and VR runs an entry will hold on its trading day (a readable ratio or not): the ones created before it, when `splitHoldFrom` is stored and not after the day.
-function heldText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: Lang): string {
+// The runs an entry will pause on its trading day (a readable ratio or not): those created before it whose pause day is stored and not after it.
+function pausedText(row: SplitCalendarRow, runs: Runs | null, from: PauseFrom, lang: Lang): string {
+  if (runs === null) return ''
   const day = tradingDayOf(row.effectiveOn)
-  if (runs === null || holdFrom === null || holdFrom > day) return ''
-  const held = (runs.holdable.get(normTicker(row.ticker)) ?? []).filter((r) => r.created < day)
-  return held.length === 0 ? '' : t('calendar-held', lang, { date: day, list: runList(held) })
+  const paused = (runs.pausable.get(normTicker(row.ticker)) ?? []).filter((r) => {
+    const first = r.ib ? from.ib : from.other
+    return first !== null && first <= day && r.created < day
+  })
+  return paused.length === 0 ? '' : t('calendar-paused', lang, { date: day, list: runList(paused) })
 }
 
-function upcomingText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: Lang): string {
+function upcomingText(row: SplitCalendarRow, runs: Runs | null, from: PauseFrom, lang: Lang): string {
   const runText = runsText(runs, row.ticker, lang)
-  const runsLine = `${runText} ${heldText(row, runs, holdFrom, lang)}`
+  const runsLine = `${runText} ${pausedText(row, runs, from, lang)}`
   const text = row.numerator !== null && row.denominator !== null
     ? t('calendar-split', lang, { ticker: row.ticker, numerator: row.numerator, denominator: row.denominator, date: row.effectiveOn, runs: runsLine })
     : t('calendar-split-unread', lang, { ticker: row.ticker, date: row.effectiveOn, text: row.ratioText, runs: runsLine })
@@ -113,7 +120,7 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate, sent: S
     if (upcoming.length + gone.length === 0) return 0
 
     const runs = await runsByTicker(deps)
-    const holdFrom = await holdFromOf(calendar.settings)
+    const from = await pauseFromOf(calendar.settings)
     // true when the broadcast recorded a copy (the message counts as sent)
     const tell = async (row: SplitCalendarRow, text: string, what: 'announced' | 'goneTold'): Promise<boolean> => {
       try {
@@ -130,7 +137,7 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate, sent: S
         return false
       }
     }
-    for (const row of upcoming) await tell(row, upcomingText(row, runs, holdFrom, langOf(deps.digestLang)), 'announced')
+    for (const row of upcoming) await tell(row, upcomingText(row, runs, from, langOf(deps.digestLang)), 'announced')
     // the sent line is told once for a ticker: its entry leaves the copy once a message that carried it was recorded
     const left = new Map(sent)
     for (const row of gone) {
