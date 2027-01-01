@@ -33,6 +33,9 @@ const hold = (numerator: number | null, denominator: number | null): SplitHoldDt
   denominator,
   recorded: false,
   source: 'calendar',
+  found: 'due',
+  seen: null,
+  question: true,
 });
 
 /** 50 shares, a close of $10.00 in the old terms. */

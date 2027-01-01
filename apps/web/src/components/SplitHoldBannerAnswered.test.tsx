@@ -25,7 +25,7 @@ describe('SplitHoldBanner', () => {
   const { mount, byId, click, setView } = h;
 
   it('answered: one line with the stored figures and Take back, which sends DELETE and calls onChanged', async () => {
-    setView({ hold: null, prefill: null, answers: [splitAnswer({ runId: 7 })] });
+    setView({ hold: null, fillsAfter: [], prefill: null, answers: [splitAnswer({ runId: 7 })] });
     await mount();
     expect(byId('splitHoldBanner')!.textContent).toContain(
       'Split of 2026-12-08 (1-for-10) answered: confirmed, 45 shares became 4, $25.00 cash in lieu.',
@@ -44,7 +44,7 @@ describe('SplitHoldBanner', () => {
     ['by itself', [splitAnswer({ kind: 'auto', sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0 })], 'answered by itself: the run held no shares.'],
     ['a none answer of a hold with no ratio names it unknown', [splitAnswer({ kind: 'none', numerator: null, denominator: null, sharesAfter: null, cashInLieuCents: 0 })], 'Split of 2026-12-08 (ratio unknown) answered: no split.'],
   ])('answered: %s', async (_name, answers, line) => {
-    setView({ hold: null, prefill: null, answers });
+    setView({ hold: null, fillsAfter: [], prefill: null, answers });
     await mount();
     expect(byId('splitHoldBanner')!.textContent).toContain(line);
     expect(byId('splitHoldBanner')!.textContent).not.toContain('2026-11-01');
@@ -54,21 +54,22 @@ describe('SplitHoldBanner', () => {
     ['no hold and no answer: renders nothing', () => []],
     ['answered more than 30 days ago: nothing', () => [splitAnswer({ runId: 7, createdAtMs: Date.now() - 31 * 86_400_000 })]],
   ])('%s', async (_name, answers) => {
-    setView({ hold: null, prefill: null, answers: answers() });
+    setView({ hold: null, fillsAfter: [], prefill: null, answers: answers() });
     await mount();
     expect(byId('splitHoldBanner')).toBeNull();
     expect(h.container.textContent).toBe('');
   });
 
   it('a closed run shows its answer but no Take back', async () => {
-    setView({ hold: null, prefill: null, answers: [splitAnswer({ runId: 7 })] });
+    setView({ hold: null, fillsAfter: [], prefill: null, answers: [splitAnswer({ runId: 7 })] });
     await mount(undefined, true);
     expect(byId('splitHoldAnswered')).not.toBeNull();
     expect(byId('splitHoldTakeBack')).toBeNull();
   });
 
   it('a refused take back says why', async () => {
-    setView({ hold: null, prefill: null, answers: [splitAnswer({ runId: 7 })] });
+    h.run = { ticker: 'SOXL', status: 'active', pauseCause: null };
+    setView({ hold: null, fillsAfter: [], prefill: null, answers: [splitAnswer({ runId: 7 })] });
     await mount();
     h.del.status = 409;
     h.del.json = { error: 'split-answer-used' };

@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAccept, IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
+import type { TodayAnswerDto } from '../../api.splitpause.types';
 import { useT } from '../../i18n';
+import type { SplitNote } from '../TodayAnswerNote';
 import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
@@ -26,6 +28,8 @@ interface IbSplitBannerProps {
   closed?: boolean;
   /** Reads the run again; the banner stays busy until it has resolved. */
   onChanged: () => Promise<void>;
+  /** What an answer that resumed the run did about today's orders. */
+  onNote?: (note: SplitNote) => void;
 }
 
 /** Nothing without a split. The state lives below, so a refusal shown for one split is gone once nothing is assumed. */
@@ -33,7 +37,7 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
   return props.splits.length === 0 ? null : <AssumedSplits {...props} />;
 }
 
-function AssumedSplits({ runId, splits, block = null, today, lastClose = null, closed = false, onChanged }: IbSplitBannerProps) {
+function AssumedSplits({ runId, splits, block = null, today, lastClose = null, closed = false, onChanged, onNote }: IbSplitBannerProps) {
   const t = useT();
   // A button's name with its split's date, so that two splits' buttons differ for a screen reader.
   const named = (label: string, date: string) => t('ib.splitAssumed.named', { label, date });
@@ -45,7 +49,14 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
   // Cancelled at the warning (`null`): nothing was written.
   const send = (request: (accept: IbAccept) => Promise<unknown>, date: string | null = null) => {
     setSentFor(date);
-    return run(async () => (await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }))) !== null);
+    return run(async () => {
+      const sent = await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }));
+      if (sent === null) return false;
+      // A removal answers nothing.
+      const answer = (sent as { today?: TodayAnswerDto } | undefined)?.today;
+      if (answer !== undefined) onNote?.({ today: answer });
+      return true;
+    });
   };
 
   const oldestFirst = [...splits].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
@@ -138,7 +149,10 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
           ratio={knownRatio(fixing.ratioNum, fixing.ratioDen)}
           booksBefore={booksBefore(fixing.sharesBefore, fixing.avgBefore, fixingNewest && answeredAfter?.later === false && lastClose !== null ? { price: lastClose, terms: 'new' } : null)}
           onClose={() => show(null)}
-          onDone={done}
+          onDone={(answer) => {
+            if (answer !== undefined) onNote?.({ today: answer });
+            return done();
+          }}
         />
       )}
       {asked !== null && (

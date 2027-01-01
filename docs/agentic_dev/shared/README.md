@@ -35,7 +35,7 @@ Scope: what every strategy uses.
 | [run-split-holds.md](run-split-holds.md) | A MR or VR run's split hold: `run_split_answers`, `run_split_asks`, `runSplitRepo`, the hold rule. | `apps/server/src/db/repos-run-splits.ts` |
 | [run-split-holds-books.md](run-split-holds-books.md) | An answer on a MR or VR run's books: MR's state adjustment, the split gate on fills, VR's reading. | `apps/server/src/domain/split-gate.ts` |
 | [run-split-holds-answer.md](run-split-holds-answer.md) | Answering a split hold: its refusals, the automatic answer, the take-back, the split routes. | `apps/server/src/domain/run-split-answer.ts` |
-| [run-split-holds-web.md](run-split-holds-web.md) | The split hold on the web: client, banner, badge. | `apps/web/src/components/SplitHoldBanner.tsx` |
+| [run-split-holds-web.md](run-split-holds-web.md) | Open split on the web: client, banners, status cell. | `apps/web/src/components/SplitHoldBanner.tsx` |
 | [run-split-holds-jobs.md](run-split-holds-jobs.md) | The split hold's question, buttons, `/status` lines, jobs. | `apps/server/src/pipeline/split-hold-jobs.ts` |
 | [split-pause.md](split-pause.md) | `run_split_events`, `splitEventRepo`, the pause cause. | `apps/server/src/db/repos-split-events.ts` |
 | [split-resume.md](split-resume.md) | Resume and today's orders. | `apps/server/src/wire/run-resume.ts` |

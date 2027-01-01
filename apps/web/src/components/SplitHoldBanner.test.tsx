@@ -32,10 +32,21 @@ describe('SplitHoldBanner', () => {
     expect([...byId('splitHoldBanner')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Confirm', 'Edit figures', 'No split']);
   });
 
-  it('held by a split the provider reported or the owner entered words its source', async () => {
-    setView({ ...SPLIT_HELD, hold: { ...SPLIT_HELD.hold!, recorded: true, source: 'provider' } });
+  it.each([
+    ['recorded', 'provider', 'The provider records a split of SOXL, 1 for 10, on 2026-12-08.'],
+    ['pending', 'pending', 'The provider reports a split of SOXL, 1 for 10, on 2026-12-08. Its prices are not corrected yet.'],
+    ['recorded', 'owner', 'You entered a 1-for-10 split on 2026-12-08. No orders are planned for this run until you answer.'],
+  ] as const)('a split that is %s (%s) is worded by how it was found', async (found, source, text) => {
+    setView({ ...SPLIT_HELD, hold: { ...SPLIT_HELD.hold!, found, recorded: found === 'recorded', source } });
     await mount();
-    expect(byId('splitHoldText')!.textContent).toStartWith('The price provider reported a 1-for-10 split on 2026-12-08.');
+    expect(byId('splitHoldText')!.textContent).toBe(text);
+  });
+
+  it('says the open question above the text, also for a run he paused himself', async () => {
+    h.run = { ticker: 'SOXL', status: 'paused', pauseCause: null };
+    await mount();
+    expect(byId('splitPauseLine')!.textContent).toBe('Paused: split 1 for 10, not answered');
+    expect(byId('splitPauseStays')!.textContent).toBe('You had paused this run yourself. It stays paused until you resume it.');
   });
 
   it('Confirm posts kind confirmed with the shares before of the pre-fill, then calls onChanged, and the page\'s remount reads the hold again', async () => {

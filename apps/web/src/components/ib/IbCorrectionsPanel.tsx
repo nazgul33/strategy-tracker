@@ -6,6 +6,7 @@ import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
+import type { SplitNote } from '../TodayAnswerNote';
 import { Button, EmptyNote, ErrorNote, Modal, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrPanelState } from '../vr/VrPanelState';
 import { IbCashDialog } from './IbCashDialog';
@@ -27,11 +28,13 @@ export interface IbCorrectionsPanelProps {
   expectedSplit?: IbExpectedSplitDto | null;
   /** A closed run takes no split entry; its cash button follows `cashAdjustable`, which is false for it. */
   closed?: boolean;
+  /** What an entry that resumed the run did about today's orders. */
+  onNote?: (note: SplitNote) => void;
 }
 
 type Open = 'cash' | 'split' | { takeBack: number };
 
-export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, onChanged, expectedSplit = null, closed = false }: IbCorrectionsPanelProps) {
+export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, onChanged, expectedSplit = null, closed = false, onNote }: IbCorrectionsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listCorrections(runId), [runId]);
   const {
@@ -122,7 +125,10 @@ export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, o
           {...dialogProps}
           hold={null}
           initial={expectedSplit === null ? undefined : { effectiveOn: expectedSplit.effectiveOn, ratioNum: expectedSplit.numerator, ratioDen: expectedSplit.denominator }}
-          onDone={done}
+          onDone={(answer) => {
+            if (answer !== undefined) onNote?.({ today: answer });
+            return done();
+          }}
         />
       )}
       {takeBackId !== null && (

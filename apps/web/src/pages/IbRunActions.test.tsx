@@ -8,6 +8,7 @@ import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
 import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
+import { openSplit, TODAY_SENT } from '../testing/splitPause';
 
 GlobalRegistrator.register();
 
@@ -144,14 +145,24 @@ describe('IbRunPage actions', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('words the split-hold refusal of a status change and keeps the page', async () => {
-    detail = withStatus('paused');
+  it('a refused Resume names the split, keeps the page and reads the run again', async () => {
+    detail = IB_HELD_DETAIL;
     patch.status = 409;
-    patch.json = { error: 'ib-split-hold' };
+    patch.json = { error: 'split-unanswered', split: openSplit({ effectiveOn: '2026-12-07' }) };
+    await render();
+    const before = detailGets;
+    await click('Resume');
+    expect(alertText()).toBe('SOXL split on 2026-12-07 is not answered. Answer it on this page first.');
+    expect(container.querySelector('h1')!.textContent).toContain('SOXL infinite');
+    expect(detailGets).toBe(before + 1);
+  });
+
+  it('Resume says what became of today\'s orders', async () => {
+    detail = withStatus('paused');
+    patch.json = { ok: true, today: TODAY_SENT };
     await render();
     await click('Resume');
-    expect(alertText()).toBe('A split may have happened. Enter the split, or say there was none, before resuming this run.');
-    expect(container.querySelector('h1')!.textContent).toContain('SOXL infinite');
+    expect(container.querySelector('[data-testid="todayAnswerNote"]')!.textContent).toBe('New orders for today have been sent.');
   });
 
   it('a closed run has no status buttons and no Settings', async () => {

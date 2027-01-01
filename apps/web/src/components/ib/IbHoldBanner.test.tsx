@@ -2,7 +2,8 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbRunDto, IbSplitHoldDto } from '../../api.ib.types';
+import type { IbRunDto } from '../../api.ib.types';
+import type { OpenSplitDto } from '../../api.splitpause.types';
 import { lookup } from '../../i18n/catalog';
 import { alertText, byId, inputByTestId, setInputValue } from '../../testing/dom';
 import { flush } from '../../testing/flush';
@@ -30,9 +31,10 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const HELD: IbRunDto = { ...IB_RUN, status: 'paused', holdReason: 'split-suspected' };
-const NO_BARS =
-  'This run is paused because no close is stored for the last two trading days, which can mean a stock split or a trading halt. Enter the split, fix the shares and average price, or say there was no split, before it can run again.';
+const HELD: IbRunDto = { ...IB_RUN, status: 'paused', pauseCause: 'split' };
+const JUMP_TEXT =
+  'SOXL went from $60.00 (2026-12-04) to $30.00 (2026-12-07). That fits a split of 2 for 1. It can also be a real fall. Look at your share count at the broker.';
+const MISSING: OpenSplitDto = { ...IB_SPLIT_HOLD, found: 'missing', seen: null };
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/corrections', status: 201, json: { id: 9 } as unknown };
 // Entering a ratio goes to /splits; it answers as the corrections route is set to.
 const splitPost = {
@@ -52,7 +54,7 @@ describe('IbHoldBanner', () => {
   let calls: FetchCalls;
   let changed = 0;
 
-  const mount = async (run: IbRunDto, hold: IbSplitHoldDto | null) => {
+  const mount = async (run: IbRunDto, hold: OpenSplitDto | null) => {
     await act(async () => root.render(d(IbHoldBanner, { run, hold, today: '2026-12-08', onChanged: async () => void (changed += 1) })));
     await flush();
   };
@@ -82,33 +84,21 @@ describe('IbHoldBanner', () => {
     restoreFetch();
   });
 
-  it('says the run is paused for a suspected split and shows the two closes', () => {
-    expect(byId('ibHoldBanner')!.textContent).toContain(
-      'This run is paused because prices moved like a stock split and the price provider reports none. Enter the split, fix the shares and average price, or say there was no split, before it can run again.',
-    );
-    expect(byId('ibHoldCloses')!.textContent).toBe('Closes: 2026-12-04 $60.00 → 2026-12-07 $30.00');
+  it('says the run is paused for a split that is not answered and shows the two prices', () => {
+    expect(byId('splitPauseLine')!.textContent).toBe('Paused: a split, not answered');
+    expect(byId('ibHoldText')!.textContent).toBe(JUMP_TEXT);
+    expect(byId('ibHoldAsk')!.textContent).toBe('Enter the split, or answer "no split".');
     for (const text of ['Enter split ratio', 'Fix shares and price', 'No split']) expect(findButton(text)).toBeDefined();
+    expect(findButton('Resume')).toBeUndefined();
   });
 
-  it('a hold without the two closes says that no close is stored, not that prices moved', async () => {
-    expect(byId('ibHoldText')!.textContent).toBe(lookup('en', 'ib.hold.text'));
-    await mount(HELD, { ...IB_SPLIT_HOLD, prevClose: null, lastClose: null, suggested: null });
-    expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
-    expect(byId('ibHoldBanner')!.textContent).not.toContain('prices moved');
-    expect(byId('ibHoldCloses')!.textContent).toBe('Closes: 2026-12-04 — → 2026-12-07 —');
-
-    await mount(HELD, { ...IB_SPLIT_HOLD, prevDate: null, prevClose: null, suggested: null });
-    expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
-    expect(byId('ibHoldCloses')!.textContent).toBe('Closes: — — → 2026-12-07 $30.00');
-
-    // A detail with no hold at all keeps the actions.
-    await mount(HELD, null);
-    expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
-    expect(byId('ibHoldCloses')).toBeNull();
+  it('missing closes are worded with the ticker', async () => {
+    await mount(HELD, MISSING);
+    expect(byId('ibHoldText')!.textContent).toBe('The last closes of SOXL are missing. That happens around a split.');
     expect(findButton('No split')).toBeDefined();
   });
 
-  it('shows nothing without a hold reason', async () => {
+  it('shows nothing without an open split', async () => {
     await mount({ ...IB_RUN }, null);
     expect(byId('ibHoldBanner')).toBeNull();
     expect(container.textContent).toBe('');
@@ -150,16 +140,15 @@ describe('IbHoldBanner', () => {
     expect(changed).toBe(1);
   });
 
-  it('dates both dialogs today when the hold suggests no date, the split one starting empty', async () => {
-    await mount(HELD, { ...IB_SPLIT_HOLD, lastDate: null, suggested: null });
+  it('dates both dialogs on the split day, the split one starting empty when nothing suggests a ratio', async () => {
+    await mount(HELD, MISSING);
     await click('Enter split ratio');
-    expect(inputByTestId('ibSplitDate').value).toBe('2026-12-08');
+    expect(inputByTestId('ibSplitDate').value).toBe('2026-12-07');
     expect(inputByTestId('ibSplitNum').value).toBe('');
     expect(inputByTestId('ibSplitDen').value).toBe('');
     await click('Cancel');
-    await mount(HELD, null);
     await click('Fix shares and price');
-    expect(inputByTestId('ibManualDate').value).toBe('2026-12-08');
+    expect(inputByTestId('ibManualDate').value).toBe('2026-12-07');
   });
 
   it.each([
@@ -221,7 +210,7 @@ describe('IbHoldBanner', () => {
 
     await click('No split');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
-      'Mark this as a false alarm? The run resumes with its books unchanged.',
+      'Mark this as a false alarm? The books stay unchanged, and a run the split paused resumes.',
     );
     expect(calls).toHaveLength(0);
     await click('Confirm');

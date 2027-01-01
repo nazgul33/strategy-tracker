@@ -160,14 +160,14 @@ describe('setGaps', () => {
 // Bulk lifecycle: the client must POST the batch body and surface the server's
 // updated count (zero-eligible is a 200 {updated:0}, not an error).
 describe('bulkSetRunStatus', () => {
-  test('posts ids + status to /api/mr/runs/bulk-status and returns the updated count', async () => {
+  test('posts ids + status to /api/mr/runs/bulk-status and returns the updated count and the refused runs', async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     const http: Http = async (url, init) => {
       calls.push({ url, init });
       return Response.json({ updated: 2 });
     };
     const api = createApi(http, { getToken: () => null });
-    await expect(api.bulkSetRunStatus([4, 7], 'closed')).resolves.toBe(2);
+    await expect(api.bulkSetRunStatus([4, 7], 'closed')).resolves.toEqual({ updated: 2, refused: [] });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('/api/mr/runs/bulk-status');
     expect(calls[0]!.init?.method).toBe('POST');

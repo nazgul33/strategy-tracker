@@ -2,6 +2,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { RunDto } from '../api.types';
+import { openSplit } from '../testing/splitPause';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 
@@ -100,5 +101,29 @@ describe('MrRunsPage bulk actions', () => {
     expect([...calls]).toEqual([]);
     await click(button('Confirm', document.querySelector('[role="dialog"]')!));
     expect([...calls]).toEqual(posted([1, 2, 3], 'closed'));
+  });
+
+  it('a bulk Resume names the runs that stay paused', async () => {
+    restoreFetch();
+    installFetchStub([
+      {
+        method: 'POST', url: '/api/mr/runs/bulk-status',
+        json: { updated: 1, refused: [{ id: 2, name: 'Paused run', split: openSplit() }, { id: 5, name: 'Untouched paused run', split: openSplit() }] },
+      },
+      { url: '/api/notifications', json: { entries: [], nextBefore: null } },
+      { url: '/api/mr/runs', json: RUNS },
+    ]);
+    await tickSome();
+    await tick('Untouched paused run');
+    await click(button('Resume'));
+    const text = container.querySelector('[data-testid="bulkRefused"]')!.textContent;
+    expect(text).toBe('2 runs stay paused, because their split is not answered: Paused run, Untouched paused run');
+    expect(container.textContent).toContain('1 runs updated');
+  });
+
+  it('a bulk answer without refused runs shows no such line', async () => {
+    await tickSome();
+    await click(button('Pause'));
+    expect(container.querySelector('[data-testid="bulkRefused"]')).toBeNull();
   });
 });

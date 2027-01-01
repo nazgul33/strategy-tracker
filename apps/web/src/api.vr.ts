@@ -2,6 +2,7 @@
 import { getToken } from './api';
 import { call, type Http } from './api.call';
 import type { PressBodyWire, PressResultWire, ViewAnswerWire } from './api.pendingview.types';
+import type { TodayAnswerDto } from './api.splitpause.types';
 import type { RunStatus } from './api.types';
 import type {
   VrCashDto,
@@ -25,7 +26,8 @@ export interface VrApi {
   listRuns(): Promise<VrRunSummaryDto[]>;
   createRun(input: VrCreateInput): Promise<{ id: number }>;
   getRun(id: number): Promise<VrRunDetailDto>;
-  setStatus(id: number, status: RunStatus): Promise<void>;
+  /** A Resume answers what became of today's orders. */
+  setStatus(id: number, status: RunStatus): Promise<TodayAnswerDto | undefined>;
   /** Only the fields given are changed; the server keeps the others. */
   saveSettings(id: number, s: Partial<VrSettingsDto>): Promise<void>;
   listCycles(id: number): Promise<VrCycleDto[]>;
@@ -104,7 +106,7 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     listRuns: () => get<VrRunSummaryDto[]>('/api/vr/runs'),
     createRun: (input) => send<{ id: number }>('POST', '/api/vr/runs', createBody(input)),
     getRun: (id) => get<VrRunDetailDto>(base(id)),
-    setStatus: (id, status) => send<unknown>('PATCH', base(id), { status }).then(() => undefined),
+    setStatus: (id, status) => send<{ today?: TodayAnswerDto }>('PATCH', base(id), { status }).then((r) => r.today),
     saveSettings: (id, s) =>
       send<unknown>('POST', `${base(id)}/settings`, {
         ...(s.g !== undefined ? { g: s.g } : {}),

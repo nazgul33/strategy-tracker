@@ -200,18 +200,20 @@ describe('the banners pass the split they know', () => {
     restoreFetch();
   });
 
-  it('the hold: the suggested band, the books and the close before the split day (old terms)', async () => {
-    const held = { ...IB_RUN, status: 'paused' as const, holdReason: 'split-suspected' as const };
-    const hold = { ...IB_SPLIT_HOLD, prevClose: '100000', lastClose: '142857', suggested: { ratioNum: 7, ratioDen: 10 }, splitOn: DAY };
+  it('the hold: the ratio that fits the jump, the books and the close before the split day (old terms)', async () => {
+    const held = { ...IB_RUN, status: 'paused' as const, pauseCause: 'split' as const };
+    const seen = { ...IB_SPLIT_HOLD.seen!, before: '100000', after: '142857', ratioNum: 7, ratioDen: 10 };
+    const hold = { ...IB_SPLIT_HOLD, effectiveOn: DAY, seen };
     await mount(d(IbHoldBanner, { run: held, hold, today: DAY, books: BOOKS_DTO, onChanged: async () => {} }));
     await h.click('Fix shares and price');
     expect([h.value('ibManualRatioAfter'), h.value('ibManualRatioBefore')]).toEqual(['7', '10']);
     expect(figures()).toEqual(['35', '14.2857', '10.00']);
   });
 
-  it('the hold with no suggestion: empty ratio and figures', async () => {
-    const held = { ...IB_RUN, status: 'paused' as const, holdReason: 'split-suspected' as const };
-    await mount(d(IbHoldBanner, { run: held, hold: { ...IB_SPLIT_HOLD, suggested: null }, today: DAY, books: BOOKS_DTO, onChanged: async () => {} }));
+  it('the hold with no ratio and no price: empty ratio and figures', async () => {
+    const held = { ...IB_RUN, status: 'paused' as const, pauseCause: 'split' as const };
+    const hold = { ...IB_SPLIT_HOLD, found: 'missing' as const, seen: null };
+    await mount(d(IbHoldBanner, { run: held, hold, today: DAY, books: BOOKS_DTO, onChanged: async () => {} }));
     await h.click('Fix shares and price');
     expect([h.value('ibManualRatioAfter'), figures()]).toEqual(['', ['', '', '']]);
   });

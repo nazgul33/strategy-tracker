@@ -5,6 +5,7 @@ import type { IbFixedDayDto } from './api.ib.fixed.types';
 export type { IbFixedDayDto, IbFixedPartDto } from './api.ib.fixed.types';
 import type { IbLastSettleDto } from './api.ib.settle.types';
 import type { IbSplitBlockDto, IbSplitMismatchDto } from './api.ib.split.types';
+import type { OpenSplitDto, RunPauseCauseDto } from './api.splitpause.types';
 import type { RunStatus } from './api.types';
 
 export type * from './api.ib.assumed.types';
@@ -69,7 +70,7 @@ export interface IbRunDto {
   status: RunStatus;
   costPpm: number;
   createdAt: string;
-  holdReason: 'split-suspected' | null;
+  pauseCause: RunPauseCauseDto;
   /** The first day whose unbooked fills are assumed; null: nothing is assumed. */
   assumeFrom: string | null;
   /** The day a closed run's record ends; null for a run that is not closed (or a closed one with no known day). */
@@ -90,6 +91,8 @@ export type IbRunSummaryDto = IbRunDto & {
   pendingCount: number;
   /** The number of screenshot fills waiting to be confirmed. */
   waitingCount: number;
+  /** The run's open split, or null. */
+  splitHold: OpenSplitDto | null;
 };
 
 /** A split recorded after a cycle ended; the cycle's prices and share counts are as they were before it. */
@@ -216,18 +219,6 @@ export interface IbPlanDto {
   splitMismatches: IbSplitMismatchDto[];
 }
 
-export interface IbSplitHoldDto {
-  prevDate: string | null;
-  prevClose: string | null;
-  lastDate: string | null;
-  lastClose: string | null;
-  suggested: { ratioNum: number; ratioDen: number } | null;
-  /** What raised the hold; null for a hold stored before the evidence was kept. */
-  trigger: 'closes' | 'missing' | 'premarket' | null;
-  /** The day a split would take effect for the hold; null for none. */
-  splitOn: string | null;
-}
-
 /** The reverse settings that apply on the order day and the change dated after it, if any; `isDefault` is N − 1, `onPrice` the price trigger. */
 export interface IbReverseDto {
   aboveTenths: number;
@@ -247,7 +238,7 @@ export interface IbRunDetailDto {
   cycle: IbCycleDto;
   books: IbBooksDto;
   plan: IbPlanDto;
-  splitHold: IbSplitHoldDto | null;
+  splitHold: OpenSplitDto | null;
   pendingCount: number;
   /** The number of screenshot fills waiting to be confirmed. */
   waitingCount: number;

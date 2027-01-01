@@ -198,3 +198,17 @@ describe('codeText', () => {
     expect(codeText(en, 'some-new-code', [])).toBe('The request failed (some-new-code).');
   });
 });
+
+describe('errorText on a refused Resume', () => {
+  const refused = new ApiError(409, 'split-unanswered', { split: { effectiveOn: '2026-12-08', found: 'due' } });
+
+  it('names the ticker and the day of the split, in both languages', () => {
+    expect(errorText(refused, en, 'vrErr', 'TQQQ')).toBe('TQQQ split on 2026-12-08 is not answered. Answer it on this page first.');
+    expect(errorText(refused, ko, undefined, 'TQQQ')).toBe('TQQQ의 2026-12-08 분할에 아직 답하지 않았습니다. 먼저 이 페이지에서 답하세요.');
+  });
+
+  it('says the count a run has already, and is a refusal', () => {
+    expect(errorText(new ApiError(409, 'split-counted', { shares: 60 }), en)).toBe('The run already counts this split: 60 shares. Check the count and resume.');
+    expect(isRefusal(refused)).toBe(true);
+  });
+});

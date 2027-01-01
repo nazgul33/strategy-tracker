@@ -2,7 +2,9 @@
 // before/after hooks. React and the banner load inside the function because they have to load after
 // GlobalRegistrator.register(); call hooks() inside the suite's describe.
 import { afterEach, beforeEach } from 'bun:test';
+import type { RunDto } from '../api';
 import type { RunSplitViewDto } from '../api.runsplits.types';
+import type { SplitNote } from '../components/TodayAnswerNote';
 import { byId, inputByTestId, setInputValue } from './dom';
 import { installFetchStub, restoreFetch } from './fetchStub';
 import { flush } from './flush';
@@ -14,6 +16,7 @@ export async function splitHoldHarness() {
   const { createRoot } = await import('react-dom/client');
   const { act } = await import('react');
   const { SplitHoldBanner } = await import('../components/SplitHoldBanner');
+  const { RunSplitNote } = await import('../components/TodayAnswerNote');
   const { LangProvider } = await import('../i18n');
   const d = React.createElement;
 
@@ -22,6 +25,9 @@ export async function splitHoldHarness() {
     root: undefined as unknown as ReturnType<typeof createRoot>,
     calls: undefined as unknown as FetchCalls,
     changed: 0,
+    /** The run as the page has it; set it before `mount`. */
+    run: undefined as unknown as Pick<RunDto, 'ticker' | 'status' | 'pauseCause'>,
+    resumed: 0,
     /** GETs of the banner's own read (`/api/runs/7/split`) since the hooks ran. */
     viewGets: 0,
     view: undefined as unknown as Route,
@@ -29,18 +35,27 @@ export async function splitHoldHarness() {
     del: undefined as unknown as Route,
     mount: async (lang?: 'ko', closed = false) => {
       if (lang) localStorage.setItem('st-lang', lang);
-      // Keyed and raised in onChanged, as MrRunPage and VrRunPage do with their panelKey.
+      // Keyed and raised in onChanged, and the note held outside the banner, as MrRunPage and VrRunPage do.
       const Host = ({ closed }: { closed: boolean }) => {
         const [key, setKey] = React.useState(0);
-        return d(SplitHoldBanner, {
-          key,
-          runId: 7,
-          closed,
-          onChanged: async () => {
-            h.changed += 1;
-            setKey((k) => k + 1);
-          },
-        });
+        const [note, setNote] = React.useState<SplitNote | null>(null);
+        return d(
+          React.Fragment,
+          null,
+          d(RunSplitNote, { note, run: h.run }),
+          d(SplitHoldBanner, {
+            key,
+            runId: 7,
+            run: h.run,
+            closed,
+            onNote: setNote,
+            onResume: async () => void (h.resumed += 1),
+            onChanged: async () => {
+              h.changed += 1;
+              setKey((k) => k + 1);
+            },
+          }),
+        );
       };
       await act(async () => h.root.render(d(LangProvider, null, d(Host, { closed }))));
       await flush();
@@ -65,10 +80,12 @@ export async function splitHoldHarness() {
     hooks() {
       beforeEach(() => {
         h.view = { url: '/api/runs/7/split', json: SPLIT_HELD };
-        h.post = { method: 'POST', url: '/api/runs/7/split-answers', status: 201, json: { answer: splitAnswer({ runId: 7 }) } };
-        h.del = { method: 'DELETE', url: '/api/runs/7/split-answers/3', status: 204, json: {} };
+        h.post = { method: 'POST', url: '/api/runs/7/split-answers', status: 201, json: { answer: splitAnswer({ runId: 7 }), today: { kind: 'sent', same: false } } };
+        h.del = { method: 'DELETE', url: '/api/runs/7/split-answers/3', status: 200, json: { shares: 45 } };
         h.calls = installFetchStub([h.post, h.del, h.view]);
         h.changed = 0;
+        h.resumed = 0;
+        h.run = { ticker: 'SOXL', status: 'paused', pauseCause: 'split' };
         h.viewGets = 0;
         const inner = globalThis.fetch;
         globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -92,6 +109,5 @@ export async function splitHoldHarness() {
   return h;
 }
 
-export const HELD_TEXT =
-  'The split calendar lists a 1-for-10 split on 2026-12-08; the price provider has not reported it yet. No orders are planned for this run until you answer.';
+export const HELD_TEXT = 'The split calendar lists a split of SOXL, 1 for 10, on 2026-12-08.';
 export const PREFILL_TEXT = 'Shares after: 4 (from 45). Cash in lieu: $25.00, estimated from the last close.';

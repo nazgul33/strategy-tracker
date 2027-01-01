@@ -3,7 +3,7 @@
 // and the tabbed panels (orders / pending / fills / history / notifications).
 import { useState } from 'react';
 
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import type { RunStatus } from '../api';
 import { BrokerPanel } from '../components/broker/BrokerPanel';
 import { useRunBroker } from '../components/broker/useRunBroker';
@@ -26,6 +26,7 @@ import { MrRunTabBar } from '../components/mr/RunTabs';
 import { useMrRunTabs } from '../components/mr/useRunTabs';
 import { MrFoldCard } from '../components/mr/FoldCard';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
+import { RunSplitNote, type SplitNote } from '../components/TodayAnswerNote';
 import { Button, Card, ErrorNote, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
@@ -41,6 +42,8 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
 
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // What became of the last split answer or Resume: held here, because the banner that asks is remounted by an answer.
+  const [splitNote, setSplitNote] = useState<SplitNote | null>(null);
   const [showClose, setShowClose] = useState(false);
   const [showPool, setShowPool] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -65,12 +68,19 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
   const setStatus = async (status: RunStatus) => {
     setBusyStatus(status);
     setActionError(null);
+    setSplitNote(null);
     try {
-      await api.setRunStatus(id, status);
+      const today = await api.setRunStatus(id, status);
+      if (today) setSplitNote({ today });
       if (status === 'closed') setFillsKey((k) => k + 1); // the close cancels the open orders
       await reload();
     } catch (err) {
-      setActionError(errorText(err, t));
+      setActionError(errorText(err, t, undefined, data?.ticker));
+      // The refusal means there is a split to answer: read again, so that its question shows.
+      if (err instanceof ApiError && err.code === 'split-unanswered') {
+        rereadPanels();
+        await reload();
+      }
     } finally {
       setBusyStatus(null);
     }
@@ -120,7 +130,17 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { rereadPanels(); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); return reload(); }} />
+      <RunSplitNote note={splitNote} run={run} />
+
+      <SplitHoldBanner
+        key={panelKey}
+        runId={id}
+        run={run}
+        closed={runClosed}
+        onNote={setSplitNote}
+        onResume={() => setStatus('active')}
+        onChanged={() => { rereadPanels(); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); return reload(); }}
+      />
 
       {broker !== null && (
         // An answered ask leaves its fills in Pending: the open tab reads its view again, in place.

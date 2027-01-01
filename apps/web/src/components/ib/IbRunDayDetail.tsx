@@ -4,7 +4,7 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbRunDayDetailDto, IbRunDayFilledDto } from '../../api.ib.cycles.types';
+import type { IbRunDayDetailDto, IbRunDayFilledDto, IbVoidedListDto } from '../../api.ib.cycles.types';
 import type { IbFillDto, IbLogDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { centsUsd, nyClock, priceUsd } from '../../format';
@@ -15,6 +15,7 @@ import { IbAssumedDayTable } from './IbAssumedDayTable';
 import { IbLogEntry } from './IbLogEntry';
 import { assumedFlagText } from './ibAssumedText';
 import { fillKindText, logKindText } from './ibEntryText';
+import { IbOrderTable } from './IbOrderTable';
 
 type Row = IbLogDto & { at: string };
 
@@ -61,6 +62,17 @@ function Fills({ fills }: { fills: IbFillDto[] }) {
   );
 }
 
+/** The order lists of the day that a split or a pause cancelled, newest first. */
+function VoidedLists({ lists }: { lists: IbVoidedListDto[] }) {
+  const t = useT();
+  return [...lists].sort((a, b) => b.fixedAt - a.fixedAt).map((list) => (
+    <section key={list.n} data-testid={`ibRunDayVoided-${list.n}`} className="space-y-1">
+      <h4 className="text-sm font-semibold">{t('splitPause.voidedList', { time: nyClock(new Date(list.fixedAt * 1000).toISOString()) })}</h4>
+      <IbOrderTable orders={list.orders} />
+    </section>
+  ));
+}
+
 function Opened({ runId, day, early, onOpenPending }: { runId: number; day: IbRunDayDetailDto; early: IbRunDayFilledDto['early']; onOpenPending: () => void }) {
   const t = useT();
   const [showEarlier, setShowEarlier] = useState(false);
@@ -86,7 +98,15 @@ function Opened({ runId, day, early, onOpenPending }: { runId: number; day: IbRu
     return `${titleOf(row)} · ${t('ib.cycles.sent.cancelled')}`;
   };
 
-  if (head === null) return day.fills.length === 0 ? null : <Fills fills={day.fills} />;
+  const voided = <VoidedLists lists={day.voided ?? []} />;
+  if (head === null) {
+    return day.fills.length === 0 && (day.voided ?? []).length === 0 ? null : (
+      <div className="space-y-3">
+        {day.fills.length > 0 && <Fills fills={day.fills} />}
+        {voided}
+      </div>
+    );
+  }
 
   const assumed = day.assumed !== null && day.assumed.flag === null ? day.assumed : null;
   const flag = day.assumed?.flag ?? null;
@@ -144,6 +164,7 @@ function Opened({ runId, day, early, onOpenPending }: { runId: number; day: IbRu
           <IbLogEntry runId={runId} entry={row} />
         </div>
       ))}
+      {voided}
     </div>
   );
 }

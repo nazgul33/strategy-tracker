@@ -6,7 +6,7 @@
 import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbSplitHoldDto } from '../../api.ib.types';
+import type { OpenSplitDto, TodayAnswerDto } from '../../api.splitpause.types';
 import { useT } from '../../i18n';
 import { limitDecimals, ungroupUsd, usdOrNull, usdToCents } from '../../usd';
 import { SplitRatioFields, splitRatioPart } from '../SplitRatioFields';
@@ -30,7 +30,7 @@ export function IbManualDialog({
   onDone,
 }: {
   runId: number;
-  hold: IbSplitHoldDto | null;
+  hold: OpenSplitDto | null;
   today: string;
   fixedDate?: string;
   /** The split the caller knows (recorded, expected or suggested): pre-filled. */
@@ -38,10 +38,11 @@ export function IbManualDialog({
   /** The books before the split and a close, to compute the figures from. */
   booksBefore?: IbBooksBefore;
   onClose: () => void;
-  onDone: () => void | Promise<void>;
+  /** `answer`: what the entry did about today's orders, when it resumed the run. */
+  onDone: (answer?: TodayAnswerDto) => void | Promise<void>;
 }) {
   const t = useT();
-  const [effectiveOn, setEffectiveOn] = useState(fixedDate ?? hold?.splitOn ?? hold?.lastDate ?? today);
+  const [effectiveOn, setEffectiveOn] = useState(fixedDate ?? hold?.effectiveOn ?? today);
   const initial = ratio !== undefined && booksBefore !== undefined ? ibFigures(booksBefore, ratio.after, ratio.before) : null;
   const [after, setAfter] = useState(ratio === undefined ? '' : String(ratio.after));
   const [before, setBefore] = useState(ratio === undefined ? '' : String(ratio.before));
@@ -94,7 +95,7 @@ export function IbManualDialog({
         ibApi.addCorrection(runId, { kind: 'manual', effectiveOn, shares: count, avgPrice: price, ...(amountCents === undefined ? {} : { amountCents }) }, { acceptCycleEnd }),
       );
       // Cancelled at the warning: nothing was written.
-      if (added !== null) await onDone();
+      if (added !== null) await onDone(added.today);
     } catch (err) {
       setError(ibWriteErrorText(err, t));
     } finally {

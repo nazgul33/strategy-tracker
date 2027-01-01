@@ -60,7 +60,7 @@ describe('SplitHoldBanner', () => {
     await mount();
     expect([...byId('splitHoldBanner')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Edit figures', 'No split']);
     expect(byId('splitHoldConfirm')).toBeNull();
-    expect(byId('splitHoldText')!.textContent).toContain('its ratio could not be read');
+    expect(byId('splitHoldText')!.textContent).toBe('The split calendar lists a split of SOXL, ratio unknown, on 2026-12-08.');
     expect(byId('splitHoldPrefill')!.textContent).toBe('The run holds 50 shares before the split.');
     await click('splitHoldEdit');
     for (const id of ['splitHoldEditAfter', 'splitHoldEditBefore', 'splitHoldEditShares', 'splitHoldEditCash']) expect(inputByTestId(id).value).toBe('');
