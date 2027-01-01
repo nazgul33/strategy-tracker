@@ -145,7 +145,14 @@ export function pressButton(k: IbKit) {
 
 // ---- reading the run ------------------------------------------------------------------------------------------------------------------
 export type Ledger = ReturnType<typeof fill>[]
-export const sentOf = async (k: IbKit, day: string): Promise<OrderWire[]> => (await k.log()).find((e) => e.tradeDate === day && e.kind === 'morning').orders
+/** The day's stored parts, whole. */
+export const partsOf = (k: IbKit, day: string) => k.repos.ibDayPlanRepo.full(k.state.id, day)
+/** The orders fixed for `day`: the union of its stored parts, the close orders and then the limit take-profit; none with no part. */
+export async function sentOf(k: IbKit, day: string): Promise<OrderWire[]> {
+  const parts = await partsOf(k, day)
+  const of = (name: 'close' | 'limit'): OrderWire[] => JSON.parse(parts.find((p) => p.part === name)?.ordersJson ?? '[]')
+  return [...of('close'), ...of('limit')]
+}
 export const rowOf = (day: any, kind: string) => day.rows.find((r: any) => r.kind === kind)
 export const logOf = async (k: IbKit, day: string, kind: string) => (await k.log()).filter((e) => e.tradeDate === day && e.kind === kind)
 export const filledKinds = (day: any): string[] => day.rows.filter((r: any) => r.outcome === 'filled').map((r: any) => r.kind)

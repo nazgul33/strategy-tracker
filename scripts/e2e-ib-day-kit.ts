@@ -1,0 +1,49 @@
+/**
+ * What the Infinite Buying e2e steps share about a day whose orders are final: the stored parts as text (to show that nothing touched them),
+ * the cancel mark, and the plain notice and the cancel message word for word, built from the Telegram catalog.
+ */
+import type { ISODate } from '../packages/calendar/src/index'
+import { t } from '../packages/telegram/src/i18n'
+import { orderLine, orderLinesIn, partsOf, sentOf, type OrderWire } from './e2e-ib-assumed-kit'
+import type { IbKit } from './e2e-ib-kit'
+
+/** Every stored part of the day, whole (orders, state, price, `fixedAt`), as one text. */
+export const partsText = async (k: IbKit, day: ISODate): Promise<string> => JSON.stringify(await partsOf(k, day), (_key, v) => (typeof v === 'bigint' ? v.toString() : v))
+
+export const markOf = (k: IbKit, day: ISODate) => k.repos.ibDayCancelRepo.get(k.state.id, day)
+
+/** The plain notice of the day: the orders sent no longer match the books. */
+export const booksChanged = (k: IbKit, day: ISODate): string => t('ib-books-changed', 'en', { name: k.name, ticker: k.ticker, date: day })
+
+/** The cancel message of the day, listing `orders` (the ones sent). */
+export function cancelText(k: IbKit, day: ISODate, orders: readonly OrderWire[], by: { cause: 'split'; splitOn: ISODate } | { cause: 'pause' }): string {
+  const v = { name: k.name, ticker: k.ticker, date: day }
+  const head = by.cause === 'split' ? t('ib-day-cancelled-split', 'en', { ...v, splitOn: by.splitOn }) : t('ib-day-cancelled-pause', 'en', v)
+  return [head, ...orders.map(orderLine), t(by.cause === 'split' ? 'ib-day-cancelled-end' : 'ib-day-cancelled-end-pause', 'en')].join('\n')
+}
+
+/**
+ * The orders of `day` as a morning sends them: fixed in two parts, the run page's plan, the only order lines of `message`, and apart from the
+ * ladder rows exactly `lines` (`linesOn` of the books).
+ */
+export async function checkOrders(k: IbKit, day: ISODate, message: string, lines: readonly string[]): Promise<void> {
+  const parts = (await partsOf(k, day)).map((p) => p.part).sort().join()
+  const orders = await sentOf(k, day)
+  const plan = (await k.detail()).plan
+  k.c.ok(parts === 'close,limit' && orders.filter((o) => o.kind !== 'ladder').map(orderLine).join('\n') === lines.join('\n') && JSON.stringify(orders) === JSON.stringify(plan.orders)
+    && orderLinesIn(message).join('\n') === orders.map(orderLine).join('\n'), `the orders of ${day} are fixed and sent on the books: ${lines.join(' | ')} (got ${orders.map(orderLine).join(' | ')})`)
+}
+
+/**
+ * A cancelled day's void orders never reach the books: its stored close is one the void main row fills at, yet no fill of the day is assumed or
+ * booked and the run page holds the shares and cash of the books without it.
+ */
+export async function checkVoidDay(k: IbKit, day: ISODate, books: { shares: number; cashCents: number }): Promise<void> {
+  const main = (await sentOf(k, day)).find((o) => o.kind === 'main')
+  const close = (await k.stored()).get(day)
+  const d = await k.detail()
+  const fills = (await k.get(`/ib/runs/${k.state.id}/fills`)) as any[]
+  k.c.ok(main?.side === 'buy' && close !== undefined && close <= BigInt(main.price!) && d.books.shares === books.shares && d.books.cashCents === books.cashCents
+    && !d.plan.assumedDays.some((x: any) => x.date === day) && d.pendingCount === 0 && !fills.some((f) => f.filledOn === day),
+  `${day} was cancelled: its close would have filled the void main row, and nothing of it is assumed or booked: ${d.books.shares} sh, cash ${d.books.cashCents}c, as without the day`)
+}

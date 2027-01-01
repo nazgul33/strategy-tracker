@@ -14,7 +14,8 @@ import { t } from '../packages/telegram/src/i18n'
 import { renderSplitRecorded } from '../packages/telegram/src/splits'
 import { makeIbActions } from '../apps/server/src/wire/ib-actions'
 import { jsonOf } from './e2e-ctx'
-import { morning } from './e2e-ib-assumed-kit'
+import { morning, sentOf } from './e2e-ib-assumed-kit'
+import { cancelText, markOf, partsText } from './e2e-ib-day-kit'
 import { D, NAME, TICKER, head, px, usd, type IbKit } from './e2e-ib-kit'
 
 type Later = { effectiveOn: ISODate; ratioNum: number; ratioDen: number; afterClose: boolean }
@@ -115,8 +116,11 @@ export async function checkProviderSplit(k: IbKit): Promise<void> {
   c.ok(day7.checkable === true && check.same === true && check.now.lastClose === k.close(D(6)).toString(), `the day-7 row, logged before the split was known, still checks out: that morning reads its last close as ${px(k.close(D(6)))}`)
 }
 
-/** Cycle 1 once cycle 2 exists is a record: its log rows cannot be checked again, and it lists the splits recorded after it ended (`later`). */
-export async function checkCycleOneClosed(k: IbKit, later: Later[]): Promise<void> {
+/**
+ * Cycle 1 once cycle 2 exists is a record: its log rows cannot be checked again, and it lists the splits recorded after it ended (`later`).
+ * `notices` are the kinds of cycle 2's notice rows, which are never checkable.
+ */
+export async function checkCycleOneClosed(k: IbKit, later: Later[], notices: string[] = []): Promise<void> {
   const { c } = k
   const runs = `/ib/runs/${k.state.id}`
   const cycles = (await k.get(`${runs}/cycles`)) as any[]
@@ -126,9 +130,13 @@ export async function checkCycleOneClosed(k: IbKit, later: Later[]): Promise<voi
   const named = later.map((s) => `${s.ratioNum}-for-${s.ratioDen} on ${s.effectiveOn}`).join(', ') || 'none'
   c.ok(cycles[1].seq === 1 && same(cycles[1].laterSplits, later) && first.length > 0 && first.every((e) => e.checkable === false && same(e.laterSplits, later)),
     `cycle 1 and each of its ${first.length} log rows list the splits recorded after it (${named}), and no row is checkable`)
-  c.ok(cycles[0].seq === 2 && cycles[0].laterSplits.length === 0 && second.length > 0 && second.every((e) => e.checkable === true && e.laterSplits.length === 0), `cycle 2 lists none and its ${second.length} log rows are checkable`)
+  const isNotice = (e: any): boolean => e.kind === 'changed' || e.kind === 'cancelled'
+  const planned = second.filter((e) => !isNotice(e))
+  c.ok(cycles[0].seq === 2 && cycles[0].laterSplits.length === 0 && planned.length > 0 && planned.every((e) => e.checkable === true) && second.every((e) => e.laterSplits.length === 0)
+    && same(second.filter(isNotice).map((e) => e.kind), notices) && second.filter(isNotice).every((e) => e.checkable === false),
+  `cycle 2 lists none and its ${planned.length} plan rows are checkable; its notice rows (${notices.join() || 'none'}) are not`)
   const refused = await k.send('GET', `${runs}/log/${first[0].id}/check`)
-  const allowed = await k.send('GET', `${runs}/log/${second[0].id}/check`)
+  const allowed = await k.send('GET', `${runs}/log/${planned[0].id}/check`)
   c.ok(refused.status === 409 && (await jsonOf(refused)).error === 'ib-log-not-checkable' && allowed.status === 200, 'GET /log/:id/check -> 409 ib-log-not-checkable for a row of cycle 1, 200 for a row of cycle 2')
 }
 
@@ -154,6 +162,9 @@ export async function checkSplitByHand(k: IbKit, cycle2: IbCycleParams): Promise
   const lastFive = [D(7), D(8), D(9), D(10), E]
   const asStored = lastFive.map((d) => storedBefore.get(d)!)
   const before = await k.detail()
+  // The day's orders went out at 04:30: the entered split makes them void.
+  const [parts12, sent12] = [await partsText(k, D(12)), await sentOf(k, D(12))]
+  const [webBefore, textsBefore] = [k.httpSent.length, k.texts().length]
   const entered = await k.send('POST', `${runs}/splits`, { effectiveOn: E, ratioNum: 3, ratioDen: 2 })
   const { id: answerId, applied } = await jsonOf(entered)
   const split = books([{ id: 1, kind: 'split', effectiveOn: E, ratioNum: 3, ratioDen: 2 }])
@@ -165,6 +176,11 @@ export async function checkSplitByHand(k: IbKit, cycle2: IbCycleParams): Promise
   c.ok((old.shares * 3) % 2 === 1 && split.shares === (old.shares * 3 - 1) / 2 && after.books.shares === split.shares && after.plan.avg === split.avg.toString() && after.plan.assumedSplits.length === 0,
     `the split is answered for this run and the half share is rounded down: ${old.shares} -> ${after.books.shares} sh at ${px(split.avg)}`)
 
+  c.ok(same(k.httpSent.slice(webBefore), [cancelText(k, D(12), sent12, { cause: 'split', splitOn: E })]) && k.texts().length === textsBefore,
+    `the entry sends one message, to cancel the ${sent12.length} orders sent today, and no orders: ${k.httpSent.slice(webBefore).join(' | ')}`)
+  c.ok(same(await markOf(k, D(12)), { tradeDate: D(12), by: { cause: 'split', splitOn: E } }) && (await partsText(k, D(12))) === parts12 && after.plan.blocked === 'cancelled' && after.plan.orders.length === 0
+    && (await k.log()).filter((e) => e.tradeDate === D(12)).map((e) => e.kind).join() === 'cancelled,morning', 'day 12 has its cancel mark and row, its parts are as sent, and its plan is blocked cancelled')
+
   // ---- "fix shares and price" is an answer too: the split answer is taken back first
   const back = await k.send('DELETE', `${runs}/corrections/${answerId}`)
   const assumed = (await k.detail()).plan.assumedSplits
@@ -175,6 +191,7 @@ export async function checkSplitByHand(k: IbKit, cycle2: IbCycleParams): Promise
   c.ok(fix.status === 201 && fixed.books.shares === split.shares + 1 && fixed.plan.avg === usd('3.60').toString() && fixed.plan.assumedSplits.length === 0 && same(fixed.plan.prevCloses, divided.map(String)),
     `POST /corrections { kind: manual } for that day -> 201: ${fixed.books.shares} sh at $3.60 as the broker shows them, the closes still read divided`)
   k.ledger.secondCorrections.push({ id: 2, kind: 'manual', effectiveOn: E, shares: split.shares + 1, avgPrice: usd('3.60') })
+  c.ok(k.httpSent.length === webBefore + 1 && k.texts().length === textsBefore && (await partsText(k, D(12))) === parts12, 'the two answers after it send nothing for the cancelled day')
 }
 
 /** Day 14: the close halved and no split is recorded for it. Two holds, one answered by a split entered by hand, one by "no split". */

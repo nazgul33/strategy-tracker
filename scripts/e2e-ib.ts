@@ -15,7 +15,8 @@ import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
-import { morning } from './e2e-ib-assumed-kit'
+import { morning, partsOf } from './e2e-ib-assumed-kit'
+import { booksChanged, partsText } from './e2e-ib-day-kit'
 import { checkIbEnd } from './e2e-ib-end'
 import { D, NAME, POOL_CENTS, SPLITS, TICKER, UNIT, joined, makeIbKit, px, row, usd, type IbKit } from './e2e-ib-kit'
 
@@ -65,7 +66,7 @@ async function openAndFirstBuy(k: IbKit): Promise<void> {
   c.ok(day1.counts.sent === 1 && day1.msgs.length === 1, `the job sent one new message on day 1: ${JSON.stringify(day1.counts)}`)
   const text1 = day1.msgs[0]!
   c.ok(px(big) === '$11.22' && text1.includes(row('buy', 'loc', 'main', n1, big)), `the message has the first-buy row: ${n1} sh @ ${px(big)} = round_cent(${px(r1)} x 1.10)`)
-  c.ok(text1.includes(t('ib-ref-premarket', 'en', { price: px(r1) })) && !text1.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.'), 'the message names the pre-market reference price and is not provisional')
+  c.ok(text1.includes(t('ib-ref-premarket', 'en', { price: px(r1) })) && !text1.toLowerCase().includes('provisional'), 'the message names the pre-market reference price and is not provisional')
   c.ok(text1.includes(row('buy', 'loc', 'ladder', 1, floorCents(UNIT / (n1 + 1n)))), `the ladder starts at floor_cent(100.00 / ${n1 + 1n}) = ${px(floorCents(UNIT / (n1 + 1n)))}`)
   k.clock(D(1), '10:00')
   const d1 = (await k.detail()).plan
@@ -137,17 +138,24 @@ async function backToNormalAndLateFill(k: IbKit): Promise<void> {
   await k.book('sell', 19, '9.60', D(5))
   const e6 = k.at(D(6))
   c.ok(e6.b.shares === 175 && e6.text === '17.500' && k.close(D(5)) * 1_000_000n > e6.b.avg * 850_000n, `after the sell T is ${e6.text} (19 or less) and the close ${px(k.close(D(5)))} is above ${px(e6.b.avg)} x 0.85`)
+  // Day 6 has no pre-market price at 04:30: no price of today, no plan. The pass that finds one sends the orders.
   const day6 = await dayJob(k, D(6))
-  const text6 = joined(day6.msgs)
+  const blocked = (await k.detail()).plan
+  const noPrice = `${t('ib-skipped-no-price', 'en', { name: NAME, ticker: TICKER, date: D(6) })} ${t('ib-skipped-retry', 'en', { until: '15:00' })} ${t('ib-skipped-held', 'en')}`
+  c.ok(day6.counts.skipped === 1 && day6.counts.sent === 0 && day6.msgs.length === 1 && day6.msgs[0] === noPrice, `day 6 at 04:30 has no price of today: the run is skipped with one message: ${day6.msgs[0]}`)
+  c.ok(blocked.blocked === 'no-price' && blocked.orders.length === 0 && blocked.ref === null && (await partsOf(k, D(6))).length === 0 && (await k.repos.ibRefPriceRepo.get(k.ticker, D(6))) === null,
+    'the plan is blocked no-price with no orders and no reference, no part is fixed and no price is stored')
+  k.PRE[D(6)] = '9.55'
+  const found = await morning(k, D(6), false, '05:00')
+  const text6 = joined(found.msgs)
   const p6 = (await k.detail()).plan
-  c.ok(day6.msgs.length === 1 && p6.mode === 'normal' && p6.kind === 'second-half' && p6.reverseDay === 0
+  c.ok(found.counts.sent === 1 && found.counts.failed === 0 && found.msgs.length === 1 && p6.mode === 'normal' && p6.kind === 'second-half' && p6.reverseDay === 0
     && text6.includes(t('ib-mode', 'en', { mode: t('ib-day-second-half', 'en') })) && !text6.includes(t('ib-kind-reverse-sell', 'en')),
   'day 6: normal mode again (second half): the close is above the line, the cash buys a share and T is 17.500')
   c.ok(k.normalLines(D(6), false).every((l) => text6.includes(l)), `day 6 orders are the normal ones: ${k.normalLines(D(6), false).join(' | ')}`)
-  c.ok(p6.ref.source === 'provisional-close' && p6.ref.price === k.close(D(5)).toString() && p6.provisional === true
-    && text6.includes(`Reference price: ${px(k.close(D(5)))} (the last close, provisional)`) && text6.includes('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.')
-    && (await k.repos.ibRefPriceRepo.get(k.ticker, D(6))) === null,
-  'day 6 has no pre-market price: the plan is provisional on the last close, nothing is stored')
+  c.ok(p6.ref.source === 'premarket' && p6.ref.price === usd('9.55').toString() && p6.provisional === false && text6.includes(t('ib-ref-premarket', 'en', { price: px(usd('9.55')) }))
+    && (await k.repos.ibRefPriceRepo.get(k.ticker, D(6)))?.price === usd('9.55'),
+  'the 05:00 pass found a pre-market price: it is stored, and the plan and the message are final on it')
 
   k.clock(D(6), '10:00')
   await k.dash('while cycle 1 holds shares', { shares: k.at().b.shares, cashCents: k.at().b.cashCents, close: k.close(D(5)), closeDate: D(5) })
@@ -158,11 +166,16 @@ async function backToNormalAndLateFill(k: IbKit): Promise<void> {
   const control = await k.get(checkPath)
   c.ok(control.same === true && control.fields.length === 0 && control.ordersChanged === false, 'before the late fill the day-6 morning row checks out: same')
   const before = (await k.detail()).plan
+  const parts6 = await partsText(k, D(6))
   const future = await k.send('POST', `/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '8.40', filledOn: D(7) })
   c.ok(future.status === 422 && (await jsonOf(future)).error === 'fill-date-in-future', 'a fill dated after today -> 422 fill-date-in-future')
   const early = await k.send('POST', `/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '8.40', filledOn: prevTradingDay(D(1)) })
   c.ok(early.status === 422 && (await jsonOf(early)).error === 'ib-before-start', 'a fill dated before the run started -> 422 ib-before-start')
+  const [webLate, textsLate] = [k.httpSent.length, k.texts().length]
   await k.book('buy', 1, '8.40', D(4))
+  c.ok(joined(k.httpSent.slice(webLate)) === booksChanged(k, D(6)) && k.texts().length === textsLate,
+    `the late fill changes the books the sent orders stand on: one plain notice and no second orders message: ${k.httpSent.slice(webLate).join(' | ')}`)
+  c.ok((await partsText(k, D(6))) === parts6 && (await k.detail()).sent === 'differs', 'the parts of day 6 are as they were sent, and the run page says they differ')
   const now = k.at(D(6))
   const after = (await k.detail()).plan
   c.ok(before.shares === 175 && after.shares === 176 && after.shares === now.b.shares && after.avg === now.b.avg.toString() && after.t === now.text && after.t !== before.t && after.avg !== before.avg,
@@ -171,5 +184,6 @@ async function backToNormalAndLateFill(k: IbKit): Promise<void> {
   c.ok(changed.same === false && changed.fields.some((f: any) => f.field === 'shares' && f.logged === '175' && f.now === '176') && changed.fields.some((f: any) => f.field === 't')
     && changed.now.shares === 176, `GET /log/:id/check on the day-6 morning row: same false, fields ${changed.fields.map((f: any) => f.field).join(', ')}`)
   const sameDay = (await k.log()).filter((e) => e.tradeDate === D(6))
-  c.ok(sameDay.length === 1 && sameDay[0].id === logged.id, 'the log itself is untouched by the late fill: still one row for day 6')
+  c.ok(sameDay.map((e) => e.kind).join() === 'changed,morning,skipped' && sameDay[1].id === logged.id && sameDay[0].orders.length === 0,
+    'the log of day 6 is untouched by the late fill: the skipped row, the morning row, and the changed row of the notice, which carries no orders')
 }
