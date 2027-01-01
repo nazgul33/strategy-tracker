@@ -4,7 +4,7 @@ import { renderSplitRecorded, renderSplitRecordedRunsUnknown, type SplitRecorded
 import { normTicker } from '../db/repos-bars'
 import type { IbCorrectionRepo, IbCycleRepo } from '../domain/ib/repo-types'
 import { differingRatio, splitAnswerOn } from '../domain/ib/splits'
-import type { NewPriceSplit, PriceSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
+import type { NewPriceSplit, PriceSplitRepo } from '../domain/repo-types'
 import { near as nearDay } from '../domain/split-calendar'
 import { SPLIT_CALENDAR_READ_AT, calendarStale } from '../domain/split-calendar-read'
 import type { RecordedContext } from '../market/splits'
