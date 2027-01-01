@@ -5,9 +5,9 @@ import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './mr/correction-types'
 import type { SellOrderType } from './mr/order-type'
 import type { OrderRow } from './mr/sell-match'
-import type { IbRepos } from './ib/repo-types'
+import type { IbCorrectionRepo, IbCycleRepo, IbRefPriceRepo, IbRepos } from './ib/repo-types'
 import type { PriceSplitPendingRepo, PriceSplitRepo } from './repo-types-splits'
-import type { RunSplitRepo } from './run-split-types'
+import type { RunPauseCause, RunSplitRepo, SplitEventRepo } from './run-split-types'
 import type { PriceBarRepo } from './repo-types-price-bars'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
@@ -16,7 +16,10 @@ import type { CaptureReadRepo, DecisionRecord, IntakeReads } from './vision-reco
 
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
 export { SPLIT_HOLD_FROM } from './run-split-types'
-export type { NewRunSplitAnswer, RunSplitAnswerRow, RunSplitRepo, SplitAnswerKind } from './run-split-types'
+export type {
+  AnswerWrites, NewRunSplitAnswer, RunPauseCause, RunSplitAnswerRow, RunSplitRepo, SplitAnswerKind, SplitClosedBy, SplitEventClose, SplitEventRepo,
+  SplitEventRow, SplitEventWrite, SplitFound, SplitSeen,
+} from './run-split-types'
 export type { BarSource, DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, SimBar } from './repo-types-price-bars'
 export type {
   NewPendingSplit, NewPriceSplit, PendingSplitRow, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite, SplitWriteOutcome,
@@ -104,7 +107,8 @@ export interface OrderRepo {
   listForRun(runId: number, date?: string): Promise<OrderRecord[]>
   listForRunFrom(runId: number, fromDate: string): Promise<OrderRecord[]>
   markStale(date: string): Promise<number>
-  setStatus(id: number, status: OrderStatus, cancelReason?: string): Promise<void>
+  /** An omitted reason leaves the stored one; null clears it. */
+  setStatus(id: number, status: OrderStatus, cancelReason?: string | null): Promise<void>
   /** The run's stale orders no recorded digest has named yet, lowest id first. */
   listUnreportedStale(runId: number): Promise<OrderRecord[]>
   /** Stamps reported_at on these orders; an empty list writes nothing. */
@@ -146,7 +150,7 @@ export type RunStatus = 'active' | 'paused' | 'closed'
 
 export interface RunRow {
   id: number; strategyKey: string; ticker: string; name: string; poolCents: number; costPpm: number
-  buyGapPpm: number; sellGapPpm: number; cutLossPpm: number; status: RunStatus; stateJson: string; createdAt: string
+  buyGapPpm: number; sellGapPpm: number; cutLossPpm: number; status: RunStatus; pauseCause: RunPauseCause | null; stateJson: string; createdAt: string
 }
 
 export interface NewRun {
@@ -170,6 +174,7 @@ export interface RunRepo {
   getMany(ids: number[]): Promise<RunRow[]>
   /** MrNameTakenError on a duplicate name (names are unique across strategies). */
   create(input: NewRun): Promise<number>
+  /** A status set here, and by `updateStatusMany`, has no pause cause. */
   updateStatus(id: number, status: RunStatus): Promise<void>
   updateStatusMany(ids: number[], from: RunStatus[], to: RunStatus): Promise<number>
   updatePool(id: number, poolCents: number): Promise<void>
@@ -206,7 +211,14 @@ export interface RepoSurface {
   notificationRepo: Pick<NotificationRepo, 'insert'>
   /** The split gate of a booking path reads the run's answers, the splits and the calendar of its ticker and the hold day (`SplitHoldRepos`). */
   runSplitRepo: RunSplitRepo
+  splitEventRepo: SplitEventRepo
   priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
+  /** What finding a run's open split reads beside the recorded splits and the calendar. */
+  priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'>
+  priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]> }
+  ibRefPriceRepo: Pick<IbRefPriceRepo, 'get'>
+  ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>
+  ibCycleRepo: Pick<IbCycleRepo, 'listForRun' | 'latest'>
   splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
   settingsRepo: { getAll(): Promise<Record<string, string>> }
 }
@@ -216,6 +228,9 @@ export type InTransaction = <T>(fn: (repos: RepoSurface) => Promise<T>) => Promi
 
 /** What the morning pipeline needs beyond RepoSurface. */
 export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
+  ibRefPriceRepo: IbRepos['ibRefPriceRepo']
+  ibCorrectionRepo: IbRepos['ibCorrectionRepo']
+  ibCycleRepo: IbRepos['ibCycleRepo']
   /** The 04:30 job reads the stored closes of an IB run's ticker, each with the day's high when one is stored. */
   priceHistoryRepo: {
     listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]>

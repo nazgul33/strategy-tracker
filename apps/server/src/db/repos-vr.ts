@@ -14,7 +14,7 @@ import { withoutNullBrokerFillId } from './pending-broker-key'
 
 const sharedColumns = {
   id: s.strategyRuns.id, strategyKey: s.strategyRuns.strategyKey, ticker: s.strategyRuns.ticker, name: s.strategyRuns.name,
-  costPpm: s.strategyRuns.costPpm, status: s.strategyRuns.status, createdAt: s.strategyRuns.createdAt,
+  costPpm: s.strategyRuns.costPpm, status: s.strategyRuns.status, pauseCause: s.strategyRuns.pauseCause, createdAt: s.strategyRuns.createdAt,
 }
 // Key order is the VrRunRow key order.
 const vrRunColumns = {
@@ -72,7 +72,7 @@ export function getVrRepos(db: DbOrTx) {
     },
     async updateStatus(id, status) {
       const hasVrRow = exists(db.select({ runId: s.vrRuns.runId }).from(s.vrRuns).where(eq(s.vrRuns.runId, s.strategyRuns.id)))
-      await db.update(s.strategyRuns).set({ status }).where(and(eq(s.strategyRuns.id, id), hasVrRow))
+      await db.update(s.strategyRuns).set({ status, pauseCause: null }).where(and(eq(s.strategyRuns.id, id), hasVrRow))
     },
     async updateSettings(id, v) {
       await db.update(s.vrRuns)

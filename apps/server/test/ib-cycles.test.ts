@@ -10,7 +10,7 @@ import { makeFakes } from './http-fakes'
 import { nyNow } from './ny-now-fixture'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
-  id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
+  id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', pauseCause: null, createdAt: 'x',
   ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null, ...over,
 })
 const prev = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({

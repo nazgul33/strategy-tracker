@@ -20,7 +20,7 @@ export function makeBookFakes(records: Pick<ReturnType<typeof makeVisionRecordsF
     async listOpenForDate(date: string) { return orders.filter((o) => o.tradeDate === date && o.status === 'open') },
     async markStale(date: string) { let c = 0; for (const o of orders) if (o.status === 'open' && o.tradeDate < date) { o.status = 'stale'; c++ } return c },
     async get(id: number) { return orders.find((x) => x.id === id) ?? null },
-    async setStatus(id: number, status: OrderStatus, cancelReason?: string) {
+    async setStatus(id: number, status: OrderStatus, cancelReason?: string | null) {
       const o = orders.find((x) => x.id === id)
       if (o) { o.status = status; if (cancelReason !== undefined) o.cancelReason = cancelReason }
     },

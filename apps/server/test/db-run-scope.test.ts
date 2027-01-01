@@ -65,7 +65,7 @@ describeIf('db integration: run scope', () => {
     expect(await selectRows(sql`SELECT pool_cents, buy_gap_ppm, sell_gap_ppm, cut_loss_ppm FROM mr_runs WHERE run_id = ${id}`))
       .toEqual([{ pool_cents: 7000, buy_gap_ppm: 11, sell_gap_ppm: 12, cut_loss_ppm: 13 }])
     const row = (await repos.runRepo.get(id))!
-    expect(Object.keys(row).sort()).toEqual(['buyGapPpm', 'costPpm', 'createdAt', 'cutLossPpm', 'id', 'name', 'poolCents', 'sellGapPpm', 'stateJson', 'status', 'strategyKey', 'ticker'])
+    expect(Object.keys(row).sort()).toEqual(['buyGapPpm', 'costPpm', 'createdAt', 'cutLossPpm', 'id', 'name', 'pauseCause', 'poolCents', 'sellGapPpm', 'stateJson', 'status', 'strategyKey', 'ticker'])
     expect(row).toMatchObject({ id, strategyKey: 'mean-reversion', poolCents: 7000, costPpm: 33, buyGapPpm: 11, sellGapPpm: 12, cutLossPpm: 13, status: 'active' })
     expect(await repos.runRepo.get(plain)).toMatchObject({ buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0 })
     expect((repos.runRepo as Record<string, unknown>).updateGaps).toBeUndefined()

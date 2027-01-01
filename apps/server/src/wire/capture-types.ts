@@ -11,6 +11,9 @@ import type { QueueDeps } from './capture-queue';
 import type { CaptureRouteDeps, CaptureRouteRepos } from './capture-route';
 
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos, CallRecordRepos {
+  ibRefPriceRepo: IbRepos['ibRefPriceRepo'];
+  ibCorrectionRepo: IbRepos['ibCorrectionRepo'];
+  ibCycleRepo: IbRepos['ibCycleRepo'];
   captureReadRepo: CallRecordRepos['captureReadRepo'];
   pendingRepo: PendingRepo;
   captureChoiceRepo: CaptureChoiceRepo;

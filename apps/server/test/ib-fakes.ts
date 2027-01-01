@@ -19,6 +19,7 @@ import { makeIbSettleFake } from './ib-fakes-settle'
 import { makeIbPendingFake, type IbRecords, type KeepStore } from './ib-pending-fakes'
 import { makeIbReverseFake } from './ib-fakes-reverse-repo'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
+import type { SplitEventFake } from './split-pause-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
@@ -53,10 +54,12 @@ export const storedDayOfOrders = (tradeDate: string, orders: IbOrder[] | null, c
 /**
  * In-memory IB repositories. `otherRuns` is read on every call, so rows a test pushes later are found. The repositories carry the split
  * calendar that IB reads (`calendar`: the host's own fake, so that one table serves both; its own by default) and the candles it reads
- * (`priceBarRepo`: the host's own fake; by default one that has no candle).
+ * (`priceBarRepo`: the host's own fake; by default one that has no candle). `splitEvents` is the host's split event fake, which a cancel with
+ * an event writes to.
  */
 export function makeIbFakes(opts: {
   otherRuns?: () => SharedRunRow[]; images?: KeepStore; records?: IbRecords; calendar?: ReturnType<typeof makeSplitCalendarFake>; priceBarRepo?: Pick<PriceBarRepo, 'barsOn'>
+  splitEvents?: () => SplitEventFake
 } = {}) {
   const other = opts.otherRuns ?? (() => [])
   const cal = opts.calendar ?? makeSplitCalendarFake()
@@ -88,7 +91,7 @@ export function makeIbFakes(opts: {
       if (other().some((r) => r.name === input.name) || runs.some((r) => r.name === input.name)) throw new IbNameTakenError(input.name)
       const id = Math.max(IB_FAKE_RUN_ID_BASE, ...runs.map((r) => r.id), ...other().map((r) => r.id)) + 1
       runs.push({
-        id, strategyKey: INFINITE_BUYING, ticker: input.ticker, name: input.name, costPpm: input.costPpm, status: 'active', createdAt: FAKE_CREATED_AT,
+        id, strategyKey: INFINITE_BUYING, ticker: input.ticker, name: input.name, costPpm: input.costPpm, status: 'active', pauseCause: null, createdAt: FAKE_CREATED_AT,
         splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, compounding: input.compounding,
         takeProfitPpm: input.takeProfitPpm, takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm,
         midBigPpm: input.midBigPpm, ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, holdReason: null,
@@ -105,7 +108,7 @@ export function makeIbFakes(opts: {
     },
     async updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null, closedOn?: string) {
       const r = runs.find((x) => x.id === id)
-      if (r) { r.status = status; r.holdReason = holdReason; if (status === 'closed' && closedOn !== undefined) r.closedOn ??= closedOn }
+      if (r) { r.status = status; r.pauseCause = null; r.holdReason = holdReason; if (status === 'closed' && closedOn !== undefined) r.closedOn ??= closedOn }
     },
     async updateSettings(id: number, v: IbSettings, costPpm: number | undefined, rewrite?: IbReverseRewrite, latestEnded = false) {
       const r = runs.find((x) => x.id === id)
@@ -226,7 +229,7 @@ export function makeIbFakes(opts: {
     return id
   }
   const { ibDayPlanRepo, ibDayCancelRepo, plans, cancels, unplanned } = makeIbPlanFake({
-    logs, addLog, sentAtOf, runs, holds, repos: () => ({ ibRunRepo, ibHoldRepo, ibDayLogRepo }),
+    logs, addLog, sentAtOf, runs, holds, notices, splitEvents: opts.splitEvents, repos: () => ({ ibRunRepo, ibHoldRepo, ibDayLogRepo }),
   })
   const ibDayLogRepo = {
     async insert(row: NewIbDayLog) { return addLog(row) },

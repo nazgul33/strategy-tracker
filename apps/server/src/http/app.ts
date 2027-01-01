@@ -25,6 +25,9 @@ import type { BrokerPanel } from '../wire/broker/panel'
 import type { IbOpenAnswer } from '../wire/ib-market-open'
 
 export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
+  ibRefPriceRepo: IbRepos['ibRefPriceRepo']
+  ibCorrectionRepo: IbRepos['ibCorrectionRepo']
+  ibCycleRepo: IbRepos['ibCycleRepo']
   sharedRunRepo: SharedRunRepo
   priceHistoryRepo: BarCacheRepos['priceHistoryRepo'] & {
     /** Writes the close and, only when `high` is a value, the high; open and low are never touched. */

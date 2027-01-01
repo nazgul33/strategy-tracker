@@ -53,7 +53,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[]; records?: 
     async getMany(ids: number[]) {
       if (ids.length === 0) return []
       return [...other(), ...runs].filter((r) => ids.includes(r.id)).sort((a, b) => a.id - b.id)
-        .map((r): SharedRunRow => ({ id: r.id, strategyKey: r.strategyKey, ticker: r.ticker, name: r.name, costPpm: r.costPpm, status: r.status, createdAt: r.createdAt }))
+        .map((r): SharedRunRow => ({ id: r.id, strategyKey: r.strategyKey, ticker: r.ticker, name: r.name, costPpm: r.costPpm, status: r.status, pauseCause: r.pauseCause, createdAt: r.createdAt }))
     },
   } satisfies SharedRunRepo
 
@@ -64,14 +64,14 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[]; records?: 
       if (other().some((r) => r.name === input.name) || runs.some((r) => r.name === input.name)) throw new VrNameTakenError(input.name)
       const id = Math.max(VR_FAKE_RUN_ID_BASE, ...runs.map((r) => r.id), ...other().map((r) => r.id)) + 1
       runs.push({
-        id, strategyKey: VALUE_REBALANCING, ticker: input.ticker, name: input.name, costPpm: input.costPpm, status: 'active', createdAt: FAKE_CREATED_AT,
+        id, strategyKey: VALUE_REBALANCING, ticker: input.ticker, name: input.name, costPpm: input.costPpm, status: 'active', pauseCause: null, createdAt: FAKE_CREATED_AT,
         g: input.g, formula: input.formula, bandPpm: input.bandPpm, spendLimitPpm: input.spendLimitPpm, cycleDepositCents: input.cycleDepositCents,
         initialVCents: input.initialVCents,
       })
       cash.push({ id: nextCashId(cash), runId: id, kind: 'open', amountCents: input.openingCashCents, movedOn: input.openedOn, note: null, cycleId: null, createdAt: FAKE_CREATED_AT })
       return id
     },
-    async updateStatus(id: number, status: RunStatus) { const r = runs.find((x) => x.id === id); if (r) r.status = status },
+    async updateStatus(id: number, status: RunStatus) { const r = runs.find((x) => x.id === id); if (r) { r.status = status; r.pauseCause = null } },
     async updateSettings(id: number, v: VrSettings) {
       const r = runs.find((x) => x.id === id)
       if (r) Object.assign(r, { g: v.g, formula: v.formula, bandPpm: v.bandPpm, spendLimitPpm: v.spendLimitPpm, cycleDepositCents: v.cycleDepositCents })

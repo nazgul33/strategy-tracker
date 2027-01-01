@@ -1,10 +1,11 @@
 import { and, asc, eq, getTableColumns, sql } from 'drizzle-orm'
-import { DomainError } from '@st/core'
+import { DomainError, type RunState } from '@st/core'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
-import type { NewRunSplitAnswer, RunSplitRepo } from '../domain/repo-types'
+import type { AnswerWrites, NewLedgerEntry, NewRunSplitAnswer, RunSplitRepo, SplitEventWrite } from '../domain/repo-types'
 import { saveStateWith } from './repos-mr-runs'
+import { closeEventWith, writeEventWith } from './repos-split-events'
 
 const a = s.runSplitAnswers
 const k = s.runSplitAsks
@@ -18,6 +19,14 @@ async function refuseDuplicate(row: NewRunSplitAnswer, write: () => Promise<numb
   }
 }
 
+/** The answer's row and what is written with it; call inside a transaction. */
+async function writeAnswer(tx: DbOrTx, row: NewRunSplitAnswer, also?: AnswerWrites): Promise<number> {
+  if (also?.replaces !== undefined) await tx.delete(a).where(and(eq(a.runId, row.runId), eq(a.id, also.replaces)))
+  const id = (await tx.insert(a).values(row))[0].insertId
+  if (also?.closes !== undefined) await closeEventWith(tx, row.runId, also.closes.effectiveOn, also.closes)
+  return id
+}
+
 export function getRunSplitRepos(db: DbOrTx) {
   // an instant is read as epoch milliseconds by the database, so that the connection's time zone does not matter
   const query = () => db.select({ ...getTableColumns(a), createdAtMs: sql<string | number>`unix_timestamp(${a.createdAt}) * 1000` }).from(a)
@@ -27,21 +36,25 @@ export function getRunSplitRepos(db: DbOrTx) {
       const rows = await query().where(eq(a.runId, runId)).orderBy(asc(a.effectiveOn), asc(a.id))
       return rows.map((r) => ({ ...r, createdAtMs: Number(r.createdAtMs) }))
     },
-    async insert(row) {
-      return refuseDuplicate(row, async () => (await db.insert(a).values(row))[0].insertId)
+    async insert(row: NewRunSplitAnswer, also?: AnswerWrites) {
+      return refuseDuplicate(row, () => db.transaction((tx) => writeAnswer(tx, row, also)))
     },
-    async insertWithState(row, state, ledger) {
+    async insertWithState(row: NewRunSplitAnswer, state: RunState, ledger: (answerId: number) => NewLedgerEntry | null, also?: AnswerWrites) {
       return refuseDuplicate(row, () => db.transaction(async (tx) => {
-        const id = (await tx.insert(a).values(row))[0].insertId
+        const id = await writeAnswer(tx, row, also)
         const entry = ledger(id)
         if (entry !== null) await tx.insert(s.mrLedger).values(entry)
         await saveStateWith(tx, row.runId, state)
         return id
       }))
     },
-    async remove(runId, id) {
-      const [res] = await db.delete(a).where(and(eq(a.runId, runId), eq(a.id, id)))
-      return res.affectedRows > 0
+    async remove(runId: number, id: number, reopen?: SplitEventWrite) {
+      return db.transaction(async (tx) => {
+        const [res] = await tx.delete(a).where(and(eq(a.runId, runId), eq(a.id, id)))
+        if (res.affectedRows === 0) return false
+        if (reopen !== undefined) await writeEventWith(tx, reopen)
+        return true
+      })
     },
     async asked(runId, effectiveOn) {
       const rows = await db.select({ runId: k.runId }).from(k).where(and(eq(k.runId, runId), eq(k.effectiveOn, effectiveOn)))
