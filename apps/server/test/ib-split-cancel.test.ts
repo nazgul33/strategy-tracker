@@ -4,6 +4,7 @@ import { noticeBooksChanged } from '../src/wire/ib-after-write'
 import { makeIbAfterSplit } from '../src/wire/ib-after-split'
 import { cancelForSplit } from '../src/wire/ib-day-cancel'
 import { holdSplitJumps } from '../src/wire/ib-split-jump'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
 import { storedDaysOf } from '../src/domain/ib/day-plan'
 import { CANCEL_PENDING_STALE_SECONDS, markCancelled } from '../src/domain/ib/cancel-day'
 import { cancelAgain } from '../src/wire/ib-day-cancel'
@@ -68,8 +69,7 @@ function failOnce<K extends string>(target: Record<K, (...a: any[]) => Promise<a
   }
 }
 const BREAK = {
-  pause: (f: Fakes) => failOnce(f.repos.ibRunRepo, 'updateStatus'),
-  'split hold': (f: Fakes) => failOnce(f.repos.ibHoldRepo, 'insert', (h) => h.reason === 'split-suspected'),
+  event: (f: Fakes) => failOnce(f.repos.splitEventRepo, 'open'),
   mark: (f: Fakes) => failOnce(f.repos.ibDayCancelRepo, 'put'),
   row: (f: Fakes) => failOnce(f.repos.ibDayLogRepo, 'insert', (r) => r.kind === 'cancelled'),
   'day hold': (f: Fakes) => failOnce(f.repos.ibHoldRepo, 'insert', (h) => h.reason === 'no-data'),
@@ -127,18 +127,22 @@ describe('a split cancels the day', () => {
     expect(cancels(d.sent)).toHaveLength(1)
   })
 
-  test('a split the owner enters cancels every run on the ticker whose day it changes', async () => {
+  test('a split the owner enters cancels every run on the ticker whose day it changes, and stops the others', async () => {
     const { f, deps, req, runId: one, sent } = await holdingDay()
+    f.settings[SPLIT_PAUSE_FROM] = IB_PREV
     const two = await addIbRun(f, 'TQQQ', 'T2')
     await ibFill(f, two, 'buy', 10, 100_000n, IB_PREV)
     await runIbMorning(deps, { kind: 'early' })
     expect((await req('POST', `/api/ib/runs/${one}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
     expect(f.ib.cancels.map((c) => c.runId).sort()).toEqual([one, two].sort())
-    expect(cancels(sent)).toHaveLength(2)
+    // the acting run's own cancel message; the other run is told by the split pause, whose message is not this test's
+    expect(cancels(sent).filter((s) => s.includes('Tq  TQQQ'))).toHaveLength(1)
+    expect([(await f.repos.ibRunRepo.get(one))!.status, (await f.repos.ibRunRepo.get(two))!.status]).toEqual(['active', 'paused'])
   })
 
   test('removing an owner\'s split after the orders went out cancels the day', async () => {
     const { f, deps, req, runId: one, sent } = await holdingDay({ premarket: 50_500n })
+    f.settings[SPLIT_PAUSE_FROM] = IB_PREV
     const two = await addIbRun(f, 'TQQQ', 'T2')
     await ibFill(f, two, 'buy', 10, 100_000n, IB_PREV)
     const entered = await req('POST', `/api/ib/runs/${one}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })
@@ -146,6 +150,8 @@ describe('a split cancels the day', () => {
     // the stored closes stay: the runs read them halved through the split, beside today's price of 50_500n
     // only a split no run has answered can be removed: the answer the entry wrote is taken back, and both runs assume the split
     expect((await req('DELETE', `/api/ib/runs/${one}/corrections/${entered.body.id}`)).status).toBe(204)
+    // the entry stopped the other run; he resumes it, and it counts the split
+    expect((await req('PATCH', `/api/ib/runs/${two}`, { status: 'active' })).status).toBe(200)
     await runIbMorning(deps, { kind: 'early' })
     expect(sent.at(-1)).toContain('Assumed until you answer')
     expect(f.ib.cancels).toEqual([])
@@ -295,7 +301,7 @@ describe('a split cancels the day', () => {
     expect(cancels(sent)).toHaveLength(1)
   })
 
-  test.each(['pause', 'split hold', 'mark', 'row', 'day hold'] as const)('a jump hold whose %s cannot be written writes nothing, and the next pass holds and tells', async (step) => {
+  test.each(['event', 'mark', 'row', 'day hold'] as const)('a jump hold whose %s cannot be written writes nothing, and the next pass holds and tells', async (step) => {
     const d = await fixedDay()
     const { f, run, runId, deps, sent } = d
     f.ib.refs[0]!.price = 50_000n

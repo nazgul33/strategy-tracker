@@ -4,6 +4,7 @@ import { dayChange } from '../src/domain/ib/day-change'
 import { loadIbDetail, setIbStatus } from '../src/domain/ib/runs'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
+import { resumeIb } from './ib-held-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertSentDay } from './ib-plan-fixture'
 
 const TAKE_PROFIT: IbOrder = { side: 'sell', type: 'limit', kind: 'take-profit', price: 115_000n, shares: 8, remarks: [] }
@@ -110,10 +111,10 @@ describe('the run detail\'s fixed day', () => {
   })
 
   test('a day cancelled by the owner\'s pause keeps its cause after his resume the same day', async () => {
-    const { run, view, plans } = await fixedDay()
+    const { f, run, view, plans } = await fixedDay()
     await setIbStatus(run, 'paused', plans)
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { cancelled: { cause: 'pause' }, differs: [] }, sent: 'none' })
-    expect(await setIbStatus(run, 'active', plans)).toBe('ok')
+    expect(await resumeIb(f.repos, run.id, plans.now)).toBe('resumed')
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { cancelled: { cause: 'pause' }, differs: [] }, sent: 'none', plan: { blocked: 'cancelled' } })
   })
 })

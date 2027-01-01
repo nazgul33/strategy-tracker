@@ -2,7 +2,7 @@ import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import { buildIbCycleEndKeyboard } from '@st/telegram'
 import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
 import { renderIbCycleEndBlocked, renderIbCycleEnds } from '@st/telegram/ib'
-import { addIbCorrection } from '../domain/ib/corrections'
+import { addIbCorrection, type IbAnswerDeps } from '../domain/ib/corrections'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
@@ -15,7 +15,7 @@ import type { IbOpenAnswer } from './ib-market-open'
 import type { IbWaitingSendDeps } from './ib-waiting-send'
 
 export interface IbActionDeps {
-  repos: IbPlanDeps['repos'] & Pick<IbWaitingSendDeps['repos'], 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: IbPlanDeps['repos'] & IbAnswerDeps['repos'] & Pick<IbWaitingSendDeps['repos'], 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
   /** Where orders messages go. A press only ever comes from one of them. */
   allowedChatIds: string[]
   /** `extra` is the inline keyboard of an orders message. */

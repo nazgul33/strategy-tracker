@@ -1,14 +1,17 @@
 import { DomainError, type ISODate } from '@st/core'
 import type { PriceSplitRepo } from '../repo-types'
+import type { SplitEventRepo } from '../run-split-types'
 import { asOfDay, countsOn } from './closed'
 import { endsCycleAfter, horizonOf } from './cycle-end'
 import { checkBooked } from './entry'
 import { loadIbParts, type IbLoadRepos, type IbParts } from './load'
-import { orderDay, type NyNow } from './order-day'
+import type { NyNow } from './order-day'
 import type { IbCorrectionRepo, IbRunRepo, IbRunRow } from './repo-types'
-import { releaseExplainedHold } from './split-hold'
 
-export interface IbSplitDeps { repos: IbLoadRepos & { priceSplitRepo: PriceSplitRepo; ibRunRepo: IbRunRepo; ibCorrectionRepo: IbCorrectionRepo }; now: NyNow }
+export interface IbSplitDeps {
+  repos: IbLoadRepos & { priceSplitRepo: PriceSplitRepo; ibRunRepo: IbRunRepo; ibCorrectionRepo: IbCorrectionRepo; splitEventRepo: SplitEventRepo }
+  now: NyNow
+}
 
 export const isLive = (run: Pick<IbRunRow, 'status'>): boolean => run.status === 'active' || run.status === 'paused'
 
@@ -67,22 +70,5 @@ export function refusedUntilSettled(check: () => void): DomainError | null {
   } catch (e) {
     if (e instanceof DomainError && (e.kind === 'ib-settle-first' || e.kind === 'ib-split-answer-first')) return e
     throw e
-  }
-}
-
-/**
- * After an owner's split dated `effectiveOn` is stored: every run of `runs` held `split-suspected` whose open hold the split explains
- * (`explainsHold`, the window a recorded split releases by) ends its hold on the order day and is active again. Call inside the runs' locks.
- * No orders are sent for a released run (spec decision 7 ties the send to a recorded provider split; the run page's `sent` and "Resend" cover it).
- * The split and its answer are stored already: a run that cannot be released is logged and the others go on, and the entry stands.
- */
-export async function releaseExplainedSiblings(runs: readonly IbRunRow[], deps: IbSplitDeps, effectiveOn: ISODate): Promise<void> {
-  for (const r of runs) {
-    if (r.status !== 'paused' || r.holdReason !== 'split-suspected') continue
-    try {
-      await releaseExplainedHold(deps.repos, r.id, effectiveOn, orderDay(deps.now), 'an owner\'s split', { runId: r.id, splitOn: effectiveOn })
-    } catch (e) {
-      console.error('ib split hold not released by an owner\'s split:', { runId: r.id, splitOn: effectiveOn }, String(e))
-    }
   }
 }

@@ -55,7 +55,7 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
       runId: run.id, ticker: run.ticker, shares: books.shares, cashCents: books.cashCents,
       kind: state.kind ?? null, reverseDay: state.reverseDay ?? 0, t: state.t ?? null, assumedDays: openDays(assumption(parts, cycle)),
       waitingCount: await repos.ibPendingRepo.countPending(run.id),
-      paused: run.status !== 'paused' ? null : run.holdReason === 'split-suspected' ? 'split' : 'owner',
+      paused: run.status !== 'paused' ? null : run.pauseCause === 'split' ? 'split' : 'owner',
     }, lang)
   })
 }

@@ -9,6 +9,7 @@ import { setIbStatus } from '../src/domain/ib/runs'
 import { pauseForSplit } from '../src/domain/ib/split-hold'
 import { ibOrdersBlocks } from '../src/wire/ib-status'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
+import { resumeIb } from './ib-held-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertLogRow } from './ib-plan-fixture'
 
 type Kind = 'morning' | 'resend' | 'provisional'
@@ -232,7 +233,7 @@ describe('/orders reads the stored day plan', () => {
       const line = () => [`IB run #${runId} TQQQ\n${t('ib-orders-cancelled-pause', 'en', { date: IB_TODAY })}`]
       await setIbStatus(run, 'paused', plans)
       expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, orderDate)).toEqual(line())
-      await setIbStatus(run, 'active', plans)
+      await resumeIb(f.repos, run.id, plans.now)
       expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, orderDate)).toEqual(line())
     })
   }

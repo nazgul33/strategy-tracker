@@ -20,6 +20,9 @@ import { decideIbSplitMerge } from '../../domain/ib/split-merge-run'
 import { splitStates } from '../../domain/ib/splits'
 import { IbAnswerExistsError, IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbFillAfterEndError, IbRebookEndsNextError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
+import { openSplitEvents } from '../../wire/split-events'
+import { httpPauseDeps } from '../pause-deps'
+import type { TodayAnswer } from '../../domain/today-answer'
 import { afterSplitAnswer, afterWrite, type IbAfterWriteDeps, type IbOrdersAnswer } from '../../wire/ib-after-write'
 import { cancelForSplit } from '../../wire/ib-day-cancel'
 import { sendWaitingOrders } from '../../wire/ib-waiting-send'
@@ -86,11 +89,19 @@ export function ibRouteHelpers(deps: HttpDeps) {
 export function ibEntriesRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   const { readDeps, readBody, route, after } = ibRouteHelpers(deps)
-  // Once the owner's split is stored or removed, for every run of the ticker: a day whose sent orders the books no longer give is cancelled, and
-  // the orders a morning skipped for a split are sent.
-  const afterOwnerSplit = async (run: IbRunRow, effectiveOn: ISODate, label: string): Promise<void> => {
-    await cancelForSplit(httpAfterWriteDeps(deps), { ticker: run.ticker, effectiveOn }, label)
-    await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, [], label)
+  // What the write that woke the run sends and answers; nothing for a write that woke nothing. `run` is the row read before the write.
+  const wokenToday = async (run: IbRunRow): Promise<{ today?: TodayAnswer }> => {
+    if (run.pauseCause !== 'split' || (await deps.repos.ibRunRepo.get(run.id))?.status !== 'active') return {}
+    return { today: (await deps.splitHooks?.sendToday(run.id)) ?? { kind: 'none', why: 'off' } }
+  }
+  // Once the owner's split is stored or removed: first the run he acts on, whose day is cancelled when the books no longer give its sent orders
+  // and which is sent what waits; then every other run of the ticker is stopped (`openSplitEvents`), and is sent nothing.
+  const afterOwnerSplit = async (run: IbRunRow, effectiveOn: ISODate, label: string): Promise<{ today?: TodayAnswer }> => {
+    await cancelForSplit(httpAfterWriteDeps(deps), { ticker: run.ticker, effectiveOn }, label, run.id)
+    const woken = await wokenToday(run)
+    await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, [], label, new Set([run.id]))
+    await openSplitEvents(httpPauseDeps(deps), run.ticker)
+    return woken
   }
 
   r.get('/runs/:id/fills', route(async (c, run) => {
@@ -131,9 +142,13 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const body = await readBody(c)
     const id = await addIbCorrection(run, body, readDeps(), readAccept(body))
     // A cash correction answers no split.
-    if (body?.kind === 'cash') await after(run, 'a cash correction')
-    else await afterSplitAnswer(run.ticker, httpAfterWriteDeps(deps), "the owner's answer")
-    return c.json({ id }, 201)
+    if (body?.kind === 'cash') {
+      await after(run, 'a cash correction')
+      return c.json({ id }, 201)
+    }
+    const woken = await wokenToday(run)
+    await afterSplitAnswer(run.ticker, httpAfterWriteDeps(deps), "the owner's answer")
+    return c.json(jsonBig({ id, ...woken }), 201)
   }))
   r.delete('/runs/:id/corrections/:corrId', route(async (c, run, corrId) => {
     await removeIbSplitAnswer(run, corrId, readDeps())
@@ -162,8 +177,8 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   r.post('/runs/:id/splits', route(async (c, run) => {
     const body = await readBody(c)
     const entered = await enterIbSplit(run, body, readDeps(), readAccept(body))
-    await afterOwnerSplit(run, body.effectiveOn, "the owner's split")
-    return c.json(entered, 201)
+    const woken = await afterOwnerSplit(run, body.effectiveOn, "the owner's split")
+    return c.json(jsonBig({ ...entered, ...woken }), 201)
   }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
     const date = c.req.param('date') ?? ''

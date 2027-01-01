@@ -13,12 +13,12 @@ describe('GET /api/ib/runs', () => {
     expect(res.status).toBe(200)
     expect(res.body.map((r: { id: number }) => r.id)).toEqual([a, b])
     expect(res.body[0]).toEqual({
-      id: a, name: 'a', ticker: 'TQQQ', status: 'active', costPpm: 700, createdAt: expect.any(String), holdReason: null, assumeFrom: '2026-12-08', closedOn: null,
+      id: a, name: 'a', ticker: 'TQQQ', status: 'active', costPpm: 700, createdAt: expect.any(String), pauseCause: null, assumeFrom: '2026-12-08', closedOn: null,
       settings: {
         splits: 40, poolCents: 200_000, volatilityPpm: 150_000, takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000,
         midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30, compounding: false,
       },
-      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null, pendingCount: 0, waitingCount: 0,
+      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null, pendingCount: 0, waitingCount: 0, splitHold: null,
     })
     expect(res.body[1]).toMatchObject({ id: b, status: 'closed', cycleSeq: 1 })
   })
@@ -43,7 +43,7 @@ describe('GET /api/ib/runs/:id', () => {
     const res = await s.req('GET', `/api/ib/runs/${id}`)
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
-      run: { id, name: 'ib', ticker: 'TQQQ', status: 'active', costPpm: 0, holdReason: null, settings: { splits: 40, poolCents: 200_000 } },
+      run: { id, name: 'ib', ticker: 'TQQQ', status: 'active', costPpm: 0, pauseCause: null, settings: { splits: 40, poolCents: 200_000 } },
       today: '2026-12-08', nowTime: expect.stringMatching(/^\d\d:\d\d$/),
       lastClose: { date: '2026-12-07', close: '100000' },
       cycle: { seq: 1, startDate: '2026-12-08', endDate: null, poolCents: 200_000, surplusCents: 0, splits: 40, ended: false, feesCents: 0, realizedCents: 0 },

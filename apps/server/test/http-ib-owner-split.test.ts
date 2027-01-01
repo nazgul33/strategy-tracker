@@ -5,6 +5,9 @@ import {
   addRun, books, correct, DAY, detail, direct, enter, fill, gone, hold, list, notFound, position, refused, remove, sell, statusOf, take, THREE_FOR_TWO, THU_AM,
 } from './ib-owner-split-fixture'
 
+/** What a write that woke a run answers of today's orders when no split hooks are wired. */
+const OFF = { kind: 'none', why: 'off' }
+
 describe('IB split entered by hand', () => {
   it('records the owner\'s split and answers it for the run', async () => {
     const { s, id } = await position()
@@ -141,7 +144,7 @@ describe('IB split entered by hand', () => {
     expect(s.f.priceSplits).toEqual([])
     expect(s.f.ib.corrections).toHaveLength(1)
     const res = await enter(s, id, { effectiveOn: DAY, ratioNum: 2, ratioDen: 1, replaceAnswer: manual })
-    expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true, replaced: manual } })
+    expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true, replaced: manual, today: OFF } })
     expect(s.f.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: DAY, numerator: 2, denominator: 1, source: 'owner' }])
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'split', effectiveOn: DAY, ratioNum: 2, ratioDen: 1 }])
     expect(s.f.ib.corrections[0]!.id).not.toBe(manual)

@@ -38,11 +38,14 @@ async function ordersOut(repos: Pick<IbRepos, 'ibDayPlanRepo'>, runId: number, d
   return { time: etTime(new Date(fixedAt * 1000)), orders: linesOf(stored.orders) }
 }
 
-/** The day's cancel message: the head names the mark's cause (a jump for a run held for a suspected split) and every sent order follows. */
+/** The day's cancel message: the head names the mark's cause (a jump when the mark's split event is a jump or missing closes) and every sent order follows. */
 async function cancelText(deps: IbAfterWriteDeps, run: IbRunRow, day: ISODate): Promise<string> {
   const { repos } = deps
   const mark = await repos.ibDayCancelRepo.get(run.id, day)
-  const by = run.holdReason === 'split-suspected' ? { cause: 'jump' as const } : mark!.by
+  const splitOn = mark!.by.cause === 'split' ? mark!.by.splitOn : null
+  const events = splitOn === null ? [] : await repos.splitEventRepo.listForRun(run.id)
+  const jumped = events.some((e) => e.effectiveOn === splitOn && (e.found === 'jump' || e.found === 'missing'))
+  const by = jumped ? { cause: 'jump' as const } : mark!.by
   const [stored] = storedDaysOf(await repos.ibDayPlanRepo.forDates(run.id, [day]))
   return renderIbDayCancelled({ name: run.name, ticker: run.ticker, date: day, by, orders: linesOf(stored?.orders) }, langOf(deps.lang))
 }

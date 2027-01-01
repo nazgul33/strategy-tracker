@@ -1,6 +1,8 @@
 import { DomainError, isIsoDate, type ISODate } from '@st/core'
-import { prevTradingDay } from '@st/calendar'
+import type { PriceSplitRepo } from '../repo-types'
 import { withRunLock } from '../run-lock'
+import type { SplitClosedBy, SplitEventRepo, SplitEventRow } from '../run-split-types'
+import { near } from '../split-calendar'
 import { usd } from '../fill-fields'
 import { isInt32 } from '../int32'
 import { assumption } from './assumed'
@@ -11,11 +13,10 @@ import { cycleEndedBySplit, refuseEndMorning } from './cycles'
 import { expectedSplitFor } from './expected-split'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, landing, MAX_NOTE, NEW_ENTRY_ID } from './entry'
 import type { IbParts } from './load'
-import { orderDay } from './order-day'
+import { orderDay, type NyNow } from './order-day'
 import type { IbClosing, IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { IbClosedAfterError, type IbWriteAccept } from './write-errors'
-import { coversHold, holdSplitOn, openSplitHold } from './split-hold-rule'
 import { isSplitAnswerOn, splitAnsweredBy, splitStates, type IbSplitState } from './splits'
 
 const KINDS: readonly IbCorrectionRow['kind'][] = ['split', 'manual', 'cash', 'none']
@@ -75,12 +76,6 @@ function recordedRatio(body: any, split: IbSplitState): Pick<NewIbCorrection, 'r
   return { ratioNum: split.ratioNum, ratioDen: split.ratioDen }
 }
 
-/** The day that tripped the check: the day a split would take effect for the open split hold (`holdSplitOn`). */
-function falseAlarmDate(parts: IbParts, today: ISODate): ISODate {
-  const hold = openSplitHold(parts.holds)
-  return hold ? holdSplitOn(hold) : prevTradingDay(today)
-}
-
 /** The date a new cash correction is stored with: the latest cycle's start, while it has no buy and is not waiting to be settled. */
 function cashDate(parts: IbParts, waiting: boolean): ISODate {
   const latest = parts.cycles.at(-1)!
@@ -98,33 +93,71 @@ async function answersExpectedSplit(parts: IbParts, deps: IbReadDeps, target: IS
 /** A correction that is not stored yet, as its row will be: after every stored correction of its day. */
 export const wouldBeCorrection = (entry: NewIbCorrection): IbCorrectionRow => ({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })
 
-/**
- * An answer dated `effectiveOn` releases an open split hold only when it covers it (`coversHold`): the hold ends on the order day and the run is
- * active again. A hold row that cannot be found is released by any answer, as the status says the run is held. True when released.
- */
-export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps, effectiveOn: ISODate): Promise<boolean> {
-  if (run.holdReason === null) return false
-  const hold = openSplitHold(await deps.repos.ibHoldRepo.listForRun(run.id))
-  if (hold !== null && !coversHold(hold, effectiveOn)) return false
-  await deps.repos.ibHoldRepo.closeOpen(run.id, orderDay(deps.now))
-  await deps.repos.ibRunRepo.updateStatus(run.id, 'active', null)
-  return true
+/** What closing a split event by an answer writes. */
+export type IbAnswerRepos = { splitEventRepo: Pick<SplitEventRepo, 'listForRun' | 'close' | 'put'>; priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'> }
+export interface IbAnswerDeps extends IbReadDeps { repos: IbReadDeps['repos'] & { splitEventRepo: SplitEventRepo } }
+
+async function closeEvents(repos: IbAnswerRepos, run: IbRunRow, day: ISODate, now: NyNow, closedBy: SplitClosedBy): Promise<boolean> {
+  const [events, splits] = await Promise.all([repos.splitEventRepo.listForRun(run.id), repos.priceSplitRepo.listForTicker(run.ticker)])
+  const record = splits.find((s) => s.effectiveOn === day)
+  const figures = record === undefined ? {} : { found: 'recorded' as const, numerator: record.numerator, denominator: record.denominator }
+  const open = events.filter((e) => e.closedAt === null)
+  const answered = open.filter((e) => e.effectiveOn < day || near(e.effectiveOn, day))
+  const wakes = run.status === 'paused' && run.pauseCause === 'split' && answered.length > 0 && answered.length === open.length
+  // The last event he answers wakes the run in the write that closes it, so that a run is never paused by a split with none open.
+  const woken = wakes ? { activate: true, ibHoldEndsOn: orderDay(now) } : {}
+  for (const e of events) {
+    // A closed row of the day takes who closed it now; so does a removed split that he entered again, which is a recorded one.
+    const rewrite = e.closedAt !== null && (e.effectiveOn === day || (record !== undefined && e.found === 'removed' && near(e.effectiveOn, day)))
+    if (!rewrite && !answered.includes(e)) continue
+    await repos.splitEventRepo.close(run.id, e.effectiveOn, {
+      closedBy, at: now.at, ...(near(e.effectiveOn, day) ? figures : {}), ...(e === answered.at(-1) ? woken : {}),
+    })
+  }
+  if (record !== undefined && !events.some((e) => e.effectiveOn === day)) {
+    await repos.splitEventRepo.put({
+      runId: run.id, effectiveOn: day, found: 'recorded', numerator: record.numerator, denominator: record.denominator, seen: null,
+      was: run.status === 'paused' ? 'paused' : 'active', openedAt: now.at, toldAt: null, askedAt: null, voidedIds: [], ordersWait: false,
+      hadFills: false, closedAt: now.at, closedBy,
+    })
+  }
+  return wakes
 }
 
 /**
- * Stores a split, manual, no-split or cash correction. Before anything is written, a "no split" with no hold is refused (`ib-no-split-hold`),
- * a "no split" naming a day with a recorded split is refused unless the hold covers that day (`ib-none-not-hold`), and a manual answer that no
- * recorded split, no covering hold and no expected split of the day answers is refused (`ib-manual-not-split`). A "no split" on the day of an
- * older cycle's recorded split stores no row, only releases the hold it covers, and answers null.
+ * The owner's answer dated `day` (a correction, or a split he entered) closes the run's open split events of `day`, of near it and of before it
+ * as `answered`. With none left open, a run the split paused is active again and its holds end on the order day: true. A run with no row of a
+ * recorded split of `day` gets a closed one, so that a later removal of the split is found. Call inside the run lock, with the run as read in it.
  */
-export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number | null> {
+export function closeAnsweredEvent(repos: IbAnswerRepos, run: IbRunRow, day: ISODate, now: NyNow): Promise<boolean> {
+  return closeEvents(repos, run, day, now, 'answered')
+}
+
+/**
+ * Whether an answer of `kind` dated `day` answers the open split: a "no split" names a day near it, and for a recorded split exactly its day (the
+ * run counts a record that is not denied on its own day); books typed by hand are from its day or later; a split answer names a record near it.
+ */
+function coversEvent(kind: IbCorrectionRow['kind'], day: ISODate, e: Pick<SplitEventRow, 'effectiveOn' | 'found'>): boolean {
+  if (kind === 'none') return e.found === 'recorded' ? day === e.effectiveOn : near(day, e.effectiveOn)
+  return day >= e.effectiveOn || (kind === 'split' && near(day, e.effectiveOn))
+}
+
+/**
+ * Stores a split, manual, no-split or cash correction. Before anything is written, a "no split" with no open split event is refused
+ * (`ib-no-split-hold`), a "no split" naming a day that no open event covers (`coversEvent`) is refused (`ib-none-not-hold`), and a manual answer
+ * that no recorded split, no covered event and no expected split of the day answers is refused (`ib-manual-not-split`). A "no split" with no
+ * date takes the oldest open event's day. An answer closes the events it answers (`closeAnsweredEvent`), which may wake the run. A "no split"
+ * on the day of an older cycle's recorded split stores no row, only closes the event as resumed, and answers null.
+ */
+export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbAnswerDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number | null> {
   return withRunLock(run.id, async () => {
     const { run: current, parts, target, waiting, ended } = await beginWrite(run, deps)
     const parsed = parseIbCorrection(body, deps.now.today)
     if (parsed.kind === 'cash') refuseClosed(current)
-    const held = current.holdReason !== null
+    const events = (await deps.repos.splitEventRepo.listForRun(run.id)).filter((e) => e.closedAt === null)
+    const held = events.length > 0
     if (parsed.kind !== 'cash' && parsed.effectiveOn === null && !held) throw new DomainError('ib-no-split-hold')
-    const effectiveOn = parsed.kind === 'cash' ? cashDate(parts, waiting) : (parsed.effectiveOn ?? falseAlarmDate(parts, deps.now.today))
+    const effectiveOn = parsed.kind === 'cash' ? cashDate(parts, waiting) : (parsed.effectiveOn ?? events[0]!.effectiveOn)
     // A closed run takes no answer dated after its close date, whatever the kind (a "no split" marker included).
     refuseAfterClose(current, effectiveOn)
     // The recorded split a split, manual or no-split correction of this date answers; a cash correction answers none.
@@ -134,15 +167,14 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, 
     refuseEndMorning(parts, parsed.kind, effectiveOn)
     if (parsed.kind === 'split' && split === undefined) throw new DomainError('ib-no-recorded-split')
     if (split !== undefined && split.answer !== null) throw new DomainError('ib-split-answered')
-    // The hold a held run's answer must cover to release it; null for a run that is not held (or whose hold row cannot be found).
-    const hold = held ? openSplitHold(parts.holds) : null
-    const uncovered = hold !== null && !coversHold(hold, effectiveOn)
+    const uncovered = held && !events.some((e) => coversEvent(parsed.kind, effectiveOn, e))
     // Decision 9: a "no split" on the day of a recorded split of an older cycle (`splitStates` does not list it) would be a marker that denies that
     // split for good and cannot be taken back; the recorded split already stops the split check for that pair of days, so no row is stored. The
-    // answer only releases the hold it covers; one that releases nothing is refused. No lock applies: no row is written, so no cycle is touched.
+    // answer only closes the event it covers; one that covers none is refused. No lock applies: no row is written, so no cycle is touched.
     if (parsed.kind === 'none' && split === undefined && parts.priceSplits.some((s) => s.effectiveOn === effectiveOn)) {
       if (!held || uncovered) throw new DomainError('ib-none-not-hold')
-      await releaseSplitHold(current, deps, effectiveOn)
+      // `resumed`, as no correction is stored that would keep an `answered` one closed.
+      await closeEvents(deps.repos, current, effectiveOn, deps.now, 'resumed')
       await endWrite(current, deps, target)
       return null
     }
@@ -161,7 +193,7 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, 
       closing = guardCycleEnd(run, then, cycle, horizonOf(target, [effectiveOn]), null, accept)
     }
     const id = await deps.repos.ibCorrectionRepo.insert(entry, closing)
-    if (entry.kind !== 'cash') await releaseSplitHold(current, deps, effectiveOn)
+    if (entry.kind !== 'cash') await closeAnsweredEvent(deps.repos, current, effectiveOn, deps.now)
     await endWrite(current, deps, target)
     return id
   })

@@ -3,6 +3,7 @@ import type { IbSettings } from '@st/strategies/infinite-buying'
 import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
 import { RUN_TRANSITIONS } from '../run-transitions'
 import { withRunLock } from '../run-lock'
+import { openSplitDto, type OpenSplitRepos } from '../split-open'
 import { markCancelledLocked, type IbCancelLogged } from './cancel-day'
 import { asOfDay, refuseClosed } from './closed'
 import { closedForRun } from './closed-answer'
@@ -26,8 +27,10 @@ export { checkReverseFits, IbBadInput, parseIbCreate, parseIbSettings, parseIbSe
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow; clock?: () => number }
 /** What the order day's plan is read through (`readForPlan`): the run's reads and the recorder's pending splits (`priceSplitPendingRepo`). */
 export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
-/** What the run page and the runs list read: the plan's deps, the count of waiting screenshot rows and the run's "The market is open" mark. */
-export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & Pick<IbRepos, 'ibPendingRepo' | 'ibDayNoticeRepo'> }
+/** What the run page and the runs list read: the plan's deps, the count of waiting screenshot rows, the run's "The market is open" mark and the open split. */
+export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibPendingRepo' | 'ibDayNoticeRepo'> }
+
+const openSplitOf = (run: IbRunRow, deps: IbViewDeps) => openSplitDto(deps.repos, { ...run, strategy: 'ib' }, deps.now.today)
 
 /** Inside the run lock: the parts, the current cycle, the morning of the order day and whether that cycle is waiting to be settled. */
 export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
@@ -60,15 +63,15 @@ export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
 export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDetail> {
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
-    const [waitingCount, settle, { undelivered }, rows] = await Promise.all([
+    const [waitingCount, settle, { undelivered }, rows, splitHold] = await Promise.all([
       deps.repos.ibPendingRepo.countPending(run.id), deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
-      dayDelivery(deps.repos, run.id, read.target), deps.repos.ibDayPlanRepo.forDates(run.id, [read.target]),
+      dayDelivery(deps.repos, run.id, read.target), deps.repos.ibDayPlanRepo.forDates(run.id, [read.target]), openSplitOf(read.parts.run, deps),
     ])
     const { today } = deps.now
     // the order day is past today once today's close has passed: a press has nothing to start then
     const marketClosed = read.parts.run.status === 'active' && read.target === today && (await closedForRun(deps.repos, run.id, today))
       && !closeFixedOf(await dayStateOf(deps.repos, run.id, today))
-    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed })
+    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold })
   })
 }
 
@@ -76,14 +79,15 @@ export async function loadIbSummaries(deps: IbViewDeps): Promise<IbRunSummary[]>
   const runs = await deps.repos.ibRunRepo.list()
   return Promise.all(runs.map((run) => withRunLock(run.id, async () => {
     const [read, waitingCount] = await Promise.all([readLocked(run, deps), deps.repos.ibPendingRepo.countPending(run.id)])
-    return buildIbSummary({ ...read, waitingCount })
+    return { ...buildIbSummary({ ...read, waitingCount }), splitHold: await openSplitOf(read.parts.run, deps) }
   })))
 }
 
 /** `cancelled`: a pause that voided the orders sent today; the caller sends its message after the lock (`sendDayCancelled`). */
-export type IbStatusAnswer = 'ok' | 'invalid-transition' | 'split-hold' | { cancelled: IbCancelLogged }
+export type IbStatusAnswer = 'ok' | 'invalid-transition' | { cancelled: IbCancelLogged }
 
-export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps): Promise<IbStatusAnswer> {
+/** Pauses or closes a run. Resuming is `resumeRun`'s, the only way back to active. */
+export function setIbStatus(run: IbRunRow, status: Exclude<RunStatus, 'active'>, deps: IbReadDeps): Promise<IbStatusAnswer> {
   const { repos, now } = deps
   return withRunLock(run.id, async () => {
     const current = (await repos.ibRunRepo.get(run.id)) ?? run
@@ -96,10 +100,7 @@ export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps):
         return cancelled === null ? 'ok' : { cancelled }
       }
       await repos.ibHoldRepo.insert({ runId: current.id, fromDate: pauseFrom(now, day.close), toDate: null, reason: 'owner' })
-    } else {
-      if (status === 'active' && current.holdReason !== null) return 'split-hold'
-      await repos.ibHoldRepo.closeOpen(current.id, orderDay(now))
-    }
+    } else await repos.ibHoldRepo.closeOpen(current.id, orderDay(now))
     await repos.ibRunRepo.updateStatus(current.id, status, null, status === 'closed' ? now.today : undefined)
     return 'ok'
   })
