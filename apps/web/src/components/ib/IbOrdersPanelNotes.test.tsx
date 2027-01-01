@@ -31,6 +31,7 @@ afterAll(() => {
 
 const NOT_SENT = 'These orders were not sent.';
 const DIFFER = 'The books changed after these orders were sent. They stay as sent; changes apply from the next trading morning.';
+const STAY = 'The orders below were sent before this and stay as sent.';
 const NOT_COUNTED = "The close of 2026-12-07 is not stored yet, so that day's fills are not counted yet.";
 const BLOCKED: Partial<IbPlanDto> = { blocked: 'no-funds', kind: 'cycle-ended', orders: [], explain: [] };
 
@@ -64,23 +65,25 @@ describe('IbOrdersPanel notes', () => {
   const blockedUncounted = ibPlan({ ...BLOCKED, notCountedYet: '2026-12-07' });
   const fixed = ibFixed();
 
-  // The three notes: differ, not sent, not counted yet.
+  const pausedPlan = ibPlan({ ...BLOCKED, blocked: 'paused' });
+
+  // The four notes: differ, stay as sent, not sent, not counted yet.
   it.each([
-    ['not blocked, the sent orders are the same', { sent: 'same', fixed }, [null, null, null]],
-    ['not blocked, others were sent', { sent: 'differs', fixed }, [DIFFER, null, null]],
-    ['not blocked, none sent', { sent: 'none' }, [null, NOT_SENT, null]],
-    ['blocked after orders went out this morning', { sent: 'differs', fixed, plan: blocked }, [DIFFER, null, null]],
-    ['blocked, never sent', { sent: 'none', plan: blocked }, [null, null, null]],
-    ['blocked, sent the same', { sent: 'same', fixed, plan: blocked }, [null, null, null]],
-    ['a close not counted yet', { sent: 'same', fixed, plan: uncounted }, [null, null, NOT_COUNTED]],
-    ['others sent and a close not counted yet', { sent: 'differs', fixed, plan: uncounted }, [DIFFER, null, NOT_COUNTED]],
-    ['blocked after orders went out, a close not counted yet', { sent: 'differs', fixed, plan: blockedUncounted }, [DIFFER, null, NOT_COUNTED]],
+    ['not blocked, the sent orders are the same', { sent: 'same', fixed }, [null, null, null, null]],
+    ['not blocked, others were sent', { sent: 'differs', fixed }, [DIFFER, null, null, null]],
+    ['not blocked, none sent', { sent: 'none' }, [null, null, NOT_SENT, null]],
+    ['a finished cycle after orders went out this morning', { sent: 'differs', fixed, plan: blocked }, [null, STAY, null, null]],
+    ['blocked, never sent', { sent: 'none', plan: blocked }, [null, null, null, null]],
+    ['blocked for another reason, sent the same', { sent: 'same', fixed, plan: pausedPlan }, [null, null, null, null]],
+    ['a close not counted yet', { sent: 'same', fixed, plan: uncounted }, [null, null, null, NOT_COUNTED]],
+    ['others sent and a close not counted yet', { sent: 'differs', fixed, plan: uncounted }, [DIFFER, null, null, NOT_COUNTED]],
+    ['a finished cycle after orders went out, a close not counted yet', { sent: 'differs', fixed, plan: blockedUncounted }, [null, STAY, null, NOT_COUNTED]],
   ] as [string, Partial<IbRunDetailDto>, (string | null)[]][])('%s: says what holds and nothing else', async (_name, over, expected) => {
     await render(over);
-    expect([note('ibOrdersDiffer'), note('ibOrdersNotSent'), note('ibNotCountedYet')]).toEqual(expected);
-    const saysBlocked = over.plan?.blocked != null && over.fixed === undefined;
-    expect(byId('ibBlocked') !== null).toBe(saysBlocked);
-    expect(byId('ibOrderRow') !== null).toBe(!saysBlocked);
+    expect([note('ibOrdersDiffer'), note('ibOrdersStay'), note('ibOrdersNotSent'), note('ibNotCountedYet')]).toEqual(expected);
+    const isBlocked = over.plan?.blocked != null;
+    expect(byId('ibBlocked') !== null).toBe(isBlocked && (over.fixed === undefined || over.plan!.blocked === 'no-funds'));
+    expect(byId('ibOrderRow') !== null).toBe(!isBlocked || over.fixed !== undefined);
     expect(container.querySelector('button')?.textContent ?? null).toBe(over.fixed === undefined ? null : 'Resend to Telegram');
   });
 
@@ -111,6 +114,9 @@ describe('IbOrdersPanel notes', () => {
       ['ibOrdersUnreadable', 'ib.ordersUnreadable', { fixed: ibFixed({ parts: [ibPart('close', null)] }) }],
       ['ibCancelled', 'ib.cancelled.split', { fixed: ibFixed({ cancelled: { cause: 'split', splitOn: '2026-12-08' } }) }],
       ['ibCancelled', 'ib.cancelled.pause', { fixed: ibFixed({ cancelled: { cause: 'pause' } }) }],
+      ['ibCancelledNone', 'ib.cancelled.none', { fixed: ibFixed({ parts: [ibPart('close', [])], cancelled: { cause: 'pause' } }) }],
+      ['ibOrdersStay', 'ib.ordersStay', { fixed, plan: blocked }],
+      ['ibBlocked', 'ib.blocked.noFundsSent', { fixed, plan: blocked }],
     ] as const) {
       await render(over);
       expect(note(id), key).toBe(lookup('ko', key));

@@ -4,8 +4,9 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { IB_DETAIL, ibPlan } from '../testing/ib';
+import { IB_DETAIL, IB_ORDERS, ibPlan } from '../testing/ib';
 import { IB_DAY_FILLED } from '../testing/ibAssumed';
+import { ibFixed, ibPart } from '../testing/ibOrdersPanel';
 import { vrDialogHelpers } from '../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -65,6 +66,30 @@ describe('IbRunPage notes around an assumed day', () => {
     expect(byId('ibFillSettleWarning')!.textContent).toBe(
       'Booking this settles 2026-12-07: its 1 assumed fill stops counting. To keep it, use Edit and book on the Pending tab.',
     );
+  });
+
+  it('hands the add dialog the orders sent for the order day, not the ones the plan has now', async () => {
+    const sent = IB_ORDERS.map((o) => (o.kind === 'quarter' ? { ...o, shares: 3 } : o));
+    const parts = [ibPart('limit', sent.filter((o) => o.type === 'limit')), ibPart('close', sent.filter((o) => o.type !== 'limit'))];
+    const typeSell = async (shares: string) => {
+      await render();
+      await h.clickId('ibAddFill');
+      await h.choose('ibFillSideSelect', 'sell');
+      await h.type('ibFillSharesInput', shares);
+      await h.choose('ibFillKindSelect', 'take-profit');
+    };
+    const warned = () => document.querySelector('[data-testid="ibFillSettleWarning"]')?.textContent ?? null;
+    for (const cancelled of [null, { cause: 'pause' as const }]) {
+      detail = { ...IB_DETAIL, fillDate: '2026-12-08', fixed: ibFixed({ parts, cancelled }) };
+      await typeSell('3');
+      expect(warned()).toContain('On 2026-12-08 the');
+      expect(warned()).toContain('was sent for the same 3 shares');
+      await act(async () => root.render(null));
+    }
+    // Nothing fixed: the plan's orders, whose quarter sell is of 2 shares.
+    detail = { ...IB_DETAIL, fillDate: '2026-12-08' };
+    await typeSell('2');
+    expect(warned()).toContain('was sent for the same 2 shares');
   });
 
   it('hands the assumed days of the plan to the add dialog: a take-profit typed against a filled quarter sell warns', async () => {

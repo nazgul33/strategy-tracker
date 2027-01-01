@@ -1,5 +1,5 @@
 // "Orders for <date>": the orders sent once the day is fixed, else the plan's (or why there are none), their warnings and explanation, and the
-// buttons: Resend for a fixed day, "The market is open" while the outside calendar holds the orders back.
+// buttons: Resend for a fixed day of an active run, "The market is open" while the outside calendar holds the orders back.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -45,6 +45,14 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
   // Once a part is fixed the panel is about what was sent, whether or not the plan is blocked now. A cancelled day has no orders.
   const sentDay = cancelled === null && fixed !== null && fixed.parts.length > 0 ? fixed : null;
   const listed = cancelled !== null ? null : sentDay !== null ? fixedOrders(detail) : plan.blocked === null ? plan.orders : null;
+  // The two blocks the owner has to act on are still said above the sent orders.
+  const finished = sentDay !== null && (plan.blocked === 'unsettled' || plan.blocked === 'no-funds') ? plan.blocked : null;
+  // The warnings and the explanation are the current plan's: under sent orders that differ they would describe other orders.
+  const otherPlan = sentDay !== null && detail.sent === 'differs';
+  // The server sends a day's orders again for an active run only, and only orders it can read.
+  const resendable = sentDay !== null && run.status === 'active' && listed !== null;
+  // A day fixed with no orders has nothing at the broker to cancel.
+  const noneSent = fixedOrders(detail)?.length === 0;
   const early = earlyOnPlanDay(plan);
   const notCountedYet = notCountedYetText(t, plan);
   // The mark stands under the take-profit row when that is the order whose price was reached; any other list names the order in a line of its own.
@@ -85,8 +93,8 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
   let ordersArea: ReactNode;
   if (cancelled !== null) {
     ordersArea = (
-      <p data-testid="ibCancelled" role="status" className="text-sm text-warning">
-        {t(`ib.cancelled.${cancelled.cause}`)}
+      <p data-testid={noneSent ? 'ibCancelledNone' : 'ibCancelled'} role="status" className="text-sm text-warning">
+        {t(noneSent ? 'ib.cancelled.none' : `ib.cancelled.${cancelled.cause}`)}
       </p>
     );
   } else if (sentDay === null && plan.blocked !== null) {
@@ -133,18 +141,25 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
           {notCountedYet}
         </p>
       )}
+      {finished !== null && (
+        <>
+          <p data-testid="ibBlocked" className="text-sm">
+            {finished === 'no-funds' ? t('ib.blocked.noFundsSent') : blockedText(t, finished, plan.waitingClose)}
+          </p>
+          {listed !== null && listed.length > 0 && warningLine('ibOrdersStay', t('ib.ordersStay'))}
+        </>
+      )}
       {ordersArea}
       {apart !== null && (
         <p data-testid="ibEarlyNote" className="text-sm text-muted-foreground">
           {apart}
         </p>
       )}
-      {listed !== null && detail.sent === 'differs' && warningLine('ibOrdersDiffer', t('ib.ordersDiffer'))}
-      {/* The server sends a day's orders again for an active run only. */}
-      {sentDay !== null && run.status === 'active' && detail.undelivered && warningLine('ibOrdersUndelivered', t('ib.ordersUndelivered'))}
+      {finished === null && listed !== null && detail.sent === 'differs' && warningLine('ibOrdersDiffer', t('ib.ordersDiffer'))}
+      {resendable && detail.undelivered && warningLine('ibOrdersUndelivered', t('ib.ordersUndelivered'))}
       {sentDay === null && listed !== null && detail.sent === 'none' && warningLine('ibOrdersNotSent', t('ib.ordersNotSent'))}
-      {sentDay !== null && run.status === 'closed' && warningLine('ibClosedOrdersOut', t('ib.closedOrdersOut', { date: isoDate(sentDay.date) }))}
-      {plan.blocked === null && plan.warnings.length > 0 && (
+      {sentDay !== null && run.status === 'closed' && !noneSent && warningLine('ibClosedOrdersOut', t('ib.closedOrdersOut', { date: isoDate(sentDay.date) }))}
+      {!otherPlan && plan.blocked === null && plan.warnings.length > 0 && (
         <ul data-testid="ibWarnings" className="list-disc space-y-1 pl-5 text-sm text-warning">
           {plan.warnings.map((w) => (
             <li key={w}>{warningText(t, w)}</li>
@@ -152,7 +167,7 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
         </ul>
       )}
       {/* A blocked plan keeps the assumed-day steps of its explanation. */}
-      {(plan.blocked === null || plan.explain.length > 0) && (
+      {!otherPlan && (plan.blocked === null || plan.explain.length > 0) && (
         <section>
           <h3 data-testid="ibExplainTitle" className="mb-2 text-sm font-semibold">
             {t('ib.explainTitle')}
@@ -160,7 +175,7 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
           <IbExplain steps={plan.explain} />
         </section>
       )}
-      {sentDay !== null && (
+      {resendable && (
         <div className="flex flex-wrap items-center gap-2">
           <Button busy={busy} disabled={busy} onClick={() => void resend()}>
             {t('ib.resend')}

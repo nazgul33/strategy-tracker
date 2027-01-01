@@ -24,6 +24,7 @@ import { IbSplitMergeBanner } from '../components/ib/IbSplitMergeBanner';
 import { IbSplitMismatchLine } from '../components/ib/IbSplitMismatchLine';
 import { IbStatusConfirmModal } from '../components/ib/IbStatusConfirmModal';
 import { IbSummary } from '../components/ib/IbSummary';
+import { fixedOrders } from '../components/ib/ibText';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { useAsync, useMounted } from '../components/hooks';
@@ -145,7 +146,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     early: data.plan.early,
     assumedDays: data.plan.assumedDays,
     orderDays: [
-      { date: data.plan.date, orders: data.plan.orders },
+      // What was sent for the order day, also when cancelled since; the plan's while nothing readable is fixed.
+      { date: data.plan.date, orders: fixedOrders(data) ?? data.plan.orders },
       ...(data.plan.closePendingDay ? [{ date: data.plan.closePendingDay.date, orders: data.plan.closePendingDay.book ?? data.plan.closePendingDay.rows }] : []),
     ],
     settledByFills: data.settledByFills,

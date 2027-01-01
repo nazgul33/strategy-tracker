@@ -88,16 +88,60 @@ describe('IbOrdersPanel with the day fixed', () => {
     expect(buttons()).toEqual(['Resend to Telegram']);
   });
 
+  /** The test ids of the reason, the "stay" line and the table, in the order they stand on the panel. */
+  const order = () =>
+    [...container.querySelectorAll('[data-testid="ibBlocked"], [data-testid="ibOrdersStay"], table')].map((e) => e.getAttribute('data-testid') ?? 'table');
+  const STAY = 'The orders below were sent before this and stay as sent.';
+  const NO_FUNDS = 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no further orders are placed. Close this run and start a new one.';
+
   it('a day whose cycle looks finished still shows the sent orders', async () => {
-    // The split blocks answer `differs` only for a plan of another cycle.
-    for (const blocked of ['unsettled', 'no-funds', 'split-books'] as const) {
-      await render({ fixed: OTHERS, sent: 'differs', plan: blockedPlan(blocked) });
-      expect(rows(), blocked).toEqual(SENT_ROWS);
-      expect(byId('ibBlocked'), blocked).toBeNull();
-      expect(byId('ibNoOrders'), blocked).toBeNull();
-      expect(text('ibOrdersDiffer'), blocked).toBe(DIFFER);
-      expect(buttons(), blocked).toEqual(['Resend to Telegram']);
+    const waiting = 'The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.';
+    for (const [waitingClose, reason] of [[null, waiting], ['2026-12-07', 'The cycle looks finished, but the close of 2026-12-07 is not stored yet.']] as const) {
+      await render({ fixed: OTHERS, sent: 'differs', plan: { ...blockedPlan('unsettled'), waitingClose } });
+      expect(text('ibBlocked')).toContain(reason);
+      expect(text('ibOrdersStay')).toBe(STAY);
+      expect(order()).toEqual(['ibBlocked', 'ibOrdersStay', 'table']);
+      expect(rows()).toEqual(SENT_ROWS);
+      expect(byId('ibOrdersDiffer')).toBeNull();
+      expect(buttons()).toEqual(['Resend to Telegram']);
     }
+  });
+
+  it('a day with too little left for a next cycle says to close the run above the sent orders', async () => {
+    await render({ fixed: OTHERS, sent: 'differs', plan: blockedPlan('no-funds') });
+    expect(text('ibBlocked')).toBe(NO_FUNDS);
+    expect(text('ibOrdersStay')).toBe(STAY);
+    expect(order()).toEqual(['ibBlocked', 'ibOrdersStay', 'table']);
+    expect(byId('ibOrdersDiffer')).toBeNull();
+  });
+
+  it('the two reasons stand with no "orders below" line when no orders are listed', async () => {
+    for (const parts of [[ibPart('close', null)], [ibPart('limit', []), ibPart('close', [])]]) {
+      await render({ fixed: ibFixed({ parts }), sent: 'differs', plan: blockedPlan('no-funds') });
+      expect(text('ibBlocked')).toBe(NO_FUNDS);
+      expect(byId('ibOrdersStay')).toBeNull();
+      expect(byId('ibOrdersDiffer')).toBeNull();
+    }
+  });
+
+  it('any other block says nothing about itself on a fixed day', async () => {
+    // The split blocks answer `differs` only for a plan of another cycle.
+    await render({ fixed: OTHERS, sent: 'differs', plan: blockedPlan('split-books') });
+    expect(rows()).toEqual(SENT_ROWS);
+    expect(['ibBlocked', 'ibOrdersStay', 'ibNoOrders'].map(text)).toEqual([null, null, null]);
+    expect(text('ibOrdersDiffer')).toBe(DIFFER);
+    expect(buttons()).toEqual(['Resend to Telegram']);
+  });
+
+  it('sent orders that differ stand without the current plan\'s warnings and explanation', async () => {
+    const plan = ibPlan({ warnings: ['no-cash'] });
+    await render({ fixed: OTHERS, sent: 'differs', plan });
+    expect(rows()).toEqual(SENT_ROWS);
+    expect(['ibWarnings', 'ibExplainTitle', 'ibExplain'].map(text)).toEqual([null, null, null]);
+    await render({ fixed: OTHERS, sent: 'same', plan });
+    expect(text('ibWarnings')).toBe('There is not enough cash for one share, so no buy orders are placed today.');
+    expect(text('ibExplainTitle')).toBe('How these were computed');
+    expect(byId('ibExplain')).not.toBeNull();
   });
 
   it('a cancelled day shows its cause, no table and no Resend', async () => {
@@ -156,14 +200,15 @@ describe('IbOrdersPanel with the day fixed', () => {
 
   it('a day with one unreadable part says so', async () => {
     const fixed = ibFixed({ parts: [ibPart('limit', [SENT[1]!]), ibPart('close', null)], differs: ['close'] });
-    await render({ fixed, sent: 'differs' });
+    await render({ fixed, sent: 'differs', undelivered: true });
     expect(text('ibOrdersUnreadable')).toBe('The stored orders of this day cannot be read.');
+    expect(byId('ibOrdersUndelivered')).toBeNull();
     // The server counts such a part as differing; the books need not have changed.
     expect(byId('ibOrdersDiffer')).toBeNull();
     expect(container.querySelector('table')).toBeNull();
     expect(byId('ibNoOrders')).toBeNull();
     expect(byId('ibBlocked')).toBeNull();
-    expect(buttons()).toEqual(['Resend to Telegram']);
+    expect(buttons()).toEqual([]);
   });
 
   it('with nothing fixed the orders are the plan\'s, said not sent, with no button', async () => {
@@ -177,7 +222,7 @@ describe('IbOrdersPanel with the day fixed', () => {
   it('sent orders that still match have no line about them', async () => {
     await render({ fixed: ibFixed(), sent: 'same' });
     expect(rows().map((r) => r[3])).toEqual(['$71.80', '$60.86', '$55.55', '$50.00', '$45.45', '$71.81', '$73.04']);
-    expect([byId('ibOrdersDiffer'), byId('ibOrdersNotSent'), byId('ibOrdersUndelivered'), byId('ibClosedOrdersOut')]).toEqual([null, null, null, null]);
+    expect(['ibOrdersDiffer', 'ibOrdersNotSent', 'ibOrdersUndelivered', 'ibClosedOrdersOut'].map(text)).toEqual([null, null, null, null]);
     expect(buttons()).toEqual(['Resend to Telegram']);
   });
 
@@ -194,12 +239,13 @@ describe('IbOrdersPanel with the day fixed', () => {
     }
   });
 
-  it('a paused run with its orders out and no cancel mark lists them', async () => {
-    await render({ run: { ...IB_RUN, status: 'paused' }, fixed: ibFixed({ parts: OTHERS.parts }), plan: blockedPlan('paused') });
+  it('a paused run with its orders out and no cancel mark lists them, with no Resend', async () => {
+    await render({ run: { ...IB_RUN, status: 'paused' }, fixed: ibFixed({ parts: OTHERS.parts }), undelivered: true, plan: blockedPlan('paused') });
+    expect(byId('ibOrdersUndelivered')).toBeNull();
     expect(rows()).toEqual(SENT_ROWS);
     expect(byId('ibBlocked')).toBeNull();
     expect(byId('ibClosedOrdersOut')).toBeNull();
-    expect(buttons()).toEqual(['Resend to Telegram']);
+    expect(buttons()).toEqual([]);
   });
 
   it('a run closed with its orders out says to cancel them', async () => {
@@ -207,7 +253,18 @@ describe('IbOrdersPanel with the day fixed', () => {
     expect(text('ibClosedOrdersOut')).toBe('This run was closed after the orders of 2026-12-08 went out: cancel them at your broker if they still stand.');
     expect(rows()).toHaveLength(7);
     expect(byId('ibBlocked')).toBeNull();
+    expect(buttons()).toEqual([]);
     await render({ run: { ...IB_RUN, status: 'closed' }, fixed: ibFixed({ cancelled: { cause: 'pause' } }), sent: 'none', plan: blockedPlan('paused') });
+    expect(byId('ibClosedOrdersOut')).toBeNull();
+  });
+
+  it('a day fixed with no orders has nothing to cancel at the broker', async () => {
+    const parts = [ibPart('limit', []), ibPart('close', [])];
+    await render({ fixed: ibFixed({ parts, cancelled: { cause: 'pause' } }), sent: 'none', plan: blockedPlan('cancelled') });
+    expect(text('ibCancelledNone')).toBe('No orders went out for this day, and none are sent for it any more.');
+    expect(byId('ibCancelled')).toBeNull();
+    await render({ run: { ...IB_RUN, status: 'closed' }, fixed: ibFixed({ parts }), plan: blockedPlan('paused') });
+    expect(text('ibNoOrders')).toBe('No orders for this day.');
     expect(byId('ibClosedOrdersOut')).toBeNull();
   });
 

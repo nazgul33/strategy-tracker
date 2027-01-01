@@ -3,6 +3,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbExpectedSplitDto } from '../../api.ib.types';
+import { lookup } from '../../i18n/catalog';
+import { ratioWords } from '../../splitratio';
 import { byId, inputByTestId, setInputValue } from '../../testing/dom';
 import { flush } from '../../testing/flush';
 import { holdNext } from '../../testing/holdFetch';
@@ -31,7 +33,7 @@ afterAll(() => {
 
 const EXPECTED: IbExpectedSplitDto = { entryId: 7, effectiveOn: '2026-12-07', numerator: 2, denominator: 1, ratioText: '2 : 1' };
 const TEXT =
-  'The split calendar lists 2-for-1 for 2026-12-07 and the price provider has not reported it. No orders are sent until this is answered. They go out by themselves once the provider reports the split, and at once when you dismiss the entry, enter the split or fix shares and price (until the close).';
+  'The split calendar lists 2-for-1 for 2026-12-07 and the price provider has not reported it. No new orders are sent until this is answered. If today\'s orders have not gone out yet, they go out by themselves once the provider reports the split, and at once when you dismiss the entry, enter the split or fix shares and price (until the close).';
 
 describe('IbExpectedSplitBanner', () => {
   let container: HTMLDivElement;
@@ -99,9 +101,8 @@ describe('IbExpectedSplitBanner', () => {
 
   it('is worded in Korean', async () => {
     await mount(EXPECTED, 'ko');
-    expect(byId('ibExpectedSplitText')!.textContent).toBe(
-      '분할 일정에 2026-12-07자 2대 1 분할 항목이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 답하기 전까지 주문을 보내지 않습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나가고, 이 항목을 무시하거나 분할을 입력하거나 수량과 가격을 수정하면 바로 나갑니다(장 마감 전까지).',
-    );
+    const ko = (key: string, params?: Record<string, string | number>) => lookup('ko', key, params);
+    expect(byId('ibExpectedSplitText')!.textContent).toBe(ko('ib.expected.text', { ratio: ratioWords(ko, EXPECTED), date: '2026-12-07' }));
     expect([...byId('ibExpectedSplitBanner')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       '분할 입력', '수량과 가격 수정', '일정이 잘못됨: 무시',
     ]);
