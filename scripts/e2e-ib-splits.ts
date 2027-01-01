@@ -192,6 +192,11 @@ export async function checkSplitByHand(k: IbKit, cycle2: IbCycleParams): Promise
     `POST /corrections { kind: manual } for that day -> 201: ${fixed.books.shares} sh at $3.60 as the broker shows them, the closes still read divided`)
   k.ledger.secondCorrections.push({ id: 2, kind: 'manual', effectiveOn: E, shares: split.shares + 1, avgPrice: usd('3.60') })
   c.ok(k.httpSent.length === webBefore + 1 && k.texts().length === textsBefore && (await partsText(k, D(12))) === parts12, 'the two answers after it send nothing for the cancelled day')
+  const later = await pass(k, D(12), '10:30')
+  const resend = await k.send('POST', `${runs}/resend`, {})
+  c.ok(later.counts.sent === 0 && later.counts.failed === 0 && later.msgs.length === 0 && (await partsText(k, D(12))) === parts12 && (await k.log()).filter((e) => e.tradeDate === D(12)).map((e) => e.kind).join() === 'cancelled,morning'
+    && resend.status === 409 && (await jsonOf(resend)).error === 'ib-nothing-to-send' && k.httpSent.length === webBefore + 1 && k.texts().length === textsBefore,
+  'a pass later that day fixes and sends nothing and writes no row, and "Resend" answers 409 ib-nothing-to-send')
 }
 
 /** Day 14: the close halved and no split is recorded for it. Two holds, one answered by a split entered by hand, one by "no split". */

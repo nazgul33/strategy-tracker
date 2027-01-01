@@ -1,7 +1,7 @@
 /**
  * Infinite Buying step of the operator e2e: one run on a ticker of its own (IBTQ: 20 splits, pool 2000.00, compounding off, cost 0)
  * through the real HTTP app, the real 04:30 job and the scratch database, over the trading days from Monday 2026-12-07.
- *   create -> first buy at the pre-market price -> first half -> second half -> reverse day 1 and 2 -> back to normal on the last close
+ *   create -> first buy at the pre-market price -> first half -> second half -> reverse day 1 and 2 -> back to normal (no price at first)
  *   -> a fill typed late changes the plan and a log check says so -> a split the provider reports, assumed and answered -> everything sold,
  *   cycle 2 -> the dashboard, an oversell refused -> a split entered by hand, a split hold -> paused, closed.
  * The step owns the clock: it sets `now` and `today` on the HTTP deps (and wraps `send`) and restores all three when it ends.

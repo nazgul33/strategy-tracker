@@ -109,10 +109,10 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const books2 = () => booksOn(cycle2, k.ledger.second, k.ledger.secondCorrections)
   await ordinaryMorning(k, D(13), 2)
   await checkOrders(k, D(13), k.texts().at(-1)!, linesOn(books2(), true))
-  await checkVoidDay(k, D(12), books2().b)
+  await checkVoidDay(k, D(12), books2().b, 'above-range')
   await k.settle(D(13))
   k.clock(D(13), '17:10')
-  await checkVoidDay(k, D(12), books2().b)
+  await checkVoidDay(k, D(12), books2().b, 'above-range')
   await checkSplitHolds(k, cycle2)
 
   // ---- 13. paused after the orders went out, resumed the same day ------------------------
@@ -131,7 +131,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   c.ok(resume.status === 200 && same14.counts.sent === 0 && same14.counts.failed === 0 && same14.msgs.length === 0 && resend14.status === 409 && (await jsonOf(resend14)).error === 'ib-nothing-to-send'
     && k.httpSent.length === webPause + 1 && (await partsText(k, D(14))) === parts14, 'resumed the same day: a pass sends nothing for it and "Resend" answers 409 ib-nothing-to-send')
 
-  // The next trading morning plans as usual, without the void orders. Day 14's close would have filled them.
+  // The next trading morning plans as usual, without the void orders. Day 14's close would have filled its buys.
   k.CLOSE[D(14)] = '1.80'
   k.PRE[D(15)] = '1.82'
   await ordinaryMorning(k, D(15), 2)
@@ -143,7 +143,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
     orderLine({ side: 'sell', type: 'loc', kind: 'quarter', price: star.toString(), shares: 6, remarks: ['above-range'] }),
     orderLine({ side: 'sell', type: 'limit', kind: 'take-profit', price: usd('4.14').toString(), shares: 20, remarks: ['above-range'] }),
   ])
-  await checkVoidDay(k, D(14), books2().b)
+  await checkVoidDay(k, D(14), books2().b, 'above-range')
 
   // ---- 14. pause after the close (nothing to cancel), close --------------------------------
   k.clock(D(15), '17:00')

@@ -3,14 +3,15 @@
  * the provider answers a higher close for day 13 (above the first buy's price, so that it no longer fills): the 05:00 pass's split step stores
  * it and the late-bound daily hook (e2e-ctx.ts, `e2eDaily`) sends one plain notice, no orders: those fixed at 04:30 stay. The 06:00 pass's same
  * figures send nothing. Then "Edit and book" settles day 13 as the owner's broker shows it, a second correction of the close sends nothing (a day
- * the owner booked never moves), and day 15's morning sends orders on the books.
+ * the owner booked never moves), and day 15's morning sends orders on the books. Day 15 is then paused after those orders and resumed: its close
+ * and high would have filled both stored parts, and neither reaches the books.
  */
 import { t } from '../packages/telegram/src/i18n'
 import { makeDailyChangedHook } from '../apps/server/src/wire/ib-after-closes'
 import type { IbCycleParams } from '../packages/strategies/src/infinite-buying'
 import { e2eDaily, jsonOf, spiedHook } from './e2e-ctx'
 import { A, AQ, CLOSES, HIGHS, cycleA, evening, fill, filledKinds, logOf, morning, orderLine, px, rowOf, sentOf, usd, type Ledger } from './e2e-ib-assumed-kit'
-import { booksChanged, checkOrders, partsText } from './e2e-ib-day-kit'
+import { booksChanged, cancelText, checkOrders, checkVoidDay, markOf, partsText } from './e2e-ib-day-kit'
 import { booksOn, type IbKit } from './e2e-ib-kit'
 
 export async function checkCorrectedClose(k: IbKit, _ledger: Ledger): Promise<void> {
@@ -108,11 +109,38 @@ export async function checkCorrectedClose(k: IbKit, _ledger: Ledger): Promise<vo
     // The main row's half of the day's budget buys no whole share, so the engine forces one.
     const books15 = booksOn(params3, [fill('buy', main13.shares, '47.20', prior)], [])
     c.ok(books15.b.shares === 1 && books15.b.avg === usd('47.20') && books15.star === usd('53.95'), `day 15 is planned on ${books15.b.shares} sh at ${px(books15.b.avg)}, star price ${px(books15.star)}`)
-    await checkOrders(k, A(15), next.msgs[0]!, [
+    const lines = [
       orderLine({ side: 'buy', type: 'loc', kind: 'main', price: (books15.star - 100n).toString(), shares: 1, remarks: ['forced-minimum'] }),
       orderLine({ side: 'buy', type: 'loc', kind: 'average', price: usd('47.20').toString(), shares: 1, remarks: [] }),
       orderLine({ side: 'sell', type: 'limit', kind: 'take-profit', price: usd('54.28').toString(), shares: 1, remarks: [] }),
-    ])
+    ]
+    await checkOrders(k, A(15), next.msgs[0]!, lines)
+
+    // ---- day 15: paused after its orders went out, resumed; the void orders of both parts never reach the books --------------------------------
+    k.clock(A(15), '10:00')
+    const [parts15, sent15] = [await partsText(k, A(15)), await sentOf(k, A(15))]
+    const [textsPause, webPause] = [k.texts().length, k.httpSent.length]
+    const pause = await k.send('PATCH', `/ib/runs/${id}`, { status: 'paused' })
+    c.ok(pause.status === 200 && JSON.stringify(k.httpSent.slice(webPause)) === JSON.stringify([cancelText(k, A(15), sent15, { cause: 'pause' })]) && k.texts().length === textsPause
+      && JSON.stringify(await markOf(k, A(15))) === JSON.stringify({ tradeDate: A(15), by: { cause: 'pause' } }) && (await partsText(k, A(15))) === parts15,
+    'paused after the orders went out: one cancel message, the mark, the parts as sent')
+    c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'active' })).status === 200, 'and resumed -> 200')
+    // The close is under both buy rows and the high over the take-profit: had the day not been cancelled, both parts would fill.
+    CLOSES[A(15)] = '46.00'
+    HIGHS[A(15)] = '55.00'
+    k.PRE[A(16)] = '52.00'
+    const after = await morning(k, A(16))
+    await hook.idle()
+    c.ok(after.counts.sent === 1 && after.counts.failed === 0 && after.msgs.length === 1, `the 04:30 pass of day 16 sends one orders message: ${JSON.stringify(after.counts)}`)
+    await checkOrders(k, A(16), after.msgs[0]!, lines)
+    await checkVoidDay(k, A(15), books15.b, 'reached')
+    CLOSES[A(16)] = '52.00'
+    HIGHS[A(16)] = '52.40'
+    await evening(k, A(16))
+    await hook.idle()
+    await k.settle(A(16))
+    k.clock(A(16), '17:10')
+    await checkVoidDay(k, A(15), books15.b, 'reached')
   } finally {
     e2eDaily.hook = null
   }

@@ -1,6 +1,7 @@
 /**
  * The middle of the assumed-fills e2e (see e2e-ib-assumed.ts), days 2 to 7:
- *   4. day 2 is assumed with two fills and "Edit and book" changes one and leaves the other out
+ *   4. day 2 is assumed with two fills and "Edit and book" changes one and leaves the other out, after day 2b's orders went out
+ *   day 2b: those orders stay; they are judged as sent at its close, the day is settled as nothing filled and day 3's orders are on the books
  *   5. day 3's close fills nothing: the day is not pending, and "Filled as assumed" on day 5 marks it with the day after it
  *   6. a take-profit fill that sells every share, typed before the close of day 4, is refused (sale-before-close); typed after the close it settles
  *      nothing and is not counted twice

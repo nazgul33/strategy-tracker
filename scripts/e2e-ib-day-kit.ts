@@ -36,14 +36,20 @@ export async function checkOrders(k: IbKit, day: ISODate, message: string, lines
 
 /**
  * A cancelled day's void orders never reach the books: its stored close is one the void main row fills at, yet no fill of the day is assumed or
- * booked and the run page holds the shares and cash of the books without it.
+ * booked and the run page holds the shares and cash of the books without it. `takeProfit` says what the void limit part could do: `reached`, it
+ * was placed and the day's stored high is at or above its price, so only the cancel keeps it out; `above-range`, it was never placed.
  */
-export async function checkVoidDay(k: IbKit, day: ISODate, books: { shares: number; cashCents: number }): Promise<void> {
-  const main = (await sentOf(k, day)).find((o) => o.kind === 'main')
-  const close = (await k.stored()).get(day)
+export async function checkVoidDay(k: IbKit, day: ISODate, books: { shares: number; cashCents: number }, takeProfit: 'reached' | 'above-range'): Promise<void> {
+  const orders = await sentOf(k, day)
+  const main = orders.find((o) => o.kind === 'main')
+  const limit = orders.find((o) => o.kind === 'take-profit')!
+  const stored = (await k.repos.priceHistoryRepo.listForTicker(k.ticker)).find((r) => r.tradeDate === day)
+  const could = takeProfit === 'reached'
+    ? limit.type === 'limit' && !limit.remarks.includes('above-range') && (stored?.high ?? 0n) >= BigInt(limit.price!)
+    : limit.remarks.includes('above-range')
   const d = await k.detail()
   const fills = (await k.get(`/ib/runs/${k.state.id}/fills`)) as any[]
-  k.c.ok(main?.side === 'buy' && close !== undefined && close <= BigInt(main.price!) && d.books.shares === books.shares && d.books.cashCents === books.cashCents
+  k.c.ok(main?.side === 'buy' && stored !== undefined && stored.close <= BigInt(main.price!) && could && d.books.shares === books.shares && d.books.cashCents === books.cashCents
     && !d.plan.assumedDays.some((x: any) => x.date === day) && d.pendingCount === 0 && !fills.some((f) => f.filledOn === day),
-  `${day} was cancelled: its close would have filled the void main row, and nothing of it is assumed or booked: ${d.books.shares} sh, cash ${d.books.cashCents}c, as without the day`)
+  `${day} was cancelled: its close would have filled the void main row${takeProfit === 'reached' ? ' and its high the void take-profit' : ' (its take-profit was never placed)'}, and nothing of it is assumed or booked: ${d.books.shares} sh, cash ${d.books.cashCents}c, as without the day`)
 }
