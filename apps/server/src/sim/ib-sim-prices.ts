@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import { candleClose } from '../domain/ib/reference-price'
+import { candleClose } from '../domain/reference-price'
 import type { DayBar, SimBar } from '../domain/repo-types'
 import { etTime } from '../wire/deps'
 

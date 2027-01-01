@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import {
-  defaultIbSettings, formatT, reverseExitAbove, reverseStarPrice, splitBand, splitFraction, starPpm, starPrice,
+  defaultIbSettings, formatT, reverseExitAbove, reverseStarPrice, splitFraction, starPpm, starPrice,
 } from '@st/strategies/infinite-buying'
 
 describe('ib math', () => {
@@ -31,16 +31,6 @@ describe('ib math', () => {
   })
   test('reverse exit threshold is avg x (1 - c), exact', () => {
     expect(reverseExitAbove(100_000n, 150_000)).toEqual({ num: 85_000_000_000n, den: 1_000_000n })
-  })
-  test('split bands: +-15% of a whole ratio either way', () => {
-    expect(splitBand(100_000n, 50_000n)).toEqual({ ratioNum: 2, ratioDen: 1 })
-    expect(splitBand(100_000n, 57_500n)).toEqual({ ratioNum: 2, ratioDen: 1 })
-    expect(splitBand(100_000n, 57_600n)).toBeNull()
-    expect(splitBand(100_000n, 42_400n)).toBeNull()
-    expect(splitBand(100_000n, 400_000n)).toEqual({ ratioNum: 1, ratioDen: 4 })
-    expect(splitBand(100_000n, 170_000n)).toEqual({ ratioNum: 1, ratioDen: 2 })
-    expect(splitBand(100_000n, 169_900n)).toBeNull()
-    expect(splitBand(100_000n, 105_000n)).toBeNull()
   })
   test('splitFraction matches a fraction at ±1.9% and not at ±2.1%; a whole-band move or a price of 0 answers null', () => {
     for (const [n, d] of [[3, 2], [2, 3], [5, 4], [4, 5], [5, 2], [2, 5]] as const) {

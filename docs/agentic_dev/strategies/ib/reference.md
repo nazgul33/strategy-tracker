@@ -1,7 +1,7 @@
 # IB: The reference price of a day
 Scope: the day's reference price (`storeReference`), who stores it, what follows a store (the jump hold and the fraction notice) and a day with no price.
 Read with: [The 04:30 job](morning.md), [Telegram](telegram.md#the-reference-line), [Log](day-log.md), [Split holds](split-holds.md), [Expected splits](split-expected.md).
-Main code: `apps/server/src/domain/ib/reference-price.ts`, `apps/server/src/wire/ib-price-today.ts`
+Main code: `apps/server/src/domain/reference-price.ts`, `apps/server/src/wire/ib-price-today.ts`
 
 ## The reference price of a day: storeReference
 The day's reference may be any price of today, from the pre-market or the regular session. `storeReference(deps, ticker, day)` answers, in this order:
@@ -10,7 +10,7 @@ The day's reference may be any price of today, from the pre-market or the regula
 3. Only when the fetch gave no price: the close of the day's newest stored 30-minute candle that ended by `deps.at` (the real clock when absent), of the session `pre` or `regular`, close above 0 (`candlePriceOfToday`). A running candle, a `post` one and another day's are not it.
 
 The row keeps the `source`, `premarket` for a price of the pre-market and `regular` for one of the regular session, and the moment `priced_at` (`pricedAt`, epoch seconds): the provider's minute, or the candle's end; null on a row that has none. It is written by `ibRefPriceRepo.insertIfAbsent`, an `INSERT IGNORE` (the first writer wins), which answers `{ row, inserted }` with `inserted` from the affected rows; `storedNow` is true only for the call whose own insert wrote the row. With none of the three nothing is stored and the answer is null: yesterday's close is never stored as a day's reference ([no `last-close` row](#removed-or-legacy)).
-- Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`, `candlePriceOfToday`), `apps/server/src/db/repos-ib.ts` (`insertIfAbsent`), `packages/market-data/src/yahoo.ts` (`fetchPriceOfToday`)
+- Code: `apps/server/src/domain/reference-price.ts` (`storeReference`, `candlePriceOfToday`), `apps/server/src/db/repos-ib.ts` (`insertIfAbsent`), `packages/market-data/src/yahoo.ts` (`fetchPriceOfToday`)
 - Tests: `apps/server/test/ib-reference-candle.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 1)
 
@@ -20,7 +20,7 @@ A day with no stored reference has no orders: `planView` answers `blocked: 'no-p
 `blockedNow` (whether "now or next trading day" means anything for a run) counts `no-price` as not blocked: it plans with no price on purpose.
 
 `lastCloseStands` (given by the simulator, `simDay`, and the log check, `checkLog`, only) works a plan with no stored price out from the replay's last close (through the run's splits and answers, `ibCloseAt`): `ref.source` `provisional-close`, `provisional: true`. A last close of 0 or below is no close (`blocked: 'no-close'`), and the engine's `ibPlan` throws for a reference of 0 or below. A real run's plan has `provisional: false`; `ordersViewOf` throws for a plan on the last close.
-- Code: `apps/server/src/domain/ib/view-plan.ts` (`planView`, `lastCloseStands`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `packages/strategies/src/ib/replay.ts` (`ibCloseAt`), `packages/strategies/src/ib/orders.ts` (`ibPlan`), `apps/server/src/domain/ib/day-log.ts` (`ordersViewOf`), `apps/server/src/domain/ib/log-check.ts` (`checkLog`), `apps/server/src/sim/ib-sim-day.ts` (`simDay`)
+- Code: `apps/server/src/domain/ib/view-plan.ts` (`planView`, `lastCloseStands`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `packages/strategies/src/split-prices.ts` (`ibCloseAt`), `packages/strategies/src/ib/orders.ts` (`ibPlan`), `apps/server/src/domain/ib/day-log.ts` (`ordersViewOf`), `apps/server/src/domain/ib/log-check.ts` (`checkLog`), `apps/server/src/sim/ib-sim-day.ts` (`simDay`)
 - Tests: `apps/server/test/ib-day-no-price.test.ts`, `apps/server/test/ib-view.test.ts`, `apps/server/test/ib-price-today-pass.test.ts`, `apps/server/test/ib-day-reference-candle.test.ts`, `apps/server/test/ib-log-check-ref.test.ts`
 
 ## Who stores the reference, and readings that never store

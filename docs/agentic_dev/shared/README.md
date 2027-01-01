@@ -29,7 +29,7 @@ Scope: what every strategy uses.
 | [notices.md](notices.md) | `broadcastNotice`, the `notifications` table, the global feed route, the System notices panel | `apps/server/src/wire/broadcast.ts` |
 | [prices-and-closes.md](prices-and-closes.md) | `price_history`, the last-close fetch, the bar cache and `bar_coverage`, the price provider's limits | `apps/server/src/pipeline/close.ts` |
 | [close-jobs.md](close-jobs.md) | The close jobs' tickers, morning catch-up, evening close job, a close that never comes. | `apps/server/src/pipeline/close-catchup.ts` |
-| [splits.md](splits.md) | `price_splits`, the split recorder and its refresh, the split notice, the owner's rows in the repository | `apps/server/src/market/splits.ts` |
+| [splits.md](splits.md) | `price_splits`, the split recorder and its refresh, the split notice, the jump test, the owner's rows in the repository | `apps/server/src/market/splits.ts` |
 | [split-notice.md](split-notice.md) | A recorded split's notice: heads, run lines, near-owner and calendar lines. | `apps/server/src/wire/split-notice.ts` |
 | [split-pending.md](split-pending.md) | `price_split_pending` (a provider's split seen, not yet recorded) and its repository. | `apps/server/src/db/repos-price-splits.ts` |
 | [run-split-holds.md](run-split-holds.md) | A MR or VR run's split hold: `run_split_answers`, `run_split_asks`, `runSplitRepo`, the hold rule. | `apps/server/src/db/repos-run-splits.ts` |

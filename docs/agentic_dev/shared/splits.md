@@ -1,5 +1,5 @@
 # Shared: Recorded splits
-Scope: the `price_splits` table, how a split the provider reports is recorded with a refresh of the stored prices, what follows a record, and the owner's rows at the repository level.
+Scope: the `price_splits` table, how a split the provider reports is recorded with a refresh of the stored prices, what follows a record, the jump test, and the owner's rows at the repository level.
 Read with: [prices-and-closes.md](prices-and-closes.md), [split-notice.md](split-notice.md) (the split notice), [jobs.md](jobs.md).
 Main code: `apps/server/src/market/splits.ts` and `apps/server/src/db/repos-price-splits.ts`
 
@@ -38,6 +38,12 @@ The repository has no single-row write of a provider's split. The tests' `record
 - Code: `apps/server/src/market/splits.ts` (`RecordedContext`, `SplitRecorderDeps`), `apps/server/src/market/split-group.ts` (`announced`, `addSummary`, `recentFromDay`, `RECENT_TRADING_DAYS`), `apps/server/src/wire/split-cycles.ts` (`cycleStartsOf`), `apps/server/src/domain/ib/split-cycles-rule.ts` (`cycleAssumes`), `apps/server/src/main.ts` (`main`), `apps/server/src/wire/ib-after-split.ts` (`inOrder`, `makeIbAfterSplit`), `apps/server/src/wire/ib-split-merge.ts` (`makeIbSplitMerge`), `apps/server/src/wire/split-notice.ts` (`makeSplitNotice`), `apps/server/src/pipeline/split-hold-jobs.ts` (`makeSplitHoldStart`)
 - Tests: `apps/server/test/split-recorder-announce.test.ts`, `apps/server/test/split-cycles.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 24)
+
+## The jump test
+`jumpOn` finds a move in one ticker's stored prices that fits a split; it knows no run and no strategy, reads nothing and writes nothing. Two comparisons: the close of the trading day before the last one against the last close (dated the last close's day, `afterAt` null), then the last close against today's stored price (dated today, `afterAt` the price's moment). The older is answered first. The closes are read through the recorded splits of either source, as of today (`ibCloseAt`, no split denied), so a recorded split is not found again. A comparison with a close or the price missing is not made. The tolerance is `splitBand`'s: the new price within 15% of the old one times or divided by a whole number from 2 to 100, the edges included and the smallest number first (a fall of 42.5% to 57.5% fits 2 for 1, a rise to 1.7 to 2.3 times the old price 1 for 2); a 3-for-2 move is no jump. No job calls `jumpOn`.
+- Code: `apps/server/src/domain/split-jump.ts` (`jumpOn`, `JumpSeen`), `packages/strategies/src/split-prices.ts` (`splitBand`, `ibCloseAt`)
+- Tests: `apps/server/test/split-jump.test.ts`, `packages/strategies/test/split-prices.test.ts`
+- Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (2. Finding)
 
 ## The owner's rows at the repository level
 `priceSplitRepo.recordOwner(split, answer?)` writes an owner's row with a plain insert (no `INSERT IGNORE`; a duplicate key of that insert, `isDuplicateKey`, answers `{ recorded: false, correctionId: null }`, when any row exists for that ticker and day) and, with an answer, in the same transaction deletes the answer it replaces, inserts the IB run's `split` correction and writes a closing; nothing is written when the row exists. Any other error, a duplicate key of the answer's own rows included, rethrows and rolls the transaction back. `mergeOwner(ticker, ownerOn, providerOn, moves, close?)` moves the given corrections to the provider's day and deletes the owner's row of a merged pair in one transaction (false when the owner's row is gone). `keepApart` marks an owner's row `kept_apart`, and `removeOwner` deletes an owner's row (with a closing, in one transaction). When the app calls them is Infinite Buying's: `docs/agentic_dev/strategies/ib/splits.md`.

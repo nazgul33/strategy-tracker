@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { storeReference, type ReferencePriceDeps } from '../src/domain/ib/reference-price'
+import { storeReference, type ReferencePriceDeps } from '../src/domain/reference-price'
 import type { DayBar } from '../src/domain/repo-types'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 import { makeFakes } from './http-fakes'

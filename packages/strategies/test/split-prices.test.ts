@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { ibCloseAt } from '@st/strategies/infinite-buying'
+import { ibCloseAt, splitBand } from '@st/strategies/infinite-buying'
 import type { IbPriceSplit } from '@st/strategies/infinite-buying'
 
 const split = (denied = false, adjusted = true): IbPriceSplit => ({ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1, adjusted, denied })
@@ -10,6 +10,19 @@ const HALVES = [halve('2026-12-09'), halve('2026-12-10')]
 // a provider's 2-for-1 and then an owner's 3-for-2
 const MIXED: IbPriceSplit[] = [split(), { effectiveOn: '2026-12-10', ratioNum: 3, ratioDen: 2, adjusted: false, denied: false }]
 const ratio = (ratioNum: number, ratioDen: number, adjusted = true): IbPriceSplit => ({ ...split(false, adjusted), ratioNum, ratioDen })
+
+describe('split bands', () => {
+  test('+-15% of a whole ratio either way', () => {
+    expect(splitBand(100_000n, 50_000n)).toEqual({ ratioNum: 2, ratioDen: 1 })
+    expect(splitBand(100_000n, 57_500n)).toEqual({ ratioNum: 2, ratioDen: 1 })
+    expect(splitBand(100_000n, 57_600n)).toBeNull()
+    expect(splitBand(100_000n, 42_400n)).toBeNull()
+    expect(splitBand(100_000n, 400_000n)).toEqual({ ratioNum: 1, ratioDen: 4 })
+    expect(splitBand(100_000n, 170_000n)).toEqual({ ratioNum: 1, ratioDen: 2 })
+    expect(splitBand(100_000n, 169_900n)).toBeNull()
+    expect(splitBand(100_000n, 105_000n)).toBeNull()
+  })
+})
 
 describe('ib close at a morning', () => {
   test('a stored close is read in the share basis of the morning, through the splits recorded for the ticker', () => {

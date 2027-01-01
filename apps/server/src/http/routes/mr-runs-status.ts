@@ -3,7 +3,7 @@ import { RUN_STATUSES_SERVER, RUN_TRANSITIONS } from '../../domain/run-transitio
 import { cancelOpenMrOrders } from '../../domain/mr/order-ops'
 import { withRunLock, withRunLocks } from '../../domain/run-lock'
 import type { HttpDeps } from '../app'
-import { announceClosedRun } from '../mr-close-notice'
+import { announceClosedRun } from '../close-notice'
 import type { RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
 
