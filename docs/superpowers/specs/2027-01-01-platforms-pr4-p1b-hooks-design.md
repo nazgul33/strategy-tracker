@@ -43,7 +43,7 @@ Each has a test that fails when it happens.
 | N1 | Anything but a test makes the app place or cancel an order | A source test: only the gate names the desk; the gate's `place` and `cancelRun` have no caller outside tests; nothing writes `run_brokers.level` |
 | N2 | An order is sent twice | The fake drops the answer, or the process "dies", at each step of a batch. After recovery the fake holds at most one order per reference |
 | N3 | A restart places an order | Stop the process at each step, also before the first order: `recover()` never calls `place` of the desk |
-| N4 | A sync stores an app order as the owner's | The fake shows an order whose answer was lost; after the sync there is one row, with origin `app` |
+| N4 | A sync stores an app order as the owner's | The fake shows an order whose answer was lost, with and without a time; after the sync there is one row, with origin `app`. With two equal ones: no new row, the run paused |
 | N5 | A clock ends an app order | At 20:10 with no read of its end, the row has no `final_at` |
 | N6 | An outage pauses a Manual run | Both levels on one failing account: only the Semi run is paused |
 | N7 | The "would place" list is taken for an order that was sent | The panel text says that nothing was sent; no Telegram message carries the list |
@@ -73,6 +73,8 @@ None of these is the owner's word. All are calls.
 - C9. `moc`, `market`, `moo` and `loo` have no window, so the app never places them. Each is opened by adding its window once it is measured.
 - C10. A Manual or personal order of the same ticker in the same account is fine as long as the account holds the shares the automated runs
   think they hold.
+- C11. When several orders at the broker could be the app's lost one, he looks and presses Resume. They are equal, so the app then takes the
+  earliest as its own and the rest as his.
 
 ## As built today
 
@@ -97,8 +99,8 @@ Verified at head.
 - MR: `mr_orders`, written at 07:30. IB: `ib_day_plans`, one row per part. VR: nothing stored. `ladderOf` (`apps/server/src/domain/vr/view.ts`)
   computes the open rungs on each read, and `decide` in `apps/server/src/pipeline/vr-day.ts` does nothing on a morning in mid-cycle.
 
-**What P1a has left here:** `strategy_runs.pause_cause` with the value `split`, the pause in `apps/server/src/domain/run-pause.ts`, `resumeRun` as
-the only way to resume, `sendToday`, and `run_split_events`.
+**What P1a has left here:** `strategy_runs.pause_cause` with the value `split`, the pause in `apps/server/src/domain/run-pause.ts`,
+`resumeRun` as the only way to resume, `sendToday`, and `run_split_events`.
 
 ## Approaches
 
@@ -277,11 +279,12 @@ ladder and the stored list use the same function.
 | `broker_approvals` | new | P4: `asked`, `skipped`, `expired`, the times of ask and reminder |
 | settled days | | P2: how a day was settled, per strategy |
 
-**Pausing for the new causes.** `pauseRun(runId, cause, note)` (new, in `apps/server/src/domain/run-pause.ts` next to P1a's pause) works under the
-run lock and does nothing on a run that is not active. The causes `platform` and `orders` leave the day's rows alone: those orders may be live
-and may fill. IB writes a hold row of the type `owner`. `resumeRun` has no check of its own for these causes; a split event that is open at the
-same time still refuses. Any resume clears cause, time and note. `sendToday` does nothing for a run that is not Manual; P4 decides what it
-does there. P1a's daily line covers these causes too: "Run 12 is paused since 10 Feb: Meritz did not answer. Look there, then resume."
+**Pausing for the new causes.** `pauseRun(runId, cause, note)` (new, in `apps/server/src/domain/run-pause.ts` next to P1a's pause) works
+under the run lock and does nothing on a run that is not active. The causes `platform` and `orders` leave the day's rows alone: those orders
+may be live and may fill. IB writes a hold row of the type `owner`. `resumeRun` has no check of its own for these causes; a split event that
+is open at the same time still refuses. Any resume clears cause, time and note. `sendToday` does nothing for a run that is not Manual; P4
+decides what it does there. P1a's daily line covers these causes too: "Run 12 is paused since 10 Feb: Meritz did not answer. Look there,
+then resume."
 
 **`broker_approvals`** (new name, to keep it apart from the routing questions that the code calls asks): `id`, `run_id`, `trade_date`,
 `list_key`, `status`, `approved_by`, `reason`, `created_at`, `ended_at`. Unique on run and list key. Here the states are `approved`, `done`
@@ -338,20 +341,23 @@ out. For each order:
 An order whose window has closed is skipped and named in the result. **A row that exists is never sent again**, whatever its state. Every
 "stops" ends the approval as `stopped`.
 
-**After the batch** the gate reads back after 5 seconds and, while an accepted order is not in the list, after 30 and 60. All shown: the
-approval is `done`. An order that is missing then, or shows as refused for another reason than cash: `stopped`, pause.
+**The read-back rule** is one function, for the batch and for recovery. A line is in order when the read shows it open, part filled or filled,
+or when it was refused for lack of cash. Anything else is not: missing, unclear, cancelled, expired, refused for another reason.
 
-**The cancel turn.** For each live app order of the run with a number: stop the approval first, write `cancelling`, send one cancel with the
-order's own type and shares, read back after 5, 30 and 60 seconds. What is still open then is reported: "Cancel this one at the broker
+**After the batch** the gate reads back after 5 seconds and, while an accepted order is not in the list, after 30 and 60. Every line in order:
+the approval is `done`. Else `stopped`, pause.
+
+**The cancel turn.** One write ends an approval that is still `approved` and marks every live app order of the run with a number as
+`cancelling`. So a crash after the first cancel leaves rows that `recover()` finishes. Then one cancel for each, with the order's own type and
+shares, and a read after 5, 30 and 60 seconds. What is still open then is reported: "Cancel this one at the broker
 yourself." The run is paused if it was not. There is no second turn. Never an order of the owner's.
 
 **After a crash.** `recover()` runs at start, per account in its queue, before anything else of the gate. **It never places.**
-- It reads the account through the sync. A `sending` row that the read shows takes its number and state; one that it does not show is
-  `unknown`.
+- It reads the account through the sync. A `sending` row is matched as in section 6; one without a match is `unknown`.
 - A `cancelling` row gets its cancel turn again. To cancel twice does no harm.
-- An approval that is still `approved`: if every line that the app places has a row that the read shows, it is `done` and nobody is disturbed.
-  In every other case, also with no row at all, it is `stopped` and the run is paused: "I was restarted while placing. These went out: ...
-  These did not: ... Place the rest yourself, or leave it."
+- An approval that is still `approved`: if every line that the app places has a row and is in order by the read-back rule, it is `done` and
+  nobody is disturbed. In every other case, also with no row at all, it is `stopped` and the run is paused: "I was restarted while placing.
+  These went out: ... These did not: ... Place the rest yourself, or leave it."
 - If the read fails three times, the platform pause applies, and the approval is `stopped`.
 
 **What he is told when it stops:** one message per batch, with the lines that are live, filled, refused, unclear and not sent, the broker's
@@ -365,10 +371,15 @@ themselves over the fake platform.
 
 This merges before the gate.
 
-- **Match before store.** When the account has a `sending` or `unknown` row, `storeRead` first looks for its order: a new order with the same
-  ticker, side, type, price and shares, placed no earlier than a minute before `sent_at`, with a number no row has. If there is one, the
-  row takes number, date and status, also when it shows up hours later. With several, the row takes the earliest. Equal orders differ only
-  in whose they are, and the gate had checked that he had no equal one before it sent. With none, the row stays unclear.
+- **Match before store.** When the account has an unclear row (`sending` or `unknown`), `storeRead` first looks for its candidates: orders of
+  the read with the same ticker, side, type, price and shares, and a number no row has. Their time plays no part, and may be missing. The gate
+  read and stored the account right before it sent, so an older order of his has a row already. **A candidate is never stored as the
+  owner's** while the row is unclear.
+  - One: the row takes its number, date and status, also when it shows up hours later.
+  - Several: nothing is stored. The run is paused with the cause `orders`, if it was not, and one message lists them: "One of these is mine:
+    #20431, #20432. Cancel at the broker what you do not want, then resume." Resume does C11. Without that press the row would stay unclear and
+    block the account.
+  - None: the row stays unclear.
 - **Find by number and fields.** An accepted app row is found in a read by its order number together with equal ticker, side, type, price and
   shares. The date the app wrote is not part of the match: near a change of day the broker's order date can be another one. The first read
   that shows the order writes the broker's date onto the row. From then on `byNumber` finds it.
@@ -376,7 +387,7 @@ This merges before the gate.
 - `patchOf` leaves `cancelling` in place until the read shows an end.
 - `finalityOf` never ends an app order by the clock. `final_at` of an app row is written only when a read shows it filled, cancelled, refused
   or expired. So `final_at` is the proof of the end, and no second field is needed.
-- An `unknown` row that a good history read after 20:00 of its day does not show ends as `refused` with the code `not-found`. That is the
+- An `unknown` row with no candidate in a good history read after 20:00 of its day ends as `refused` with the code `not-found`. That is the
   broker's word as well: the history is complete by then.
 - `syncAccount` does not hand app orders to `takeIn`. They stay untaken, and P2 settles them. Owner orders are handled as today.
 
@@ -458,9 +469,10 @@ in production yet, so its tests are their user. That is meant: these are proven 
 - **Platform contract:** one suite that the fake and Meritz (over recorded answers) both pass, so a second broker has a test to pass.
 - **Ports:** two reads of a fixed day are equal; references are unique over strategies and days; every label has both languages.
 - **VR:** the gap case of section 3; a cycle without broker fills gives the same ladder as before the change.
-- **Gate:** every row of the answer table; a stop between each pair of steps (N2, N3); the six checks; two runs with an equal line both place
+- **Gate:** every row of the answer table; a stop between each pair of steps (N2, N3), also between two cancels; recovery with a cancelled and a
+  refused line; the six checks; two runs with an equal line both place
   it; an equal order of his that has filled stops the batch; the cancel turn with a fill that wins the race; no approval leaves `stopped`.
-- **Sync:** N4, N5; an equal order of his placed before `sent_at`; two candidates, the earliest taken; the broker's date differs from the app's;
+- **Sync:** N4, N5; one candidate without a time; two candidates: paused, told once, Resume takes the earliest; the broker's date differs;
   `not-found` after 20:00.
 - **Platform pause:** N6; a login failure at once; a good third try pauses nothing.
 - **End to end** (`scripts/e2e.ts`, fake platform): the "would place" list against hand orders; one batch through the gate.
@@ -475,17 +487,16 @@ One plan, one branch, one pull request, after P1a is merged. 18 to 22 tasks. No 
 | --- | --- | --- |
 | First hand | Migration; platform and port types; `PlatformInfo.orders` with Meritz's windows; `windowOf`; `pauseRun`; approval, order and VR list repositories; the account queue; the fake's desk and cues | `packages/brokers/src/types.ts`, `packages/brokers/src/registry.ts`, `packages/brokers/src/meritz/info.ts`, `packages/brokers/src/fake/`, `apps/server/src/db/`, `apps/server/src/domain/run-pause.ts`, `apps/server/src/domain/broker/repo-types.ts`, `apps/server/src/wire/broker/account-queue.ts` (new), `apps/server/src/wire/broker/sweeps.ts` |
 | A | Meritz: desk, fee, stream | `packages/brokers/src/meritz/` but `info.ts` |
-| B | Sync: match, finality, the broker's day, the outage messages | `apps/server/src/domain/broker/order-store.ts`, `sync.ts`, `finality.ts`, `account-read.ts` and `read-outage.ts` beside it, `apps/server/src/wire/broker/read-watch.ts` |
-| C | VR: day list, rung charging, port, the confirm that fixes a late list | `packages/strategies/src/value-rebalancing.ts`, `apps/server/src/domain/vr/`, `apps/server/src/pipeline/vr-day.ts`, `vr-day-wait.ts` and `vr-day-notices.ts` beside it, `apps/server/src/http/routes/vr-pending.ts`, `apps/server/src/domain/broker/port-vr.ts` (new) |
-| D | MR and IB ports | `apps/server/src/domain/broker/port-mr.ts` (new), `apps/server/src/domain/broker/port-ib.ts` (new) |
-| E | The gate, recovery and the platform pause, over the fake | `apps/server/src/wire/broker/gate.ts` (new), `apps/server/src/wire/broker/need-broker.ts` (new), a Telegram catalog of its own |
-| F | The "would place" list and the cause in lists and run pages | `apps/server/src/http/routes/run-broker.ts`, `apps/server/src/wire/broker/panel.ts`, `apps/web/` |
-| Last hand | The switch, wiring, e2e, `AGENTS.md`, indexes | `apps/server/src/wire/deps.ts`, `apps/server/src/wire/broker/wiring.ts`, `apps/server/src/wire/broker/sessions.ts`, `apps/server/src/main.ts`, `scripts/e2e.ts` |
+| B | Sync: match, candidates, finality, the broker's day, the outage messages, Resume (C11) | `apps/server/src/domain/broker/order-store.ts`, `sync.ts`, `finality.ts`, `account-read.ts` and `read-outage.ts` beside it, `apps/server/src/wire/broker/read-watch.ts`, `apps/server/src/wire/run-resume.ts` (from P1a), `packages/telegram/src/i18n-broker.ts`, `packages/telegram/src/broker.ts` |
+| C | VR: day list, rung charging, port, the confirm that fixes a late list, `sendToday` only for Manual | `packages/strategies/src/value-rebalancing.ts`, `apps/server/src/domain/vr/`, `apps/server/src/pipeline/vr-day.ts`, `vr-day-wait.ts`, `vr-day-notices.ts` and P1a's `vr-send-today.ts` beside it, `apps/server/src/http/routes/vr-pending.ts`, `apps/server/src/domain/broker/port-vr.ts` (new) |
+| D | MR and IB: ports, `sendToday` only for Manual | `apps/server/src/domain/broker/port-mr.ts` (new), `apps/server/src/domain/broker/port-ib.ts` (new), `apps/server/src/pipeline/mr-send-today.ts` (from P1a), `apps/server/src/wire/ib-waiting-send.ts` |
+| E | The gate, recovery and the platform pause, over the fake | `apps/server/src/wire/broker/gate.ts` (new), `apps/server/src/wire/broker/need-broker.ts` (new), `apps/server/src/pipeline/split-hold-step.ts` (the daily line), a Telegram catalog of its own |
+| F | The "would place" list; the cause in lists and run pages; the Settings line, server and web | `apps/server/src/http/routes/run-broker.ts`, `apps/server/src/http/routes/broker-accounts.ts`, `apps/server/src/wire/broker/accounts.ts`, `apps/server/src/wire/broker/accounts-wire.ts`, `apps/server/src/wire/broker/panel.ts`, `apps/web/` |
+| Last hand | The switch, wiring, e2e, `AGENTS.md`, indexes | `apps/server/src/wire/deps.ts`, `apps/server/src/wire/broker/wiring.ts`, `apps/server/src/wire/broker/sessions.ts`, `apps/server/src/main.ts`, `apps/server/src/pipeline/wire.ts`, `apps/server/src/http/app.ts`, `scripts/e2e.ts`, `AGENTS.md`, documentation indexes |
 
 - The first hand deletes the old fields of `PlatformInfo.orders` at once; nothing reads them.
 - `afterFailure` gets "the platform pause has told him" as an input. B builds that, so E does not touch `read-outage.ts`.
 - P1a's `sendToday` for VR calls the function of C that fixes a missing list. It is in VR's own files.
-- The daily line's two new causes are texts in `apps/server/src/pipeline/split-hold-step.ts`. E owns that file here.
 - B is merged before E. F starts on the port types and swaps test ports for real ones at the end.
 
 **Documentation**, each with the task that owns the behaviour:
