@@ -62,16 +62,6 @@ export function reverseExitAbove(avg: bigint, volatilityPpm: number): IbFrac {
   return { num: avg * (M - big('volatilityPpm', volatilityPpm)), den: M }
 }
 
-export function splitBand(prevClose: bigint, lastClose: bigint): { ratioNum: number; ratioDen: number } | null {
-  if (prevClose <= 0n || lastClose <= 0n) return null
-  for (let k = 2; k <= 100; k++) {
-    const kb = BigInt(k)
-    if (lastClose * 100n >= prevClose * kb * 85n && lastClose * 100n <= prevClose * kb * 115n) return { ratioNum: 1, ratioDen: k }
-    if (lastClose * kb * 100n >= prevClose * 85n && lastClose * kb * 100n <= prevClose * 115n) return { ratioNum: k, ratioDen: 1 }
-  }
-  return null
-}
-
 const FRACTIONS: readonly (readonly [number, number])[] = [[3, 2], [2, 3], [5, 4], [4, 5], [5, 2], [2, 5]]
 
 /**

@@ -1,7 +1,7 @@
 # IB: States, plan blocked and reference price
 Scope: the plan-blocked machine of an Infinite Buying run (its `blocked` values) and the machine of the day's reference price (no price, final, final with orders that differ), each as a diagram and a transition table.
 Read with: [States](states.md), [Reference price](reference.md), [The 04:30 job](morning.md), [Writes](writes.md).
-Main code: `apps/server/src/domain/ib/view-plan.ts`, `apps/server/src/domain/ib/plan-blocked.ts`, `apps/server/src/domain/ib/view-types.ts`, `apps/server/src/domain/ib/reference-price.ts`
+Main code: `apps/server/src/domain/ib/view-plan.ts`, `apps/server/src/domain/ib/plan-blocked.ts`, `apps/server/src/domain/ib/view-types.ts`, `apps/server/src/domain/reference-price.ts`
 
 ## Plan blocked
 `IbPlanView['blocked']` is `paused`, `split-pending`, `split-expected`, `split-merge`, `split-books`, `split-jump`, `unsettled`, `no-funds`, `no-close`, `no-price` or null. `planView` takes the first that holds, in the table's order; a blocked plan has no orders and nothing sends any. `cycle-ended` is no value: an ended morning reads `unsettled` or `no-funds`. Null is a plan with orders, on a stored reference ([reference price](#reference-price)).
@@ -73,5 +73,5 @@ stateDiagram-v2
 | no row | row stored | the first insert of the day, first writer wins: a pass or the waiting orders' sender ([after a recorded split and other unblocking events](split-after.md#the-waiting-orders-sender)); never the last close ([who stores](reference.md#who-stores-the-reference-and-readings-that-never-store)) | `storeReference` |
 | row stored | orders sent | a `morning` row (the 04:30 job, the waiting orders' sender), or a `resend` row ("Resend", the retry of an undelivered message) | `fixDayLocked`, `logStoredDay` |
 | row stored | run held | the price moved like a whole-number split on a run that holds shares ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps` |
-- Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`), `apps/server/src/wire/ib-price-today.ts` (`storePassPrices`, `serveStoredPrice`), `apps/server/src/domain/ib/fix-day.ts` (`fixDayLocked`), `apps/server/src/wire/ib-stored-send.ts` (`logStoredDay`), `apps/server/src/domain/ib/view.ts` (`sentOf`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)
+- Code: `apps/server/src/domain/reference-price.ts` (`storeReference`), `apps/server/src/wire/ib-price-today.ts` (`storePassPrices`, `serveStoredPrice`), `apps/server/src/domain/ib/fix-day.ts` (`fixDayLocked`), `apps/server/src/wire/ib-stored-send.ts` (`logStoredDay`), `apps/server/src/domain/ib/view.ts` (`sentOf`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)
 

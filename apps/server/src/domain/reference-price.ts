@@ -1,8 +1,8 @@
 import type { ISODate } from '@st/core'
 import type { PriceOfToday } from '@st/market-data'
-import { etTime } from '../ny-time'
-import type { DayBar, PriceBarRepo } from '../repo-types'
-import type { IbRefPriceRepo, IbRefPriceRow } from './repo-types'
+import { etTime } from './ny-time'
+import type { DayBar, PriceBarRepo } from './repo-types'
+import type { IbRefPriceRepo, IbRefPriceRow } from './ib/repo-types'
 
 export interface ReferencePriceDeps {
   repos: { ibRefPriceRepo: IbRefPriceRepo; priceBarRepo?: Pick<PriceBarRepo, 'barsOn'> }

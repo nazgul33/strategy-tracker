@@ -36,8 +36,8 @@ The replay reads a stored close through `ibCloseAt` with the ticker's recorded s
 - an owner's split (its closes are stored as traded) divides it by r when c is before E, d is on or after E and the run does not deny it.
 
 A close dated on or after E is read as stored. A run denies a split with a `none` correction dated that day; a closed run also denies an unanswered split dated after its close date. Several splits combine into one fraction, rounded half up once. A split dated after the close whose `ratioNum` or `ratioDen` is not a whole number of at least 1 makes `ibCloseAt` throw, naming the split's day, instead of reading a wrong price. The run page and the dashboard value the holding through the same conversion.
-- Code: `packages/strategies/src/ib/replay.ts` (`ibCloseAt`), `apps/server/src/domain/ib/splits.ts` (`priceSplitsOf`), `apps/server/src/domain/ib/view.ts` (`booksView`), `apps/server/src/domain/dashboard.ts` (`ibCloseAt`)
-- Tests: `packages/strategies/test/ib-close-at.test.ts`, `packages/strategies/test/ib-replay.test.ts`, `apps/server/test/dashboard-ib.test.ts`
+- Code: `packages/strategies/src/split-prices.ts` (`ibCloseAt`), `apps/server/src/domain/ib/splits.ts` (`priceSplitsOf`), `apps/server/src/domain/ib/view.ts` (`booksView`), `apps/server/src/domain/dashboard.ts` (`ibCloseAt`)
+- Tests: `packages/strategies/test/split-prices.test.ts`, `packages/strategies/test/ib-replay.test.ts`, `apps/server/test/dashboard-ib.test.ts`
 
 ## T is a running figure of the cycle's fills
 T is kept by the books walk (`ibBooks` and `ibBooksStepper`; `IbBooks.t` is an exact `IbFrac` in bigint, no float), so that every reader (replay, plan, log check, simulator, cycle view, write checks, dashboard) gets the same T from the same walk:

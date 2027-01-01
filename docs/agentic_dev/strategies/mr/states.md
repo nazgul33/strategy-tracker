@@ -82,16 +82,16 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | `open` | the morning plan, or the re-plan after a split answer, writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `planMrAfterSplitAnswer`, `computeAndSave`, `saveStateWithOrders` |
+| (none) | `open` | the morning plan, or the re-plan after a split answer, writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `planMrToday`, `computeAndSave`, `saveStateWithOrders` |
 | `open` | `stale` | the next morning's roll: every `open` order dated before today ([stale orders](engine-morning.md#stale-orders)) | `rollStaleMr`, `markStale` |
 | `open` or `stale` | `filled` | a buy booked on its date flips the run's first `open` or `stale` `buy_loc` of that date; a sell that empties its bucket, booked or left there by an edit, replace or correction, flips its order ([the order that flips](booking-orders.md#the-order-that-flips)) | `bookUnlocked`, `retireLegs` |
 | `open` | `cancelled` | the owner's cancel with a reason ([cancelling an order](engine-morning.md#cancelling-an-order)) | `cancelMrOrder` |
 | `open` | `cancelled` | the run is closed: every `open` order of the run, on any date, reason `strategy-change` ([cancelling an order](engine-morning.md#cancelling-an-order)) | `cancelOpenMrOrders` |
-| `open` | `cancelled` | a split answer's re-plan, or its take-back: the run's `open` orders dated today, reason `split` ([after an answer](../../shared/run-split-holds-jobs.md#after-an-answer)) | `planMrAfterSplitAnswer`, `takeBackSplit` |
+| `open` | `cancelled` | a split answer's re-plan, or its take-back: the run's `open` orders dated today, reason `split` ([after an answer](../../shared/run-split-holds-jobs.md#after-an-answer)) | `planMrToday`, `takeBackSplit` |
 | `open` or `stale` | `cancelled` | a sell, an edit or a delete empties the order's bucket: reason `broker-filled` after a sell, `other` after a removed buy ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `retireLegs` |
 
 A partial sell leaves its order as it was ([a partial sell](booking-sells.md#a-partial-sell)). Two columns ride along and are not states: `cancel_reason` (`broker-filled`, `strategy-change`, `stale-price` or `other`, the owner's `CANCEL_REASONS`, or `split`) and `reported_at` (set once the digest that named the stale order as unconfirmed was recorded, [the unconfirmed-orders line](engine-morning.md#the-unconfirmed-orders-line)).
-- Code: `apps/server/src/db/schema.ts` (`mrOrders`), `apps/server/src/domain/repo-types.ts` (`OrderStatus`, `OrderKind`), `apps/server/src/domain/mr/order-ops.ts` (`rollStaleMr`, `cancelMrOrder`, `cancelOpenMrOrders`, `CANCEL_REASONS`), `apps/server/src/domain/mr/retire-legs.ts` (`retireLegs`), `apps/server/src/domain/mr/booking.ts` (`bookUnlocked`), `apps/server/src/pipeline/mr-day-plan.ts` (`computeAndSave`), `apps/server/src/pipeline/split-hold-jobs.ts` (`planMrAfterSplitAnswer`), `apps/server/src/domain/run-split-answer.ts` (`takeBackSplit`)
+- Code: `apps/server/src/db/schema.ts` (`mrOrders`), `apps/server/src/domain/repo-types.ts` (`OrderStatus`, `OrderKind`), `apps/server/src/domain/mr/order-ops.ts` (`rollStaleMr`, `cancelMrOrder`, `cancelOpenMrOrders`, `CANCEL_REASONS`), `apps/server/src/domain/mr/retire-legs.ts` (`retireLegs`), `apps/server/src/domain/mr/booking.ts` (`bookUnlocked`), `apps/server/src/pipeline/mr-day-plan.ts` (`computeAndSave`), `apps/server/src/pipeline/mr-send-today.ts` (`planMrToday`), `apps/server/src/domain/run-split-answer.ts` (`takeBackSplit`)
 - Tests: `apps/server/test/mr-booking.test.ts`, `apps/server/test/mr-retire-legs.test.ts`, `apps/server/test/http-mr-orders.test.ts`
 
 ## A simulation

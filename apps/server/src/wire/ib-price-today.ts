@@ -1,7 +1,7 @@
 import { langOf, type Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { nyNowOf } from '../domain/ib/order-day'
-import { storeReference } from '../domain/ib/reference-price'
+import { storeReference } from '../domain/reference-price'
 import type { IbRepos, IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
 import type { DayDeps } from '../pipeline/day'

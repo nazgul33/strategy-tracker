@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { answerSplit, findSplitRun, takeBackSplit } from '../src/domain/run-split-answer'
-import { makeAfterSplitAnswer, makeSplitHoldStart, planMrAfterSplitAnswer, sendVrLadderAgain } from '../src/pipeline/split-hold-jobs'
+import { planMrToday } from '../src/pipeline/mr-send-today'
+import { makeAfterSplitAnswer, makeSplitHoldStart } from '../src/pipeline/split-hold-jobs'
+import { sendVrLadderAgain } from '../src/pipeline/vr-send-today'
 import type { RecordedContext } from '../src/market/splits'
 import { SPLIT_DAY, mondayAt, setup, type World } from './split-hold-jobs-fixture'
 import { buy, cycle1, openCycle } from './vr-day-fixture'
@@ -85,7 +87,7 @@ describe('the day\'s orders after an answer', () => {
     expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
     await answerNow(w, w.mrIds[0]!)
     const before = w.sent.length
-    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
+    expect(await planMrToday(w.deps, w.mrIds[0]!)).toBe('planned')
     const all = w.f.orders.filter((o) => o.runId === w.mrIds[0])
     expect(all.slice(0, 2).map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
     const second = all.slice(2)
@@ -101,7 +103,7 @@ describe('the day\'s orders after an answer', () => {
     await answerNow(w, w.mrIds[0]!)
     const snapshot = JSON.stringify(w.f.orders, (_k, v) => (typeof v === 'bigint' ? String(v) : v))
     const sent = w.sent.length
-    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('after-close')
+    expect(await planMrToday(w.deps, w.mrIds[0]!)).toBe('after-close')
     expect(JSON.stringify(w.f.orders, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(snapshot)
     expect(w.sent.length).toBe(sent)
   })
@@ -110,23 +112,23 @@ describe('the day\'s orders after an answer', () => {
     const w = await planned(new Date('2026-12-24T18:30:00Z'))
     await answerNow(w, w.mrIds[0]!)
     w.deps.today = () => '2026-12-24'
-    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('after-close')
+    expect(await planMrToday(w.deps, w.mrIds[0]!)).toBe('after-close')
   })
 
   test('before the morning job the morning plans it, and on a day the market is closed nothing happens', async () => {
     const early = await planned(mondayAt('11:00'))
     await answerNow(early, early.mrIds[0]!)
-    expect(await planMrAfterSplitAnswer(early.deps, early.mrIds[0]!)).toBe('before-morning')
+    expect(await planMrToday(early.deps, early.mrIds[0]!)).toBe('before-morning')
     const weekend = await planned(mondayAt('15:00'))
     await answerNow(weekend, weekend.mrIds[0]!)
     weekend.deps.today = () => '2026-12-12'
-    expect(await planMrAfterSplitAnswer(weekend.deps, weekend.mrIds[0]!)).toBe('not-trading')
+    expect(await planMrToday(weekend.deps, weekend.mrIds[0]!)).toBe('not-trading')
   })
 
   test('a run that is still held plans nothing', async () => {
     const w = await planned(mondayAt('15:00'))
     const count = w.f.orders.length
-    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('held')
+    expect(await planMrToday(w.deps, w.mrIds[0]!)).toBe('held')
     expect(w.f.orders).toHaveLength(count)
     expect(w.f.orders.every((o) => o.status === 'open')).toBe(true)
   })
@@ -136,10 +138,10 @@ describe('the day\'s orders after an answer', () => {
     await runMorningPipeline(w.deps)
     expect(w.f.orders).toEqual([])
     await answerNow(w, w.mrIds[0]!)
-    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
+    expect(await planMrToday(w.deps, w.mrIds[0]!)).toBe('planned')
     expect(w.f.orders.map((o) => o.status)).toEqual(['open', 'open'])
     expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
-    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
+    expect(await planMrToday(w.deps, w.mrIds[0]!)).toBe('planned')
     expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
   })
 
@@ -148,7 +150,7 @@ describe('the day\'s orders after an answer', () => {
     await runMorningPipeline(w.deps)
     const id = w.mrIds[0]!
     const answered = await answerNow(w, id)
-    expect(await planMrAfterSplitAnswer(w.deps, id)).toBe('planned')
+    expect(await planMrToday(w.deps, id)).toBe('planned')
     expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(3)
     await takeBackSplit(w.f.repos, (await findSplitRun(w.f.repos, id))!, answered.id, w.deps.today())
     const state = await w.f.repos.bucketRepo.loadState(id)
@@ -156,7 +158,7 @@ describe('the day\'s orders after an answer', () => {
     expect(state.buckets[1]!.shares).toBe(10)
     expect(w.f.orders.filter((o) => o.runId === id).map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
     await answerNow(w, id)
-    expect(await planMrAfterSplitAnswer(w.deps, id)).toBe('planned')
+    expect(await planMrToday(w.deps, id)).toBe('planned')
     expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(3)
     expect(w.f.orders.filter((o) => o.runId === id && o.status === 'open')).toHaveLength(2)
   })
@@ -165,7 +167,7 @@ describe('the day\'s orders after an answer', () => {
     const w = await planned(mondayAt('15:00'))
     const count = w.f.orders.length
     await answerNow(w, w.mrIds[0]!, 'none')
-    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('unchanged')
+    expect(await planMrToday(w.deps, w.mrIds[0]!)).toBe('unchanged')
     expect(w.f.orders).toHaveLength(count)
     expect(w.f.orders.every((o) => o.status === 'open')).toBe(true)
   })
@@ -174,7 +176,7 @@ describe('the day\'s orders after an answer', () => {
     const w = await planned(mondayAt('15:00'))
     await answerNow(w, w.mrIds[0]!)
     await w.f.repos.runRepo.updateStatus(w.mrIds[0]!, 'paused')
-    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('inactive')
+    expect(await planMrToday(w.deps, w.mrIds[0]!)).toBe('inactive')
   })
 })
 
