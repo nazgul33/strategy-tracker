@@ -59,8 +59,11 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
         return forDates(runId, dates)
       }
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
-      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['resend', IB_TODAY]])
-      expect(s.sent).toEqual([])
+      // No skipped row and no orders. The books still wait to be settled, so the pass ends with the plain notice about the sent day.
+      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['resend', IB_TODAY], ['changed', IB_TODAY]])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain('no longer match the books')
+      expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()
     }

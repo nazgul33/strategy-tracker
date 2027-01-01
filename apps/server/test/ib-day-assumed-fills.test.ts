@@ -193,8 +193,11 @@ describe('the IB 04:30 job: a message longer than one Telegram message', () => {
 
 describe('the IB 04:30 job: a run that was sent today', () => {
   test('a run whose orders were resent this morning is not sent again by a later pass', async () => {
+    // The orders these books give: a row that differed from them would raise the plain "no longer match" notice.
+    const other = await ibDaySetup()
+    await runIbMorning(other.deps, { kind: 'early' })
     const s = await ibDaySetup()
-    await insertResend(s.f.repos, s.runId, JSON.stringify([orderDto(BUY)]))
+    await insertResend(s.f.repos, s.runId, other.f.ib.logs[0]!.ordersJson)
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     expect(s.sent).toEqual([])

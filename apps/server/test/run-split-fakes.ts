@@ -28,9 +28,10 @@ export function runWriteOver(bucketRepo: { saveState(runId: number, state: RunSt
 /**
  * In-memory runSplitRepo that behaves as the real one: an answer is unique by run and day (a second one throws
  * `DomainError('split-answered')`), `listForRun` is ascending by day then id, and `markAsked` is idempotent. `answers` is the table
- * itself and `asks` holds `<runId>|<day>` keys, so a test may write to them.
+ * itself and `asks` holds `<runId>|<day>` keys, so a test may write to them. Answers are stamped by `now`: a fixed instant, never the real
+ * clock, on or after every fixture's today and the other fakes' `FAKE_CREATED_AT`.
  */
-export function makeRunSplitFake(now: () => number = Date.now, run?: { write(runId: number, state: RunState, entry: NewLedgerEntry | null): Promise<void> }) {
+export function makeRunSplitFake(now: () => number = () => Date.UTC(2026, 11, 10, 15), run?: { write(runId: number, state: RunState, entry: NewLedgerEntry | null): Promise<void> }) {
   const answers: RunSplitAnswerRow[] = []
   const asks = new Set<string>()
   let nextId = 1
