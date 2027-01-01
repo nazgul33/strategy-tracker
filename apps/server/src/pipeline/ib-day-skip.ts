@@ -8,6 +8,7 @@ import { withTexts } from '../domain/ib/day-log-read'
 import { dayDelivery } from '../domain/ib/delivery'
 import { isDayHoldOf } from '../domain/ib/load'
 import { readDay } from '../domain/ib/plan-input'
+import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { retryUntilOf, sessionCloseOf } from '../domain/ib/session-close'
 import { splitBlockFor } from '../domain/ib/split-block'
@@ -16,6 +17,7 @@ import { planFor, type IbPlanView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
+import { todayEt } from '../domain/ny-time'
 import type { NoticeText } from '../wire/broadcast'
 import { ibOrdersNotice } from '../wire/ib-orders'
 import type { DayDeps } from './day'
@@ -71,6 +73,7 @@ async function noFundsTold(repo: DayRepoSurface['ibDayLogRepo'], runId: number, 
  * A run that is not active any more, whose close part was fixed meanwhile or whose day is cancelled, answers `nothing`.
  * `no-funds` is told once per cycle end: a later day writes its skipped row (the run is served) and sends nothing when an earlier skipped row of the same
  * cycle was blocked `no-funds` (`noFundsTold`); the run page's banner stays.
+ * From the day's cutoff on (a press), the message has no retry line, and so no held line.
  * The message takes a send turn right after the skipped row (`takeSendTurn`) and waits for it after the lock, so that the orders a trigger
  * sends right after the skip arrive behind it; the turn is done in a `finally`, whatever the text build or the send does.
  */
@@ -104,7 +107,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
   if (step === null) return 'nothing'
   if (typeof step === 'string') return step
   try {
-    const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today, until: retryUntilOf(today) }
+    const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today, until: retryUntilAhead(deps, today) }
     const text = step.reason === 'unsettled'
       ? waitingNotice(view, step.plan, deps)
       : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, langOf(deps.digestLang))
@@ -114,6 +117,14 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
   } finally {
     step.turn.done()
   }
+}
+
+/** The day's cutoff while it is still ahead: from it on no pass tries again, and a skip message does not say so. */
+function retryUntilAhead(deps: DayDeps, today: ISODate): string | undefined {
+  const until = retryUntilOf(today)
+  const { time, at } = nyNowOf(deps)
+  // With no clock injected the day and the time are read apart: a cutoff has passed only on the clock's own day.
+  return todayEt(new Date(at * 1000)) === today && time >= until ? undefined : until
 }
 
 /**

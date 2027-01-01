@@ -67,6 +67,40 @@ describe('a press', () => {
     expect(blocked.sent[0]).toContain('there is no price of today')
   })
 
+  test('before the day\'s first pass (04:30 New York) a press does nothing; from then on it works', async () => {
+    const d = await closedDay()
+    d.at('04:29')
+    expect(await openMarket(d.deps, d.runId)).toBe('not-needed')
+    expect([d.f.ib.plans, d.f.ib.logs, d.f.ib.holds, d.sent]).toEqual([[], [], [], []])
+    expect(await isMarked(d)).toBe(false)
+    d.at('04:30')
+    expect(await openMarket(d.deps, d.runId)).toBe('sent')
+  })
+
+  test('on an early close a press from 13:00 on does nothing', async () => {
+    const eve = (hhmm: string) => closedDay({ today: () => '2026-12-24', now: () => new Date(nyInstant('2026-12-24', hhmm) * 1000) })
+    const after = await eve('13:00')
+    expect(await openMarket(after.deps, after.runId)).toBe('not-needed')
+    expect([after.f.ib.plans, after.f.ib.logs, after.sent]).toEqual([[], [], []])
+    const before = await eve('12:59')
+    expect(await openMarket(before.deps, before.runId)).toBe('no-orders')
+    expect(before.sent).toHaveLength(1)
+  })
+
+  test('a skip message from the cutoff on does not say the app keeps trying; one before it does', async () => {
+    for (const hhmm of ['15:00', '15:10']) {
+      const late = await closedDay({ premarket: null })
+      late.at(hhmm)
+      expect(await openMarket(late.deps, late.runId)).toBe('no-orders')
+      expect(late.sent[0]).toContain('there is no price of today')
+      expect(late.sent[0]).not.toContain('keeps trying')
+    }
+    const early = await holdingDay({ premarket: null })
+    early.at('07:00')
+    await runIbMorning(early.deps, { kind: 'retry' })
+    expect(early.sent[0]).toContain('The app keeps trying until 15:00 New York.')
+  })
+
   test('the pass of a press is early before 07:00 and retry from 07:00: only the later one holds a run whose last closes are missing', async () => {
     const statusAt = async (hhmm: string) => {
       const s = await ibDaySetup({ crossCheck: async () => CLOSED, now: () => new Date(nyInstant(IB_TODAY, hhmm) * 1000) }, { close: 'throw' })
@@ -176,7 +210,15 @@ describe('the Telegram button', () => {
     expect(d.sent).toHaveLength(2)
     expect(d.sent[0]).toContain('Reference price')
     expect(d.sent[1]).toBe(t('ib-market-open-sent', 'en', head))
-    expect(d.sent[1]).toBe('Tq  TQQQ — The orders of today were sent.')
+    const web = (await Bun.file(new URL('../../web/src/i18n/en.json', import.meta.url)).json()) as Record<string, string>
+    expect(d.sent[1]).toBe(`Tq  TQQQ — Today's orders were sent. If no orders message arrived, use "${web['ib.resend']}" on the run page.`)
+  })
+
+  test('the sent reply names the run page\'s resend button by its label, in both languages', async () => {
+    for (const lang of ['en', 'ko'] as const) {
+      const web = (await Bun.file(new URL(`../../web/src/i18n/${lang}.json`, import.meta.url)).json()) as Record<string, string>
+      expect(t('ib-market-open-sent', lang, head)).toContain(`"${web['ib.resend']}"`)
+    }
   })
 
   test('a blocked run: the skip message, then the reply', async () => {

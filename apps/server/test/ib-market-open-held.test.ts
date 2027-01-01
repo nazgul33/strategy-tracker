@@ -75,7 +75,7 @@ describe('the run page\'s marketClosed', () => {
     expect(await closedOf(d)).toBe(false)
   })
 
-  test('false with no closed answer of today, for a paused run and with the close part fixed', async () => {
+  test('false with no closed answer of today, for a paused run, with the close part fixed and for a cancelled day', async () => {
     const none = await closedDay()
     expect(await closedOf(none)).toBe(false)
     noteClosedAnswer(none.f.repos, '2026-12-07')
@@ -87,6 +87,10 @@ describe('the run page\'s marketClosed', () => {
     const out = await fixedDay()
     noteClosedAnswer(out.f.repos, IB_TODAY)
     expect(await closedOf(out)).toBe(false)
+    const cancelled = await closedDay()
+    await runIbMorning(cancelled.deps, { kind: 'early' })
+    cancelled.f.ib.cancels.push({ runId: cancelled.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } })
+    expect(await closedOf(cancelled)).toBe(false)
   })
 
   test('an open answer later in the day clears it, a failed ask does not', async () => {

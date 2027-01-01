@@ -123,7 +123,7 @@ describe('what each pass reader asks about a day', () => {
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       return s.sent.slice(before)
     })).toEqual(byDay(...(['ib-market-closed-some', 'ib-market-closed-some', 'ib-market-closed', 'ib-market-closed-some', 'ib-market-closed-some'] as const)
-      .map((k) => [t(k, 'en', { date: IB_TODAY })]) as [string[], string[], string[], string[], string[]]))
+      .map((k) => [`${t(k, 'en', { date: IB_TODAY })} ${t('ib-market-closed-press', 'en')}`]) as [string[], string[], string[], string[], string[]]))
   })
 
   test('dayDelivery reads the orders message only when a part is fixed, and never of a cancelled day', async () => {

@@ -11,7 +11,10 @@ import { fixSent } from './ib-plan-fixture'
 
 type Answer = Awaited<ReturnType<DayDeps['crossCheck']>>
 const CLOSED: Answer = { agree: false, remoteOpen: false }
-const MESSAGE = t('ib-market-closed', 'en', { date: IB_TODAY })
+const PLAIN = t('ib-market-closed', 'en', { date: IB_TODAY })
+const PRESS = t('ib-market-closed-press', 'en')
+/** The message with a button under it, and with none (`PLAIN`). */
+const MESSAGE = `${PLAIN} ${PRESS}`
 const ZERO = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 /** The ib-day fixture's active run; `check` answers (or throws) and counts its requests. */
@@ -55,14 +58,14 @@ describe('the 04:30 IB job and the outside calendar', () => {
     }
   })
 
-  test('both closed texts point to "The market is open" and not to "Resend to Telegram", in both languages', () => {
-    for (const key of ['ib-market-closed', 'ib-market-closed-some'] as const) {
-      expect(t(key, 'en', { date: IB_TODAY })).toContain('If the market is open, press "The market is open" for each run below, or on its page.')
-      expect(t(key, 'en', { date: IB_TODAY })).not.toContain('Resend')
-      // the one thing each text quotes is the button's own name
-      for (const lang of ['en', 'ko'] as const) {
-        const name = t('ib-btn-market-open', lang, { name: '' }).replace(/:\s*$/, '')
-        expect(t(key, lang, { date: IB_TODAY }).match(/"[^"]*"/g)).toEqual([`"${name}"`])
+  test('the press sentence points to "The market is open", and neither closed text to a button or to "Resend to Telegram", in both languages', () => {
+    expect(PRESS).toBe('If the market is open, press "The market is open" for each run below, or on its page.')
+    for (const lang of ['en', 'ko'] as const) {
+      // the one thing the sentence quotes is the button's own name
+      const name = t('ib-btn-market-open', lang, { name: '' }).replace(/:\s*$/, '')
+      expect(t('ib-market-closed-press', lang).match(/"[^"]*"/g)).toEqual([`"${name}"`])
+      for (const key of ['ib-market-closed', 'ib-market-closed-some'] as const) {
+        expect(t(key, lang, { date: IB_TODAY }).match(/"[^"]*"/g)).toBeNull()
       }
     }
   })
@@ -89,7 +92,7 @@ describe('the 04:30 IB job and the outside calendar', () => {
         const s = await setup(answer)
         expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, sent: 1 })
         expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
-        expect(s.sent.some((m) => m === MESSAGE)).toBe(false)
+        expect(s.sent.some((m) => m.startsWith(PLAIN))).toBe(false)
       }
     } finally {
       restore()
@@ -179,7 +182,7 @@ describe('the 04:30 IB job and the outside calendar', () => {
       answer = CLOSED
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       expect(s.sent).toHaveLength(sent)
-      expect(s.sent.some((m) => m === MESSAGE)).toBe(false)
+      expect(s.sent.some((m) => m.startsWith(PLAIN))).toBe(false)
       expect(s.f.notifications).toHaveLength(notes)
       expect(s.f.ib.logs).toHaveLength(logs)
       expect(s.f.ib.holds).toEqual([])
@@ -199,9 +202,10 @@ describe('the 04:30 IB job and the outside calendar', () => {
         answer = CLOSED
         const before = s.sent.length
         expect(await runIbMorning(s.deps, { kind })).toBe('market-closed')
-        expect(s.sent.slice(before)).toEqual([t('ib-market-closed-some', 'en', { date: IB_TODAY })])
+        const some = `${t('ib-market-closed-some', 'en', { date: IB_TODAY })} ${PRESS}`
+        expect(s.sent.slice(before)).toEqual([some])
         expect(await runIbMorning(s.deps, { kind })).toBe('market-closed')
-        expect(s.sent.slice(before)).toEqual([t('ib-market-closed-some', 'en', { date: IB_TODAY })])
+        expect(s.sent.slice(before)).toEqual([some])
       }
     } finally {
       restore()
@@ -245,7 +249,7 @@ describe('the 04:30 IB job and the outside calendar', () => {
       await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       expect(s.asked).toEqual([IB_TODAY])
-      expect(s.sent).toEqual([MESSAGE])
+      expect(s.sent).toEqual([PLAIN])
       expect(s.f.ib.logs).toEqual([])
     } finally {
       restore()

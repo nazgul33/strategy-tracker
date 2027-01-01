@@ -47,7 +47,10 @@ export const IB_DAY_CATALOG = {
     ko: '오늘 런을 다시 시작해도 이 날에는 더 이상 주문을 보내지 않습니다.',
   },
   'ib-btn-market-open': { en: 'The market is open: {name}', ko: '시장이 열렸습니다: {name}' },
-  'ib-market-open-sent': { en: '{name}  {ticker} — The orders of today were sent.', ko: '{name}  {ticker} — 오늘 주문을 보냈습니다.' },
+  'ib-market-open-sent': {
+    en: '{name}  {ticker} — Today\'s orders were sent. If no orders message arrived, use "Resend to Telegram" on the run page.',
+    ko: '{name}  {ticker} — 오늘 주문을 보냈습니다. 주문 메시지가 오지 않았다면 런 페이지의 "텔레그램으로 다시 보내기"를 누르세요.',
+  },
   'ib-market-open-none': {
     en: '{name}  {ticker} — No orders could be sent. The message above or the run page says why.',
     ko: '{name}  {ticker} — 주문을 보낼 수 없었습니다. 이유는 위 메시지나 런 페이지에서 확인하세요.',

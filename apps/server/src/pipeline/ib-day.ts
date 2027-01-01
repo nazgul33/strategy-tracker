@@ -43,7 +43,7 @@ export type IbMorningResult = 'closed' | 'idle' | 'over' | 'market-closed' | Cou
  * The `final` pass, after serving, sends `ib-unsent-final` to each run still holding its day (`unsentAtFinal`). Last, every pass that serves or
  * finds every run served raises the plain notice (`noticeChangedRuns`), for one that reached no chat before. A run's error message and the
  * list's go once a day (`noticeOnce`); every failure is logged.
- * On a day the outside calendar calls closed, a pass serves only the active runs the owner marked "The market is open" today.
+ * On a day the outside calendar calls closed, a pass serves only the runs the owner marked "The market is open" today, a run paused since included.
  * With `only` it is that run's pass and nothing else (`openMarket`): the outside calendar is not asked and no message for the day as a whole is sent.
  */
 export function runIbMorning(deps: DayDeps, opts: { kind: IbPassKind; only?: number }): Promise<IbMorningResult> {
@@ -84,7 +84,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind; only?: num
   // A pass for one run is the owner's own word that the market is open, so it asks nothing.
   if (only === undefined && (runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, () => closedTell(deps, listed, today)))) {
     const marked: IbRunRow[] = []
-    for (const run of listed) if (run.status === 'active' && (await markedOrUnknown(deps, run, today))) marked.push(run)
+    for (const run of listed) if (await markedOrUnknown(deps, run, today)) marked.push(run)
     if (marked.length === 0) return 'market-closed'
     listed = marked
     runs = runs.filter((r) => marked.includes(r))

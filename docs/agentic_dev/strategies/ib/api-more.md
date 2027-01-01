@@ -28,9 +28,9 @@ Each write that succeeds then sends the orders a morning skipped for a split ([t
 ## The market is open
 | Method and path | Route file | Domain function | Success | Errors, in order |
 | --- | --- | --- | --- | --- |
-| `POST /api/ib/runs/:id/market-open` ([the press](morning.md#the-market-is-open)) | `apps/server/src/http/routes/ib.ts` | `openMarket` | 200 `{ outcome: 'sent' \| 'no-orders' \| 'not-needed' }`; no body is read | 404 `not found` (no run); 503 `off` (`openMarket` not wired) |
+| `POST /api/ib/runs/:id/market-open` ([the press](market-closed.md#the-market-is-open)) | `apps/server/src/http/routes/ib.ts` | `openMarket` | 200 `{ outcome: 'sent' \| 'no-orders' \| 'not-needed' }`; no body is read | 404 `not found` (no run); 503 `off` (`openMarket` not wired) |
 
-The run detail (`GET /api/ib/runs/:id`) has `marketClosed`: the outside calendar called today closed (the noted answer), the run is active, and it has no `market-open` mark and no close part for today.
+The run detail (`GET /api/ib/runs/:id`) has `marketClosed`: the outside calendar called today closed (the noted answer), the run is active, and it has no `market-open` mark, no close part and no cancel mark for today.
 - Code: `apps/server/src/http/routes/ib.ts` (`ibRouter`), `apps/server/src/wire/ib-market-open.ts` (`openMarket`), `apps/server/src/domain/ib/runs.ts` (`loadIbDetail`), `apps/server/src/domain/ib/view-types.ts` (`IbRunDetail`)
 - Tests: `apps/server/test/http-ib-market-open.test.ts`
 

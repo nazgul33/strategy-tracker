@@ -24,6 +24,9 @@ const logsOf = (d: Day, runId: number) => d.f.ib.logs.filter((l) => l.runId === 
 const button = (runId: number, name: string) => [{ text: `The market is open: ${name}`, callback_data: `ib:mo:${runId}:${IB_TODAY}` }]
 const keyboard = (...rows: ReturnType<typeof button>[]) => ({ reply_markup: { inline_keyboard: rows } })
 const text = (key: 'ib-market-closed' | 'ib-market-closed-some') => t(key, 'en', { date: IB_TODAY })
+const PRESS = 'If the market is open, press "The market is open" for each run below, or on its page.'
+/** The text of a message that has a button under it. */
+const pressable = (key: Parameters<typeof text>[0]) => `${text(key)} ${PRESS}`
 
 describe('the closed-market message', () => {
   test('a closed answer: nothing is written and the message has one button per waiting run', async () => {
@@ -33,7 +36,7 @@ describe('the closed-market message', () => {
     await d.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
     expect(await runIbMorning(d.deps, { kind: 'early' })).toBe('market-closed')
     expect([d.f.ib.plans, d.f.ib.logs]).toEqual([[], []])
-    expect(d.sent).toEqual([text('ib-market-closed')])
+    expect(d.sent).toEqual([pressable('ib-market-closed')])
     expect(d.sentExtras).toEqual([keyboard(button(d.runId, 'Tq'), button(second, 'So'))])
     expect(d.f.notifications).toHaveLength(1)
   })
@@ -43,6 +46,18 @@ describe('the closed-market message', () => {
     await d.f.repos.ibRunRepo.updateStatus(d.runId, 'paused', null)
     expect(await runIbMorning(d.deps, { kind: 'early' })).toBe('market-closed')
     expect(d.sent).toEqual([text('ib-market-closed')])
+    expect(d.sent[0]).not.toContain('If the market is open')
+    expect(d.sentExtras).toEqual([undefined])
+  })
+
+  test.each(['cancelled', 'undelivered'] as const)('with no button the message does not say to press one: a %s day', async (how) => {
+    const d = await closedDay()
+    if (how === 'cancelled') d.f.ib.cancels.push({ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } })
+    else await d.f.repos.ibDayLogRepo.setDelivery((await fixSent(d.f.repos, d.runId, IB_TODAY)).logId, 'none')
+    expect(await runIbMorning(d.deps, { kind: 'retry' })).toBe('market-closed')
+    expect(d.sent).toHaveLength(1)
+    expect(d.sent[0]).toContain('the market is closed today')
+    expect(d.sent[0]).not.toContain('If the market is open')
     expect(d.sentExtras).toEqual([undefined])
   })
 
@@ -56,7 +71,7 @@ describe('the closed-market message', () => {
     d.f.ib.cancels.push({ runId: voided, tradeDate: IB_TODAY, by: { cause: 'pause' } })
     const waiting = await addIbRun(d.f, 'SOXL', 'So')
     expect(await runIbMorning(d.deps, { kind: 'retry' })).toBe('market-closed')
-    expect(d.sent).toEqual([text('ib-market-closed-some')])
+    expect(d.sent).toEqual([pressable('ib-market-closed-some')])
     expect(d.sentExtras).toEqual([keyboard(button(waiting, 'So'))])
   })
 })
@@ -79,7 +94,7 @@ describe('a pass on a closed answer with a marked run', () => {
     expect([logsOf(d, so), logsOf(d, up)]).toEqual([[], []])
     expect(d.sent).toHaveLength(1)
     expect(await runIbMorning(d.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
-    expect(d.sent.slice(1)).toEqual([text('ib-market-closed-some')])
+    expect(d.sent.slice(1)).toEqual([pressable('ib-market-closed-some')])
     expect(d.sentExtras.at(-1)).toEqual(keyboard(button(so, 'So'), button(up, 'Up')))
     expect(planned(d)).toEqual([d.runId])
     expect([logsOf(d, so), logsOf(d, up)]).toEqual([[], []])
@@ -95,6 +110,71 @@ describe('a pass on a closed answer with a marked run', () => {
     expect(logsOf(d, d.runId)).toEqual(['morning', 'resend'])
     expect(logsOf(d, other)).toEqual([])
     expect(d.sent.filter((s) => s.includes('Reference price'))).toHaveLength(1)
+  })
+})
+
+describe('a marked run that is paused later', () => {
+  const pause = (d: Day) => d.req('PATCH', `/api/ib/runs/${d.runId}`, { status: 'paused' })
+  const ofRun = (d: Day) => d.f.notifications.filter((n) => n.runId === d.runId).length
+
+  test('its undelivered cancel message is sent again on a closed answer, with no new part and no orders', async () => {
+    const d = await closedDay()
+    expect(await openMarket(d.deps, d.runId)).toBe('sent')
+    d.chats.down = true
+    expect((await pause(d)).status).toBe(200)
+    d.chats.down = false
+    const parts = structuredClone(d.f.ib.plans)
+    const before = d.sent.length
+    expect(await runIbMorning(d.deps, { kind: 'retry' })).toMatchObject({ sent: 1, failed: 0 })
+    expect(d.sent.slice(before)).toEqual([expect.stringContaining('Cancel at your broker')])
+    expect(d.f.ib.plans).toEqual(parts)
+    expect(await runIbMorning(d.deps, { kind: 'retry' })).toBe('idle')
+  })
+
+  test('with nothing fixed it gets its paused row, and no part or orders', async () => {
+    const d = await closedDay()
+    await mark(d)
+    await d.f.repos.ibRunRepo.updateStatus(d.runId, 'paused', null)
+    expect(await runIbMorning(d.deps, { kind: 'early' })).toMatchObject({ sent: 0, paused: 1 })
+    expect(logsOf(d, d.runId)).toEqual(['paused'])
+    expect(d.f.ib.plans).toEqual([])
+    expect(d.sent).toEqual([])
+  })
+
+  test('an unmarked paused run gets nothing on a closed answer, its undelivered cancel message included', async () => {
+    let answer = { agree: true, remoteOpen: true }
+    const d = await holdingDay({ crossCheck: async () => answer })
+    await runIbMorning(d.deps, { kind: 'early' })
+    d.chats.down = true
+    expect((await pause(d)).status).toBe(200)
+    d.chats.down = false
+    answer = CLOSED
+    const partsOf = () => d.f.ib.plans.filter((p) => p.runId === d.runId)
+    const before = structuredClone({ logs: logsOf(d, d.runId), told: ofRun(d), parts: partsOf() })
+    expect(await runIbMorning(d.deps, { kind: 'retry' })).toBe('market-closed')
+    // with a marked run beside it the pass goes on, for that run alone
+    const other = await addIbRun(d.f, 'SOXL', 'So')
+    await mark(d, other)
+    expect(await runIbMorning(d.deps, { kind: 'retry' })).toMatchObject({ sent: 1 })
+    expect({ logs: logsOf(d, d.runId), told: ofRun(d), parts: partsOf() }).toEqual(before)
+  })
+})
+
+describe('a failed ask after a closed answer of today', () => {
+  test.each(['error', 'throw'] as const)('(%s) still holds the unmarked runs', async (how) => {
+    let failing = false
+    const d = await holdingDay({ crossCheck: async () => {
+      if (!failing) return CLOSED
+      if (how === 'throw') throw new Error('site down')
+      return { agree: true, error: 'timeout' }
+    } })
+    expect(await runIbMorning(d.deps, { kind: 'early' })).toBe('market-closed')
+    failing = true
+    expect(await runIbMorning(d.deps, { kind: 'retry' })).toBe('market-closed')
+    expect([d.f.ib.plans, d.f.ib.logs]).toEqual([[], []])
+    expect(d.sent).toHaveLength(1)
+    await mark(d)
+    expect(await runIbMorning(d.deps, { kind: 'retry' })).toMatchObject({ sent: 1 })
   })
 })
 
@@ -183,7 +263,7 @@ describe('known limits', () => {
     expect(closedAnswer(held.repos)).toBeNull()
     expect(await runIbMorning(held, { kind: 'retry' })).toBe('market-closed')
     expect(asked).toEqual([IB_TODAY])
-    expect(d.sent).toEqual([text('ib-market-closed'), text('ib-market-closed')])
+    expect(d.sent).toEqual([pressable('ib-market-closed'), pressable('ib-market-closed')])
     expect(d.sentExtras.at(-1)).toEqual(keyboard(button(d.runId, 'Tq')))
     expect(d.f.ib.plans).toEqual([])
 
