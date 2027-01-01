@@ -42,6 +42,16 @@ describe('jumpOn', () => {
     expect(ratioOf(1_699_000n)).toBeNull()
   })
 
+  test('where several ratios fit, the smallest is taken', () => {
+    // 15.5% of the close fits both 6 and 7 for 1
+    expect(ratioOf(155_000n)).toEqual([6, 1])
+  })
+
+  test('a rise to 2.3 times the close still fits 1 for 2, above it nothing does', () => {
+    expect(ratioOf(2_300_000n)).toEqual([1, 2])
+    expect(ratioOf(2_301_000n)).toBeNull()
+  })
+
   test('a 3 for 2 split is no jump', () => {
     expect(today(667_000n)).toBeNull()
   })
@@ -70,6 +80,12 @@ describe('jumpOn', () => {
   test('a Monday compares with the Friday before', () => {
     const rows = [{ tradeDate: '2027-02-04', close: 1_200_000n }, { tradeDate: '2027-02-05', close: 1_200_000n }]
     const j = jumpOn({ today: '2027-02-08', closes: rows, price: price(600_000n), splits: [] })
+    expect(j).toMatchObject({ effectiveOn: '2027-02-08', seen: { beforeOn: '2027-02-05', afterOn: '2027-02-08' } })
+  })
+
+  test('a Tuesday compares the Monday close with the Friday one', () => {
+    const rows = [{ tradeDate: '2027-02-05', close: 1_200_000n }, { tradeDate: '2027-02-08', close: 600_000n }]
+    const j = jumpOn({ today: '2027-02-09', closes: rows, price: null, splits: [] })
     expect(j).toMatchObject({ effectiveOn: '2027-02-08', seen: { beforeOn: '2027-02-05', afterOn: '2027-02-08' } })
   })
 })

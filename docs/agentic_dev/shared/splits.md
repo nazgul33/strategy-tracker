@@ -1,5 +1,5 @@
 # Shared: Recorded splits
-Scope: the `price_splits` table, how a split the provider reports is recorded with a refresh of the stored prices, what follows a record, and the owner's rows at the repository level.
+Scope: the `price_splits` table, how a split the provider reports is recorded with a refresh of the stored prices, what follows a record, the jump test, and the owner's rows at the repository level.
 Read with: [prices-and-closes.md](prices-and-closes.md), [split-notice.md](split-notice.md) (the split notice), [jobs.md](jobs.md).
 Main code: `apps/server/src/market/splits.ts` and `apps/server/src/db/repos-price-splits.ts`
 
