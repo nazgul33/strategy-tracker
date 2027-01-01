@@ -3,7 +3,6 @@ import { t } from '@st/telegram/i18n'
 import { askTickerSplits, runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, seedCloses } from './ib-day-fixture'
 import { bar, FRI, SPLIT } from './ib-expected-split-fixture'
-import { ibSetup, newIbRun, seedClose } from './ib-http-fixture'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const PENDING = { ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1, quiet: false }
@@ -65,24 +64,5 @@ describe('the IB passes read the stored pending splits when the provider cannot 
     const s = await twoRuns()
     await s.f.repos.priceSplitPendingRepo.remove('TQQQ', [IB_TODAY])
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, sent: 2 })
-  })
-
-  test('"Try fetching the current price" answers 409 ib-split-pending, stores nothing and sends nothing', async () => {
-    let asked: (ticker: string, today: string) => Promise<boolean> = async () => false
-    const s = await ibSetup(`${IB_TODAY}T11:00:00Z`, {
-      askSplits: (ticker, today) => asked(ticker, today),
-      fetchPreMarketPrice: async () => 505_000n,
-      morningIdle: async () => {},
-    })
-    const day = await ibDaySetup({ repos: s.f.repos, fetchLastClose: async () => { throw new Error('provider unreachable') } }, { runs: 0 })
-    asked = (ticker, today) => askTickerSplits(day.deps, ticker, today)
-    const a = await newIbRun(s, { name: 'A', costPpm: 0 })
-    await newIbRun(s, { name: 'B', costPpm: 0 })
-    await seedClose(s, 'TQQQ', IB_PREV, 1_000_000n)
-    await s.f.repos.priceSplitPendingRepo.put([PENDING])
-
-    expect(await s.req('POST', `/api/ib/runs/${a}/reference`)).toEqual({ status: 409, body: { error: 'ib-split-pending' } })
-    expect(s.f.ib.refs).toEqual([])
-    expect(s.f.sent).toEqual([])
   })
 })

@@ -8,6 +8,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_ORDERS, ibLog } from '../../testing/ib';
 import { IB_RUN_DAY_DETAIL } from '../../testing/ibCycles';
 import { IB_FILLS } from '../../testing/ibEntries';
+import { ibFixed } from '../../testing/ibOrdersPanel';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -82,6 +83,22 @@ describe('IbRunDayDetail', () => {
     expect(entries()).toEqual(['32']);
   });
 
+  it('a repeated message with the same orders replaced nothing: each row is titled with its time alone', async () => {
+    const [first, second] = IB_RUN_DAY_DETAIL.rows as [IbRunDayDetailDto['rows'][number], IbRunDayDetailDto['rows'][number]];
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [{ ...first, orders: second.orders.map((o) => ({ ...o })) }, second] });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 ET');
+    await h.click('show the 04:30 ET row');
+    expect(q('ibRunDayRowTitle-31')!.textContent).toBe('Sent 04:30 ET');
+  });
+
+  it('a day sent twice with other orders says which were replaced', async () => {
+    const [first, second] = IB_RUN_DAY_DETAIL.rows as [IbRunDayDetailDto['rows'][number], IbRunDayDetailDto['rows'][number]];
+    // Only one share count differs.
+    const other = second.orders.map((o, i) => (i === 0 ? { ...o, shares: o.shares + 1 } : o));
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [{ ...first, orders: second.orders }, { ...second, orders: other, at: '2026-12-01T15:12:00.000Z' }] });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 10:12 ET (replaced the 04:30 ET orders)');
+  });
+
   it('says how many earlier rows there are when there are several', async () => {
     const third = { ...IB_RUN_DAY_DETAIL.rows[0]!, id: 33, kind: 'resend' as const, at: '2026-12-01T17:00:00.000Z' };
     await mount({ ...IB_RUN_DAY_DETAIL, rows: [...IB_RUN_DAY_DETAIL.rows, third], headId: 33 });
@@ -108,6 +125,23 @@ describe('IbRunDayDetail', () => {
     await mount({ ...IB_RUN_DAY_DETAIL, rows: [only], headId: only.id, assumed: null, open: false });
     expect(q('ibRunDayHead')!.textContent).toBe('Sent 04:30 ET');
     expect(container.querySelector('[data-testid="ibRunDayEarlier"]')).toBeNull();
+  });
+
+  it('a day cancelled after its orders went out says when they were sent and why they were cancelled', async () => {
+    const parts = ibFixed().parts;
+    const causes = [
+      [{ cause: 'split', splitOn: '2026-12-01' }, 'Sent 11:00 ET, then cancelled after a stock split or a price move like one.'],
+      [{ cause: 'pause' }, 'Sent 11:00 ET, then cancelled when you paused the run.'],
+    ] as const;
+    for (const [cancelled, head] of causes) {
+      await mount({ ...IB_RUN_DAY_DETAIL, fixed: ibFixed({ date: '2026-12-01', parts, cancelled }) });
+      expect(q('ibRunDayHead')!.textContent, cancelled.cause).toBe(head);
+    }
+  });
+
+  it('a cancelled day with no part keeps its head and adds "cancelled"', async () => {
+    await mount({ ...IB_RUN_DAY_DETAIL, fixed: ibFixed({ date: '2026-12-01', parts: [], cancelled: { cause: 'pause' } }) });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 ET (replaced the 04:30 ET orders) · cancelled');
   });
 
   it('a head row that sent nothing is worded by its kind', async () => {

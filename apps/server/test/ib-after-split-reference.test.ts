@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { t } from '@st/telegram/i18n'
 import { IB_PREV, IB_TODAY, silence } from './ib-day-fixture'
 import { FRI, bar, skippedForSplit, type Setup } from './ib-expected-split-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 const refs = (s: Setup) => s.f.ib.refs
@@ -13,9 +13,9 @@ describe('after a split is recorded: the day\'s reference price', () => {
       const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n })
       expect(refs(s)).toEqual([])
       await record()
-      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain('(pre-market price)')
       expect(s.sent[1]).toContain('The provider reports a 2-for-1 split on 2026-12-08.')
@@ -25,16 +25,14 @@ describe('after a split is recorded: the day\'s reference price', () => {
   })
 
   test.each([['no price', null], ['a failing fetch', 'throw']] as const)(
-    'with %s nothing is stored and the orders go out provisional on the last close, on the new basis', async (_name, afterPremarket) => {
+    'with %s nothing is stored or sent: the day waits for a price', async (_name, afterPremarket) => {
       const restore = silence()
       try {
         const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket })
         await record()
         expect(refs(s)).toEqual([])
-        expect(kinds(s)).toEqual(['skipped', 'resend'])
-        expect(s.sent).toHaveLength(2)
-        expect(s.sent[1]).toContain('Reference price: $50.00 (the last close, provisional)')
-        expect(s.sent[1]).toContain(t('ib-provisional', 'en'))
+        expect(kinds(s)).toEqual(['skipped'])
+        expect(s.sent).toHaveLength(1)
       } finally {
         restore()
       }
@@ -48,9 +46,9 @@ describe('after a split is recorded: the day\'s reference price', () => {
       const startAt = Date.parse(`${IB_TODAY}T09:00:00Z`) / 1000 // winter: 04:00 New York
       s.f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: IB_TODAY, session: 'pre', open: 507_000n, high: 507_000n, low: 507_000n, close: 507_000n, volume: 0n, ticker: 'TQQQ', barSize: '30m' })
       await record()
-      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 507_000n, source: 'premarket' }])
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 507_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain('(pre-market price)')
     } finally {
@@ -58,7 +56,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
     }
   })
 
-  test('with neither a pre-market price nor a stored close of the previous trading day nothing is stored or sent (the plan has no close), and one line says there is no pre-market price', async () => {
+  test('with neither a price of today nor a stored close of the previous trading day nothing is stored or sent (the plan has no close), and one line says there is no price of today', async () => {
     const error = spyOn(console, 'error').mockImplementation(() => {})
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
@@ -70,8 +68,8 @@ describe('after a split is recorded: the day\'s reference price', () => {
       expect(refs(s)).toEqual([])
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.sent).toHaveLength(1)
-      const said = log.mock.calls.filter((c) => String(c[0]).includes('no pre-market price'))
-      expect(said).toEqual([['ib orders after a recorded split: no pre-market price for the day, the plan is provisional:', { ticker: 'TQQQ', day: IB_TODAY }]])
+      const said = log.mock.calls.filter((c) => String(c[0]).includes('no price of today'))
+      expect(said).toEqual([['ib orders after a recorded split: no price of today, nothing is sent:', { ticker: 'TQQQ', day: IB_TODAY }]])
       expect(error.mock.calls.filter((c) => String(c[0]).includes('ib orders after a recorded split failed'))).toEqual([])
     } finally {
       error.mockRestore()
@@ -83,11 +81,11 @@ describe('after a split is recorded: the day\'s reference price', () => {
     const restore = silence()
     try {
       const { s, record, preCalls } = await skippedForSplit({ afterPremarket: 999_000n })
-      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       await record()
-      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(preCalls).toEqual([])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }
@@ -98,9 +96,9 @@ describe('after a split is recorded: the day\'s reference price', () => {
     try {
       const { s, second, after, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, secondRun: true })
       await record()
-      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-      expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId).sort()).toEqual([s.runId, second!].sort())
+      expect(s.f.ib.logs.filter((l) => l.kind === 'morning').map((l) => l.runId).sort()).toEqual([s.runId, second!].sort())
       expect(s.sent).toHaveLength(4)
       expect(s.sent.filter((t) => t.startsWith('Tq  TQQQ — Infinite Buying orders'))).toHaveLength(1)
       expect(s.sent.filter((t) => t.startsWith('T2  TQQQ — Infinite Buying orders'))).toHaveLength(1)
@@ -141,8 +139,8 @@ describe('after a split is recorded: the clock', () => {
     try {
       const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: at('20:30') })
       await record()
-      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
     } finally {
       restore()

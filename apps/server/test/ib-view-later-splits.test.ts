@@ -22,7 +22,7 @@ const answer = (id: number, kind: IbCorrectionRow['kind'], effectiveOn: string, 
   ({ id, runId: 1, kind, effectiveOn, ratioNum, ratioDen, shares: null, avgPrice: null, amountCents: null, note: null, createdAt: 'x' })
 const parts = (over: Partial<IbParts> = {}): IbParts => ({
   run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n, high: null }], priceSplits: [],
-  sent: [], settled: [], assumeBefore: '2026-12-09', bars: [], ...over,
+  plans: [], cancelled: [], settled: [], assumeBefore: '2026-12-09', bars: [], ...over,
 })
 /** Cycle 1 bought 9 on 2026-12-07 and sold out on 12-08; cycle 2 runs from 12-09. */
 const twoCycles = (over: Partial<IbParts>): IbParts => {

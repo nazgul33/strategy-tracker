@@ -20,6 +20,8 @@ type Row = IbLogDto & { at: string };
 
 const isSent = (row: Row): boolean => row.kind === 'morning' || row.kind === 'resend';
 
+const ordersText = (row: Row): string => JSON.stringify(row.orders.map((o) => [o.side, o.type, o.kind, o.price, o.shares, o.remarks]));
+
 function Fills({ fills }: { fills: IbFillDto[] }) {
   const t = useT();
   return (
@@ -70,9 +72,18 @@ function Opened({ runId, day, early, onOpenPending }: { runId: number; day: IbRu
     if (head !== null && row.id > head.id) return t('ib.cycles.detail.later', { kind: logKindText(t, row.kind), time: nyClock(row.at) });
     if (!isSent(row)) return logKindText(t, row.kind);
     const before = day.rows.filter((r) => isSent(r) && r.id < row.id).at(-1);
-    return before === undefined
+    // "Replaced" only for other orders: a repeated message carries the same ones.
+    return before === undefined || ordersText(before) === ordersText(row)
       ? t('ib.cycles.detail.sent', { time: nyClock(row.at) })
       : t('ib.cycles.detail.sentReplaced', { time: nyClock(row.at), earlier: nyClock(before.at) });
+  };
+
+  // A cancelled day's head says so; one with no part, or whose head sent nothing, keeps its title and adds the word.
+  const headTitle = (row: Row): string => {
+    const { fixed } = day;
+    if (!fixed?.cancelled) return titleOf(row);
+    if (isSent(row) && fixed.parts.length > 0) return t(`ib.cycles.detail.cancelled.${fixed.cancelled.cause}`, { time: nyClock(row.at) });
+    return `${titleOf(row)} · ${t('ib.cycles.sent.cancelled')}`;
   };
 
   if (head === null) return day.fills.length === 0 ? null : <Fills fills={day.fills} />;
@@ -99,7 +110,7 @@ function Opened({ runId, day, early, onOpenPending }: { runId: number; day: IbRu
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <h4 data-testid="ibRunDayHead" className="text-sm font-semibold">
-          {titleOf(head)}
+          {headTitle(head)}
         </h4>
         {earlier.length > 0 && (
           <Button data-testid="ibRunDayEarlier" onClick={() => setShowEarlier(!showEarlier)}>

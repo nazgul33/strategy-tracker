@@ -8,8 +8,8 @@ import { checkDto, checkLog } from '../../domain/ib/log-check'
 import { ibNowOf, nyNowOf, orderDay } from '../../domain/ib/order-day'
 import { openedParts } from '../../domain/ib/read-open'
 import type { IbRunRow } from '../../domain/ib/repo-types'
-import { logIbPlan } from '../../domain/ib/resend'
 import { sendIbOrdersFrom } from '../../wire/ib-orders'
+import { logStoredDay } from '../../wire/ib-stored-send'
 
 const NOT_FOUND = { error: 'not found' }
 
@@ -32,10 +32,10 @@ export function ibLogRouter(deps: HttpDeps): Hono {
 
   r.post('/runs/:id/resend', withRun(async (c, run) => {
     const lang = langOf(deps.live.lang)
-    const logged = await logIbPlan(run, lang, { repos: deps.repos, ...ibNowOf(deps) })
-    if (logged === 'blocked') return c.json({ error: 'ib-nothing-to-send' }, 409)
+    const logged = await logStoredDay(run, lang, { repos: deps.repos, ...ibNowOf(deps) })
+    if (logged === null) return c.json({ error: 'ib-nothing-to-send' }, 409)
     try {
-      const { delivery, recorded } = await sendIbOrdersFrom(deps.repos.ibDayLogRepo, run.id, logged, () => ({ deps: httpNotify(deps), plan: logged, lang }))
+      const { delivery, recorded } = await sendIbOrdersFrom(deps.repos.ibDayLogRepo, run.id, logged, () => ({ deps: httpNotify(deps), plan: logged.plan, lang }))
       return c.json({ logId: logged.logId, sent: recorded > 0, delivered: delivery === 'telegram' })
     } finally {
       logged.turn.done()

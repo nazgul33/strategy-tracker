@@ -28,7 +28,7 @@ describe('the Telegram split answer on a skipped morning', () => {
       expect(order).toHaveLength(2)
       expect(order[0]).toBe(`Tq  TQQQ — The 2-for-1 split of ${IB_TODAY} is booked as assumed. No figure changes.`)
       expect(order[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
-      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'resend'])
+      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.corrections).toMatchObject([{ kind: 'split', effectiveOn: IB_TODAY }])
     } finally {
       restore()
@@ -45,7 +45,7 @@ describe('the Telegram split answer on a skipped morning', () => {
       await press()
       expect(order).toHaveLength(4)
       expect(order[3]).toBe('That split is already answered.')
-      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'resend'])
+      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }

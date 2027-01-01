@@ -4,6 +4,7 @@ import type { DayBar } from '../src/domain/repo-types'
 import { nyAt } from './ib-candles-fixture'
 import { makeCapture } from './wire-capture-fakes'
 import { MORNING, TODAY, type Harness } from './wire-ib-status-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 /** 10 shares bought at $10.00 on 11-03 and all sold at $12.00 on 11-09, booked into the store and read by nobody since: cycle 2 opens on 11-10, today. */
 async function unreadSellOut(h: Harness): Promise<number> {
@@ -17,7 +18,7 @@ async function unreadSellOut(h: Harness): Promise<number> {
 }
 
 const logRow = (h: Harness, runId: number, orders: object[], at: number) =>
-  h.repos.ibDayLogRepo.insert({
+  insertLogRow(h.repos, {
     runId, tradeDate: TODAY, kind: 'morning', stateJson: JSON.stringify({ cycleSeq: 2, kind: 'first-buy' }), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1, at,
   })
 

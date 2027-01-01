@@ -6,7 +6,7 @@ import { A_NEXT, assumedKit, assumedRun, DAY_ORDERS, A_DAY } from './ib-assumed-
 import { addIbRun, IB_PREV, IB_TODAY, ibFill, noneCorrection, seedCloses } from './ib-day-fixture'
 import { makeFakes } from './http-fakes'
 
-const ref = (price: bigint, source: IbRefPriceRow['source'] = 'premarket'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: IB_TODAY, price, source })
+const ref = (price: bigint, source: IbRefPriceRow['source'] = 'premarket'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: IB_TODAY, price, source, pricedAt: null })
 
 interface Setup { shares?: number; close?: bigint; correction?: boolean; provider?: boolean; owner?: boolean }
 
@@ -67,7 +67,7 @@ describe('splitJumpOf', () => {
     const { parts, morning } = await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, A_NEXT)
     expect(parts.fills).toEqual([])
     expect(morning.books.shares).toBeGreaterThan(0)
-    expect(splitJumpOf(parts, { ticker: 'TQQQ', tradeDate: A_NEXT, price: 155_000n, source: 'premarket' }, morning, A_NEXT, A_NEXT))
+    expect(splitJumpOf(parts, { ticker: 'TQQQ', tradeDate: A_NEXT, price: 155_000n, source: 'premarket', pricedAt: null }, morning, A_NEXT, A_NEXT))
       .toEqual({ ratioNum: 2, ratioDen: 1, lastClose: 310_000n, price: 155_000n })
   })
 })

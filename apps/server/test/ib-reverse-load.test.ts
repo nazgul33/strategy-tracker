@@ -8,7 +8,7 @@ import { loadIbDetail } from '../src/domain/ib/runs'
 import { reverseScheduleOf, withChange } from '../src/domain/ib/reverse-change'
 import type { IbCycleRow, IbReverseChangeRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { makeFakes } from './http-fakes'
-import { ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { ibFill, ibRunInput, seedCloses, priceAtLastClose } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const TODAY = '2026-12-08'
@@ -71,6 +71,7 @@ describe('the orders message', () => {
   test('names the threshold only when it is not N − 1', async () => {
     const viewOf = async (tenths?: number) => {
       const s = await setup(tenths)
+      priceAtLastClose(s.f)
       const detail = await loadIbDetail(await s.run(), { repos: s.f.repos, now: AM })
       return ordersViewOf(await s.run(), s.f.ib.cycles[0]!, detail.plan)
     }

@@ -1,7 +1,7 @@
 /**
  * Assumed fills, the operator e2e: one Infinite Buying run on a ticker of its own (IBAQ: 20 splits, pool 2000.00, cost 0.1 %, compounding off)
  * through the real HTTP app, the real 04:30 and evening jobs and the real Telegram action handler, on the scratch database, over the trading
- * days from Monday 2027-01-04. The fake provider answers a close and a high a day (e2e-ib-assumed-kit.ts says what each day does to the orders).
+ * days from 2026-12-31. The fake provider answers a close and a high a day (e2e-ib-assumed-kit.ts says what each day does to the orders).
  *   1. day 1: the first buy is sent, the evening job stores the close and the high, and the run page counts the buy as filled
  *   2. day 2: the morning message explains day 1 line by line and carries "Filled as assumed"; its orders are the run page's
  *   3. the button books the assumed fill without moving a figure

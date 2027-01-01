@@ -6,6 +6,7 @@ import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const FRI = '2026-12-04'
 const SPLIT: SplitEvent = { date: IB_TODAY, numerator: 2, denominator: 1 }
@@ -64,6 +65,8 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     s.deps.fetchLastClose = async (ticker) => { events.push(`ask ${ticker}`); return fetchLastClose(ticker) }
     const insert = s.f.repos.ibDayLogRepo.insert.bind(s.f.repos.ibDayLogRepo)
     s.f.repos.ibDayLogRepo.insert = async (row) => { events.push(`log ${row.kind}`); return insert(row) }
+    const fix = s.f.repos.ibDayPlanRepo.fix.bind(s.f.repos.ibDayPlanRepo)
+    s.f.repos.ibDayPlanRepo.fix = async (parts, row) => { events.push(`log ${row.kind}`); return fix(parts, row) }
 
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 3, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(events).toEqual(['ask TQQQ', 'ask SOXL', 'ask UPRO', 'log morning', 'log morning', 'log morning', 'log paused'])
@@ -224,7 +227,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     expect(s.sent[1]!.split('\n')[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 sh at $50.00, was 10 at $100.00.')
     expect(s.sent[1]).toContain('Last close: $50.00')
     expect(s.sent[1]).toContain('Reference price: $50.50 (pre-market price')
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
     expect(s.f.ib.holds).toEqual([])
     expect(stateOf(s, 1)).toMatchObject({ shares: 20, avg: '500000', lastClose: '500000' })

@@ -2,7 +2,8 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendWaitingOrders, type IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
-import { IB_PREV, IB_TODAY, seedCloses, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, seedCloses, silence, priceOfToday } from './ib-day-fixture'
+import { insertResend } from './ib-plan-fixture'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 const PRE = 1_010_000n
@@ -10,7 +11,7 @@ const CLOSE_LINE = "ib waiting orders: the day's close has passed or the order d
 
 /** The sender's deps, at `at` (09:40 by default). */
 const sender = (s: Setup, at: Date = AT_09_40(), today = IB_TODAY): IbWaitingSendDeps => ({
-  repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => today, now: () => at, fetchPreMarketPrice: async () => PRE,
+  repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => today, now: () => at, fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
 })
 
 /** A run skipped `split-expected` by the 07:00 pass, then the calendar's entry dismissed: nothing blocks it any more. */
@@ -32,14 +33,16 @@ describe('sendWaitingOrders', () => {
       expect(s.f.ib.holds.map((h) => [h.runId, h.reason, h.fromDate])).toEqual([[s.runId, 'no-data', IB_TODAY]])
       const log = spyOn(console, 'log')
       expect(await sendWaitingOrders(sender(s), 'tqqq', [], 'a dismissal')).toEqual(new Set([s.runId]))
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
+      expect(s.f.ib.logs[1]!.parts).toBe('both')
+      expect(s.f.ib.plans.map((p) => p.part)).toEqual(['limit', 'close'])
       expect(s.f.ib.holds).toEqual([])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
       expect(log.mock.calls.filter((c) => c[0] === 'ib orders sent after a dismissal:')).toEqual([['ib orders sent after a dismissal:', { runId: s.runId, ticker: 'TQQQ' }]])
 
       expect(await sendWaitingOrders(sender(s), 'TQQQ')).toEqual(new Set())
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
     } finally {
       restore()
@@ -59,7 +62,7 @@ describe('sendWaitingOrders', () => {
       expect(await sendWaitingOrders(sender(s), 'TQQQ')).toEqual(new Set())
 
       await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_TODAY, kind: 'skipped', stateJson: '{"blocked":"no-data","cycleSeq":1}' })
-      await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}' })
+      await insertResend(s.f.repos, s.runId)
       expect(await sendWaitingOrders(sender(s), 'TQQQ')).toEqual(new Set())
       expect(kinds(s)).toEqual(['skipped', 'skipped', 'resend'])
       expect(s.sent).toHaveLength(0)
@@ -108,7 +111,7 @@ describe('sendWaitingOrders', () => {
       expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:00', orderDay: '2026-12-28' }]])
 
       expect(await sendWaitingOrders(at('17:59'), 'TQQQ')).toEqual(new Set([s.runId]))
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()
@@ -155,7 +158,7 @@ describe('sendWaitingOrders', () => {
 
       await s.f.repos.priceSplitPendingRepo.remove('TQQQ', [IB_PREV])
       expect(await sendWaitingOrders(sender(s), 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }

@@ -34,7 +34,7 @@ export function splitSuspected(i: {
 }
 
 /**
- * A split on its own morning (decision 5): the plan's day is today, the day's stored reference is a pre-market price, and it lies in a split
+ * A split on its own morning (decision 5): the plan's day is today, the day's stored reference (a price of today, pre-market or regular) lies in a split
  * band against the morning's last close (read through the recorded splits and the run's answers, so a split recorded for today agrees with
  * the price); the run has no non-cash correction dated that day and holds shares on the morning (assumed fills counted). Null otherwise.
  */

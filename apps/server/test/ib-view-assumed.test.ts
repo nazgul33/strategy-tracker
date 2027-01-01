@@ -2,11 +2,12 @@ import { describe, expect, it } from 'bun:test'
 import { assumedDayViews, assumedExplain } from '../src/domain/ib/assumed-views'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import type { NyNow } from '../src/domain/ib/order-day'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { loadIbDetail, loadIbSummaries } from '../src/domain/ib/runs'
 import { planView } from '../src/domain/ib/view'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, NO_ASSUMED, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
+import { seedRef } from './ib-day-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 type Setup = Awaited<ReturnType<typeof assumedSetup>>
 
@@ -34,6 +35,7 @@ describe('the plan with assumed days', () => {
     const steps = assumedExplain(views)
     expect(views.map((d) => [d.date, d.open, d.rows.length])).toEqual([[A_DAY, true, 4]])
     expect(steps.map((x) => x.code)).toEqual(['assumed-day', 'assumed-fill', 'assumed-uncertain'])
+    await seedRef(s.f, A_NEXT, 310_200n)
 
     const { plan } = await detailOf(s)
     expect(plan).toMatchObject({ blocked: null, date: A_NEXT, shares: 112, assumedDays: views, notCountedYet: null })
@@ -103,13 +105,13 @@ describe('the run detail and summary with assumed days', () => {
     expect(await summaries()).toMatchObject([{ pendingCount: 0 }])
   })
 
-  /** Tuesday's reference price is stored, so the plan is final and a resend is a sent row. */
+  /** Tuesday's reference price is stored, so the plan is final and its orders can be sent. */
   async function tuesdaySent() {
     const s = await monday()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: A_NEXT, price: 311_000n, source: 'premarket' })
     expect(await detailOf(s)).toMatchObject({ sent: 'none', plan: { blocked: null, provisional: false } })
-    expect(await logIbPlan(await runOf(s), 'en', { repos: s.f.repos, now: TUE_AM })).not.toBe('blocked')
-    expect(s.f.ib.logs.at(-1)).toMatchObject({ tradeDate: A_NEXT, kind: 'resend' })
+    await fixSent(s.f.repos, s.runId, A_NEXT, '10:00')
+    expect(s.f.ib.logs.at(-1)).toMatchObject({ tradeDate: A_NEXT, kind: 'morning' })
     return s
   }
 
@@ -124,11 +126,11 @@ describe('the run detail and summary with assumed days', () => {
     expect(after.sent).toBe('differs')
   })
 
-  it('a paused run whose orders went out that morning: its blocked plan has no orders, so what was sent differs', async () => {
+  it('a paused run whose orders went out that morning, with no cancel mark, is held against no plan', async () => {
     const s = await tuesdaySent()
     await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
     const d = await detailOf(s)
-    expect(d).toMatchObject({ sent: 'differs', plan: { blocked: 'paused', orders: [] } })
+    expect(d).toMatchObject({ sent: 'same', plan: { blocked: 'paused', orders: [] } })
     expect(JSON.parse(s.f.ib.logs.at(-1)!.ordersJson).length).toBeGreaterThan(0)
   })
 
@@ -138,9 +140,10 @@ describe('the run detail and summary with assumed days', () => {
     expect(await detailOf(s)).toMatchObject({ sent: 'none', plan: { blocked: 'paused' } })
   })
 
-  it('a sent row for today that cannot be read counts as differing', async () => {
-    const s = await tuesdaySent()
-    await s.sent(A_NEXT, 'not json', { kind: 'resend' })
+  it('stored orders for today that cannot be read count as differing', async () => {
+    const s = await monday()
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: A_NEXT, price: 311_000n, source: 'premarket' })
+    await s.sent(A_NEXT, 'not json')
     expect((await detailOf(s)).sent).toBe('differs')
   })
 

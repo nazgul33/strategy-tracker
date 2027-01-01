@@ -95,7 +95,7 @@ describeIf('simRepo.listRuns / sweepDrafts', () => {
     await repos.simRepo.insertDays([day(keepFinalized, '2026-03-02')])
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
-      await runBootSweeps({ simRepo: repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, captureChoiceRepo: repos.captureChoiceRepo, ibDayLogRepo: repos.ibDayLogRepo }, new Date())
+      await runBootSweeps({ simRepo: repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, captureChoiceRepo: repos.captureChoiceRepo, ibDayLogRepo: repos.ibDayLogRepo, ibDayPlanRepo: repos.ibDayPlanRepo }, new Date())
     } finally { log.mockRestore() }
     for (const id of [keep6d, keepJustInside, keepFinalized]) expect(await repos.simRepo.getRun(id)).not.toBeNull()
     for (const id of [dropJustOutside, drop8d]) expect(await repos.simRepo.getRun(id)).toBeNull()

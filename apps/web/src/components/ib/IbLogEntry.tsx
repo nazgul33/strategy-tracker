@@ -1,5 +1,5 @@
 // One daily-log entry opened: the plan as it was logged, its orders and explanation, and the check against today's books
-// (only a row the server can still check has the button). `orders` stands in place of the logged orders (a day's assumption
+// (only a row the server can still check has the button; a notice row, which carries no orders, has no orders section, button or note). `orders` stands in place of the logged orders (a day's assumption
 // shows them with what happened to each); `children` come after the orders.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -51,6 +51,7 @@ function OpenEntry({ runId, entry, orders, children }: IbLogEntryProps) {
   };
 
   const laterSplits = laterSplitTexts(t, entry.laterSplits);
+  const notice = entry.kind === 'changed' || entry.kind === 'cancelled';
 
   return (
     <div data-testid="ibLogEntry" data-log-id={entry.id} className="space-y-4 rounded border border-border bg-muted/30 p-3">
@@ -62,12 +63,13 @@ function OpenEntry({ runId, entry, orders, children }: IbLogEntryProps) {
         </div>
       )}
       <IbLogState state={entry.state} />
-      {orders ?? (
-        <section className="space-y-1">
-          <h4 className="text-sm font-semibold">{t('ib.logLoggedOrders')}</h4>
-          {entry.orders.length === 0 ? <EmptyNote>{t('ib.logNoOrders')}</EmptyNote> : <IbOrderTable orders={entry.orders} testId="ibLogOrders" />}
-        </section>
-      )}
+      {orders ??
+        (notice ? null : (
+          <section className="space-y-1">
+            <h4 className="text-sm font-semibold">{t('ib.logLoggedOrders')}</h4>
+            {entry.orders.length === 0 ? <EmptyNote>{t('ib.logNoOrders')}</EmptyNote> : <IbOrderTable orders={entry.orders} testId="ibLogOrders" />}
+          </section>
+        ))}
       {children}
       {entry.explain.length > 0 && (
         <section>
@@ -75,7 +77,7 @@ function OpenEntry({ runId, entry, orders, children }: IbLogEntryProps) {
           <IbExplain steps={entry.explain} />
         </section>
       )}
-      {entry.checkable && !stale ? (
+      {notice ? null : entry.checkable && !stale ? (
         <section className="space-y-2">
           <Button data-testid="ibLogCheck" busy={busy} disabled={busy} onClick={() => void run()}>
             {t('ib.logCheck')}

@@ -2,13 +2,13 @@
  * Infinite Buying reads the candles, the last step of the Infinite Buying story of the operator e2e: one run on a ticker of its own (IBCN: 20 splits,
  * pool 2000.00, cost 0, compounding off, 98 shares typed on day 1 at 10.00, every close 9.00) over thirteen trading days, through the real HTTP app,
  * the real 04:30, evening and candle jobs (the collector stores every candle over a fake chart endpoint, e2e-ib-candles-kit.ts) and the real
- * routes. The steps are the take-profit judged by the candles, the orders sent again, and the reference price:
+ * routes. The steps are the take-profit judged by the candles, the day's orders that stay as sent when the books change, and the reference price:
  *   day 2   the take-profit is reached in the 10:00 regular candle: the 10:33 run tells once, the run counts the sale at once, the evening close makes
  *           the day an assumed day with the take-profit first, "Filled as assumed" stores it before the close and moves no figure
  *   day 3   reached only in the 17:30 after-hours candle: told once after the close, counted after the close fills, stored after the close
  *   day 4   reached in the 08:00 pre-market candle: early, before the close, booked with "Edit and book"
- *   the days after that are in e2e-ib-candles-more.ts (a typed take-profit fill, a resend during the day, a day with no candles, a settled day) and
- *   e2e-ib-candles-end.ts (a past day that gains candles, the reference price).
+ *   the days after that are in e2e-ib-candles-more.ts (a typed take-profit fill, a settle that changes the books during the day, a day with no
+ *   candles, a settled day) and e2e-ib-candles-end.ts (a past day that gains candles, the reference price).
  * The step's asserts are relative to the run page as it was a moment before (what a sale changes), and exact for the take-profit order, the
  * messages (as the catalogs word them) and the rows of the tables.
  */
@@ -106,8 +106,8 @@ async function reachedInTheDay(k: CandlesKit): Promise<void> {
   const press = await k.send('POST', `/ib/runs/${k.state.id}/assumed`, { through: day })
   const body = await jsonOf(press)
   const fills = (await k.fills()).filter((f) => f.filledOn === day)
-  c.ok(press.status === 200 && body.days.length === 1 && body.days[0].date === day && body.days[0].fills === fills.length && body.resent === false && nothing(await since()),
-    `POST /assumed through ${day} -> ${fills.length} fills, nothing sent again: ${JSON.stringify(body)}`)
+  c.ok(press.status === 200 && body.days.length === 1 && body.days[0].date === day && body.days[0].fills === fills.length && body.orders === null && nothing(await since()),
+    `POST /assumed through ${day} -> ${fills.length} fills, nothing sent: ${JSON.stringify(body)}`)
   c.ok(fills[0].side === 'sell' && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close' && fills[0].source === 'assumed' && String(fills[0].orderPrice) === tp.order.price
     && fills.slice(1).every((f) => f.side === 'buy' && f.dayPart === 'close' && f.source === 'assumed'), 'the take-profit is the first fill of the day, before the close (day_part), the buys at the close')
   const d4 = await k.detail()
@@ -157,7 +157,7 @@ async function reachedAfterHours(k: CandlesKit): Promise<void> {
   const body = await jsonOf(await k.send('POST', `/ib/runs/${k.state.id}/assumed`, { through: day }))
   const fills = (await k.fills()).filter((f) => f.filledOn === day)
   const last = fills.at(-1)
-  c.ok(body.resent === false && nothing(await since()) && body.days[0].fills === fills.length && last.side === 'sell' && last.orderKind === 'take-profit' && last.dayPart === 'after-close'
+  c.ok(body.orders === null && nothing(await since()) && body.days[0].fills === fills.length && last.side === 'sell' && last.orderKind === 'take-profit' && last.dayPart === 'after-close'
     && fills.slice(0, -1).every((f) => f.side === 'buy' && f.dayPart === 'close') && last.id > Math.max(...fills.slice(0, -1).map((f) => f.id)),
   'the take-profit is stored last, after the close (day_part), behind the buys at the close')
   const d3 = await k.detail()
@@ -184,7 +184,7 @@ async function reachedInPreMarket(k: CandlesKit): Promise<void> {
   const edit = await k.send('PUT', `/ib/runs/${k.state.id}/assumed/${day}`, { fills: [{ side: 'sell', shares: tp.shares, price: formatUsd(tp.price), orderKind: 'take-profit' }] })
   const body = await jsonOf(edit)
   const fills = (await k.fills()).filter((f) => f.filledOn === day)
-  c.ok(edit.status === 201 && body.ids.length === 1 && body.resent === false && nothing(await since()) && fills.length === 1 && fills[0].source === 'manual' && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close',
+  c.ok(edit.status === 201 && body.ids.length === 1 && body.orders === null && nothing(await since()) && fills.length === 1 && fills[0].source === 'manual' && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close',
     `PUT /assumed/${day} with the take-profit line -> 201: stored manual, before the close: ${JSON.stringify(body)}`)
   const d2 = await k.detail()
   c.ok(d2.books.shares === d0.books.shares - tp.shares && d2.pendingCount === 0 && same((await k.repos.ibSettledDayRepo.listForRun(k.state.id)).map((m) => `${m.tradeDate} ${m.how}`).slice(-1), [`${day} manual`]),

@@ -4,21 +4,18 @@ import { buildIbOrdersKeyboard } from '@st/telegram'
 import { renderIbOrders, type IbOrdersView } from '@st/telegram/ib'
 import { createRun } from './http-fakes'
 import { ibSetup, listIbLog, newIbRun, seedClose, seedIbFill, type IbSetup } from './ib-http-fixture'
+import { priceAtLastClose, seedRef } from './ib-day-fixture'
+import { fixSent, insertLogRow } from './ib-plan-fixture'
 
 const THU_AM = '2026-12-03T15:00:00Z'
 const TUE_AM = '2026-12-08T15:00:00Z'
 const TUE_17H = '2026-12-08T22:00:00Z'
 
 const addLog = (s: IbSetup, runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused' = 'morning') =>
-  s.f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{"kind":"first-buy"}', ordersJson: '[]', explainJson: '[]', engineVersion: IB_ENGINE_VERSION })
+  insertLogRow(s.f.repos, { runId, tradeDate, kind, stateJson: '{"kind":"first-buy"}', ordersJson: '[]', explainJson: '[]', engineVersion: IB_ENGINE_VERSION })
 
-/** Logs the plan through the resend route, which sends it; what was sent is forgotten, so that a test counts its own messages. */
-async function saveLog(s: IbSetup, runId: number): Promise<number> {
-  const logId = (await s.req('POST', `/api/ib/runs/${runId}/resend`)).body.logId
-  s.f.sent.length = 0
-  s.f.notifications.length = 0
-  return logId
-}
+/** The day fixed and logged as the morning does, nothing sent: the row's id. */
+const saveLog = async (s: IbSetup, runId: number, day: string): Promise<number> => (await fixSent(s.f.repos, runId, day, '10:00')).logId
 const listLog = (s: IbSetup, runId: number) => listIbLog(s.req, runId)
 const NOT_CHECKABLE = { status: 409, body: { error: 'ib-log-not-checkable' } }
 const SPLIT = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 }
@@ -30,16 +27,17 @@ const LATER = { ...SPLIT, afterClose: false }
  */
 async function secondCycle() {
   const s = await ibSetup(THU_AM)
+  priceAtLastClose(s.f)
   const id = await newIbRun(s, { splits: 20, costPpm: 0 })
   await seedClose(s, 'TQQQ', '2026-12-02', 100_000n)
-  const first = await saveLog(s, id)
+  const first = await saveLog(s, id, '2026-12-03')
   await seedIbFill(s, id, 'buy', 10, 100_000n, '2026-12-03')
   await seedIbFill(s, id, 'sell', 10, 110_000n, '2026-12-04')
   s.setNow(TUE_AM)
   await seedClose(s, 'TQQQ', '2026-12-07', 110_000n)
   expect((await s.req('GET', `/api/ib/runs/${id}`)).body.cycle).toMatchObject({ seq: 2, startDate: '2026-12-07' })
   await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT.effectiveOn, numerator: SPLIT.ratioNum, denominator: SPLIT.ratioDen }, [])
-  const second = await saveLog(s, id)
+  const second = await saveLog(s, id, '2026-12-08')
   expect(s.f.ib.logs.map((l) => [l.id, l.tradeDate, JSON.parse(l.stateJson).cycleSeq])).toEqual([[first, '2026-12-03', 1], [second, '2026-12-08', 2]])
   return { s, id, first, second }
 }
@@ -47,7 +45,7 @@ async function secondCycle() {
 // The Telegram view of a plan as the run page sends it.
 function viewOf(runId: number, plan: any): IbOrdersView {
   return {
-    runId, name: 'ib', ticker: 'TQQQ', date: plan.date, provisional: plan.provisional, cycleSeq: 1, kind: plan.kind, reverseDay: plan.reverseDay,
+    runId, name: 'ib', ticker: 'TQQQ', date: plan.date, cycleSeq: 1, kind: plan.kind, reverseDay: plan.reverseDay,
     reverseEnteredOn: plan.reverseEnteredOn, reverseReason: plan.reverseReason, t: plan.t, splits: 40, starPpm: plan.starPpm,
     starPrice: plan.starPrice === null ? null : BigInt(plan.starPrice), ref: { price: BigInt(plan.ref.price), source: plan.ref.source },
     lastClose: BigInt(plan.lastClose), shares: plan.shares, avg: plan.avg === null ? null : BigInt(plan.avg), cashCents: plan.cashCents,
@@ -78,7 +76,8 @@ describe('the daily log rows', () => {
     expect(entries[0]).toMatchObject({ id: second, tradeDate: '2026-12-08', checkable: true, laterSplits: [] })
     expect(entries[1]).toMatchObject({ id: first, tradeDate: '2026-12-03', checkable: false, laterSplits: [LATER] })
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
-    expect((await listLog(s, id)).map((e: { checkable: boolean }) => e.checkable)).toEqual([true, false])
+    // the pause of a day with no orders writes its `cancelled` row, the newest one, which holds nothing to check
+    expect((await listLog(s, id)).map((e: { kind: string; checkable: boolean }) => [e.kind, e.checkable])).toEqual([['cancelled', false], ['morning', true], ['morning', false]])
   })
   test('another strategy’s run, an unknown run and a malformed id answer 404', async () => {
     const s = await ibSetup(TUE_AM)
@@ -103,8 +102,10 @@ describe('GET /api/ib/runs/:id/log/:logId/check', () => {
   })
   test('an entry saved a moment ago is the same as the books now', async () => {
     const s = await ibSetup(TUE_AM)
+    priceAtLastClose(s.f)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
+    await saveLog(s, id, '2026-12-08')
     const saved = await s.req('POST', `/api/ib/runs/${id}/resend`)
     const res = await s.req('GET', `/api/ib/runs/${id}/log/${saved.body.logId}/check`)
     expect(res.status).toBe(200)
@@ -129,37 +130,40 @@ describe('GET /api/ib/runs/:id/log/:logId/check', () => {
 })
 
 describe('POST /api/ib/runs/:id/resend', () => {
-  test('a final plan writes a resend row and sends the orders once', async () => {
+  test('a fixed day writes a resend row and sends its orders once', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-12-08', price: 105_000n, source: 'premarket' })
     const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
     expect(plan.provisional).toBe(false)
+    await saveLog(s, id, '2026-12-08')
 
     const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true, delivered: true })
-    expect(s.f.ib.logs).toHaveLength(1)
-    expect(s.f.ib.logs[0]).toMatchObject({ runId: id, tradeDate: '2026-12-08', kind: 'resend' })
+    expect(res.body).toEqual({ logId: s.f.ib.logs[1]!.id, sent: true, delivered: true })
+    expect(s.f.ib.logs).toHaveLength(2)
+    expect(s.f.ib.logs[1]).toMatchObject({ runId: id, tradeDate: '2026-12-08', kind: 'resend', parts: 'both' })
     const expected = renderIbOrders(viewOf(id, plan), 'en')
     expect(expected).toHaveLength(1)
     expect(s.f.sent).toStrictEqual([{ chatId: '42', text: expected[0]! }])
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: id, chatId: '42', text: expected[0]! })
-    expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ cycleSeq: 1, provisional: false, ref: { price: '105000', source: 'premarket' } })
-    expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual(plan.orders)
+    expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ cycleSeq: 1, provisional: false, ref: { price: '105000', source: 'premarket' } })
+    expect(JSON.parse(s.f.ib.logs[1]!.ordersJson)).toEqual(plan.orders)
   })
   test('a resend with an assumed split carries the "Split as assumed" button', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [])
+    await seedRef(s.f, '2026-12-08', 50_000n)
     const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
     expect(plan.assumedSplits).toHaveLength(1)
+    await saveLog(s, id, '2026-12-08')
 
     const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
-    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true, delivered: true })
+    expect(res.body).toEqual({ logId: s.f.ib.logs[1]!.id, sent: true, delivered: true })
     const expected = renderIbOrders(viewOf(id, plan), 'en')
     expect(expected).toHaveLength(1)
     expect(expected[0]).toContain('Answer with the button')
@@ -169,42 +173,57 @@ describe('POST /api/ib/runs/:id/resend', () => {
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: id, chatId: '42', text: expected[0]! })
   })
-  test('a provisional plan writes a provisional row and the message says so', async () => {
+  test('a day with a final plan and nothing fixed answers 409: Resend plans nothing', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s)
+    await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
+    await seedRef(s.f, '2026-12-08', 105_000n)
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.plan.blocked).toBeNull()
+
+    expect(await s.req('POST', `/api/ib/runs/${id}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
+    expect(s.f.ib.logs).toEqual([])
+    expect(s.f.ib.plans).toEqual([])
+    expect(s.f.sent).toEqual([])
+  })
+  test('a run with no price of the order day answers 409 and writes nothing', async () => {
     const s = await ibSetup(TUE_17H)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-08', 100_000n)
     const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
-    expect(plan).toMatchObject({ date: '2026-12-09', provisional: true })
+    expect(plan).toMatchObject({ date: '2026-12-09', blocked: 'no-price', orders: [] })
 
-    const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
-    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true, delivered: true })
-    expect(s.f.ib.logs[0]).toMatchObject({ kind: 'provisional', tradeDate: '2026-12-09' })
-    expect(s.f.sent).toHaveLength(1)
-    expect(s.f.sent[0]!.text).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
-    expect(s.f.sent[0]!.text).toBe(renderIbOrders(viewOf(id, plan), 'en')[0]!)
+    expect(await s.req('POST', `/api/ib/runs/${id}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
+    expect(s.f.ib.logs).toEqual([])
+    expect(s.f.sent).toEqual([])
   })
   test('when no copy of the notice could be recorded, the row is written and sent is false', async () => {
     const s = await ibSetup(TUE_AM)
+    priceAtLastClose(s.f)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
+    await saveLog(s, id, '2026-12-08')
     s.f.repos.notificationRepo.insert = async () => { throw new Error('db down') }
     const restore = spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
-      expect(res).toEqual({ status: 200, body: { logId: s.f.ib.logs[0]!.id, sent: false, delivered: true } })
+      expect(res).toEqual({ status: 200, body: { logId: s.f.ib.logs[1]!.id, sent: false, delivered: true } })
     } finally {
       restore.mockRestore()
     }
-    expect(s.f.ib.logs).toHaveLength(1)
+    expect(s.f.ib.logs).toHaveLength(2)
   })
-  test('a paused run answers 409 and writes nothing', async () => {
+  test('a paused run answers 409 and writes nothing, its day fixed or not', async () => {
     const s = await ibSetup(TUE_AM)
+    priceAtLastClose(s.f)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
+    await saveLog(s, id, '2026-12-08')
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
+    // the pause cancelled the day: its row and message are all there is
+    const sent = s.f.sent.length
     expect(await s.req('POST', `/api/ib/runs/${id}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
-    expect(s.f.ib.logs).toEqual([])
-    expect(s.f.sent).toEqual([])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning', 'cancelled'])
+    expect(s.f.sent).toHaveLength(sent)
   })
   test('a run with no close answers 409 and writes nothing', async () => {
     const s = await ibSetup(TUE_AM)

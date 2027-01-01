@@ -2,9 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { activeRun, makeCapture } from './wire-capture-fakes'
 import { IB_NO_LOG, MORNING, buy, seedIb, sellMarket, type Harness } from './wire-ib-status-fixture'
+import { ibStatusBlocks } from '../src/wire/ib-status'
+import { IB_TODAY as PLAN_DAY } from './ib-day-fixture'
+import { fixedDay, insertLogRow } from './ib-plan-fixture'
 
 const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional' | 'skipped', state: object, orders: object[], tradeDate = '2026-11-10') =>
-  h.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
+  insertLogRow(h.repos, { runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
 
 const IB_TODAY = 'IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nToday: second half  T: 5.000'
 
@@ -36,12 +39,11 @@ describe('IB blocks in /status', () => {
     expect(h.sent[0]!.text).toBe(plain.sent[0]!.text + '\n\n' + IB_TODAY)
   })
 
-  test('the newest morning or resend row of today decides the day; other kinds and other days do not', async () => {
+  test('today\'s stored parts decide the day; a later log row and another day do not', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
-    await logRow(h, id, 'morning', { kind: 'first-half', reverseDay: 0, t: '4.000' }, [])
-    await logRow(h, id, 'resend', { kind: 'reverse', reverseDay: 3, t: '7.500' }, [])
-    await logRow(h, id, 'provisional', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [])
+    await logRow(h, id, 'morning', { kind: 'reverse', reverseDay: 3, t: '7.500' }, [])
+    await logRow(h, id, 'resend', { kind: 'first-half', reverseDay: 0, t: '4.000' }, [])
     await logRow(h, id, 'morning', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [], '2026-11-09')
     // Yesterday is settled, so the day line is all this test reads.
     await h.repos.ibSettledDayRepo.mark(id, '2026-11-09', 'manual')
@@ -85,7 +87,7 @@ describe('IB blocks in /status', () => {
 
   // 11-05: the sent orders cannot be read. 11-06: the buy was sent and the close stayed above it. 11-09: the close filled the buy.
   async function threeDays(h: Harness, id: number): Promise<void> {
-    await h.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-11-05', kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
+    await insertLogRow(h.repos, { runId: id, tradeDate: '2026-11-05', kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
     await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-06')
     await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
     h.repos.priceHistoryRepo.listForTicker = async () => [
@@ -141,6 +143,23 @@ describe('IB blocks in /status', () => {
   })
 })
 
+describe('/status reads the stored day plan', () => {
+  test('T and the mode come from today\'s stored part, and an unreadable one is no error', async () => {
+    const { f, runId } = await fixedDay()
+    expect((await ibStatusBlocks(f.repos, 'en', PLAN_DAY, PLAN_DAY))[0]).toContain('T: 1.000')
+    f.ib.plans.forEach((p) => { p.stateJson = '{' })
+    const errors = captureErrors()
+    try {
+      const blocks = await ibStatusBlocks(f.repos, 'en', PLAN_DAY, PLAN_DAY)
+      expect(blocks).toHaveLength(1)
+      expect(blocks[0]).toContain('No orders were logged today.')
+    } finally {
+      errors.restore()
+    }
+    expect(errors.calls.map((c) => c.slice(0, 2))).toEqual([['ib status: the stored state cannot be read:', { runId }]])
+  })
+})
+
 describe('IB blocks in /orders', () => {
   test('the logged orders after the MR orders', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], now: MORNING })
@@ -176,7 +195,7 @@ describe('IB blocks in /orders', () => {
     const bad = await seedIb(h, 'Bad', 'TQQQ')
     const good = await seedIb(h, 'Good', 'SOXL')
     await logRow(h, good, 'morning', { kind: 'second-half' }, [buy])
-    await h.repos.ibDayLogRepo.insert({ runId: bad, tradeDate: '2026-11-10', kind: 'morning', stateJson: '{}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
+    await insertLogRow(h.repos, { runId: bad, tradeDate: '2026-11-10', kind: 'morning', stateJson: '{}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
     h.repos.orderRepo.listOpenForDate = async () => [{
       id: 1, runId: 1, bucketIdx: 0, kind: 'buy_loc', limitPrice: 1_700_000n, shares: 10, tradeDate: '2026-11-10',
       status: 'open', skipReason: null, cancelReason: null, reportedAt: null,

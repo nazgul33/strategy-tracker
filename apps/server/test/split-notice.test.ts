@@ -154,7 +154,7 @@ describe('makeSplitNotice', () => {
       await s.notice(SPLIT, ctxOf(false, { amendedFrom: AMENDED_FROM }))
       expect(s.sent[0]![1].split('\n')).toEqual([
         `${AMENDED} The record and the stored prices were corrected.`,
-        'IB runs that assumed the split now assume it as 2-for-1, and their books change. An active run whose orders were sent today gets them again, with the replace line, when they changed: #200001 Assuming, #200004 Also assuming.',
+        'IB runs that assumed the split now assume it as 2-for-1, and their books change. An active run whose orders of today no longer match gets a message to cancel them; its next orders come on the next trading morning: #200001 Assuming, #200004 Also assuming.',
         `${KEEP}#200002 Answered none.`,
         `${MISMATCH}#200005 Old ratio (3-for-2).`,
       ])
@@ -211,7 +211,7 @@ test('main gives the split recorder the merge step first, then the MR and VR hol
   const merge = 'makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt })'
   const hold = '(split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx)'
   const notice = 'makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang })'
-  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })'
+  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) })'
   expect(src).toContain(`onRecorded: inOrder('[splits] what follows a recorded split failed:', [\n      ${merge},\n      ${hold},\n      ${notice},\n      ${after},\n    ])`)
 })
 

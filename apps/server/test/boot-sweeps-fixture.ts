@@ -1,6 +1,8 @@
+import type { IbDayLogRow, IbDayLogRowAt, NewIbDayPart } from '../src/domain/ib/repo-types'
+
 export const now = new Date('2026-11-20T12:00:00Z')
 
-export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: (today: string) => Promise<number[]>; sweepPendingDelivery?: () => Promise<number>; deleteOlderThan?: (d: Date) => Promise<{ chatId: string; unanswered: number }[]>; requeueUnfinished?: () => Promise<{ chatId: string; count: number }[]> } = {}) {
+export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: (today: string) => Promise<number[]>; sweepPendingDelivery?: () => Promise<number>; unplanned?: () => Promise<{ id: number; runId: number; tradeDate: string; at: number }[]>; deleteOlderThan?: (d: Date) => Promise<{ chatId: string; unanswered: number }[]>; requeueUnfinished?: () => Promise<{ chatId: string; count: number }[]> } = {}) {
   const choiceCutoffs: Date[] = []
   const calls: string[] = []
   let orphanCalls = 0
@@ -34,7 +36,11 @@ export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sw
       sweepPendingDelivery: async () => {
         return over.sweepPendingDelivery ? over.sweepPendingDelivery() : 0
       },
+      unplanned: async (): Promise<{ id: number; runId: number; tradeDate: string; at: number }[]> => (over.unplanned ? over.unplanned() : []),
+      get: async (_runId: number, _id: number): Promise<IbDayLogRow | null> => null,
+      listForDate: async (_runId: number, _date: string): Promise<IbDayLogRowAt[]> => [],
     },
+    ibDayPlanRepo: { backfill: async (_parts: readonly NewIbDayPart[]): Promise<number> => 0 },
   }
   return { repos, choiceCutoffs, calls, orphanDays, orphanCalls: () => orphanCalls }
 }

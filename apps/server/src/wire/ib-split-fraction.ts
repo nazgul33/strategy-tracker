@@ -13,7 +13,7 @@ import { withRunLock } from '../domain/run-lock'
 import { normTicker } from '../domain/ticker'
 import type { DayDeps } from '../pipeline/day'
 import { broadcastNotice } from './broadcast'
-import type { ReplaceEnv } from './ib-premarket'
+import type { PriceEnv } from './ib-price-today'
 
 const KIND = 'split-fraction' as const
 
@@ -32,7 +32,7 @@ const liveOn = (r: IbRunRow, ticker: string): boolean => isLive(r) && normTicker
  * recorded a copy, so that the next comparison of the same split says nothing and a message that reached nobody is tried again.
  * True when sent. Never throws.
  */
-export async function tellSplitFraction(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[], move: IbFractionMove): Promise<boolean> {
+export async function tellSplitFraction(env: PriceEnv, ticker: string, runs: readonly IbRunRow[], move: IbFractionMove): Promise<boolean> {
   try {
     const symbol = normTicker(ticker)
     const ratio = splitBand(move.before, move.after) === null ? splitFraction(move.before, move.after) : null
@@ -63,14 +63,14 @@ export async function tellSplitFraction(env: ReplaceEnv, ticker: string, runs: r
 }
 
 /** A recorded split of the ticker after the earlier price's day and up to the split day, or an open calendar entry near it, explains the move. */
-async function explained(env: ReplaceEnv, ticker: string, move: IbFractionMove): Promise<boolean> {
+async function explained(env: PriceEnv, ticker: string, move: IbFractionMove): Promise<boolean> {
   const splits = await env.repos.priceSplitRepo.listForTicker(ticker)
   if (splits.some((s) => s.effectiveOn > move.from && s.effectiveOn <= move.day)) return true
   return (await env.repos.splitCalendarRepo.listForTicker(ticker)).some((e) => isOpen(e) && near(e.effectiveOn, move.day))
 }
 
 /** The runs the notice names, each judged under its own lock; a run that cannot be read is logged and left out. */
-async function namedRuns(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[], day: ISODate): Promise<IbRunRow[]> {
+async function namedRuns(env: PriceEnv, ticker: string, runs: readonly IbRunRow[], day: ISODate): Promise<IbRunRow[]> {
   const named: IbRunRow[] = []
   const now = nyNowOf(env)
   for (const listed of new Map(runs.filter((r) => liveOn(r, ticker)).map((r) => [r.id, r])).values()) {
@@ -91,7 +91,7 @@ async function namedRuns(env: ReplaceEnv, ticker: string, runs: readonly IbRunRo
   return named
 }
 
-const noticeEnv = (deps: DayDeps): ReplaceEnv => ({
+const noticeEnv = (deps: DayDeps): PriceEnv => ({
   repos: deps.repos, today: deps.today, now: deps.now, lang: langOf(deps.digestLang),
   notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
 })
@@ -122,16 +122,16 @@ export async function noticeSplitFractions(deps: DayDeps, runs: readonly IbRunRo
 }
 
 /**
- * After a store of the day's reference (`storedNow`): the stored close of the trading day before `today` against the stored `premarket`
+ * After a store of the day's reference (`storedNow`): the stored close of the trading day before `today` against the stored
  * reference, told as a split of `today` when `splitBand` finds nothing (a jump in a band is `holdSplitJumps`'s). Never throws.
  */
-export async function noticePremarketFraction(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
+export async function noticePremarketFraction(env: PriceEnv, ticker: string, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
   try {
     const symbol = normTicker(ticker)
     const prev = prevTradingDay(today)
     const [ref, closes] = await Promise.all([env.repos.ibRefPriceRepo.get(symbol, today), env.repos.priceHistoryRepo.listForTicker(symbol)])
     const before = closeOn(closes, prev)
-    if (ref === null || ref.source !== 'premarket' || before === null) return
+    if (ref === null || before === null) return
     await tellSplitFraction(env, symbol, runs, { before, after: ref.price, from: prev, day: today })
   } catch (e) {
     console.error('[ib-split-fraction] pre-market comparison failed:', ticker, String(e))

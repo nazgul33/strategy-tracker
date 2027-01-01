@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { orderDayPlan } from '../src/domain/ib/resend'
+import { orderDayPlan } from '../src/domain/ib/day-change'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
@@ -41,28 +41,23 @@ describe('a jump morning with a run that holds shares and one with none (the own
     const orders = s.sent.find((m) => !holdMessage(m))!
     expect(orders).toContain(`Infinite Buying orders for ${IB_TODAY}`)
     expect(orders).toContain(t('ib-ref-premarket', 'en', { price: '$5.05' }))
-    expect(orders).not.toContain(t('ib-provisional', 'en'))
     expect(await s.sentNow(b)).toBe('same')
   })
 
-  test('provisional at 04:30, the price at 05:00: A is held, B\'s provisional orders are replaced once', async () => {
+  test('no price at 04:30: both wait; the price at 05:00 holds A and sends B its orders', async () => {
     const { s, a, b } = await twoRuns()
-    expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 2 })
+    expect(await s.pass('04:30')).toEqual({ ...NONE, skipped: 2 })
     expect(s.sent).toHaveLength(2)
     s.price.value = JUMP
-    expect(await s.pass('05:00')).toEqual(NONE)
+    expect(await s.pass('05:00')).toEqual({ ...NONE, sent: 1 })
     expect((await s.f.repos.ibRunRepo.get(a))!.status).toBe('paused')
-    expect(s.f.ib.holds.map((h) => h.runId)).toEqual([a])
-    expect(s.kinds(a)).toEqual(['morning', 'paused'])
-    expect(s.kinds(b)).toEqual(['morning', 'resend'])
+    expect(s.f.ib.holds.filter((h) => h.reason === 'split-suspected').map((h) => h.runId)).toEqual([a])
+    expect(s.kinds(a)).toEqual(['skipped', 'paused'])
+    expect(s.kinds(b)).toEqual(['skipped', 'morning'])
     expect(s.sent).toHaveLength(4)
     expect(s.sent.filter(holdMessage)).toHaveLength(1)
-    const hold = s.sent.find(holdMessage)!
-    expect(hold).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    const replacement = s.sent[3]!.split('\n')
-    expect(replacement[1]).toBe(t('ib-orders-replace', 'en'))
-    expect(replacement[2]).toBe(t('ib-orders-replace-provisional', 'en'))
-    expect(await s.pass('06:00')).toEqual(NONE)
+    expect(s.sent.find(holdMessage)).not.toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
+    expect(await s.pass('06:00')).toEqual({ ...NONE, paused: 1 })
     expect(s.sent).toHaveLength(4)
     expect(await s.sentNow(b)).toBe('same')
   })

@@ -35,19 +35,36 @@ test('main starts the re-queued screenshots after the HTTP server, without await
 
 test('main runs the IB start-up pass after it starts the jobs, without awaiting it', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const call = 'await runIbStartupPass('
+  const call = 'void runIbStartupPass('
   expect(src).toContain(call)
   expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('startJobs('))
-  // awaited only inside the detached async function that `void` starts: main itself goes on to serve HTTP
-  expect(src.slice(src.indexOf('startJobs('), src.indexOf(call))).toContain('void (async () => {')
-  expect(src).not.toContain('\n  await runIbStartupPass(')
+  expect(src).not.toContain('await runIbStartupPass(')
 })
 
-test('main sends the start-up check from a finally after the pass, so a pass that throws does not skip it, and logs the chain\'s failure', async () => {
+test('main clears a crash\'s untold books-changed marks after the pending-delivery sweep and before anything can tell', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const chain = src.slice(src.indexOf('void (async () => {'), src.indexOf('const app = createApp('))
-  expect(chain).toMatch(/try \{\s*await runIbStartupPass\(dayDeps, logJob\)\s*\} finally \{\s*await runIbStartupResend\(dayDeps, logJob\)\s*\}/)
-  expect(chain).toMatch(/\}\)\(\)\.catch\(/)
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const clear = at('await clearUntoldBooksMarks(repos, new Date())')
+  expect(clear).toBeGreaterThan(at('await runBootSweeps(')) // the pending-delivery sweep is one of its steps
+  for (const later of ['createBot({', 'startJobs(dayDeps', 'runIbStartupPass(dayDeps', 'Bun.serve({']) expect(clear).toBeLessThan(at(later))
+})
+
+test('the backfill has finished before the first job starts', async () => {
+  const main = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  expect(main.indexOf('await runBootSweeps(')).toBeGreaterThan(-1)
+  expect(main.indexOf('await runBootSweeps(')).toBeLessThan(main.indexOf('startJobs(dayDeps'))
+  // the last step of the sweeps, awaited
+  const src = await Bun.file(new URL('../src/wire/boot-sweeps.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const backfill = at('await backfillDayPlans(')
+  for (const earlier of ['sweepDrafts(new', 'sweepOrphans(todayEt', 'deleteOlderThan(new', 'sweepPendingDelivery()', 'requeueUnfinished()', 'await sweepVrIdempotency(']) expect(at(earlier)).toBeLessThan(backfill)
+  expect(backfill).toBeLessThan(at('return { expiredChoices, requeued }'))
+})
+
+test('main logs a failure of the IB start-up pass and has no start-up check of changed orders', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  expect(src).toMatch(/runIbStartupPass\(dayDeps, [^\n]*\.catch\(\(e\) => console\.error\('\[main\] IB start-up failed:'/)
+  expect(src).not.toContain('StartupResend')
 })
 
 test('the HTTP server allows 255 idle seconds, and the capture deps read every vision value through the live settings on each screenshot', async () => {

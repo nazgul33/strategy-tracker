@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_TODAY, ibDaySetup, noneCorrection, seedCloses, silence } from './ib-day-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const SPLIT_CLOSES: [string, bigint][] = [['2026-12-04', 100_000n], ['2026-12-07', 50_000n]]
 
@@ -25,7 +26,7 @@ describe('the IB 04:30 job: the split check', () => {
     expect(f.notifications[0]).toMatchObject({ runId, text: sent[0] })
     expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
     expect(fetched).toEqual(['TQQQ'])
-    expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+    expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
   })
 
   test('the next pass finds the run paused and adds nothing', async () => {
@@ -107,7 +108,7 @@ describe('the IB 04:30 job: the split check', () => {
       await seedCloses(f, 'TQQQ', [['2026-12-03', 100_000n]])
       expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-      expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+      expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(fetched).toEqual(['TQQQ', 'TQQQ'])
       expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', holdReason: null })
       expect(f.ib.holds).toEqual([{ id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])

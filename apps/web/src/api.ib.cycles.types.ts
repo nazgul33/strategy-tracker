@@ -1,5 +1,6 @@
 // Wire shapes of an IB run's cycle view under /api/ib/runs/:id/cycles (apps/server/src/domain/ib/{cycle-days,cycle-day-detail}.ts,
 // http/routes/ib-cycles.ts). Instants are ISO strings, prices myriadth strings.
+import type { IbFixedDayDto, IbPlanPriceDto } from './api.ib.fixed.types';
 import type { IbSimFilledDto } from './api.ib.sim.types';
 import type { IbAssumedDayDto, IbAssumedFlag, IbCycleDto, IbDayKind, IbFillDto, IbLogDto, IbLogKind, IbSeenDto } from './api.ib.types';
 
@@ -17,7 +18,7 @@ export interface IbRunDayFilledDto {
   flag: IbAssumedFlag | null;
   early: { shares: number; seen: IbSeenDto } | null;
   notCountedYet: boolean;
-  /** The latest cycle's order day with orders sent: they are out and nothing has filled yet. */
+  /** The latest cycle's order day with a stored part and no cancel: the orders are out and nothing has filled yet. */
   orderDay: boolean;
 }
 
@@ -31,8 +32,10 @@ export interface IbRunDayDto {
   refPrice: string | null;
   refSource: string | null;
   close: string | null;
-  /** Every morning and resend row of the day, ascending. */
-  sent: { kind: 'morning' | 'resend'; at: string }[];
+  /** The parts of the day's stored orders, `limit` first: when each was fixed and the price it was planned on. */
+  sent: { part: 'limit' | 'close'; at: string; price: string | null; source: IbPlanPriceDto['source'] | null }[];
+  /** The day's orders are void: cancelled by a split or by the owner's pause. */
+  cancelled: boolean;
   filled: IbRunDayFilledDto;
   /** The books of the next trading morning. */
   shares: number;
@@ -52,4 +55,6 @@ export interface IbRunDayDetailDto {
   open: boolean;
   fills: IbFillDto[];
   notCountedYet: boolean;
+  /** The day's stored parts and cancel mark, `differs` always empty; null with neither. */
+  fixed: IbFixedDayDto | null;
 }

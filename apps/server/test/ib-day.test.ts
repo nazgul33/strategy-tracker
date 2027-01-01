@@ -9,6 +9,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { NO_ASSUMED } from './ib-assumed-fixture'
 import { setup } from './vr-day-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, silence } from './ib-day-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
@@ -22,13 +23,14 @@ describe('the IB 04:30 job: a new run', () => {
     expect(sent[0]).toContain('$11.11')
     expect(sent[0]).toContain('pre-market')
     expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
-    expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+    expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(f.notifications).toHaveLength(1)
     expect(f.notifications[0]).toMatchObject({ runId, chatId: 'c1', text: sent[0] })
 
     expect(f.ib.logs).toHaveLength(1)
     const row = f.ib.logs[0]!
-    expect(row).toMatchObject({ runId, tradeDate: IB_TODAY, kind: 'morning', engineVersion: IB_ENGINE_VERSION })
+    expect(row).toMatchObject({ runId, tradeDate: IB_TODAY, kind: 'morning', parts: 'both', engineVersion: IB_ENGINE_VERSION })
+    expect((await f.repos.ibDayPlanRepo.full(runId, IB_TODAY)).map((p) => p.part)).toEqual(['limit', 'close'])
     const run = (await f.repos.ibRunRepo.get(runId))!
     const { cycle, morning } = await ensureCycle(run, f.repos, IB_TODAY)
     const plan = planView({ run, cycle, morning, storedRef: f.ib.refs[0]!, ...NO_ASSUMED })
@@ -55,22 +57,20 @@ describe('the IB 04:30 job: a new run', () => {
     expect(fetched).toEqual(['TQQQ', 'TQQQ'])
   })
 
-  test.each([['null', null], ['a throw', 'throw'], ['no fetch wired', 'absent'], ['zero', 0n], ['negative', -5n]] as const)('pre-market price: %s → provisional on the last close, nothing stored', async (_n, premarket) => {
+  test.each([['null', null], ['a throw', 'throw'], ['no fetch wired', 'absent'], ['zero', 0n], ['negative', -5n]] as const)('pre-market price: %s → skipped for no price, nothing stored', async (_n, premarket) => {
     const { f, deps, sent } = await ibDaySetup({}, { premarket })
     const restore = silence()
     try {
-      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
+      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
     } finally {
       restore()
     }
     expect(f.ib.refs).toEqual([])
-    expect(sent[0]).toContain('Reference price: $10.00 (the last close')
-    expect(sent[0]).toContain(t('ib-provisional', 'en'))
-    expect(f.ib.logs[0]!.kind).toBe('morning')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain(t('ib-skipped-no-price', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY }))
+    expect(f.ib.logs.map((l) => [l.kind, l.ordersJson])).toEqual([['skipped', '[]']])
     const state = JSON.parse(f.ib.logs[0]!.stateJson)
-    expect(state.warnings).not.toContain('ref-fallback')
-    expect(state.ref).toEqual({ price: '100000', source: 'provisional-close' })
-    expect(state.provisional).toBe(true)
+    expect(state).toMatchObject({ blocked: 'no-price', ref: null, provisional: false })
   })
 
   test('a stored reference price is not fetched again', async () => {

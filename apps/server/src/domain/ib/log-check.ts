@@ -1,12 +1,14 @@
-import { ibReplay, reverseFits, scheduleFixedOn } from '@st/strategies/infinite-buying'
+import { ibReplay, reverseFits, scheduleFixedOn, type IbOrder } from '@st/strategies/infinite-buying'
 import { assumption, type IbAssumption } from './assumed'
 import { endsOnAssumption, waitingClose } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
+import { splitOrders } from './day-plan'
 import type { IbExpectedSplit } from './expected-split'
 import { isDayHoldOf, type IbParts } from './load'
 import { loggedSeq } from './log-light'
 import { orderDto, sameOrders } from './order-wire'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
+import { isSentKind } from './sent-orders'
 import { sliceOf } from './slice'
 import type { IbSplitBlock } from './split-block'
 import { planFor, type IbPlanView } from './view'
@@ -26,13 +28,13 @@ function text(state: unknown, path: string): string {
   return v === null || v === undefined ? '' : String(v)
 }
 
-// The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day and is replayed as
-// such. A row logged before G1 with `last-close` is replayed as a stored price, which the engine plans the same orders from. A price of 0
+// The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day and is replayed from
+// the last close (`lastCloseStands`). A row logged before G1 with `last-close` is replayed as a stored price, which the engine plans the same orders from. A price of 0
 // (a state edited by hand) is no reference: the engine refuses one.
 function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow | null {
   const { price, source } = state?.ref ?? {}
-  if ((source !== 'premarket' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price) || BigInt(price) <= 0n) return null
-  return { ticker, tradeDate, price: BigInt(price), source: 'premarket' }
+  if ((source !== 'premarket' && source !== 'regular' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price) || BigInt(price) <= 0n) return null
+  return { ticker, tradeDate, price: BigInt(price), source: source === 'regular' ? 'regular' : 'premarket', pricedAt: null }
 }
 
 // The calendar entry a row was blocked by, as the row's state holds it; none for a row that was not blocked by one, or whose state does not hold it.
@@ -61,6 +63,9 @@ export function loggedSplitBlock(state: unknown): IbSplitBlock | null {
   return null
 }
 
+// The orders of `orders` that a row's message carried: those of the part it names, all of them for `both` and for a row that names none.
+const carriedBy = (parts: IbDayLogRow['parts'], orders: IbOrder[]): IbOrder[] => (parts === 'limit' || parts === 'close' ? splitOrders(orders)[parts] : orders)
+
 // Of what is assumed now, the part the plan of `day` stands on: what is dated before it.
 const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
   days: a.days.filter((d) => d.date < day), notCountedYet: a.notCountedYet !== null && a.notCountedYet < day ? a.notCountedYet : null,
@@ -69,10 +74,11 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
 
 /**
  * Replays the day of a log row in the cycle that holds it, with the fills, corrections, holds and closes stored now and the fills assumed now,
- * and compares the result with the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run
+ * and compares the result with the row (of the orders, those of the parts the row carried: `carriedBy`). The run is taken as active: whether the day was held comes from the holds, not from the status the run
  * has today. Reads only.
  * A row is judged by the reference it was sent with, as its state holds it: the day's stored reference is not read, because it can be stored
- * after a row was sent on the last close (a row whose state says `provisional-close`, or holds no usable price, is replayed as provisional).
+ * after a row was sent on the last close (a row whose state says `provisional-close`, or holds no usable price, is replayed from the last close;
+ * a row blocked `no-price` has no orders and its replay has none).
  * The plan of now carries the assumed days and splits it stands on (`assumedBefore`, and the splits dated on or before the row's day), so that it is complete; they are not compared.
  * The calendar is not read: a row that was blocked by an expected split is read again with the entry its state holds (it is checked as it
  * was, whatever became of the entry since), and any other row with none. A row blocked by a split block is read again with the block its
@@ -82,8 +88,12 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const cycle = cycleOfLog(parts.cycles, { tradeDate: row.tradeDate, cycleSeq: loggedSeq(row.stateJson) })
   if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
   const logged = JSON.parse(row.stateJson)
-  // A skipped row is written with the plan read before the day hold of its own day, so it is checked without it.
-  const slice = sliceOf(row.kind === 'skipped' ? { ...parts, holds: parts.holds.filter((h) => !isDayHoldOf(h, row.tradeDate)) } : parts, cycle)
+  // A row is checked without the holds of its own day that were put after it was written. A skipped row: the day hold, as the row was written
+  // with the plan read before it. A sent row of a cancelled day: every hold from that day (the cancel puts the day hold, and a pause its own
+  // hold with it), as no orders are sent on a held day.
+  const cancelledSend = isSentKind(row.kind) && parts.cancelled.includes(row.tradeDate)
+  const putAfter = (h: IbParts['holds'][number]): boolean => (cancelledSend ? h.fromDate === row.tradeDate : row.kind === 'skipped' && isDayHoldOf(h, row.tradeDate))
+  const slice = sliceOf({ ...parts, holds: parts.holds.filter((h) => !putAfter(h)) }, cycle)
   // A row is judged by the rules it was written with: the threshold and the price trigger its state records. A row without one (written before it was recorded)
   // is read with the schedule stored now, and so is a row whose recorded value does not fit the cycle's splits (a state edited by hand).
   const recorded: unknown = logged?.reverseAboveTenths
@@ -96,13 +106,13 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
   const planned = planFor(parts, cycle, morning, {
     run: { ...parts.run, status: 'active' }, storedRef: ref, waiting, waitingClose: waiting ? waitingClose(parts, cycle, morning.date) : null,
-    expectedSplit: loggedExpectedSplit(logged), splitBlock: loggedSplitBlock(logged),
+    expectedSplit: loggedExpectedSplit(logged), splitBlock: loggedSplitBlock(logged), ...(logged?.blocked === 'no-price' ? {} : { lastCloseStands: true }),
     assumed: { days: assumedBefore(assumption(parts, cycle), row.tradeDate), on: row.tradeDate },
   })
   // A split dated after the row's day is not in that morning's books.
   const now = { ...planned, assumedSplits: planned.assumedSplits.filter((s) => s.effectiveOn <= row.tradeDate) }
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)
-  const ordersChanged = !sameOrders(JSON.parse(row.ordersJson), now.orders.map(orderDto))
+  const ordersChanged = !sameOrders(JSON.parse(row.ordersJson), carriedBy(row.parts, now.orders).map(orderDto))
   return { same: fields.length === 0 && !ordersChanged, fields, ordersChanged, now }
 }

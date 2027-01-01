@@ -26,7 +26,7 @@ async function threeDays() {
 }
 
 describe('a write that is stored never answers 500 because the next cycle could not open', () => {
-  it('a typed sell-out accepted with its token: 201, the fill stored, the failure logged; the next GET opens cycle 2', async () => {
+  it('a typed sell-out accepted with its token: 201, the fill stored, the failure logged; the read after the write opens cycle 2', async () => {
     const s = await threeDays()
     const sellOut = fillBody('sell', 10, '34', A_NEXT, 'quarter')
     const asked = await s.addFill(sellOut)
@@ -36,7 +36,8 @@ describe('a write that is stored never answers 500 because the next cycle could 
     expect(res.status).toBe(201)
     expect(res.body.id).toBeGreaterThan(0)
     expect([failing.thrown(), lines]).toEqual([1, 1])
-    expect(s.f.ib.cycles).toHaveLength(1)
+    // `afterWrite` read the run after the failed open and opened the cycle then.
+    expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
     expect(s.f.ib.settles).toEqual([expect.objectContaining({ how: 'close', endedCycle: true, runId: s.runId })])
     expect(s.f.ib.fills.find((f) => f.id === res.body.id)).toMatchObject({ side: 'sell', shares: 10, filledOn: A_NEXT })
 

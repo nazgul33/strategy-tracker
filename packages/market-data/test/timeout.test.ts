@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MarketDataError, fetchDailyBars, fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@st/market-data';
+import { MarketDataError, fetchDailyBars, fetchDailyBarsAndSplits, fetchLastClose, fetchPriceOfToday } from '@st/market-data';
 import { fetchIntradayBars } from '@st/market-data/intraday';
 
 const BODY = { chart: { error: null, result: [{ timestamp: [1795815000], indicators: { quote: [{ open: [1], high: [1], low: [1], close: [1] }] } }] } };
@@ -43,7 +43,7 @@ describe('the time limit of every request', () => {
     try {
       const fetchImpl = (() => Promise.resolve(new Response(JSON.stringify(BODY)))) as any;
       for (const run of calls) await run(fetchImpl).catch(() => {});
-      await fetchPreMarketPrice('TQQQ', '2026-11-27', fetchImpl);
+      await fetchPriceOfToday('TQQQ', '2026-11-27', fetchImpl);
       expect(limits).toEqual(Array(calls.length + 1).fill(15_000));
     } finally {
       AbortSignal.timeout = original;
@@ -62,7 +62,7 @@ describe('the time limit of every request', () => {
       const error: any = await fetchLastClose('TQQQ', fetchImpl).catch((e) => e);
       expect(error).toBeInstanceOf(MarketDataError);
       expect(error.kind).toBe('http');
-      expect(await fetchPreMarketPrice('TQQQ', '2026-11-27', fetchImpl)).toBeNull();
+      expect(await fetchPriceOfToday('TQQQ', '2026-11-27', fetchImpl)).toBeNull();
     } finally {
       AbortSignal.timeout = original;
     }

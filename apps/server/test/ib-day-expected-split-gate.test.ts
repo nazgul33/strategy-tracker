@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { makeIbAfterSplit } from '../src/wire/ib-after-split'
-import { IB_PREV, IB_TODAY, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, silence, priceOfToday } from './ib-day-fixture'
 import { FRI, SPLIT, bar, waiting, type Setup } from './ib-expected-split-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
+import { insertResend } from './ib-plan-fixture'
 
 const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const rows = (s: Setup) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
@@ -26,10 +28,10 @@ describe('the IB 07:00 pass: a split recorded while the pass waits', () => {
     const restore = silence()
     try {
       const { s, record, calls } = await recordingDuringFetch()
-      s.deps.fetchPreMarketPrice = async () => {
+      s.deps.fetchPriceOfToday = async () => {
         calls.push('fetch')
         await record()
-        return 505_000n
+        return priceOfToday(505_000n)
       }
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, sent: 1 })
       expect(calls).toEqual(['fetch'])
@@ -39,7 +41,7 @@ describe('the IB 07:00 pass: a split recorded while the pass waits', () => {
       expect(s.sent[0]).toContain('The provider reports a 2-for-1 split on 2026-12-08.')
       expect(s.sent[0]).not.toContain('the split calendar lists')
       expect(s.f.ib.holds).toEqual([])
-      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     } finally {
       restore()
     }
@@ -49,10 +51,11 @@ describe('the IB 07:00 pass: a split recorded while the pass waits', () => {
     const restore = silence()
     try {
       const { s, record } = await recordingDuringFetch()
-      s.deps.fetchPreMarketPrice = async () => {
-        await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+      s.deps.fetchPriceOfToday = async () => {
         await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
         await record()
+        // After the record: a day that went out before it would be cancelled by it.
+        await insertResend(s.f.repos, s.runId)
         return null
       }
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual(none)

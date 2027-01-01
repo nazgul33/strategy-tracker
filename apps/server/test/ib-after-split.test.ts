@@ -1,11 +1,12 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { withRunLock } from '../src/domain/run-lock'
 import { inOrder } from '../src/wire/ib-after-split'
-import { IB_TODAY, addIbRun, silence } from './ib-day-fixture'
+import { IB_TODAY, addIbRun, silence, seedRef } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
 import { nyNow } from './ny-now-fixture'
 import { deferred } from './deferred'
+import { fixSent, insertResend } from './ib-plan-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 
@@ -15,7 +16,7 @@ describe('after a split is recorded', () => {
     try {
       const { s, after, record } = await skippedForSplit()
       expect(await record()).toEqual({ recorded: 1, pending: 0 })
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.logs[1]).toMatchObject({ tradeDate: IB_TODAY })
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
@@ -27,7 +28,7 @@ describe('after a split is recorded', () => {
       // a second record, or any later call, sends nothing: the run has a sent row today
       await after({ ticker: 'TQQQ' })
       await after({ ticker: 'tqqq' })
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.sent).toHaveLength(2)
     } finally {
       restore()
@@ -38,7 +39,13 @@ describe('after a split is recorded', () => {
     const restore = silence()
     try {
       const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n })
-      await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+      // The day goes out between the cancel's look and the sender's: the third list of the runs is the sender's.
+      const list = s.f.repos.ibRunRepo.list.bind(s.f.repos.ibRunRepo)
+      let lists = 0
+      s.f.repos.ibRunRepo.list = async () => {
+        if (++lists === 3) await insertResend(s.f.repos, s.runId)
+        return list()
+      }
       await record()
       expect(s.f.ib.refs).toEqual([])
       expect(preCalls).toEqual([])
@@ -64,7 +71,7 @@ describe('after a split is recorded', () => {
 
       await s.f.repos.splitCalendarRepo.dismiss(older!.id)
       await after({ ticker: 'TQQQ' })
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }
@@ -83,7 +90,7 @@ describe('after a split is recorded', () => {
       await s.f.repos.ibDayLogRepo.insert({ ...row, runId: paused, stateJson: '{"blocked":"split-expected","cycleSeq":1}' })
       await s.f.repos.ibDayLogRepo.insert({ ...row, runId: noData, stateJson: '{"blocked":"no-close","cycleSeq":1}' })
       await record()
-      expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, noData].sort((a, b) => a - b))
+      expect(s.f.ib.logs.filter((l) => l.kind === 'morning').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, noData].sort((a, b) => a - b))
     } finally {
       restore()
     }
@@ -111,7 +118,7 @@ describe('after a split is recorded', () => {
       s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-02' }])
       expect(s.f.ib.holds.map((h) => h.runId).sort()).toEqual([s.runId, ...ids, blocked!].sort())
       await record()
-      expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, ...ids].sort((a, b) => a - b))
+      expect(s.f.ib.logs.filter((l) => l.kind === 'morning').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, ...ids].sort((a, b) => a - b))
       expect(s.f.ib.holds.map((h) => h.runId)).toEqual([blocked!])
     } finally {
       restore()
@@ -134,7 +141,7 @@ describe('after a split is recorded', () => {
       await held
       expect(await recording).toEqual({ recorded: 1, pending: 0 })
       expect(reads).toHaveBeenCalled()
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       release()
       restore()
@@ -162,22 +169,22 @@ describe('after a split is recorded: rows that came after the skip', () => {
     const set = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
     const { s } = set
     await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-    // A provisional row is one written before the deploy, or by a Resend before 04:30; the Resend of 10:00 is a sent row.
+    // A provisional row is one written before a day needed a price of its own; the Resend of 10:00 is a sent row.
     const row = { runId: s.runId, tradeDate: IB_TODAY, ordersJson: '[]', explainJson: '[]', engineVersion: 3 }
     if (resend === 'provisional') await s.f.repos.ibDayLogRepo.insert({ ...row, kind: 'provisional', stateJson: '{"cycleSeq":1,"provisional":true}' })
     else await s.f.repos.ibDayLogRepo.insert({ ...row, kind: 'resend', stateJson: '{"cycleSeq":1}' })
     return set
   }
 
-  test('a provisional row of the owner\'s resend does not hide the skip: the reference is stored and the orders are sent once, as final', async () => {
+  test('an old provisional row does not hide the skip: the reference is stored and the orders are sent once, as final', async () => {
     const restore = silence()
     try {
       const { s, record } = await dismissed('provisional')
       expect(kinds(s)).toEqual(['skipped', 'provisional'])
       expect(s.f.ib.refs).toEqual([])
       await record()
-      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
-      expect(kinds(s)).toEqual(['skipped', 'provisional', 'resend'])
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
+      expect(kinds(s)).toEqual(['skipped', 'provisional', 'morning'])
       expect(JSON.parse(s.f.ib.logs[2]!.stateJson)).toMatchObject({ provisional: false, blocked: null })
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
@@ -187,18 +194,19 @@ describe('after a split is recorded: rows that came after the skip', () => {
     }
   })
 
-  test('the owner\'s Resend at 10:00 of a provisional plan is a sent row: the record leaves the run alone', async () => {
+  test('a day fixed at 10:00 on a stored price is a sent row: the record cancels it and sends no orders', async () => {
     const restore = silence()
     try {
       const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-      await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00') })
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
-      expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ provisional: true })
+      await seedRef(s.f, IB_TODAY, 1_000_000n)
+      await fixSent(s.f.repos, s.runId, IB_TODAY, '10:00')
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       await record()
-      expect(s.f.ib.refs).toEqual([])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
-      expect(s.sent).toHaveLength(1)
+      expect(s.f.ib.refs).toHaveLength(1)
+      expect(kinds(s)).toEqual(['skipped', 'morning', 'cancelled'])
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[1]).toContain('Cancel at your broker')
     } finally {
       restore()
     }

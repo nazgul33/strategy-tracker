@@ -15,6 +15,7 @@ import { makeSplitRecorder } from '../apps/server/src/market/splits'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { runEveningCloses } from '../apps/server/src/pipeline/evening-closes'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
+import { nyInstant } from '../apps/server/src/sim/ib-sim-prices'
 import { cycleStartsOf } from '../apps/server/src/wire/split-cycles'
 import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import { inOrder, makeIbAfterSplit } from '../apps/server/src/wire/ib-after-split'
@@ -31,7 +32,7 @@ export const VOLATILITY_PPM = 150_000
 export const UNIT = 1_000_000n
 
 const days: ISODate[] = ['2026-12-07']
-while (days.length < 15) days.push(nextTradingDay(days.at(-1)!))
+while (days.length < 16) days.push(nextTradingDay(days.at(-1)!))
 export const D = (n: number): ISODate => days[n - 1]!
 
 export const usd = parseUsd
@@ -44,6 +45,30 @@ export const head = (date: string, cycle: number): string => t('ib-orders-head',
 export function row(side: 'buy' | 'sell', type: 'loc' | 'moc' | 'limit', kind: IbOrderKind, shares: bigint | number, price: bigint | null): string {
   const params = { side: t(`ib-side-${side}`, 'en'), shares: Number(shares), type: t(`ib-type-${type}`, 'en'), kind: t(`ib-kind-${kind}`, 'en'), remarks: '' }
   return price === null ? t('ib-order-line-market', 'en', params) : t('ib-order-line', 'en', { ...params, price: px(price) })
+}
+
+/** The books of a cycle from its fills and corrections, at the morning of `day` (every fill without one), with T as text and the star price. */
+export function booksOn(cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[], day?: ISODate) {
+  const b = ibBooks(cycle, fills, corrections, day)
+  return { b, t: b.t, text: formatT(b.t), star: b.shares > 0 ? starPrice(b.avg, b.t, cycle.splits, cycle.volatilityPpm) : 0n }
+}
+
+/**
+ * The order lines of a normal-mode day on the books given (20 splits): main row, average row (first half only), quarter sell and take-profit.
+ * The buy amount is cash / (N - T) in myriadths (all the cash when N - T is 1 or less), as the engine's budget; day 1 (T 0) is the pool / N `UNIT`.
+ */
+export function linesOn({ b, t: tt, star }: ReturnType<typeof booksOn>, firstHalf: boolean): string[] {
+  const main = star - 100n
+  const left = BigInt(SPLITS) * tt.den - tt.num
+  const [bn, bd] = left <= tt.den ? [BigInt(b.cashCents) * 100n, 1n] : [BigInt(b.cashCents) * 100n * tt.den, left]
+  const n1 = bn / (bd * (firstHalf ? 2n : 1n) * main)
+  const held = BigInt(b.shares)
+  const q = held / 4n
+  const out = [row('buy', 'loc', 'main', n1, main)]
+  if (firstHalf) out.push(row('buy', 'loc', 'average', bn / (bd * floorCents(b.avg)) - n1, floorCents(b.avg)))
+  if (q >= 1n) out.push(row('sell', 'loc', 'quarter', q, star))
+  out.push(row('sell', 'limit', 'take-profit', held - q, ceilDiv(b.avg * 1_150_000n, 100_000_000n) * 100n))
+  return out
 }
 
 /** What a kit is about when it is not the story of IBTQ: its ticker and name, and the fake provider's tables (closes and highs by day, pre-market prices). */
@@ -68,8 +93,9 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     [D(6)]: '9.10', [D(7)]: '9.00', [D(8)]: '4.50', [D(9)]: '5.00', [D(10)]: '5.40', [D(11)]: '3.60', [D(12)]: '3.70', [D(13)]: '1.85',
   }
   const HIGH: Record<string, string> = options.highs ?? {}
+  // Day 6 has none on purpose: the story shows a day with no price of today.
   const PRE: Record<string, string> = options.pre ?? {
-    [D(1)]: '10.20', [D(2)]: '9.95', [D(3)]: '9.60', [D(4)]: '9.00', [D(5)]: '9.40', [D(7)]: '9.05', [D(9)]: '4.55', [D(10)]: '5.10', [D(14)]: '1.90',
+    [D(1)]: '10.20', [D(2)]: '9.95', [D(3)]: '9.60', [D(4)]: '9.00', [D(5)]: '9.40', [D(7)]: '9.05', [D(8)]: '4.50', [D(9)]: '4.55', [D(10)]: '5.10', [D(11)]: '5.40', [D(12)]: '3.60', [D(13)]: '3.70', [D(14)]: '1.90',
   }
   const STOCK_SPLITS: Record<string, { numerator: number; denominator: number }> = options.splits ?? (options.closes === undefined ? { [D(8)]: { numerator: 2, denominator: 1 } } : {})
 
@@ -77,6 +103,8 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
   /** A price of `date` (from `table`, the closes by default) as the provider answers it on the morning of `day`. */
   const provided = (date: ISODate, day: ISODate, table: Record<string, string> = CLOSE): bigint =>
     reported(day).reduce((price, s) => (date < s.date ? roundDiv(price * BigInt(s.denominator), BigInt(s.numerator)) : price), usd(table[date]!))
+  /** The provider's price of the morning of `date`, as of 04:30 New York; null for a morning without one. */
+  const priceOfToday = (date: ISODate) => (PRE[date] === undefined ? null : { price: usd(PRE[date]!), at: nyInstant(date, '04:30'), session: 'pre' as const })
   const highOf = (date: ISODate, day: ISODate): bigint | undefined => (HIGH[date] === undefined ? undefined : provided(date, day, HIGH))
   const bar = (date: ISODate, close: bigint, day: ISODate): OHLCBar => ({ date, open: close, high: highOf(date, day) ?? close, low: close, close })
   // Every message of the job that went out with something attached (the buttons under an orders message).
@@ -98,7 +126,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
       if (CLOSE[date] === undefined) throw new Error(`no close for ${date}`)
       return { date, close: provided(date, day), high: highOf(date, day), splits: reported(day) }
     },
-    fetchPreMarketPrice: async (_ticker, date) => (PRE[date] === undefined ? null : usd(PRE[date]!)),
+    fetchPriceOfToday: async (_ticker, date) => priceOfToday(date),
     // As main.ts stores a close: the close and, when the answer carried one, the day's high.
     persistClose: (tk, tradeDate, close, high) => repos.priceHistoryRepo.upsertClose({ ticker: tk, tradeDate, close, high }),
     // The real recorder over the scratch database, wired as main.ts wires it: a recorded split is announced to the owner.
@@ -116,7 +144,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     if (!options.afterSplit) return notice
     const after = makeIbAfterSplit({
       repos, allowedChatIds: dayDeps.allowedChatIds, send: sendOf, lang: 'en', today: () => day, now: () => http.now!(),
-      fetchPreMarketPrice: async (_ticker, date) => (PRE[date] === undefined ? null : usd(PRE[date]!)),
+      fetchPriceOfToday: async (_ticker, date) => priceOfToday(date),
     })
     return inOrder('[splits] what follows a recorded split failed:', [notice, after])
   }
@@ -133,11 +161,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
   let fillSeq = 0
 
   /** The books of the first cycle at the morning of `day`, from the ledger; without a day, every fill counts. */
-  const at = (day?: ISODate) => {
-    const b = ibBooks(cycle1, ledger.fills, ledger.corrections, day)
-    const tt = b.t
-    return { b, t: tt, text: formatT(tt), star: b.shares > 0 ? starPrice(b.avg, tt, SPLITS, VOLATILITY_PPM) : 0n }
-  }
+  const at = (day?: ISODate) => booksOn(cycle1, ledger.fills, ledger.corrections, day)
 
   /** The script's clock: New York wall time `hhmm` on `day` (EST, UTC-5, in December and January alike). */
   const clock = (day: ISODate, hhmm: string): void => {
@@ -226,24 +250,8 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
         http.today = wasToday
       }
     },
-    /**
-     * The order lines of a normal-mode day: main row, average row (first half only), quarter sell and take-profit. The buy amount is
-     * cash / (N - T) in myriadths (all the cash when N - T is 1 or less), as the engine's budget; day 1 (T 0) is the pool / N `UNIT`.
-     */
-    normalLines: (day: ISODate, firstHalf: boolean): string[] => {
-      const { b, t: tt, star } = at(day)
-      const main = star - 100n
-      const left = BigInt(SPLITS) * tt.den - tt.num
-      const [bn, bd] = left <= tt.den ? [BigInt(b.cashCents) * 100n, 1n] : [BigInt(b.cashCents) * 100n * tt.den, left]
-      const n1 = bn / (bd * (firstHalf ? 2n : 1n) * main)
-      const held = BigInt(b.shares)
-      const q = held / 4n
-      const out = [row('buy', 'loc', 'main', n1, main)]
-      if (firstHalf) out.push(row('buy', 'loc', 'average', bn / (bd * floorCents(b.avg)) - n1, floorCents(b.avg)))
-      if (q >= 1n) out.push(row('sell', 'loc', 'quarter', q, star))
-      out.push(row('sell', 'limit', 'take-profit', held - q, ceilDiv(b.avg * 1_150_000n, 100_000_000n) * 100n))
-      return out
-    },
+    /** `linesOn` of the first cycle's books at the morning of `day`. */
+    normalLines: (day: ISODate, firstHalf: boolean): string[] => linesOn(at(day), firstHalf),
     /** GET /api/dashboard: the third group lists the run with value = shares x the newest stored close + cash + surplus. */
     dash: async (label: string, want: { shares: number; cashCents: number; close: bigint; closeDate: ISODate }) => {
       const d = await get('/dashboard')

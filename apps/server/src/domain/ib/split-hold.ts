@@ -2,6 +2,7 @@ import { prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { IbSplitBlockLine, IbSplitHoldView } from '@st/telegram/ib'
 import { withRunLock } from '../run-lock'
+import { markCancelledLocked, type IbCancelLogged } from './cancel-day'
 import { logRow } from './day-log'
 import type { IbLoadRepos } from './load'
 import { readDay } from './plan-input'
@@ -44,33 +45,50 @@ export async function logPaused(repos: IbLoadRepos, run: IbRunRow, today: ISODat
   return openDays(days)
 }
 
-/** Pauses the run for a suspected split: status, an open hold from today with the evidence, a paused log row. Null when the run is not active any more. */
-export function pauseForSplit(repos: IbLoadRepos, id: number, today: ISODate, evidence: IbHoldEvidence): Promise<IbRunRow | null> {
+/**
+ * Pauses the run for a suspected split: status, an open hold from today with the evidence, a paused log row. Status and hold are written in one
+ * write with the cancel of the orders fixed for today (`markCancelledLocked`), so that no run is paused with orders nobody is told to cancel.
+ * Null when the run is not active any more; else the run as it was and what the cancel logged (null: nothing was cancelled), whose send turn
+ * the caller ends.
+ */
+export function pauseForSplit(
+  repos: IbLoadRepos, id: number, today: ISODate, evidence: IbHoldEvidence,
+): Promise<{ run: IbRunRow; logged: IbCancelLogged | null } | null> {
   return withRunLock(id, async () => {
     const run = await repos.ibRunRepo.get(id)
     if (!run || run.status !== 'active') return null
-    await repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-    await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: null, reason: 'split-suspected', ...evidence })
-    await logPaused(repos, { ...run, status: 'paused', holdReason: 'split-suspected' }, today)
-    return run
+    const logged = await markCancelledLocked(repos, id, today, { cause: 'split', splitOn: today }, evidence)
+    try {
+      await logPaused(repos, { ...run, status: 'paused', holdReason: 'split-suspected' }, today)
+    } catch (e) {
+      // No sender gets the turn: it is let go, and the row is left for the passes.
+      if (logged?.turn) {
+        logged.turn.done()
+        await repos.ibDayLogRepo.setDelivery(logged.logId, 'none')
+      }
+      throw e
+    }
+    return { run, logged }
   })
 }
 
 /**
- * Pauses a run for a pre-market jump (decision 5): `pauseForSplit` with the `premarket` evidence, the last close and the day's pre-market price.
- * Answers the run as it was and the view of the hold message (`renderIbSplitHold`), or null when the run is not active any more. Takes the run
+ * Pauses a run for a price of today that jumped like a split (decision 5): `pauseForSplit` with the `premarket` evidence, the last close and the
+ * day's stored price, a pre-market or a regular-session one.
+ * Answers `pauseForSplit`'s with the view of the hold message (`renderIbSplitHold`), or null when the run is not active any more. Takes the run
  * lock itself, so call it outside it.
  */
 export async function pauseForJump(
   repos: IbLoadRepos, id: number, today: ISODate, block: Extract<IbSplitBlock, { kind: 'jump' }>,
-): Promise<{ run: IbRunRow; view: IbSplitHoldView } | null> {
-  const run = await pauseForSplit(repos, id, today, { splitTrigger: 'premarket', priceBefore: block.lastClose, priceAfter: block.price })
-  if (!run) return null
+): Promise<{ run: IbRunRow; view: IbSplitHoldView; logged: IbCancelLogged | null } | null> {
+  const paused = await pauseForSplit(repos, id, today, { splitTrigger: 'premarket', priceBefore: block.lastClose, priceAfter: block.price })
+  if (!paused) return null
+  const { run, logged } = paused
   const view: IbSplitHoldView = {
     runId: run.id, name: run.name, ticker: run.ticker, prevDate: prevTradingDay(today), prevClose: block.lastClose, lastDate: today, lastClose: block.price,
     trigger: 'premarket',
   }
-  return { run, view }
+  return { run, view, logged }
 }
 
 /** What a skipped day's message says about a merge or books block (null for a jump, which pauses the run instead of skipping the day). */

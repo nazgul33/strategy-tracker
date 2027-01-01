@@ -3,28 +3,29 @@ import type { ISODate } from '@st/core'
 import { ibAssumeDay } from '@st/strategies/infinite-buying'
 import { closeBefore } from './candle-check'
 import { dayPrices, judgeDay } from './day-judgement'
+import { storedDaysOf } from './day-plan'
 import { closesFromOf, type IbLoadRepos } from './load'
 import type { IbDayExpected } from './pending-labels'
 import type { IbRunRow } from './repo-types'
-import { sentOrdersOf } from './sent-orders'
 import { closedOnOf } from './closed'
 import { priceSplitsOf } from './splits'
 
-export type IbDayRepos = Pick<IbLoadRepos, 'ibDayLogRepo' | 'priceHistoryRepo' | 'priceSplitRepo' | 'ibCorrectionRepo' | 'priceBarRepo'>
+export type IbDayRepos = Pick<IbLoadRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo' | 'priceHistoryRepo' | 'priceSplitRepo' | 'ibCorrectionRepo' | 'priceBarRepo'>
 
 /**
- * What each of the given days expected, from the sent rows (morning or resend) of that trade date, whatever cycle they were sent in, the day's
- * stored 30-minute candles and the stored close and high of the run's ticker in that day's share basis: the day's orders are the newest row's
- * as judged (`judgeDay`), so an earlier row's take-profit that was reached is one of them. A day with no sent row, no order in it, or a newest
- * row that cannot be read has no orders; a day with orders and no stored close is not checked, and carries the orders as judged by its candles
- * alone. The sent rows and the candles of all the days are read once each. It never throws on stored content.
+ * What each of the given days expected, from the stored plan of that trade date, whatever cycle it was fixed in, the day's stored 30-minute
+ * candles and the stored close and high of the run's ticker in that day's share basis: the day's orders are those of its parts, and `judgeDay`
+ * judges their take-profit. A day with no plan, a cancelled day, a plan with no order and one with a part that cannot be read have no orders;
+ * a day with orders and no stored close is not checked, and carries the judgement of its candles alone. The parts, the cancel marks and the
+ * candles of all the days are read once each. It never throws on stored content.
  */
 export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[], repos: IbDayRepos): Promise<Map<ISODate, IbDayExpected>> {
   const days = [...new Set(dates)].sort()
   const out = new Map<ISODate, IbDayExpected>()
   if (days.length === 0) return out
-  const [sentRows, splits, corrections, bars] = await Promise.all([
-    repos.ibDayLogRepo.sentForDates(run.id, days),
+  const [partRows, marks, splits, corrections, bars] = await Promise.all([
+    repos.ibDayPlanRepo.forDates(run.id, days),
+    repos.ibDayCancelRepo.listFrom(run.id, days[0]!),
     repos.priceSplitRepo.listForTicker(run.ticker),
     repos.ibCorrectionRepo.listForRun(run.id),
     repos.priceBarRepo.barsOn(run.ticker, days),
@@ -35,15 +36,15 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
   const tenBefore = addDays(days[0]!, -10)
   const stored = await repos.priceHistoryRepo.listForTicker(run.ticker, from !== undefined && from > tenBefore ? tenBefore : from)
   const closes = new Map(stored.map((r) => [r.tradeDate, r]))
-  const sent = new Map(sentOrdersOf(sentRows).map((d) => [d.tradeDate, d]))
+  const plans = new Map(storedDaysOf(partRows, marks.map((m) => m.tradeDate)).map((d) => [d.tradeDate, d]))
   const priceSplits = priceSplitsOf(splits, corrections, closedOnOf(run))
   for (const date of days) {
     const { close, high } = dayPrices(date, closes.get(date), priceSplits)
-    const day = sent.get(date)
+    const day = plans.get(date)
     const { orders, judgement } = day === undefined
       ? { orders: null, judgement: null }
       : judgeDay({
-        date, rows: day.rows, bars, stored: closes.get(date), priceSplits,
+        date, day, bars, stored: closes.get(date), priceSplits,
         ticker: run.ticker, before: closeBefore(stored.map((r) => ({ date: r.tradeDate, close: r.close })), date),
       })
     if (orders === null || orders.length === 0) out.set(date, { date, rows: null, checked: true, close, high })

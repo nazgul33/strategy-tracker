@@ -21,10 +21,12 @@ async function setup() {
 type Setup = Awaited<ReturnType<typeof setup>>
 const row = (id: number, side: 'buy' | 'sell', shares: number, orderPrice: bigint | null) => ({ id, side, shares, orderPrice, filledOn: A_DAY })
 
+/** An old day: Monday's orders sent at 04:30 and sent again, unchanged, at 11:10, before the parts were stored. */
+const resent = (s: Setup) => s.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', DAY_ORDERS])
+
 /** Two sent rows of Monday: the morning's take-profit at 36.20 and a resend at 11:10 with 35.00. */
 async function twoRows(s: Setup) {
-  await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-  await s.sentAt(A_DAY, '11:10', [order('buy', 'loc', 'main', 314_000n, 12), order('sell', 'limit', 'take-profit', SECOND_TP, 75)], { kind: 'resend' })
+  await s.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', [order('buy', 'loc', 'main', 314_000n, 12), order('sell', 'limit', 'take-profit', SECOND_TP, 75)]])
 }
 
 describe('the labels of waiting rows use the take-profit as judged by the candles', () => {
@@ -42,20 +44,19 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
     expect(labelRows([row(1, 'sell', 75, TP)], await s.days(), []).get(1)).toMatchObject({ label: 'differs', row: { outcome: 'uncertain' } })
   })
 
-  it('a row at the first sent row\'s price is as expected when that take-profit was reached before the second row was written', async () => {
+  it('after a resend with another take-profit, the older price reached before it is not expected; the newer one is judged from the resend', async () => {
     const s = await setup()
     await twoRows(s)
     await s.close(A_DAY, 310_200n, 363_000n)
     s.candle(A_DAY, '10:00', 'regular', 363_000n)
-    const out = labelRows([row(1, 'sell', 75, TP)], await s.days(), [])
-    expect(out.get(1)).toMatchObject({ label: 'as-expected', row: { order: { kind: 'take-profit', price: TP }, outcome: 'filled', place: 'before-close' } })
-    // The second row's own price names no order of the day.
-    expect(labelRows([row(1, 'sell', 75, SECOND_TP)], await s.days(), []).get(1)).toMatchObject({ label: 'not-expected', row: null })
+    expect(labelRows([row(1, 'sell', 75, TP)], await s.days(), []).get(1)).toMatchObject({ label: 'not-expected', row: null })
+    expect(labelRows([row(1, 'sell', 75, SECOND_TP)], await s.days(), []).get(1))
+      .toMatchObject({ label: 'differs', row: { order: { kind: 'take-profit', price: SECOND_TP }, outcome: 'uncertain' } })
   })
 
-  it('a fill booked at that price answers the judged order: its row is already booked and no row of the day carries a loose mark', async () => {
+  it('a fill booked at the take-profit\'s price answers the judged order: its row is already booked and no row of the day carries a loose mark', async () => {
     const s = await setup()
-    await twoRows(s)
+    await resent(s)
     await s.close(A_DAY, 310_200n, 363_000n)
     s.candle(A_DAY, '10:00', 'regular', 363_000n)
     await s.f.repos.ibFillRepo.insert({
@@ -67,14 +68,13 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
     const out = labelRows(rows, days, booked)
     expect(out.get(1)).toMatchObject({ label: 'already-booked', row: { order: { kind: 'take-profit', price: TP } } })
     expect(looseMarks(rows, days, booked).size).toBe(0)
-    // Without the candle the booked fill answers no order of the day (the newest row's take-profit is at 35.00): it is loose and marks both rows.
-    s.f.bars.rows.length = 0
-    expect(looseMarks(rows, await s.days(), booked).size).toBe(2)
+    // A fill at a price the day did not send answers no order of the day: it is loose and marks both rows.
+    expect(looseMarks(rows, days, booked.map((f) => (f.source === 'manual' ? { ...f, orderPrice: SECOND_TP } : f))).size).toBe(2)
   })
 
   it('a day with no stored close and a candle that reached the price is not checked, and its row names the take-profit order', async () => {
     const s = await setup()
-    await twoRows(s)
+    await resent(s)
     s.candle(A_DAY, '10:00', 'regular', 363_000n)
     const days = await s.days()
     expect(days.get(A_DAY)).toMatchObject({ rows: null, checked: false, close: null, high: null })
@@ -86,8 +86,7 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
 
   it('a day whose newest row cannot be read has no orders, whatever the candles say', async () => {
     const s = await setup()
-    await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-    await s.sentAt(A_DAY, '11:10', 'not json', { kind: 'resend' })
+    await s.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', 'not json'])
     await s.close(A_DAY, 310_200n, 318_000n)
     s.candle(A_DAY, '10:00', 'regular', 363_000n)
     expect(labelRows([row(1, 'sell', 75, TP)], await s.days(), []).get(1)).toEqual({ label: 'no-orders', row: null })

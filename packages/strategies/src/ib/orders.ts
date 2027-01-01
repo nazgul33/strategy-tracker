@@ -4,7 +4,7 @@ import { ibExplain } from './explain'
 import type { IbExplainStep, IbTrace } from './explain'
 import type { IbCycleParams, IbDayKind, IbMorning, IbShaping, IbWarning } from './types'
 
-export interface IbRef { price: bigint; source: 'premarket' | 'provisional-close' }
+export interface IbRef { price: bigint; source: 'premarket' | 'regular' | 'provisional-close' }
 export type IbOrderKind = 'main' | 'average' | 'ladder' | 'quarter' | 'take-profit' | 'reverse-sell' | 'reverse-buy'
 export type IbOrderType = 'loc' | 'moc' | 'limit'
 export type IbRemark = 'above-range' | 'below-range' | 'forced-minimum' | 'big-number'

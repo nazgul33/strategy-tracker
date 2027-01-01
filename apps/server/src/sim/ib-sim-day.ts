@@ -6,7 +6,8 @@ import { assumedDayViews, assumedExplain, type IbAssumedDayView } from '../domai
 import { nextCycleAt } from '../domain/ib/cycles'
 import { filledOf } from '../domain/ib/day-filled'
 import { logRow, wire } from '../domain/ib/day-log'
-import { bookedSliceOf, type IbSentOrders } from '../domain/ib/load'
+import { storedDayOf } from '../domain/ib/day-plan'
+import { bookedSliceOf } from '../domain/ib/load'
 import type { IbCycleRow, IbRefPriceRow } from '../domain/ib/repo-types'
 import { assumedFillsOf } from '../domain/ib/settle'
 import { sliceOf } from '../domain/ib/slice'
@@ -26,7 +27,7 @@ const MAX_ROUNDS = 50
 export function cycleOn(s: SimState, d: ISODate): { cycle: IbCycleRow; morning: IbMorning } | 'no-funds' {
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const cycle = s.cycles.at(-1)!
-    const parts = partsOf(s, cycle, { through: 'before', d, sent: [], bars: [] })
+    const parts = partsOf(s, cycle, { through: 'before', d, plans: [], bars: [] })
     const morning = ibReplay({ ...sliceOf(parts, cycle), target: d })
     if (morning.kind !== 'cycle-ended') return { cycle, morning }
     const r = nextCycleAt(parts, cycle, morning.date)
@@ -37,21 +38,21 @@ export function cycleOn(s: SimState, d: ISODate): { cycle: IbCycleRow; morning: 
   throw new Error(`ib sim: more than ${MAX_ROUNDS} cycles opened on ${d}`)
 }
 
-// The stored day leaves out `book`, as a log row does: it is read again from the day's sent row, never stored.
+// The stored day leaves out `book`, as a log row does: it is read again from the day's stored plan, never stored.
 const withoutBook = ({ book: _book, ...day }: IbAssumedDayView): Omit<IbAssumedDayView, 'book'> => day
 
-/** One day: the plan, its sent row, the judgement by the day's close and candles, "Filled as assumed" (the fills pushed onto `s.fills`), the record. */
+/** One day: the plan, its stored day, the judgement by the day's close and candles, "Filled as assumed" (the fills pushed onto `s.fills`), the record. */
 export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning: IbMorning }): IbSimDayRecord {
   const { cycle, morning } = at
   const { run } = s
   const day = s.candles.get(d) ?? NO_CANDLES
   const refPrice = simReferencePrice(d, day)
   const storedRef: IbRefPriceRow | null = refPrice !== null
-    ? { ticker: run.ticker, tradeDate: d, price: refPrice, source: 'premarket' }
+    ? { ticker: run.ticker, tradeDate: d, price: refPrice, source: 'premarket', pricedAt: null }
     : null
   const plan = planView({
     run, cycle, morning, storedRef, date: d, waiting: false, assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit: null,
-    splitBlock: null, splitMismatches: [],
+    splitBlock: null, splitMismatches: [], lastCloseStands: true,
   })
   const sentAt = sentMoment(d, day.size)
   const log = logRow('morning', run.id, cycle.seq, plan, sentAt)
@@ -59,10 +60,9 @@ export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning
   let view: IbAssumedDayView | undefined
   let flag: IbAssumedFlag | null = null
   if (plan.blocked === null) {
-    const sent: IbSentOrders = {
-      tradeDate: d, cycleSeq: cycle.seq, orders: plan.orders, rows: [{ id: s.nextSentId++, sentAt, cycleSeq: cycle.seq, orders: plan.orders, delivery: null }],
-    }
-    const a = assumption(partsOf(s, cycle, { through: 'on', d, sent: [sent], bars: dayBarsOf(day.bars) }), cycle)
+    const price = storedRef === null ? null : { price: storedRef.price, source: storedRef.source, at: null, candle: null }
+    const stored = storedDayOf(d, cycle.seq, plan.orders, sentAt, price)
+    const a = assumption(partsOf(s, cycle, { through: 'on', d, plans: [stored], bars: dayBarsOf(day.bars) }), cycle)
     const judged = a.days.find((x) => x.date === d)
     if (judged === undefined) flag = 'no-close'
     else {
@@ -72,7 +72,7 @@ export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning
     view = assumedDayViews(a, nextTradingDay(d)).find((v) => v.date === d)
   }
 
-  const slice = bookedSliceOf(partsOf(s, cycle, { through: 'on', d, sent: [], bars: [] }), cycle)
+  const slice = bookedSliceOf(partsOf(s, cycle, { through: 'on', d, plans: [], bars: [] }), cycle)
   const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
   return {
     date: d, cycleSeq: cycle.seq, kind: plan.kind, reverseDay: plan.reverseDay, t: plan.t,

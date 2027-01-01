@@ -2,12 +2,13 @@ import { describe, test, expect } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_TODAY, addIbRun, ibDaySetup, seedCloses } from './ib-day-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const buy = { side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: 3, remarks: [] }
 const LINE = (n: number) => t(n === 1 ? 'ib-paused-day-one' : 'ib-paused-day', 'en', { name: 'Tq', ticker: 'TQQQ', n })
 
 const sentRow = (f: Awaited<ReturnType<typeof ibDaySetup>>['f'], runId: number, tradeDate: string) =>
-  f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: JSON.stringify([buy]), explainJson: '[]', engineVersion: 1 })
+  insertLogRow(f.repos, { runId, tradeDate, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: JSON.stringify([buy]), explainJson: '[]', engineVersion: 1 })
 
 /** A paused run with two days (12-03 and 12-04) whose buy the close filled and nobody booked: two open assumed days. */
 async function pausedWithTwoDays(premarket?: bigint | null) {

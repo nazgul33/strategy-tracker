@@ -5,10 +5,11 @@ import { assumption, countedFillsOf, type IbAssumedFlag, type IbAssumption } fro
 import { assumedDayViews, earlyViews, type IbSeenView } from './assumed-views'
 import { cycleOfLog } from './day-log'
 import { dayPrices } from './day-judgement'
+import type { IbStoredDay } from './day-plan'
 import { filledOf, type IbDayFilled } from './day-filled'
 import { bookedSliceOf, isLatestCycle, type IbParts, type IbSlice } from './load'
-import type { IbCycleRow, IbLogKind, IbLogLight } from './repo-types'
-import { SENT_KINDS } from './sent-orders'
+import type { IbCycleRow, IbLogKind, IbLogLight, IbPlanPartName, IbPlanPriceSource } from './repo-types'
+import { isNoticeKind, isSentKind } from './sent-orders'
 import { closedOnOf } from './closed'
 import { priceSplitsOf } from './splits'
 import { cycleViews, type IbCycleView } from './view'
@@ -23,28 +24,43 @@ export interface IbRunDayFilled {
   /** An early take-profit of the day with why 'assumed'. */
   early: { shares: number; seen: IbSeenView } | null
   notCountedYet: boolean
-  /** The latest cycle's order day (the day the parts were loaded for) with orders sent: they are out and nothing has filled yet. */
+  /** The latest cycle's order day (the day the parts were loaded for) with a stored part and no cancel mark: the orders are out and nothing has filled yet. */
   orderDay: boolean
 }
+/** A stored part of the day's orders: when it was fixed (epoch seconds) and the price it was planned on, null for a part without one. */
+export interface IbRunDaySent { part: IbPlanPartName; at: number; price: bigint | null; source: IbPlanPriceSource | null }
+/** What is stored of the run's days from the shown cycle's start: the days of `plans` keep the cancelled ones, whose dates `cancelled` holds. */
+export interface IbCycleStored { plans: readonly IbStoredDay[]; cancelled: readonly ISODate[] }
 export interface IbRunDay {
   date: ISODate; cycleSeq: number
   headKind: IbLogKind | null; kind: IbDayKind | null; reverseDay: number | null; t: string | null
-  refPrice: bigint | null; refSource: IbLogLight['refSource']; close: bigint | null
-  /** Every morning and resend row of the day, ascending id; `at` epoch seconds. */
-  sent: { kind: 'morning' | 'resend'; at: number }[]
+  /** The close part's price, else the limit part's, else the head row's. */
+  refPrice: bigint | null; refSource: IbPlanPriceSource | IbLogLight['refSource']; close: bigint | null
+  /** The parts of the day's stored orders, `limit` first; none for a day nothing was fixed for. */
+  sent: IbRunDaySent[]
+  /** The day has its cancel mark, by a split or by the owner's pause: the orders `sent` lists are void. */
+  cancelled: boolean
   filled: IbRunDayFilled
   /** The books of the next trading morning. */
   shares: number; avg: bigint | null; cashCents: number
 }
 export interface IbRunCycle extends IbCycleView { days: number; highestT: string | null; reverseDays: number }
 
-const isSent = (kind: IbLogKind): kind is 'morning' | 'resend' => (SENT_KINDS as readonly string[]).includes(kind)
-
-/** The newest `morning` or `resend` row, else the newest row; null for none. */
+/** The newest `morning` or `resend` row, else the newest row that is no notice (`isNoticeKind`), else the newest row; null for none. */
 export function headOf<R extends { id: number; kind: IbLogKind }>(rows: readonly R[]): R | null {
   const newest = (list: readonly R[]): R | null => list.reduce<R | null>((m, r) => (m === null || r.id > m.id ? r : m), null)
-  return newest(rows.filter((r) => isSent(r.kind))) ?? newest(rows)
+  return newest(rows.filter((r) => isSentKind(r.kind))) ?? newest(rows.filter((r) => !isNoticeKind(r.kind))) ?? newest(rows)
 }
+
+/** Whether a day's stored parts are the cycle's: by the number they name, as a log row is placed (`cycleOfLog`). */
+export const isCycleDay = (parts: Pick<IbParts, 'cycles'>, day: Pick<IbStoredDay, 'tradeDate' | 'cycleSeq'>, cycle: IbCycleRow): boolean =>
+  cycleOfLog(parts.cycles, day)?.seq === cycle.seq
+
+const sentOfDay = (day: IbStoredDay | undefined): IbRunDaySent[] =>
+  (['limit', 'close'] as const).flatMap((part) => {
+    const stored = day?.[part]
+    return stored ? [{ part, at: stored.fixedAt, price: stored.price?.price ?? null, source: stored.price?.source ?? null }] : []
+  })
 
 const lightsOfCycle = (parts: IbParts, lights: readonly IbLogLight[], cycle: IbCycleRow): IbLogLight[] =>
   lights.filter((l) => cycleOfLog(parts.cycles, l)?.seq === cycle.seq)
@@ -117,8 +133,10 @@ function bookedOf(slice: IbSlice, date: ISODate): IbRunDayFilled['booked'] {
  * the next morning's share basis, which differs from the day's own when a split takes effect that morning. For an ended
  * cycle's day that is not a trading day (a fill dated on a weekend), the next trading day is the Monday, so its close is the previous trading
  * day's.
+ * `stored`: what was sent, and when, and whether it was cancelled. A day of two cycles has its parts, and their mark, in one of them
+ * (`isCycleDay`). `parts.plans` is not it: it starts at the latest cycle and leaves cancelled days out, which is what the assumption reads.
  */
-export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], cycle: IbCycleRow): IbRunDay[] {
+export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], stored: IbCycleStored, cycle: IbCycleRow): IbRunDay[] {
   const latest = isLatestCycle(parts, cycle)
   const a = latest ? assumption(parts, cycle) : null
   const booked = bookedSliceOf(parts, cycle)
@@ -126,7 +144,9 @@ export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], cycle: 
   const assumedAt = assumedByDate(a)
   const books = ibBooksStepper(slice.cycle, slice.fills, slice.corrections)
   const rowsOf = groupByDate(lights)
-  const stored = new Map(parts.closes.map((c) => [c.date, c]))
+  const closes = new Map(parts.closes.map((c) => [c.date, c]))
+  const plans = new Map(stored.plans.map((d) => [d.tradeDate, d]))
+  const cancelled = new Set(stored.cancelled)
   const priceSplits = priceSplitsOf(parts.priceSplits, parts.corrections, closedOnOf(parts.run))
   const heads = new Map<ISODate, IbLogLight | null>()
   const headAt = (date: ISODate): IbLogLight | null => {
@@ -137,13 +157,18 @@ export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], cycle: 
     const rows = lightsOfCycle(parts, rowsOf.get(date) ?? [], cycle)
     const head = headOf(rows)
     const b = books(nextTradingDay(date))
-    const sent = rows.filter((r) => isSent(r.kind))
+    const kept = plans.get(date)
+    const own = kept !== undefined && isCycleDay(parts, kept, cycle) ? kept : undefined
+    const sent = sentOfDay(own)
+    const priced = own?.close?.price ?? own?.limit?.price
+    // The mark is the run's day's: a cycle whose day has another cycle's parts does not have it.
+    const isCancelled = cancelled.has(date) && (kept === undefined || own !== undefined)
     return {
       date, cycleSeq: cycle.seq, headKind: head?.kind ?? null, kind: head?.stateKind ?? null, reverseDay: head?.reverseDay ?? null, t: head?.t ?? null,
-      refPrice: head?.refPrice ?? null, refSource: head?.refSource ?? null,
-      close: latest ? dayPrices(date, stored.get(date), priceSplits).close : headAt(nextTradingDay(date))?.lastClose ?? null,
-      sent: sent.map((r) => ({ kind: r.kind as 'morning' | 'resend', at: r.at })),
-      filled: { booked: bookedOf(booked, date), ...assumedAt(date), orderDay: latest && date === parts.assumeBefore && sent.length > 0 },
+      refPrice: priced ? priced.price : head?.refPrice ?? null, refSource: priced ? priced.source : head?.refSource ?? null,
+      close: latest ? dayPrices(date, closes.get(date), priceSplits).close : headAt(nextTradingDay(date))?.lastClose ?? null,
+      sent, cancelled: isCancelled,
+      filled: { booked: bookedOf(booked, date), ...assumedAt(date), orderDay: latest && date === parts.assumeBefore && sent.length > 0 && !isCancelled },
       shares: b.shares, avg: b.shares > 0 ? b.avg : null, cashCents: b.cashCents,
     }
   })

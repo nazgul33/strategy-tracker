@@ -22,7 +22,7 @@ async function readOf(s: Setup) {
   return { run, ...(await ensureCycle(run, s.f.repos, A_NEXT)) }
 }
 
-const site = { storedRef: null, date: A_NEXT, expectedSplit: null, splitBlock: null }
+const site = { storedRef: null, date: A_NEXT, expectedSplit: null, splitBlock: null, lastCloseStands: true as const }
 
 describe('planFor', () => {
   test('with assumed null it equals planView with empty assumptions and the site\'s split mismatches', async () => {

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { referenceAfterCandles } from '../src/wire/ib-premarket'
-import { noticeSplitFractions, tellSplitFraction, type IbFractionMove } from '../src/wire/ib-split-fraction'
-import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput, noneCorrection, seedCloses } from './ib-day-fixture'
+import { storePassPrices } from '../src/wire/ib-price-today'
+import { noticeSplitFractions, tellSplitFraction, type IbFractionMove, noticePremarketFraction } from '../src/wire/ib-split-fraction'
+import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput, noneCorrection, seedCloses, seedRef } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const FRI = '2026-12-04'
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -40,6 +41,7 @@ const text = (runs: string, over: Record<string, string | number> = {}) =>
 describe('a fractional move is told once and holds nothing', () => {
   test('closes 1_000_000n → 800_000n: one ib-split-fraction message (5-for-4, date IB_PREV, $100.00 → $80.00, the run named), orders sent as planned, a mark per run', async () => {
     const s = await holding()
+    await seedRef(s.f, IB_TODAY, 800_000n)
     expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1 })
     expect(s.sent).toHaveLength(2)
     expect(s.sent[0]).toBe(text(`#${s.runId} Tq`))
@@ -73,20 +75,21 @@ describe('a fractional move is told once and holds nothing', () => {
     await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
     s.price.value = 800_000n
     expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1 })
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 800_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 800_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     expect(s.sent).toHaveLength(2)
     expect(s.sent[0]).toBe(text(`#${s.runId} Tq`, { date: IB_TODAY }))
     expect(s.f.ib.notices).toEqual([{ runId: s.runId, tradeDate: IB_TODAY, kind: 'split-fraction' }])
     expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active' })
   })
 
-  test('a candle at 10:03 that stores the 04:00 price tells too, once', async () => {
+  test('a price stored from the 04:00 candle tells too, once', async () => {
     const s = await holding()
     await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
     s.at('10:03')
     s.candle(800_000n)
-    await referenceAfterCandles(s.deps, { TQQQ: 'stored' }, () => true)
-    await referenceAfterCandles(s.deps, { TQQQ: 'stored' }, () => true)
+    const runs = await runsOf(s)
+    await storePassPrices(s.deps, runs, runs, new Set())
+    await storePassPrices(s.deps, runs, runs, new Set())
     expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq`, { date: IB_TODAY })])
   })
 })
@@ -150,6 +153,14 @@ describe('what suppresses it and whom it names', () => {
     expect(await tell(s)).toBe(true)
     expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq, #${paused} Pa`)])
     expect(s.f.ib.notices.map((n) => n.runId)).toEqual([s.runId, paused])
+  })
+
+  test('a stored reference of the regular session is compared too', async () => {
+    const s = await holding()
+    await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 800_000n, source: 'regular' })
+    await noticePremarketFraction(envOf(s), 'TQQQ', await runsOf(s), IB_TODAY)
+    expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq`, { date: IB_TODAY })])
   })
 
   test('a call whose broadcast reached nobody writes no mark: a second call tells again, a third says nothing', async () => {

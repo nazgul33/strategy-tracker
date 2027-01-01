@@ -2,22 +2,17 @@ import { t, type Lang } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, candleTime } from './ib-assumed'
 import { chunk, formatPct, usd } from './ib-format'
 import type { IbOrderLine, IbOrdersEarly, IbOrdersView } from './ib-views'
-import { px, word } from './ib-words'
+import { orderLine, px, word } from './ib-words'
 
 export { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitSeenBy, type IbTakeProfitView } from './ib-take-profit'
+export { renderIbBooksChanged, renderIbDayCancelled, type IbBooksChangedView, type IbDayCancelledView } from './ib-day'
 export { renderIbCycleEnds, renderIbCycleEndBlocked, type IbCycleEndView, type IbCycleEndBlockedView } from './ib-cycle-end'
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 export { formatPct } from './ib-format'
-export type { IbOrderLine, IbOrdersEarly, IbOrdersView, IbSplitMismatchLine, IbSplitHoldView, IbStatusView } from './ib-views'
-export { renderIbSplitHold, renderIbSkipped, renderIbWaiting, renderIbUnsentFinal, renderIbWaitingAfterCandles } from './ib-skipped'
+export type { IbOrderLine, IbOrdersEarly, IbOrdersView, IbSplitMismatchLine, IbSplitHoldView, IbSplitHoldSent, IbStatusView } from './ib-views'
+export { renderIbSplitHold, renderIbSkipped, renderIbWaiting, renderIbUnsentFinal } from './ib-skipped'
 export type { IbSkipReason, IbExpectedSplitLine, IbSplitBlockLine } from './ib-skipped'
-export { renderIbStatus, renderIbPausedDay } from './ib-status'
-
-function orderLine(o: IbOrderLine, lang: Lang): string {
-  const remarks = o.remarks.length ? t('ib-order-remarks', lang, { list: o.remarks.map((r) => word('ib-remark', r, lang)).join('; ') }) : ''
-  const params = { side: t(`ib-side-${o.side}`, lang), shares: o.shares, type: t(`ib-type-${o.type}`, lang), kind: word('ib-kind', o.kind, lang), remarks }
-  return o.price === null ? t('ib-order-line-market', lang, params) : t('ib-order-line', lang, { ...params, price: px(o.price) })
-}
+export { renderIbStatus, renderIbPausedDay, renderIbOrdersCancelled } from './ib-status'
 
 const orderLines = (orders: IbOrderLine[], lang: Lang): string[] => (orders.length ? orders.map((o) => orderLine(o, lang)) : [t('ib-no-orders', lang)])
 
@@ -49,8 +44,6 @@ function starLine(v: IbOrdersView, lang: Lang): string[] {
 export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines: (string | string[])[] = [
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
-    ...(v.replacesSent ? [t('ib-orders-replace', lang)] : []),
-    ...(v.replacesSent && v.replacesProvisional ? [t('ib-orders-replace-provisional', lang)] : []),
     ...earlyLine(v.early, v.orders, lang),
     ...assumedSplitLines(v.assumedSplits, lang),
     ...(v.splitMismatches ?? []).map((m) => t('ib-split-ratio-mismatch', lang, {
@@ -68,7 +61,6 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
     ...orderLines(v.orders, lang),
     ...v.warnings.map((w) => word('ib-warn', w, lang)),
   ]
-  if (v.provisional) lines.push(t('ib-provisional', lang))
   return chunk(lines)
 }
 

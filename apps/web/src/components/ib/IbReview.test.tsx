@@ -36,7 +36,7 @@ const DAY_NOTHING: IbAssumedDayDto = { ...IB_DAY_QUIET, high: '700000' };
 const UNCERTAIN_MAIN: IbAssumedRowDto = { ...IB_ROW_UNCERTAIN, side: 'buy', type: 'loc', kind: 'main', price: '718000', shares: 3 };
 const DAY_PENDING: IbAssumedDayDto = { date: D09, close: null, high: null, flag: null, open: true, rows: [UNCERTAIN_MAIN, IB_ROW_UNCERTAIN], book: [UNCERTAIN_MAIN, IB_ROW_UNCERTAIN] };
 const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
-const book = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], resent: true, delivered: true } as unknown };
+const book = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], orders: 'sent' } as unknown };
 const versionOf = (day: string) => (tab.tab.view.body as { groups: { day: string; version: string }[] }).groups.find((g) => g.day === day)!.version;
 
 describe('the IB Pending tab on the two-sided view', () => {
@@ -77,7 +77,7 @@ describe('the IB Pending tab on the two-sided view', () => {
     await h.clickId(`ibEditAndBook-${D07}`);
     await h.submit();
     expect(ids(/^(ibAssumedResult|ibSettleUndoLine|ibReview)$/)).toEqual(['ibAssumedResult', 'ibSettleUndoLine', 'ibReview']);
-    expect(text('ibAssumedResult')).toContain('The orders changed and were sent to Telegram.');
+    expect(text('ibAssumedResult')).toContain('Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".');
   });
 
   it('a day with rows whose close is not stored yet says that booking a row other than a take-profit settles it now', async () => {
@@ -148,20 +148,20 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(state.changed).toBe(1);
   });
 
-  it('resent and delivered are said as after a confirm', async () => {
+  it('what the answer says of the orders is said as after a confirm', async () => {
     await mount(ibAssumedDetail([IB_DAY_FILLED]), [MAIN]);
-    expect(query('ibPendingResent')).toBeNull();
-    tab.tab.press.answers = [{ days: [dayResult(D07, [D07], 'done', { booked: 1 })], ask: null, resent: true, delivered: false }];
+    expect(query('ibPendingOrders')).toBeNull();
+    tab.tab.press.answers = [{ days: [dayResult(D07, [D07], 'done', { booked: 1 })], ask: null, orders: 'differ' }];
     await confirmChecked();
-    expect(text('ibPendingResent')).toBe('The orders changed; the new ones were logged but not delivered to Telegram.');
-    expect(query('ibPendingResent')!.getAttribute('role')).toBe('status');
-    tab.tab.press.answers = [{ days: [dayResult(D07, [D07], 'done', { booked: 1 })], ask: null, resent: true, delivered: true }];
+    expect(text('ibPendingOrders')).toBe('The orders sent today no longer match the books. They stay as sent; changes apply from the next trading morning.');
+    expect(query('ibPendingOrders')!.getAttribute('role')).toBe('status');
+    tab.tab.press.answers = [{ days: [dayResult(D07, [D07], 'done', { booked: 1 })], ask: null, orders: 'sent' }];
     await confirmChecked();
-    expect(text('ibPendingResent')).toBe('The orders changed and were sent to Telegram.');
+    expect(text('ibPendingOrders')).toBe('Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".');
     // A press that sent nothing again says nothing, and drops what the press before it said.
-    tab.tab.press.answers = [{ days: [dayResult(D07, [D07], 'done', { booked: 1 })], ask: null, resent: false, delivered: false }];
+    tab.tab.press.answers = [{ days: [dayResult(D07, [D07], 'done', { booked: 1 })], ask: null, orders: null }];
     await confirmChecked();
-    expect(query('ibPendingResent')).toBeNull();
+    expect(query('ibPendingOrders')).toBeNull();
   });
 
   it('the oldest-first refusal reads "Settle {day} first: assumed days are settled oldest first."', async () => {

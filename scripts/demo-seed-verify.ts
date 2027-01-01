@@ -30,6 +30,17 @@ export async function verify(s: Shared, made: Made[], app: ReturnType<typeof cre
   const ibGroup = dash.groups[2]
   check(list.length === 10, 'the runs list holds the ten runs')
 
+  // The day's stored orders: two parts for each run that sent orders today (J's are cancelled, see verifySplits), none for the others.
+  for (const m of made) {
+    const parts = ['C', 'E', 'H'].includes(m.label) ? '' : 'limit,close'
+    const { fixed } = await detail(m.label)
+    const got = (fixed?.parts ?? []).map((p: any) => p.part).join()
+    check(got === parts && (fixed === null || fixed.date === today), `${m.label}: today's stored parts are '${parts}' (got '${got}')`)
+  }
+  // `unplanned` answers the sent days with no part at all, of every run: the past days too.
+  const unplanned = await s.repos.ibDayLogRepo.unplanned()
+  check(unplanned.length === 0, `every day with a morning or resend row has stored parts (without: ${JSON.stringify(unplanned)})`)
+
   // A
   {
     const d = await detail('A')
@@ -85,6 +96,10 @@ export async function verify(s: Shared, made: Made[], app: ReturnType<typeof cre
     const dayLines = text!.split('\n').filter((l) => /^\d{4}-\d{2}-\d{2}: /.test(l))
     check(dayLines.length === 5 && text!.includes(t('ib-assumed-older', 'en', { n: 3, from: s.P(8), to: s.P(6) })), "D: the message has the line for 3 older days and five full blocks")
     check(listed('D').pendingCount === 7, 'D: the runs list counts 7 pending days')
+    check(d.fixed.differs.length > 0 && d.fixed.cancelled === null, `D: the stored orders differ from the plan and are not cancelled (${d.fixed.differs})`)
+    const changed = t('ib-books-changed', 'en', { name: byLabel.get('D')!.name, ticker: 'DEMOD', date: today })
+    check((await notices('D')).filter((n) => n.text.startsWith(changed)).length === 1 && (await logOf('D')).filter((e) => e.tradeDate === today && e.kind === 'changed').length === 1,
+      'D: told once that the sent orders no longer match: one notice and one changed row')
   }
   // E
   {

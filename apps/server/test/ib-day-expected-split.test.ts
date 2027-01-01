@@ -1,7 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { IB_PREV, IB_TODAY, addIbRun, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, silence, priceOfToday } from './ib-day-fixture'
 import { FRI, SPLIT, bar, waiting, type Setup, type SetupOpts } from './ib-expected-split-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const TEXT = `Tq (TQQQ): the split calendar lists 2-for-1 for ${IB_TODAY} and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split, and at once when you dismiss the calendar entry on the run's page (if it is wrong), enter the split or fix shares and price there.`
 
@@ -129,7 +130,7 @@ describe('the IB 04:30 job: the reference price of a run that waits', () => {
       await runIbMorning(s.deps, { kind: 'early' })
       await runIbMorning(s.deps, { kind: 'early' })
       await runIbMorning(s.deps, { kind: 'retry' })
-      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(s.preCalls).toEqual([['TQQQ', IB_TODAY]])
     } finally {
       restore()
@@ -143,9 +144,9 @@ describe('the IB 04:30 job: the reference price of a run that waits', () => {
       await runIbMorning(s.deps, { kind: 'early' })
       await runIbMorning(s.deps, { kind: 'retry' })
       expect(refs(s)).toEqual([])
-      s.deps.fetchPreMarketPrice = async () => 505_000n
+      s.deps.fetchPriceOfToday = async (_t, d) => priceOfToday(505_000n, d)
       await runIbMorning(s.deps, { kind: 'early' })
-      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
     } finally {
       restore()
     }

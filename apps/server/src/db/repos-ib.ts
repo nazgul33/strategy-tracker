@@ -1,8 +1,7 @@
-import { eq, and, desc, gte, isNull, isNotNull, inArray, sql, getTableColumns } from 'drizzle-orm'
+import { eq, and, desc, isNull, isNotNull, inArray, sql, getTableColumns } from 'drizzle-orm'
 import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
 import { lightFields } from '../domain/ib/log-light'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db, DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
 import { isDuplicateKey } from './duplicate-key'
@@ -11,9 +10,10 @@ import { rebookFills } from './repos-ib-rebook'
 import { withoutNullBrokerFillId } from './pending-broker-key'
 import { getIbSettleRepos, writeClosing } from './repos-ib-settle'
 import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
+import { getIbPlanRepos, ibDayNoticeRepo, insertDayLog, unplannedLogs } from './repos-ib-plan'
 import {
   IbNameTakenError,
-  type IbClosing, type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
+  type IbClosing, type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbFillRepo, type IbHoldRepo,
   type IbRefPriceRepo, type IbRefPriceRow,
   type IbRepos, type IbRunRepo, type IbRunRow,
 } from '../domain/ib/repo-types'
@@ -197,24 +197,13 @@ export function getIbRepos(db: DbOrTx): IbRepos {
     get: getRef,
     async insertIfAbsent(row): Promise<{ row: IbRefPriceRow; inserted: boolean }> {
       const ticker = normTicker(row.ticker)
-      const [res] = await db.insert(s.ibReferencePrices).ignore().values({ ticker, tradeDate: row.tradeDate, price: row.price, source: row.source })
+      const [res] = await db.insert(s.ibReferencePrices).ignore().values({ ticker, tradeDate: row.tradeDate, price: row.price, source: row.source, pricedAt: row.pricedAt ?? null })
       const stored = await getRef(ticker, row.tradeDate)
       if (!stored) throw new Error(`reference price missing after insert: ${ticker} ${row.tradeDate}`)
       return { row: stored, inserted: res.affectedRows === 1 }
     },
   } satisfies IbRefPriceRepo
 
-  // The state of a row lists every open assumed day: only its cycle number leaves the database, and an unreadable state is a null.
-  // The time is read as epoch seconds by the database, so that the connection's time zone and string dates do not matter.
-  const sentRows = async (where: ReturnType<typeof and>) => {
-    const seqType = sql`JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, '$.cycleSeq'))`
-    const rows = await db.select({
-      id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
-      cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
-      sentAt: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})`, delivery: s.ibDayLogs.delivery,
-    }).from(s.ibDayLogs).where(where).orderBy(s.ibDayLogs.id)
-    return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq), sentAt: Number(r.sentAt) }))
-  }
   // A field leaves the database only when the state holds it as the type named; the price strings are checked and read in JavaScript.
   const stateField = (path: string, type: 'STRING' | 'INTEGER') =>
     sql`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, ${path})) = ${type} THEN JSON_VALUE(${s.ibDayLogs.stateJson}, ${path}) END`
@@ -237,11 +226,8 @@ export function getIbRepos(db: DbOrTx): IbRepos {
         .from(s.ibDayLogs).where(and(eq(s.ibDayLogs.runId, runId), eq(s.ibDayLogs.tradeDate, tradeDate))).orderBy(s.ibDayLogs.id)
       return rows.map((r) => ({ ...r, at: Number(r.at) }))
     },
-    async insert({ at, ...row }) {
-      // A TIMESTAMP column: the session is UTC, so FROM_UNIXTIME turns the epoch seconds into the UTC text the column stores.
-      const [res] = await db.insert(s.ibDayLogs).values(at === undefined ? row : { ...row, createdAt: sql`FROM_UNIXTIME(${at})` })
-      return res.insertId
-    },
+    async insert(row) { return insertDayLog(db, row) },
+    async unplanned() { return unplannedLogs(db) },
     async get(runId, id) {
       const rows = await db.select().from(s.ibDayLogs).where(and(eq(s.ibDayLogs.id, id), eq(s.ibDayLogs.runId, runId)))
       return rows[0] ?? null
@@ -250,7 +236,7 @@ export function getIbRepos(db: DbOrTx): IbRepos {
       if (kinds.length === 0) return null
       // No state, orders or explanation: the callers ask whether a row is there, or read its kind or delivery.
       const t = s.ibDayLogs
-      const rows = await db.select({ id: t.id, runId: t.runId, tradeDate: t.tradeDate, kind: t.kind, engineVersion: t.engineVersion, createdAt: t.createdAt, delivery: t.delivery })
+      const rows = await db.select({ id: t.id, runId: t.runId, tradeDate: t.tradeDate, kind: t.kind, engineVersion: t.engineVersion, createdAt: t.createdAt, delivery: t.delivery, parts: t.parts })
         .from(t).where(and(eq(t.runId, runId), eq(t.tradeDate, tradeDate), inArray(t.kind, [...kinds])))
         .orderBy(desc(t.id)).limit(1)
       return rows[0] ?? null
@@ -262,39 +248,12 @@ export function getIbRepos(db: DbOrTx): IbRepos {
       const [res] = await db.update(s.ibDayLogs).set({ delivery: 'none' }).where(eq(s.ibDayLogs.delivery, 'pending'))
       return res.affectedRows
     },
-    async listSent(runId, from) {
-      return sentRows(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
-    },
-    async sentForDates(runId, tradeDates) {
-      if (tradeDates.length === 0) return []
-      return sentRows(and(eq(s.ibDayLogs.runId, runId), inArray(s.ibDayLogs.tradeDate, [...tradeDates]), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
-    },
   } satisfies IbDayLogRepo
-
-  // The no-op update keeps the row that is there, as a settled-day mark does.
-  const ibDayNoticeRepo = {
-    async has(runId, tradeDate, kind) {
-      const rows = await db.select({ runId: s.ibDayNotices.runId }).from(s.ibDayNotices)
-        .where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind))).limit(1)
-      return rows.length > 0
-    },
-    async get(runId, tradeDate, kind) {
-      const rows = await db.select({ price: s.ibDayNotices.price }).from(s.ibDayNotices)
-        .where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind))).limit(1)
-      return rows[0] ?? null
-    },
-    async put(runId, tradeDate, kind, price) {
-      await db.insert(s.ibDayNotices).values({ runId, tradeDate, kind, price: price ?? null }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibDayNotices.runId}` } })
-    },
-    async remove(runId, tradeDate, kind) {
-      await db.delete(s.ibDayNotices).where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind)))
-    },
-  } satisfies IbDayNoticeRepo
 
   const { ibSettledDayRepo, ibSettleRepo } = getIbSettleRepos(db)
   const ibPendingRepo = getIbPendingRepo(db)
 
   const ibReverseChangeRepo = getIbReverseRepo(db)
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibReverseChangeRepo }
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo: ibDayNoticeRepo(db), ibPendingRepo, ibReverseChangeRepo, ...getIbPlanRepos(db) }
 }

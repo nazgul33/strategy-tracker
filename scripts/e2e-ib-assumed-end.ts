@@ -8,14 +8,15 @@
  *   12. cycle 2 sells out on an assumed fill (day 12), and this time the web settles it (409 until it accepts the end): the orders of cycle 3 are
  *       sent, and day 13 is assumed
  */
-import type { IbOrderKind } from '../packages/strategies/src/infinite-buying'
+import type { IbCycleParams, IbOrderKind } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
 import {
-  A, AQ, AQ_NAME, booksOf, evening, feeOf, figures, fill, filledKinds, filledLine, hasBlock, logOf, morning, notFilledLine, orderLine, pressButton, px, rowOf, sentOf,
+  A, AQ, AQ_NAME, booksOf, cycleA, evening, feeOf, figures, fill, filledKinds, filledLine, hasBlock, logOf, morning, notFilledLine, orderLine, partsOf, pressButton, px, rowOf, sentOf,
   uncertainLine, usd, type Ledger, type OrderWire,
 } from './e2e-ib-assumed-kit'
-import type { IbKit } from './e2e-ib-kit'
+import { checkOrders } from './e2e-ib-day-kit'
+import { booksOn, linesOn, type IbKit } from './e2e-ib-kit'
 
 const at = (price: string | null): string => px(BigInt(price!)).slice(1)
 
@@ -119,11 +120,13 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   const cycles = (await k.get(`/ib/runs/${id}/cycles`)) as any[]
   c.ok(end.shares === 0 && pool2 === 200_000 && cycles.length === 2 && cycles[0].seq === 2 && cycles[0].startDate === A(10) && cycles[0].poolCents === pool2 && cycles[0].surplusCents === end.cashCents - pool2
     && cycles[1].ended === true && cycles[1].endDate === A(9), `cycle 2 opened on ${A(10)}: its pool ${pool2}c and surplus ${end.cashCents - pool2}c equal the ledger's`)
-  const resent = await logOf(k, A(10), 'resend')
+  // The day was skipped, so these are its first orders: fixed in two parts and logged as its morning row.
+  const first10 = await logOf(k, A(10), 'morning')
   const fresh = await k.detail()
-  const main = resent[0]?.orders[0] as OrderWire
-  c.ok(resent.length === 1 && resent[0].state.cycleSeq === 2 && JSON.stringify(resent[0].orders) === JSON.stringify(fresh.plan.orders) && main.kind === 'main' && main.shares === 2 && main.price === usd('44.00').toString(),
-    'the fresh orders are logged as one resend row, for cycle 2: the first buy of 2 sh at 44.00')
+  const main = first10[0]?.orders[0] as OrderWire
+  c.ok(first10.length === 1 && (await logOf(k, A(10), 'resend')).length === 0 && first10[0].state.cycleSeq === 2 && JSON.stringify(first10[0].orders) === JSON.stringify(fresh.plan.orders)
+    && JSON.stringify(await sentOf(k, A(10))) === JSON.stringify(fresh.plan.orders) && main.kind === 'main' && main.shares === 2 && main.price === usd('44.00').toString(),
+  'the first orders of the day are fixed and logged as its one morning row, for cycle 2: the first buy of 2 sh at 44.00')
   c.ok(bot.sends.length === 3 && bot.sends[2]!.chat === 'chat-1' && bot.sends[2]!.text.includes(t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: A(10), cycle: 2 })) && bot.sends[2]!.text.includes(orderLine(main))
     && bot.sends[2]!.extra === undefined, 'and sent to the allowed chat; with nothing to settle in cycle 2 they carry no button')
   c.ok(fresh.cycle.seq === 2 && fresh.plan.kind === 'first-buy' && fresh.pendingCount === 0 && fresh.plan.provisional === false, 'the run page shows cycle 2: first buy, nothing pending')
@@ -132,7 +135,7 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   const logBefore = (await k.log()).length
   k.clock(A(10), '07:10')
   const again: any = await k.job(A(10), true)
-  c.ok(again === 'idle' && k.texts().length === textsBefore && (await k.log()).length === logBefore, 'a later pass of day 10 does not send the run again: the resend row stands for the morning')
+  c.ok(again === 'idle' && k.texts().length === textsBefore && (await k.log()).length === logBefore, 'a later pass of day 10 does not send the run again: the day is served')
 }
 
 // ---- 10. cycle 2: a flagged day -----------------------------------------------------------------------------------------------------------------
@@ -158,12 +161,16 @@ async function flaggedDay(k: IbKit): Promise<void> {
   const day11 = flagged.plan.assumedDays.find((x: any) => x.date === A(11))
   c.ok(typed.status === 201 && flagged.books.shares === 1 && day11.flag === 'misfit' && day11.open === true && rowOf(day11, 'take-profit').outcome === 'filled',
     'POST /fills dated day 10 -> 201: day 11 is flagged misfit (its sell of 2 sh does not fit 1 sh), counted as nothing filled')
-  c.ok(flagged.pendingCount === 1 && flagged.plan.blocked === null && flagged.plan.shares === 1, 'the flagged day counts in pendingCount, and the plan of day 12 is on the one booked share')
+  c.ok(flagged.pendingCount === 1 && flagged.plan.shares === 1 && flagged.plan.date === A(12) && flagged.plan.blocked === 'no-price' && flagged.plan.orders.length === 0 && (await partsOf(k, A(12))).length === 0,
+    'the flagged day counts in pendingCount, and the plan of day 12 is on the one booked share: blocked no-price until its morning has a price, with no part fixed')
 
   const extrasBefore = k.extras.length
   const day12 = await morning(k, A(12))
   c.ok(day12.msgs.length === 1 && hasBlock(day12.msgs[0]!, [t('ib-assumed-flag-misfit', 'en', { date: A(11) }), t('ib-assumed-days-how-nobutton', 'en')]) && k.extras.length === extrasBefore,
     'day 12 message: the misfit line for day 11, and no button, since there is nothing the button could settle')
+  const cycle2 = (await k.get(`/ib/runs/${id}/cycles`) as any[])[0]
+  const params2: IbCycleParams = { ...cycleA, startDate: A(10), poolCents: cycle2.poolCents, surplusCents: cycle2.surplusCents }
+  await checkOrders(k, A(12), day12.msgs[0]!, linesOn(booksOn(params2, [fill('buy', 1, '40.00', A(10))], []), true))
 
   const fills = ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length
   const marks = (await k.repos.ibSettledDayRepo.listForRun(id)).length
@@ -210,13 +217,13 @@ async function webSellOut(k: IbKit): Promise<void> {
   `POST /assumed { through: ${A(12)} } -> 409 ib-cycle-ends: it ends cycle 2 on ${A(13)} and books day 12 (a sell of 1 sh at 46.00); nothing written, nothing sent`)
   const pressed = await k.send('POST', `/ib/runs/${id}/assumed`, { through: A(12), acceptCycleEnd: askedBody.token })
   const body = await jsonOf(pressed)
-  const resent = await logOf(k, A(13), 'resend')
+  const first13 = await logOf(k, A(13), 'morning')
   const fresh = await k.detail()
-  c.ok(pressed.status === 200 && body.days.length === 1 && body.days[0].date === A(12) && body.left.length === 0 && body.resent === true && fresh.cycle.seq === 3,
-    `POST /assumed { through: ${A(12)} } -> 200, resent true: cycle 3 is open`)
-  c.ok(resent.length === 1 && resent[0].state.cycleSeq === 3 && JSON.stringify(resent[0].orders) === JSON.stringify(fresh.plan.orders) && fresh.plan.orders.length > 0
+  c.ok(pressed.status === 200 && body.days.length === 1 && body.days[0].date === A(12) && body.left.length === 0 && body.orders === 'sent' && fresh.cycle.seq === 3,
+    `POST /assumed { through: ${A(12)} } -> 200, orders sent: cycle 3 is open`)
+  c.ok(first13.length === 1 && (await logOf(k, A(13), 'resend')).length === 0 && first13[0].state.cycleSeq === 3 && JSON.stringify(first13[0].orders) === JSON.stringify(fresh.plan.orders) && fresh.plan.orders.length > 0
     && k.httpSent.length === httpBefore + 1 && k.httpSent.at(-1)!.includes(t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: A(13), cycle: 3 })) && fresh.sent === 'same',
-  'the orders of cycle 3 are logged as one resend row, sent as one message, and are the ones the run page shows')
+  'the orders of cycle 3 are logged as one morning row, sent as one message, and are the ones the run page shows')
 
   // The next morning day 13 is an assumed day: its first buy filled at the close.
   await evening(k, A(13))

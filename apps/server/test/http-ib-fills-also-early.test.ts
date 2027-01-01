@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import type { IbOrderDto } from '../src/domain/ib/order-wire'
 import { A_TICKER, order } from './ib-assumed-fixture'
 import { assumedHttp, fillBody } from './ib-assumed-http-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 import { candlesKit } from './ib-candles-fixture'
 
 const WED_1035 = '2026-12-09T15:35:00Z'
@@ -11,6 +12,7 @@ const TUE = '2026-12-08'
 /** 100 shares held and today's take-profit assumed filled by a candle: a typed sale dated Tuesday can make it stop counting. */
 async function wednesday() {
   const s = await assumedHttp(WED_1035)
+  priceAtLastClose(s.f)
   const k = candlesKit(s.f, s.runId, A_TICKER)
   await s.hold(100)
   await s.close(TUE, 310_000n, 318_000n)

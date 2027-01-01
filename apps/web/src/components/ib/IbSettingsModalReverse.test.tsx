@@ -30,6 +30,8 @@ describe('IbSettingsModal reverse threshold', () => {
   let saved = 0;
   const h = settingsModalHarness({ act, createRoot, createElement: React.createElement, IbSettingsModal, onSaved: () => (saved += 1) });
   const { check, save, type, choose, press, alertText, statusText, mount } = h;
+  const fixedLine = lookup('en', 'ib.reverseFixedDay', { date: '2026-12-09' });
+  const FIXED_NO_FLIP = { ...ENTERS, flip: null, deferrable: false, closeFixed: true };
 
   beforeEach(async () => {
     saved = 0;
@@ -73,7 +75,7 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(document.querySelector('[data-testid="ibReverseChoice"]')).not.toBeNull();
     expect([...elementByTestId('ibReverseChoice').querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Cancel',
-      'Enter reverse mode now and resend orders',
+      'Enter reverse mode now',
     ]);
     expect(document.querySelector('[data-testid="ibPoolInput"]')).toBeNull();
     expect(saved).toBe(0);
@@ -99,6 +101,14 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(saved).toBe(1);
   });
 
+  it('a save without reverseFrom whose answer is differ warns that the sent orders no longer match', async () => {
+    save.json = { orders: 'differ' };
+    await type('ibVolatilityInput', '25');
+    await press('Save');
+    expect(statusText()).toBe(lookup('en', 'ib.settingsSavedDiffer'));
+    expect(document.querySelector('[role="status"]')!.className).toContain('text-warning');
+  });
+
   it('an emptied field sends null; an answer with no flip counts as none', async () => {
     check.json = { ok: true };
     await mount(withThreshold(174));
@@ -108,32 +118,32 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(saved).toBe(1);
   });
 
-  it('flip "enters": the question with the three buttons; "Enter reverse mode now and resend orders" saves with reverseFrom "now" and shows settingsSavedResent when resent', async () => {
+  it('flip "enters": the question with the three buttons; "Enter reverse mode now" saves with reverseFrom "now" and shows settingsSavedDiffer for a differ answer', async () => {
     check.json = ENTERS;
-    save.json = { resent: true, delivered: true };
+    save.json = { orders: 'differ' };
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('With 17.4, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
     expect([...elementByTestId('ibReverseChoice').querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Cancel',
       'Start from the next trading day',
-      'Enter reverse mode now and resend orders',
+      'Enter reverse mode now',
     ]);
     expect(calls).toHaveLength(1);
-    await press('Enter reverse mode now and resend orders');
+    await press('Enter reverse mode now');
     expect(calls).toHaveLength(2);
     expect(calls[1]!.url).toBe('/api/ib/runs/5/settings');
     expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174, reverseFrom: 'now' });
-    expect(statusText()).toBe('Settings saved. The changed orders were sent to Telegram, replacing the earlier ones.');
+    expect(statusText()).toBe('Settings saved. The orders sent today no longer match them and stay as sent. Splits, the accepted volatility range and the pool apply from the next cycle; the rest applies from the next trading morning.');
     expect(saved).toBe(1);
   });
 
-  it('"Now" without a resend (a 204) shows the plain saved note', async () => {
+  it('"Now" with nothing done about today\'s orders shows the plain saved note', async () => {
     check.json = ENTERS;
-    save.status = 204;
+    save.json = { orders: null };
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
-    await press('Enter reverse mode now and resend orders');
+    await press('Enter reverse mode now');
     expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
   });
 
@@ -154,13 +164,77 @@ describe('IbSettingsModal reverse threshold', () => {
     expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
   });
 
+  it('the "now" option is replaced by one line when today\'s close orders are fixed', async () => {
+    check.json = { ...ENTERS, deferrable: false, closeFixed: true };
+    await type('ibReverseAboveInput', '17.4');
+    await press('Save');
+    const question = elementByTestId('ibReverseChoice');
+    expect(question.textContent).toContain(lookup('en', 'ib.reverseFixedDay', { date: '2026-12-09' }));
+    expect(question.textContent).toContain(lookup('en', 'ib.reverseFixedDayForecast'));
+    expect([...question.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Save']);
+    expect(document.querySelector('[data-testid="ibReverseNow"]')).toBeNull();
+    await press('Save');
+    expect(calls[1]!.url).toBe('/api/ib/runs/5/settings');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174, reverseFrom: 'now' });
+    expect(statusText()).toBe(`${lookup('en', 'ib.settingsSaved')} ${fixedLine}`);
+    expect(saved).toBe(1);
+  });
+
+  it('a fixed day\'s save whose answer is differ warns that the sent orders no longer match, and says from when', async () => {
+    check.json = { ...ENTERS, deferrable: false, closeFixed: true };
+    save.json = { orders: 'differ' };
+    await type('ibReverseAboveInput', '17.4');
+    await press('Save');
+    await press('Save');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174, reverseFrom: 'now' });
+    expect(statusText()).toBe(`${lookup('en', 'ib.settingsSavedDiffer')} ${fixedLine}`);
+    expect(document.querySelector('[role="status"]')!.className).toContain('text-warning');
+  });
+
+  it('a fixed day with no flip: a price-trigger change says from when it applies', async () => {
+    check.json = FIXED_NO_FLIP;
+    save.json = { orders: null };
+    await act(async () => inputByTestId('ibReverseOnPrice').click());
+    await press('Save');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true });
+    expect(statusText()).toBe(`${lookup('en', 'ib.settingsSaved')} ${fixedLine}`);
+  });
+
+  it('a fixed day with no flip: a change that leaves reverse mode says from when it applies', async () => {
+    check.json = FIXED_NO_FLIP;
+    save.json = { orders: null };
+    await mount(withThreshold(100));
+    await type('ibReverseAboveInput', '');
+    await press('Save');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: null });
+    expect(statusText()).toBe(`${lookup('en', 'ib.settingsSaved')} ${fixedLine}`);
+  });
+
+  it('a fixed day: a save of another setting alone has no line', async () => {
+    check.json = FIXED_NO_FLIP;
+    await type('ibVolatilityInput', '25');
+    await press('Save');
+    expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
+  });
+
+  it('an open day: neither the line nor the forecast, on the question or after the save', async () => {
+    check.json = ENTERS;
+    await type('ibReverseAboveInput', '17.4');
+    await press('Save');
+    const question = elementByTestId('ibReverseChoice').textContent;
+    expect(question).not.toContain(fixedLine);
+    expect(question).not.toContain(lookup('en', 'ib.reverseFixedDayForecast'));
+    await press('Enter reverse mode now');
+    expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
+  });
+
   it('a failure of the save from the question is worded on the question and its buttons come back', async () => {
     check.json = ENTERS;
     save.status = 422;
     save.json = { error: 'ib-too-large' };
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
-    await press('Enter reverse mode now and resend orders');
+    await press('Enter reverse mode now');
     expect(alertText()).toBe(lookup('en', 'ibErr.ib-too-large'));
     expect(document.querySelector('[data-testid="ibReverseChoice"]')).not.toBeNull();
     expect([...document.querySelectorAll('button')].filter((b) => b.disabled)).toHaveLength(0);

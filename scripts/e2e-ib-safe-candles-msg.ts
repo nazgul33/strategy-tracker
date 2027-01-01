@@ -9,7 +9,7 @@ import type { ISODate } from '../packages/calendar/src/index'
 import { filledLine, notFilledLine, uncertainLine, type OrderWire } from './e2e-ib-assumed-kit'
 import { firstBuyOrders, normalOrders } from './e2e-ib-fills-msg'
 import { px, SPLITS, usd, VOLATILITY_PPM } from './e2e-ib-kit'
-import { MON, SC, SC_NAME, TUE } from './e2e-ib-safe-candles-kit'
+import { MON, SC, SC_NAME, TUE, WED } from './e2e-ib-safe-candles-kit'
 
 export const REF = usd('9.10')
 export const CLOSE = usd('9.00')
@@ -59,6 +59,19 @@ export function tuesdayBlock(seen: boolean): string[] {
   const tp = sent.find((o) => o.kind === 'take-profit')!
   const lines = [dayLine(TUE), ...sent.filter((o) => o.kind === 'main' || o.kind === 'average').map((o) => filledLine(o, CLOSE)), seen ? seenLine(tp) : uncertainLine(tp), notFilledLine(sent.length - 3)]
   return lines
+}
+
+/** Wednesday's orders as they were sent, on the books of that morning: Tuesday's sale still counted. */
+const wednesdaySent = (): OrderWire[] => ordersOf([...mondayFills, ...tuesdayBuys, tuesdaySale], WED)
+/** A buy whose price the close 9.00 does not exceed: it fills at the close. */
+const atClose = (o: OrderWire): boolean => o.side === 'buy' && BigInt(o.price!) >= CLOSE
+/** The fills Wednesday's sent buys make at the close. */
+export const wednesdayBuys = (): IbFill[] => wednesdaySent().filter(atClose).map((o, i) => fill(7 + i, 'buy', o.shares, CLOSE, WED, 'close'))
+/** The lines that explain Wednesday: the buys at or above the close filled at it, the take-profit uncertain (no high, no candle), the others not. */
+export function wednesdayBlock(): string[] {
+  const sent = wednesdaySent()
+  const filled = sent.filter(atClose)
+  return [dayLine(WED), ...filled.map((o) => filledLine(o, CLOSE)), uncertainLine(sent.find((o) => o.kind === 'take-profit')!), notFilledLine(sent.length - filled.length - 1)]
 }
 
 export const named = { name: SC_NAME, ticker: SC }

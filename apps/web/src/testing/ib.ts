@@ -163,11 +163,13 @@ export const IB_DETAIL: IbRunDetailDto = {
   pendingCount: 0,
   waitingCount: 0,
   sent: 'same',
+  fixed: null,
   warnDays: [],
   cashAdjustable: true,
   settledByFills: [],
   lastSettle: null,
   undelivered: false,
+  marketClosed: false,
 };
 
 /** The run detail with another id and name (the same books and plan). */

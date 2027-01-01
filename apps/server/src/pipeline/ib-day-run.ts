@@ -1,20 +1,17 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
-import { renderIbOrders, renderIbSplitHold } from '@st/telegram/ib'
+import { renderIbSplitHold } from '@st/telegram/ib'
 import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
-import { bookedTakeProfitShares, epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
+import { logRow } from '../domain/ib/day-log'
+import { dayStateOf } from '../domain/ib/day-plan'
 import { expectedSplitNow } from '../domain/ib/expected-split'
+import { fixDayLocked } from '../domain/ib/fix-day'
+import { ibNowOf } from '../domain/ib/order-day'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
-import { provisionalOnly } from '../domain/ib/delivery'
-import { readDay } from '../domain/ib/plan-input'
-import { planFor } from '../domain/ib/view'
-import { guardPending, liftDayHold } from '../domain/ib/resend'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
-import { splitBlockFor } from '../domain/ib/split-block'
 import { pauseForSplit } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
-import { takeSendTurn } from '../domain/send-turns'
+import { cancelAgain, sendHoldMessage } from '../wire/ib-day-cancel'
 import { sendIbOrdersFrom } from '../wire/ib-orders'
 import { fetchCloseOutcome, type CloseOutcome } from './close'
 import type { DayDeps } from './day'
@@ -29,6 +26,9 @@ import { notifyDay } from './notify'
  * own last-close requests by normalized ticker (`askedClose`).
  */
 export interface Pass { late: boolean; splitPending: boolean; retried?: boolean; asked?: Map<string, Promise<CloseOutcome>> }
+
+export const cancelDepsOf = (deps: DayDeps) =>
+  ({ repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.digestLang, today: deps.today, now: deps.now })
 
 /** A run's own last-close request, made once per ticker in a pass: the runs after the first on a ticker read its outcome. */
 function askedClose(deps: DayDeps, pass: Pass, ticker: string, today: ISODate): Promise<CloseOutcome> {
@@ -59,7 +59,10 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   // time `skippedDay` writes the skip from the plan it reads, or counts the run `failed` for the next pass.
   const afterWaiting = async (outcome: IbOutcome | 'replan'): Promise<IbOutcome> =>
     outcome === 'replan' ? planRun(deps, listed, today, { ...pass, retried: true }) : outcome
-  if (await repos.ibDayLogRepo.latestForDate(listed.id, today, SENT_KINDS)) return sendAgain(deps, listed, today)
+  // Before anything else, for a paused run too: a cancelled day gets no orders, only its cancel message until a chat has it.
+  const state = await dayStateOf(repos, listed.id, today)
+  if (state.cancelled) return cancelAgain(cancelDepsOf(deps), listed, today)
+  if (state.close) return sendAgain(deps, listed, today)
   if (listed.status === 'paused') return pausedDay(deps, listed.id, today)
   // The stored prices are on the old basis until the split is recorded: `skippedDay` ensures the cycle, may insert a hold and logs a `skipped` row; no orders are planned for the run.
   if (splitPending) return afterWaiting(await skippedDay(deps, listed.id, today, 'split-pending', pass.retried))
@@ -83,55 +86,49 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     const evidence: IbHoldEvidence = lastClose !== null && prevClose !== null
       ? { splitTrigger: 'closes', priceBefore: prevClose, priceAfter: lastClose }
       : { splitTrigger: 'missing', priceBefore: null, priceAfter: null }
-    const run = await pauseForSplit(repos, listed.id, today, evidence)
-    if (!run) return 'nothing'
+    const paused = await pauseForSplit(repos, listed.id, today, evidence)
+    if (!paused) return 'nothing'
+    const { run } = paused
     const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose, lastDate: prev, lastClose }
-    const provisional = await provisionalOnly(repos.ibDayLogRepo, run.id, today)
-    await notifyDay(deps, run.id, renderIbSplitHold({ ...view, provisional }, langOf(deps.digestLang)), 'ib-split')
+    await sendHoldMessage({ repos, allowedChats: deps.allowedChatIds.length, runId: run.id, day: today }, paused.logged, (sent) =>
+      notifyDay(deps, run.id, renderIbSplitHold({ ...view, sent }, langOf(deps.digestLang)), 'ib-split'))
     return 'paused'
   }
   if (lastClose === null) return afterWaiting(await skippedDay(deps, listed.id, today, 'no-data', pass.retried))
 
-  // Inside a pass only the step before the loop stores the day's price (the request, else the stored 04:00 candle); the loop only reads it,
-  // and with none stored the plan is provisional. A price that appears meanwhile is stored by the next pass's step or candle run, which
-  // replaces every provisional run on the ticker once.
-  // The stored row is read under the run lock, right before the plan: a price stored meanwhile by the candle job's reference step, which then
-  // finds nothing sent and sends nothing, is in the plan, and the row is final and not one nobody replaces.
+  // Inside a pass only the step before the loop stores the day's price (a price of today, else the day's newest finished pre-market or regular
+  // candle); the loop only reads it, and with none stored the day is skipped `no-price`. A price that appears meanwhile is stored by the next
+  // pass's step, which sends the run's orders.
+  // The stored row is read under the run lock, right before the plan: a price stored meanwhile by the waiting orders' sender is in the plan.
   const step = await withRunLock(listed.id, async () => {
-    const run = await repos.ibRunRepo.get(listed.id)
-    if (!run || run.status !== 'active') return null
-    if (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return null
-    const ref = await repos.ibRefPriceRepo.get(listed.ticker, today)
-    const { parts, cycle, morning, waiting, waitingClose, days, expectedSplit } = await readDay(repos, run, today)
-    const splitBlock = splitBlockFor(parts, ref, morning, today, today)
-    const plan = planFor(parts, cycle, morning, { storedRef: ref, date: today, waiting, waitingClose, expectedSplit, splitBlock, assumed: { days, on: today } })
+    // One read: the text and the button labels sent after the lock and the send turn are in the language of this read.
+    const fixed = await fixDayLocked(listed.id, today, () => langOf(deps.digestLang), { repos, ...ibNowOf(deps) })
+    if (fixed.outcome === 'fixed') return { outcome: 'sent' as const, fixed }
+    if (fixed.outcome !== 'blocked') return null
+    const { run, cycle, plan } = fixed
     if (plan.blocked === 'paused') {
       if (!(await repos.ibDayLogRepo.latestForDate(run.id, today, ['paused']))) await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
       return { outcome: 'paused' as const }
     }
     if (plan.blocked === 'split-jump') {
-      if (splitBlock?.kind !== 'jump') throw new Error(`ib run ${run.id}: the plan is blocked split-jump with no jump block`)
-      return { outcome: 'jump' as const, block: splitBlock }
+      if (plan.splitBlock?.kind !== 'jump') throw new Error(`ib run ${run.id}: the plan is blocked split-jump with no jump block`)
+      return { outcome: 'jump' as const, block: plan.splitBlock }
     }
-    if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
-    // One read: the text and the button labels sent after the lock and the send turn are in the language of this read.
-    const lang = langOf(deps.digestLang)
-    const chunks = renderIbOrders(ordersViewOf(run, cycle, plan, false, false, bookedTakeProfitShares(parts.fills, plan.date)), lang)
-    const logId = await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
-    const logged = await guardPending(repos, logId, async () => {
-      await liftDayHold(repos, run.id, today)
-      return { logId, chunks, turn: takeSendTurn(repos.ibDayLogRepo, run.id) }
-    })
-    return { outcome: 'sent' as const, run, logged, plan, lang }
+    // A marked day answers `cancelled` before it is planned.
+    if (plan.blocked === 'cancelled') return null
+    // A `blocked` answer always names its block.
+    const blocked = plan.blocked!
+    return { outcome: 'skipped' as const, reason: blocked === 'no-close' ? ('no-data' as const) : blocked }
   })
   if (!step) return 'nothing'
   if (step.outcome === 'sent') {
+    const { fixed } = step
     try {
-      await sendIbOrdersFrom(repos.ibDayLogRepo, step.run.id, step.logged, () => ({
-        deps: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, plan: step.plan, lang: step.lang,
+      await sendIbOrdersFrom(repos.ibDayLogRepo, fixed.run.id, fixed, () => ({
+        deps: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, plan: fixed.plan, lang: fixed.lang,
       }))
     } finally {
-      step.logged.turn.done()
+      fixed.turn.done()
     }
     return 'sent'
   }

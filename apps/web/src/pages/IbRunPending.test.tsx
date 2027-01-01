@@ -35,7 +35,7 @@ afterAll(() => {
 let detail: unknown = IB_DETAIL;
 let detailGets = 0;
 
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], resent: false } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], orders: null } as unknown };
 
 // The settle routes first: the stub matches by substring, and the run detail's address is the start of theirs.
 const routes = () => [
@@ -76,7 +76,7 @@ describe('IbRunPage Pending tab', () => {
   beforeEach(() => {
     detail = IB_DETAIL;
     detailGets = 0;
-    Object.assign(put, { status: 201, json: { ids: [], resent: false } });
+    Object.assign(put, { status: 201, json: { ids: [], orders: null } });
     calls = installFetchStub(routes());
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -221,7 +221,7 @@ describe('IbRunPage Pending tab', () => {
   it('"Open Pending" on the Pending tab keeps the panel as it is: the result note stays and nothing is re-read', async () => {
     detail = ibAssumedDetail();
     await render({ initialTab: 'pending' });
-    Object.assign(put, { status: 201, json: { ids: [31], resent: true, delivered: true } });
+    Object.assign(put, { status: 201, json: { ids: [31], orders: 'sent' } });
     await h.clickId('ibEditAndBook-2026-12-07');
     await h.submit();
     const panel = byId('ibPendingPanel');
@@ -229,7 +229,7 @@ describe('IbRunPage Pending tab', () => {
 
     await h.click('Open Pending', byId('ibAssumedBanner')!);
     expect(byId('ibPendingPanel')).toBe(panel);
-    expect(byId('ibAssumedResult')!.textContent).toContain('The orders changed and were sent to Telegram.');
+    expect(byId('ibAssumedResult')!.textContent).toContain('Today\'s orders are fixed now and went out to Telegram. If Telegram did not take them, the run page says so and offers "Resend to Telegram".');
     expect(detailGets).toBe(before);
     expect(byId('ibTab-pending')!.className).toContain('bg-primary');
   });

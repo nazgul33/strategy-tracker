@@ -6,12 +6,12 @@ import { assumption, countedFillsOf, type IbAssumption } from './assumed'
 import { settledByFills, warnDays } from './assumed-views'
 import { cashLanding } from './cash-rule'
 import { asOfDay, closedOnOf } from './closed'
+import { fixedDayOf } from './day-plan'
 import { endedNow } from './entry'
 import type { IbExpectedSplit } from './expected-split'
 import type { IbParts } from './load'
-import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow } from './repo-types'
+import type { IbCycleRow, IbDayCancelRow, IbDayPartRow, IbRefPriceRow, IbRunRow, IbSettleRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
-import { orderDto, sameOrders } from './order-wire'
 import { reverseView } from './reverse-view'
 import { lastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
@@ -19,11 +19,11 @@ import { holdSplitOn, openSplitHold } from './split-hold-rule'
 import type { IbSplitBlock } from './split-block'
 import { planFor } from './view-plan'
 import { cycleViewOf } from './view-cycles'
-import type { IbBooksView, IbPlanView, IbRunDetail, IbRunSummary, IbRunView, IbSplitHoldView } from './view-types'
+import type { IbBooksView, IbFixedDay, IbRunDetail, IbRunSummary, IbRunView, IbSplitHoldView } from './view-types'
 
 export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
 export { planFor, planView, type IbPlanSite } from './view-plan'
-export type { IbBooksView, IbPlanView, IbRunDetail, IbRunSummary, IbRunView, IbSplitHoldView } from './view-types'
+export type { IbBooksView, IbFixedDay, IbFixedPart, IbPlanView, IbRunDetail, IbRunSummary, IbRunView, IbSplitHoldView } from './view-types'
 
 export function runView(r: IbRunRow): IbRunView {
   return {
@@ -79,14 +79,10 @@ function splitHoldView(parts: IbParts): IbSplitHoldView | null {
   return view(closeOn(prevDate), closeOn(splitOn))
 }
 
-/**
- * How the orders sent for the plan's day stand to the plan's orders, compared in wire form: `none` when nothing was sent for that day.
- * A sent row that cannot be read differs. A blocked plan has no orders, so a sent row with orders differs from it.
- */
-export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'orders'>): 'none' | 'same' | 'differs' {
-  const sent = parts.sent.find((s) => s.tradeDate === plan.date)
-  if (sent === undefined) return 'none'
-  return sent.orders !== null && sameOrders(sent.orders.map(orderDto), plan.orders.map(orderDto)) ? 'same' : 'differs'
+/** The wire's `sent`: `none` with no part fixed for the plan's day or with the day cancelled, else whether `fixed.differs` names a part. */
+export function sentOf(fixed: IbFixedDay | null): IbRunDetail['sent'] {
+  if (fixed === null || fixed.parts.length === 0 || fixed.cancelled !== null) return 'none'
+  return fixed.differs.length > 0 ? 'differs' : 'same'
 }
 
 export function buildIbDetail(i: {
@@ -94,6 +90,9 @@ export function buildIbDetail(i: {
   expectedSplit: IbExpectedSplit | null; splitBlock: IbSplitBlock | null; /** `readForPlan`'s; absent: none pending. */ splitPending?: boolean
   /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
   /** `dayDelivery(...).undelivered` of the plan's day; absent: false. */ undelivered?: boolean
+  /** `readForPlan`'s; absent: no cancel mark. */ cancelled?: boolean
+  /** The part rows and the cancel mark of the order day. */ stored: { rows: readonly IbDayPartRow[]; cancel: IbDayCancelRow | null }
+  /** `IbRunDetail.marketClosed`; absent: false. */ marketClosed?: boolean
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -112,16 +111,18 @@ export function buildIbDetail(i: {
   const a = assumption(parts, cycle)
   const plan = planFor(parts, cycle, i.morning, {
     storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose, expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
-    splitPending: i.splitPending, assumed: { days: a, on: target },
+    splitPending: i.splitPending, cancelled: i.cancelled, assumed: { days: a, on: target },
   })
+  // held against the plan only for an active run, as `dayChange` does
+  const fixed = fixedDayOf(i.stored.rows, i.stored.cancel, plan.date, parts.run.status === 'active' ? { plan, cycleSeq: cycle.seq } : null)
   return {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate, lastClose, cycle: cycleViewOf(parts, cycle),
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
-    pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, judged),
+    pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentOf(fixed), fixed, warnDays: warnDays(parts, cycle, a, judged),
     settledByFills: settledByFills(parts, cycle, judged),
     reverse: reverseView(parts, cycle, target, endedNow(i.morning, i.waiting ?? false, i.settle ?? null)),
     cashAdjustable: parts.run.status !== 'closed' && cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
-    lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false,
+    lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false, marketClosed: i.marketClosed ?? false,
   }
 }
 

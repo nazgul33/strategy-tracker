@@ -67,7 +67,7 @@ describe('ends.leaves', () => {
     await s.close('2026-12-04', 310_000n)
     await s.sent(THU, [order('buy', 'loc', 'main', 290_000n, 2)])
     await s.sent(WED, [order('buy', 'loc', 'main', 290_000n, 2)])
-    await s.sent(WED, [order('buy', 'loc', 'main', 290_000n, 2)], { kind: 'resend' })
+    await s.sent(WED, [order('buy', 'loc', 'main', 290_000n, 2)])
     await s.sent(A_NEXT, [order('buy', 'loc', 'main', 290_000n, 2)])
     const parts = await s.partsAt(THU)
     const end = endsCycleAfter(parts, latestCycle(parts), horizonOf(THU, [A_DAY]), null)

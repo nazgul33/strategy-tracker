@@ -43,7 +43,7 @@ export async function storyG(s: Shared): Promise<Made> {
   check(JSON.stringify(first[0]?.outcome?.labels) === JSON.stringify({ ...zero(), 'as-expected': 1 }), `${DEMO_G}: the screenshot of ${wed} waits as expected`)
   const pressed = await st.k.send('POST', `/ib/runs/${st.id}/assumed`, { through: wed })
   const pressedBody: any = await pressed.json()
-  check(pressed.status === 200 && pressedBody.days.length === 1 && pressedBody.days[0].date === wed && pressedBody.resent === false, `${DEMO_G}: "Filled as assumed" through ${wed} books the day`)
+  check(pressed.status === 200 && pressedBody.days.length === 1 && pressedBody.days[0].date === wed && (pressedBody.orders === null || pressedBody.orders === 'differ'), `${DEMO_G}: "Filled as assumed" through ${wed} books the day`)
 
   // Friday's screenshot.
   const main = find(friOrders, 'main')

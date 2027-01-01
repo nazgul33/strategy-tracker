@@ -6,12 +6,12 @@ export const IB_PENDING_LABELS = ['as-expected', 'differs', 'already-booked', 'n
 export type IbPendingLabel = (typeof IB_PENDING_LABELS)[number]
 
 /**
- * What a day expected, from the orders sent that day and what its stored close and high imply for them. `close` and `high` are in the day's
+ * What a day expected, from its stored plan and what its stored close and high imply for the plan's orders. `close` and `high` are in the day's
  * own share basis, null when not stored (a stored high below the close is no high).
- * - `rows` is the engine's answer for each order sent, in the order sent; it is non-null only for a day that was checked (`checked` true).
- * - `rows === null && checked`: no orders were sent that day, or the row cannot be read.
- * - `rows === null && !checked`: orders were sent and no close is stored yet, so nothing can be said of what they imply; `orders` are the orders
- *   that were sent, for naming the order of a row (and so its kind), and `judgement` is the candles' take-profit judgement of the day; the
+ * - `rows` is the engine's answer for each order of the day, in the stored order; it is non-null only for a day that was checked (`checked` true).
+ * - `rows === null && checked`: the day has no orders (no plan, a cancelled day or a plan with none), or a part cannot be read.
+ * - `rows === null && !checked`: the day has orders and no close is stored yet, so nothing can be said of what they imply; `orders` are the day's
+ *   orders, for naming the order of a row (and so its kind), and `judgement` is the candles' take-profit judgement of the day; the
  *   judged order's row takes its place and nothing else.
  */
 export interface IbDayExpected {
@@ -19,7 +19,7 @@ export interface IbDayExpected {
   judgement?: IbTakeProfitJudgement | null
 }
 
-/** An order sent that day; on a day not checked yet it has no outcome. `place`: where in its day the assumption puts the fill, when it is assumed filled (on a day not checked yet: the place a candle showed). */
+/** An order of the day; on a day not checked yet it has no outcome. `place`: where in its day the assumption puts the fill, when it is assumed filled (on a day not checked yet: the place a candle showed). */
 export interface IbMatchedOrder { order: IbOrder; outcome: IbAssumedRow['outcome'] | null; fillPrice: bigint | null; place?: IbDayPlace | null }
 
 /**
@@ -53,9 +53,9 @@ function answerOrders(orders: readonly IbMatchedOrder[], booked: readonly IbBook
 
 /**
  * The possible-duplicate marks that loose booked fills give the waiting rows, by row id: every row of a day and side that has a loose booked
- * fill is shown at the price of the oldest such fill. A checked day's fills are tied to its rows, a day not checked yet to the orders sent that
- * day with no outcome (as `labelUnchecked` does), so a take-profit booked at midday marks no other sell; on any other day (no orders sent, the
- * row unreadable, the day missing from `days`) every booked fill is loose. Then a fill booked from a screenshot (source `capture`) is left
+ * fill is shown at the price of the oldest such fill. A checked day's fills are tied to its rows, a day not checked yet to the day's orders
+ * with no outcome (as `labelUnchecked` does), so a take-profit booked at midday marks no other sell; on any other day (no orders sent, the
+ * day cancelled, the row unreadable, the day missing from `days`) every booked fill is loose. Then a fill booked from a screenshot (source `capture`) is left
  * out: it still answers its order (`answerOrders` runs over every booked fill of the day) but is never loose itself, as the intake judged the
  * waiting rows to be other fills. Never stored.
  */

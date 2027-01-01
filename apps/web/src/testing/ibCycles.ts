@@ -30,6 +30,10 @@ export const IB_RUN_CYCLES: IbRunCycleDto[] = [
   cycle(1, { startDate: '2026-06-01', endDate: '2026-08-03', days: 44, highestT: '8.117', feesCents: 1_520, realizedCents: 38_890, ended: true }),
 ];
 
+/** The two parts of a day, fixed at `limitAt` and `closeAt`. */
+const parts = (limitAt: string, closeAt: string = limitAt): IbRunDayDto['sent'] =>
+  (['limit', 'close'] as const).map((part) => ({ part, at: part === 'limit' ? limitAt : closeAt, price: '384000', source: 'premarket' }));
+
 const day = (date: string, over: Partial<IbRunDayDto>): IbRunDayDto => ({
   date,
   cycleSeq: 3,
@@ -40,7 +44,8 @@ const day = (date: string, over: Partial<IbRunDayDto>): IbRunDayDto => ({
   refPrice: '384000',
   refSource: 'premarket',
   close: '381000',
-  sent: [{ kind: 'morning', at: '2026-12-01T09:30:00.000Z' }],
+  sent: parts('2026-12-01T09:30:00.000Z'),
+  cancelled: false,
   filled: { booked: null, assumed: null, flag: null, early: null, notCountedYet: false, orderDay: false },
   shares: 41,
   avg: '378900',
@@ -55,10 +60,8 @@ export const IB_RUN_DAYS: IbRunDayDto[] = [
   day('2026-12-02', { t: '6.214', refPrice: '380200', close: null, filled: { ...NONE, notCountedYet: true } }),
   day('2026-12-01', {
     headKind: 'resend',
-    sent: [
-      { kind: 'morning', at: '2026-12-01T09:30:00.000Z' },
-      { kind: 'resend', at: '2026-12-01T16:00:00.000Z' },
-    ],
+    // A day sent before the stored plan, sent again with other close orders.
+    sent: parts('2026-12-01T09:30:00.000Z', '2026-12-01T16:00:00.000Z'),
     filled: { ...NONE, assumed: { bought: 6, sold: 0, takeProfit: null } },
   }),
   day('2026-11-30', { t: '4.388', refPrice: '377500', close: '372000', shares: 35, avg: '378600', cashCents: 867_407, filled: { ...NONE, booked: { bought: 6, sold: 0 } } }),
@@ -80,7 +83,8 @@ const ASSUMED_DAY: IbAssumedDayDto = {
   })),
 };
 
-const MORNING = ibLog({ id: 31, tradeDate: '2026-12-01', kind: 'morning', createdAt: '2026-12-01 04:30:00' });
+// The resend carried other orders than the morning row: one ladder row fewer.
+const MORNING = ibLog({ id: 31, tradeDate: '2026-12-01', kind: 'morning', createdAt: '2026-12-01 04:30:00', orders: IB_ORDERS.filter((_, i) => i !== 4) });
 const RESEND = ibLog({ id: 32, tradeDate: '2026-12-01', kind: 'resend', createdAt: '2026-12-01 11:00:00' });
 
 /** 2026-12-01 of cycle 3: the 04:30 row and the 11:00 resend (the head), an open assumed day. */
@@ -96,4 +100,5 @@ export const IB_RUN_DAY_DETAIL: IbRunDayDetailDto = {
   open: true,
   fills: [],
   notCountedYet: false,
+  fixed: null,
 };

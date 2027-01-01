@@ -1,10 +1,13 @@
 /**
  * A closed run is a record (G10): two runs on a ticker of its own (IBCL: 20 splits, pool 2000.00, cost 0), the first one paused, answered for a split
- * the other entered, and closed, over the five trading days after the fraction-cash step's last, through the real HTTP app, the real 04:30 job and the
- * real split recorder. The closes as traded: 10.00 (day 1), 9.80, 9.60, then 4.70 and 4.10 (the provider's 2-for-1 split is dated day 4, and from that
- * morning on it answers every earlier close halved). The second run stays active all story.
+ * the other entered, and closed, over the six trading days after the fraction-cash step's last, through the real HTTP app, the real 04:30 job and the
+ * real split recorder. The closes as traded: 10.00 (day 1), 9.80 (day 1b), 9.80, 9.60, then 4.70 and 4.10 (the provider's 2-for-1 split is dated
+ * day 4, and from that morning on it answers every earlier close halved). The pre-market price of a day with a morning is the close before it (10.00,
+ * 10.00, 9.80, 9.60). The second run stays active all story.
  *   day 1  both runs are created and get their first buy; 10 sh are typed on the first run at 10.00
- *   day 2  both runs get orders; the first run is paused at 10:00; the close fills its main row and average row as assumed
+ *   day 1b both runs get orders; the first run is paused at 10:00, which cancels its day, and resumed: nothing more is sent for it, and the close and
+ *          the high (11.60), which would fill its void orders, book and assume nothing
+ *   day 2  both runs get orders; the close fills the first run's main row and average row as assumed; it is paused at 17:05, which cancels nothing
  *   day 3  the job sends the first run one line, `ib-paused-day-one` (a `paused` row, nothing on the retry pass; /status lists it); at 09:00 the second
  *          run enters an owner's 3-for-2 split dated day 3, which the first run assumes; at 09:30 the first run types a sell of 12 that needs it; at 10:00
  *          it is closed: its newest close is day 2's; after the evening it is day 3's, and the story takes its snapshot
@@ -20,8 +23,9 @@ import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
-import { logOf, morning, orderLine, orderLinesIn, px, usd } from './e2e-ib-assumed-kit'
+import { logOf, morning, orderLine, orderLinesIn, px, sentOf, usd } from './e2e-ib-assumed-kit'
 import { fillsOf } from './e2e-ib-capture-kit'
+import { cancelText, checkVoidDay, markOf, partsText } from './e2e-ib-day-kit'
 import { E } from './e2e-ib-fraction-end'
 import { firstBuyOrders, normalOrders } from './e2e-ib-fills-msg'
 import { heldOf, lf } from './e2e-ib-fills-kit'
@@ -35,11 +39,13 @@ const NAME2 = 'E2E IB closed 2'
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 const days: ISODate[] = [nextTradingDay(E(2))]
-while (days.length < 5) days.push(nextTradingDay(days.at(-1)!))
-/** The n-th trading day of the story (1 to 5), from the one after the fraction-cash step's last. */
-export const L = (n: number): ISODate => days[n - 1]!
+while (days.length < 6) days.push(nextTradingDay(days.at(-1)!))
+/** The n-th trading day of the story (1 to 5), from the one after the fraction-cash step's last; day 1b stands between days 1 and 2. */
+export const L = (n: number): ISODate => days[n === 1 ? 0 : n]!
+const L1B = days[1]!
 
-const CLOSES: Record<string, string> = { [prevTradingDay(L(1))]: '10.00', [L(1)]: '10.00', [L(2)]: '9.80', [L(3)]: '9.60', [L(4)]: '4.70', [L(5)]: '4.10' }
+const CLOSES: Record<string, string> = { [prevTradingDay(L(1))]: '10.00', [L(1)]: '10.00', [L1B]: '9.80', [L(2)]: '9.80', [L(3)]: '9.60', [L(4)]: '4.70', [L(5)]: '4.10' }
+const PRE: Record<string, string> = { [L(1)]: '10.00', [L1B]: '10.00', [L(2)]: '9.80', [L(3)]: '9.60' }
 const cycle1: IbCycleParams = { ...ibtqCycle1, startDate: L(1) }
 const OWNER_SPLIT = { effectiveOn: L(3), ratioNum: 3, ratioDen: 2 }
 const LATER = [{ effectiveOn: L(4), ratioNum: 2, ratioDen: 1, afterClose: true }]
@@ -75,7 +81,7 @@ async function statusBlock(k: IbKit, id: number): Promise<string | undefined> {
 }
 
 export async function checkIbClosed(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[]): Promise<void> {
-  const k = makeIbKit(c, dayDeps, http, sent, { ticker: CL, name: NAME, closes: CLOSES, highs: {}, pre: {}, splits: { [L(4)]: { numerator: 2, denominator: 1 } } })
+  const k = makeIbKit(c, dayDeps, http, sent, { ticker: CL, name: NAME, closes: CLOSES, highs: { [L1B]: '11.60' }, pre: PRE, splits: { [L(4)]: { numerator: 2, denominator: 1 } } })
   k.install()
   try {
     const run1 = { name: NAME, ticker: CL }
@@ -107,7 +113,31 @@ export async function checkIbClosed(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps,
     c.ok(typed.status === 201, `a typed buy of 10 sh at 10.00 dated day 1 (${L(1)}) on the first run -> 201`)
     await eve(k, L(1))
 
-    // ---- day 2: both runs get orders; the first run is paused at 10:00; the close fills its main row and average row as assumed
+    // ---- day 1b: both runs get orders; the owner's pause of the first run at 10:00 cancels its day, and the resume sends nothing
+    const day1b = await morning(k, L1B)
+    const sent1b = await sentOf(k, L1B)
+    const mine1b = mineOn(day1b.msgs, NAME, L1B)
+    c.ok(day1b.counts.sent === 2 && day1b.msgs.length === 2 && mine1b.length === 1 && k.normalLines(L1B, true).every((l) => mine1b[0]!.includes(l)) && hasOrders(mine1b[0], sent1b)
+      && mineOn(day1b.msgs, NAME2, L1B).length === 1, `day 1b: both runs get their orders, the first run's on its 10 sh: ${JSON.stringify(day1b.counts)}`)
+    const parts1b = await partsText(k, L1B)
+    k.clock(L1B, '10:00')
+    const beforePause = k.httpSent.length
+    const paused1b = await k.send('PATCH', runs(), { status: 'paused' })
+    const cancel = k.httpSent.slice(beforePause)
+    c.ok(paused1b.status === 200 && same(cancel, [cancelText(k, L1B, sent1b, { cause: 'pause' })]) && (await markOf(k, L1B))?.by.cause === 'pause' && (await partsText(k, L1B)) === parts1b,
+      `the first run is paused: the one message is the cancel message, whole, the day is marked and its parts are as sent: ${cancel[0]}`)
+    const beforeResume = k.httpSent.length
+    const resumed = await k.send('PATCH', runs(), { status: 'active' })
+    const resend = await k.send('POST', `${runs()}/resend`)
+    const refusal = await jsonOf(resend)
+    const noMore = await morning(k, L1B, false, '11:00')
+    const cancelledPlan = (await k.detail()).plan
+    c.ok(resumed.status === 200 && resend.status === 409 && refusal.error === 'ib-nothing-to-send' && noMore.msgs.length === 0 && noMore.counts.sent === 0 && k.httpSent.length === beforeResume
+      && cancelledPlan.blocked === 'cancelled' && cancelledPlan.orders.length === 0 && (await partsText(k, L1B)) === parts1b,
+      `resumed the same day: no orders, "Resend" -> 409 ib-nothing-to-send, a pass sends nothing and the plan is blocked cancelled: ${JSON.stringify(noMore.counts)}`)
+    await eve(k, L1B)
+
+    // ---- day 2: both runs get orders; the close fills the first run's main row and average row; paused after the close, which cancels nothing
     const day2 = await morning(k, L(2))
     const plan2 = normalOrders(cycle1, ledger, L(2))
     const lines2 = k.normalLines(L(2), true)
@@ -116,9 +146,11 @@ export async function checkIbClosed(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps,
     c.ok(day2.counts.sent === 2 && day2.msgs.length === 2 && mine.length === 1 && lines2.every((l) => mine[0]!.includes(l)) && mineOn(day2.msgs, NAME2, L(2)).length === 1
       && hasOrders(mine[0], plan2Sent) && hasOrders(mineOn(day2.msgs, NAME2, L(2))[0], ((await k.get(`/ib/runs/${id2}`)) as any).plan.orders),
     `day 2: the first run's orders on its 10 sh (${lines2.length} rows, the main row "${lines2[0]}") and the second run's, each with exactly the rows of its plan: ${JSON.stringify(day2.counts)}`)
-    k.clock(L(2), '10:00')
-    c.ok((await k.send('PATCH', runs(), { status: 'paused' })).status === 200, 'the first run is paused')
+    await checkVoidDay(k, L1B, { shares: 10, cashCents: 190_000 }, 'reached')
     await eve(k, L(2))
+    const beforeLate = k.httpSent.length
+    c.ok((await k.send('PATCH', runs(), { status: 'paused' })).status === 200 && k.httpSent.length === beforeLate && (await markOf(k, L(2))) === null,
+      'the first run is paused after the close: nothing is sent and day 2 has no cancel mark')
     const [main2, average2] = plan2 as [typeof plan2[0], typeof plan2[0]]
     lf(k, 'buy', main2.shares, '9.80', L(2))
     lf(k, 'buy', average2.shares, '9.80', L(2))

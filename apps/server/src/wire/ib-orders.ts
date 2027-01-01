@@ -1,7 +1,6 @@
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import { ibAssumedThrough } from '@st/telegram/ib'
 import { t, type Lang } from '@st/telegram/i18n'
-import { resendIfChanged, type IbResendOpts, type IbSendDeps } from '../domain/ib/resend'
 import type { IbDayLogRepo, IbDelivery, IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanView } from '../domain/ib/view'
 import type { SendTurn } from '../domain/send-turns'
@@ -32,7 +31,7 @@ export const ibOrdersNotice = (
   runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
 ): NoticeText => ({ record: chunks.join('\n'), send: chunks, extra: ibOrderButtons(runId, plan, lang) })
 
-/** A logged orders message: its row, its text and the turn its sender waits for (`logIbPlan`, `resendIfChanged`, the pass's own insert). */
+/** A logged orders message: its row, its text and the turn its sender waits for (`logStoredDay`, `fixDay`). */
 export interface IbLoggedOrders { logId: number; chunks: string[]; turn: SendTurn }
 
 /** 'web' with no allowed chat; else 'telegram' when at least one chat got every part, 'none' otherwise. */
@@ -83,30 +82,4 @@ export async function sendIbOrdersFrom(
     console.error('ib orders delivery not written:', { runId, logId: logged.logId, delivery }, String(e))
   }
   return { delivery, recorded }
-}
-
-/**
- * After a settle: when the order day's orders are final and are not the ones last sent, they are logged as a `resend` row and sent to every
- * allowed chat: they replace the morning's wherever those went. Answers the row's delivery when they were logged and at least one notice was
- * recorded or a chat got the message: a chat whose send failed does not make it null (the delivery is `none` then); null when nothing
- * was logged, or no notice row was recorded and no chat got the message (the manual resend's `sent` alone means recorded).
- * `onlyReplace`: only orders sent for the day before are replaced; a run with none sent for it is sent nothing (`resendIfChanged`).
- * Never throws: the settle is done, so a failure here is logged and nothing more is said; the owner has the run page.
- */
-export async function sendChangedOrders(
-  run: IbRunRow, lang: Lang, deps: IbSendDeps & { notify: BroadcastDeps<number> }, opts: IbResendOpts = {},
-): Promise<IbDelivery | null> {
-  try {
-    const fresh = await resendIfChanged(run, lang, deps, opts)
-    if (!fresh) return null
-    try {
-      const sent = await sendIbOrdersFrom(deps.repos.ibDayLogRepo, run.id, fresh, () => ({ deps: deps.notify, plan: fresh.plan, lang }))
-      return sent.recorded > 0 || sent.delivery === 'telegram' ? sent.delivery : null
-    } finally {
-      fresh.turn.done()
-    }
-  } catch (e) {
-    console.error('ib orders after a settle failed:', { runId: run.id }, String(e))
-    return null
-  }
 }

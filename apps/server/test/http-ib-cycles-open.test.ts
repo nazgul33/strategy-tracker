@@ -4,6 +4,7 @@ import { wire } from '../src/domain/ib/day-log'
 import type { IbLogKind } from '../src/domain/ib/repo-types'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { nyAt } from './ib-candles-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const NOW = '2026-12-10T15:00:00Z'
 const D1 = '2026-12-07'
@@ -23,7 +24,7 @@ async function unreadSellOut() {
 }
 
 const logAt = (s: Awaited<ReturnType<typeof ibSetup>>, runId: number, day: string, kind: IbLogKind, hhmm: string, state: Record<string, unknown>) =>
-  s.f.repos.ibDayLogRepo.insert({
+  insertLogRow(s.f.repos, {
     runId, tradeDate: day, kind, engineVersion: IB_ENGINE_VERSION, ordersJson: '[]', explainJson: '[]', at: nyAt(day, hhmm), stateJson: wire(state),
   })
 

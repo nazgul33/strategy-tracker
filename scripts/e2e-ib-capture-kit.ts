@@ -28,10 +28,9 @@ import { t } from '../packages/telegram/src/i18n'
 import { ibBooks, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
-import { SENT_KINDS } from '../apps/server/src/domain/ib/sent-orders'
 import { shownRows } from '../apps/server/test/ib-view-rows'
 import { jsonOf, type E2eCtx, type VisionFill } from './e2e-ctx'
-import { A, AQ_COST_PPM, AQ_POOL_CENTS, AQ_SPLITS, AQ_VOLATILITY_PPM, px, usd, type OrderWire } from './e2e-ib-assumed-kit'
+import { A, AQ_COST_PPM, AQ_POOL_CENTS, AQ_SPLITS, AQ_VOLATILITY_PPM, px, sentOf, usd, type OrderWire } from './e2e-ib-assumed-kit'
 import { makeIbKit, type IbKit } from './e2e-ib-kit'
 
 export const CP = 'IBCP'
@@ -39,7 +38,7 @@ export const CP_NAME = 'E2E IB capture'
 
 const days: ISODate[] = [nextTradingDay(A(14))]
 while (days.length < 14) days.push(nextTradingDay(days.at(-1)!))
-/** The n-th trading day of the story, from the one after the last day of the assumed-fills story. */
+/** The n-th trading day of the story. The first is the date of the assumed-fills story's day 15: the two stories share dates, on tickers of their own. */
 export const P = (n: number): ISODate => days[n - 1]!
 
 export const CLOSES: Record<string, string> = {
@@ -56,7 +55,7 @@ export function makeCaptureKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
 }
 
 // ---- the run's ledger: every fill that counts, booked or assumed, in the order they count --------------------------------------------------
-const cycleP: IbCycleParams = { startDate: P(1), poolCents: AQ_POOL_CENTS, surplusCents: 0, splits: AQ_SPLITS, volatilityPpm: AQ_VOLATILITY_PPM, costPpm: AQ_COST_PPM }
+export const cycleP: IbCycleParams = { startDate: P(1), poolCents: AQ_POOL_CENTS, surplusCents: 0, splits: AQ_SPLITS, volatilityPpm: AQ_VOLATILITY_PPM, costPpm: AQ_COST_PPM }
 let fillSeq = 0
 export const feeOf = (price: string, shares: number): number => feeCents(usd(price), shares, AQ_COST_PPM)
 export const fill = (side: 'buy' | 'sell', shares: number, price: string, filledOn: ISODate): IbFill =>
@@ -75,14 +74,8 @@ export async function books(k: IbKit, label: string, ledger: Ledger): Promise<an
 // ---- reading and feeding the run ---------------------------------------------------------------------------------------------------------
 export const at = (price: string | bigint | null): string => px(BigInt(price!)).slice(1)
 
-/** The newest morning or resend row of `day`, the one the day's labels and assumption are made from; null when no orders were sent that day. */
-export const sentRowOf = (k: IbKit, day: ISODate) => k.repos.ibDayLogRepo.latestForDate(k.state.id, day, SENT_KINDS)
-
-/** The orders of that row. */
-export async function newestSent(k: IbKit, day: ISODate): Promise<OrderWire[]> {
-  const row = await k.repos.ibDayLogRepo.get(k.state.id, (await sentRowOf(k, day))!.id)
-  return JSON.parse(row!.ordersJson)
-}
+/** The orders fixed for `day`, from its stored parts: the ones the day's labels and assumption are made from. */
+export const newestSent = (k: IbKit, day: ISODate): Promise<OrderWire[]> => sentOf(k, day)
 
 /** What the vision model reads for a fill of an order: the order's side and price, and the fill's own shares, price and day. */
 export const readFill = (o: OrderWire, date: ISODate, price: string, shares = o.shares): VisionFill =>

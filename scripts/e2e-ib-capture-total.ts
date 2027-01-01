@@ -7,6 +7,7 @@
  */
 import { jsonOf } from './e2e-ctx'
 import { evening, morning, usd } from './e2e-ib-assumed-kit'
+import { booksChanged, partsText } from './e2e-ib-day-kit'
 import { NO_LABELS, P, at, books, call, fill, fillsOf, followsRows, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, viewOf, type Ledger } from './e2e-ib-capture-kit'
 import { checkCaptureKeep } from './e2e-ib-capture-keep'
 import type { IbKit } from './e2e-ib-kit'
@@ -54,7 +55,7 @@ async function dayBookedAsTotal(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(held.length === 2 && held.every((l) => l.left!.handOnly === 'marked'), `the view holds both rows back: hand only, marked: ${JSON.stringify(held.map((l) => l.left!.handOnly))}`)
   const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, resent: false, delivered: false }),
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, orders: null }),
     `Confirm checked has no row to tick and books none of them: ${JSON.stringify(allBody)}`)
   const after = await books(k, 'after Confirm checked the shares did not change', ledger)
   c.ok((await fillsOf(k)).length === fillsBefore + 1 && JSON.stringify(after.books) === JSON.stringify(d.books), 'no fill was added')
@@ -82,13 +83,17 @@ async function editedRowBooked(k: IbKit, ledger: Ledger): Promise<void> {
   const [now] = (await pendingOf(k)).filter((r) => r.id === mainRow.id)
   c.ok(edited.status === 204 && now.filledOn === P(10) && now.dateRead === false && now.label === 'as-expected' && now.order.kind === 'main', 'PUT the date -> 204: the row is for day 10 and as expected for the main order, and still has no date read')
 
+  const [parts11, httpBefore] = [await partsText(k, P(11)), k.httpSent.length]
   // The edited row is hand only (its date was not read); a hand tick and a press book it. A fill of the average order typed beside it would look like the row and,
   // being typed by the owner, pair with it as a greyed `same` line (the press clears it and books nothing), so the press comes first.
   const ok = await pressRow(k, mainRow.id)
-  const okDay = (await jsonOf(ok)).days[0]
+  const okBody = await jsonOf(ok)
+  const okDay = okBody.days[0]
   const [booked] = await fillsOf(k)
   c.ok(ok.status === 200 && okDay.status === 'done' && okDay.booked === 1 && booked.source === 'capture' && booked.orderKind === 'main' && booked.filledOn === P(10) && booked.shares === main.shares,
     'a hand tick and a press of the edited row -> done: a capture fill of kind main dated day 10')
+  c.ok(okBody.orders === 'differ' && JSON.stringify(k.httpSent.slice(httpBefore)) === JSON.stringify([booksChanged(k, P(11))]) && (await partsText(k, P(11))) === parts11,
+    'day 10 now holds the main fill alone, so day 11\'s orders no longer match: orders differ, one plain notice, no orders, the parts unchanged')
   c.ok((await call(k, 'POST', '/fills', { side: 'buy', shares: average.shares, price: '38.00', filledOn: P(10), orderKind: 'average' })).status === 201, 'the owner types the average fill by hand -> 201')
   const [fresh] = (await pendingOf(k)).filter((r) => r.id === averageRow.id)
   c.ok(fresh.label === 'already-booked' && fresh.dupPrice !== null, 'the average row now reads already booked and marked')

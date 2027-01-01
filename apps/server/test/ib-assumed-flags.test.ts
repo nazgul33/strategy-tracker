@@ -6,6 +6,7 @@ import { loadIbDetail } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 
 const BUY = order('buy', 'loc', 'main', 314_000n, 12)
 
@@ -17,13 +18,16 @@ describe('assumption flags', () => {
     expect(assumedOf(await s.partsAt(A_NEXT)).days).toEqual([
       { date: A_DAY, close: 310_200n, high: 318_000n, flag: 'bad-log', rows: [], fills: [], open: true, book: [] },
     ])
-    // One order the engine could not have written spoils the whole row.
-    await s.sent(A_DAY, JSON.stringify([{ side: 'buy', type: 'stop', kind: 'main', price: '314000', shares: 12, remarks: [] }]), { kind: 'resend' })
-    expect(assumedOf(await s.partsAt(A_NEXT)).days).toMatchObject([{ date: A_DAY, flag: 'bad-log', rows: [], fills: [] }])
+    // One order the engine could not have written spoils the whole list.
+    const t = await assumedSetup()
+    await t.sent(A_DAY, JSON.stringify([{ side: 'buy', type: 'stop', kind: 'main', price: '314000', shares: 12, remarks: [] }]))
+    await t.close(A_DAY, 310_200n, 318_000n)
+    expect(assumedOf(await t.partsAt(A_NEXT)).days).toMatchObject([{ date: A_DAY, flag: 'bad-log', rows: [], fills: [] }])
   })
 
   it('bad-log: the run still gets its orders', async () => {
     const s = await assumedSetup()
+    priceAtLastClose(s.f)
     await s.sent(A_DAY, 'not json')
     await s.close(A_DAY, 310_200n, 318_000n)
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
@@ -44,8 +48,15 @@ describe('assumption flags', () => {
         book: [{ order: BUY, outcome: 'filled', fillPrice: 310_200n, feeCents: 26, place: 'close', seen: null, highReached: false }],
       },
     ])
-    // A resend logged for the current cycle clears it.
-    await s.sent(A_DAY, [BUY], { kind: 'resend', cycleSeq: 2 })
+  })
+
+  it('old-cycle: an old day last sent for the current cycle is not flagged once backfilled', async () => {
+    const s = await assumedSetup()
+    const first = (await s.f.repos.ibCycleRepo.latest(s.runId))!
+    await s.f.repos.ibCycleRepo.open({ ...first, seq: 2, startDate: A_DAY })
+    // Before the parts were stored: sent for the earlier cycle, then sent again for this one.
+    await s.oldDay(A_DAY, [{ orders: [BUY], cycleSeq: 1 }, { orders: [BUY], cycleSeq: 2 }])
+    await s.close(A_DAY, 310_200n, 318_000n)
     expect(assumedOf(await s.partsAt(A_NEXT)).days).toMatchObject([{ date: A_DAY, flag: null, open: true, fills: [{ side: 'buy', shares: 12 }] }])
   })
 

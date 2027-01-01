@@ -20,7 +20,7 @@ export const IB_CATALOG = {
   'ib-star-reverse': { en: 'Five-day star price: {price}', ko: '최근 닷새 종가 평균 별 가격: {price}' },
   'ib-last-close': { en: 'Last close: {price}', ko: '최근 종가: {price}' },
   'ib-ref-premarket': { en: 'Reference price: {price} (pre-market price)', ko: '기준가: {price} (프리마켓 가격)' },
-  'ib-ref-provisional-close': { en: 'Reference price: {price} (the last close, provisional)', ko: '기준가: {price} (최근 종가, 임시)' },
+  'ib-ref-regular': { en: 'Reference price: {price} (price of the regular session)', ko: '기준가: {price} (정규장 가격)' },
   'ib-books': { en: 'Cash: {cash}  Shares: {shares}  Average price: {avg}', ko: '현금: {cash}  보유: {shares}주  평단가: {avg}' },
   'ib-books-flat': { en: 'Cash: {cash}  No shares held', ko: '현금: {cash}  보유 수량 없음' },
   'ib-orders-early-assumed': {
@@ -43,7 +43,6 @@ export const IB_CATALOG = {
     en: 'Today\'s take-profit price ({price}) was reached in the half hour from {time} New York ({session}), but the run\'s fills do not hold with that sale, so it is not counted. If it filled, book it on the run\'s page; place the take-profit below only if that order did not fill.',
     ko: '오늘의 익절 가격({price})에 {time}(뉴욕 시간)부터 30분 사이에 도달했지만 ({session}), 이 런의 체결과 맞지 않아 반영하지 않았습니다. 체결되었다면 런 페이지에서 기록하세요. 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
   },
-  'ib-provisional': { en: 'Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.', ko: '임시 주문입니다: 이 날의 프리마켓 가격이 아직 저장되지 않아 직전 종가로 대신했습니다. 뉴욕 시간 09:30 전에 저장되면 이 주문을 대체하는 주문이 자동으로 전송됩니다. 그 이후에 저장되면 런 페이지에 새 주문이 표시되며 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.' },
   'ib-no-orders': { en: 'No orders today.', ko: '오늘 주문이 없습니다.' },
   'ib-side-buy': { en: 'Buy', ko: '매수' },
   'ib-side-sell': { en: 'Sell', ko: '매도' },
@@ -89,13 +88,9 @@ export const IB_CATALOG = {
     en: 'If they never go out today, the day is held: it does not count toward reverse mode.',
     ko: '오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다.',
   },
-  'ib-skipped-provisional': {
-    en: 'Provisional orders were sent earlier for this day; they are not confirmed and not assumed filled. Cancel them at your broker.',
-    ko: '이 날의 임시 주문을 앞서 보냈습니다. 그 주문 내용은 최종 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요.',
-  },
   'ib-unsent-final': {
-    en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run\'s page still sends them.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 {until}). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. {close} 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.',
+    en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. If you clear what blocks the run before {close} (a settle, for example), the orders go out then; otherwise none go out today.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 {until}). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. {close} 전에 막힌 것을 풀면(예: 정산) 그때 주문을 보냅니다. 그러지 않으면 오늘은 주문을 보내지 않습니다.',
   },
   'ib-skipped-no-funds': {
     en: '{name}  {ticker} — No orders today ({date}): there is not enough cash to start a new cycle. The day counts as a skipped day. Close this run and start a new one.',
@@ -108,10 +103,6 @@ export const IB_CATALOG = {
   'ib-skipped-unsettled-close': {
     en: '{name}  {ticker} — No orders yet today ({date}): the cycle looks finished, but the close of {day} is not stored yet. "Edit and book" on the run page can settle that day now; "Filled as assumed" can once its close is stored. The next cycle\'s orders go out once the day is settled or its close is stored.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않았습니다. 런 페이지의 "수정 후 기록"으로 그날을 지금 확정할 수 있고, "가정대로 체결"은 종가가 저장된 뒤에 사용할 수 있습니다. 다음 사이클의 주문은 그날이 확정되거나 종가가 저장되면 나갑니다.',
-  },
-  'ib-waiting-after-candles': {
-    en: '{name}  {ticker} — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for {date} were made before that and belong to the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.',
-    ko: '{name}  {ticker} — 이전 날짜의 새 가격 데이터로 보면 사이클이 끝났을 수 있습니다: 가정한 익절이 마지막 주식을 매도했습니다. {date}에 보낸 주문은 그 이전에 만들어졌고 끝난 것으로 보이는 사이클에 속합니다. 익절이 체결되었다면 증권사에서 그 주문을 취소하세요. 런 페이지에서 체결 여부를 가정하고 있는 날을 확정하면 다음 사이클이 시작됩니다. 익절이 체결되지 않았다면 그곳의 "수정 후 기록"을 사용하세요.',
   },
   'ib-skipped-split-pending': {
     en: '{name}  {ticker} — No orders yet today ({date}): the provider reports a split, but the price history could not be refreshed. The orders go out by themselves once the split is recorded.',
@@ -177,10 +168,14 @@ export const IB_CATALOG = {
     ko: '⚠️ {name}  {ticker} — 주식 분할이 있었을 수 있습니다. 런을 일시정지했습니다.',
   },
   'ib-split-head-premarket': {
-    en: '⚠️ {name}  {ticker} — this morning\'s pre-market price moved like a stock split from the last close, and the provider reports none. The run is paused.',
-    ko: '⚠️ {name}  {ticker} — 오늘 프리마켓 가격이 직전 종가에서 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
+    en: '⚠️ {name}  {ticker} — today\'s price moved like a stock split from the last close, and the provider reports none. The run is paused.',
+    ko: '⚠️ {name}  {ticker} — 오늘 가격이 직전 종가에서 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
   },
-  'ib-split-premarket': { en: 'Last close {lastDate} {lastClose}, pre-market price {date} {price}.', ko: '직전 종가 {lastDate} {lastClose}, 프리마켓 가격 {date} {price}.' },
+  'ib-split-premarket': { en: 'Last close {lastDate} {lastClose}, today\'s price {date} {price}.', ko: '직전 종가 {lastDate} {lastClose}, 오늘 가격 {date} {price}.' },
+  'ib-split-cancel-list': {
+    en: 'Cancel these orders at your broker:',
+    ko: '증권사에서 다음 주문을 취소하세요:',
+  },
   'ib-split-sent-cancel': {
     en: 'The orders sent today at {time} New York were computed on the old share count: cancel them at your broker.',
     ko: '오늘 뉴욕 시간 {time}에 보낸 주문은 이전 보유 수량으로 계산되었습니다. 증권사에서 취소하세요.',

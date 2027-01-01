@@ -25,7 +25,7 @@ export function horizonOf(target: ISODate, written: readonly ISODate[]): ISODate
   return next > target ? next : target
 }
 
-/** `leaves`: the trade dates, ascending, of the orders sent for the cycle on or after the end morning; they belong to the next cycle once it opens. Not part of the token. */
+/** `leaves`: the trade dates, ascending, of the stored plans of the cycle on or after the end morning; they belong to the next cycle once it opens. Not part of the token. */
 export type IbEnds = { endsOn: ISODate; seq: number; book: IbAssumedDay[]; leaves: ISODate[] }
 export type IbCycleEnd =
   | { blocked: { endsOn: ISODate; seq: number; days: IbCycleEndBlockedDay[] } }
@@ -57,11 +57,11 @@ export function endsCycleAfter(then: IbParts, cycle: IbCycleRow, horizon: ISODat
   if (saleDay !== null && saleDay < endsOn && !hasClose(then, saleDay)) block({ date: saleDay, why: 'sale-before-close' })
   if (a.notCountedYet !== null && a.notCountedYet < endsOn) block({ date: a.notCountedYet, why: 'wait-close' })
   const od = then.assumeBefore
-  if (od < endsOn && then.sent.some((s) => s.tradeDate === od) && !hasClose(then, od) && !isSettled(then, od)) block({ date: od, why: 'wait-close' })
+  if (od < endsOn && then.plans.some((s) => s.tradeDate === od) && !hasClose(then, od) && !isSettled(then, od)) block({ date: od, why: 'wait-close' })
   if (blocked.size > 0) {
     return { blocked: { endsOn, seq: cycle.seq, days: [...blocked.values()].sort((x, y) => (x.date < y.date ? -1 : 1)) } }
   }
-  const leaves = [...new Set(then.sent.filter((o) => o.tradeDate >= endsOn).map((o) => o.tradeDate))].sort()
+  const leaves = then.plans.filter((d) => d.tradeDate >= endsOn).map((d) => d.tradeDate)
   return { ends: { endsOn, seq: cycle.seq, book: a.days.filter((d) => d.date < endsOn), leaves } }
 }
 

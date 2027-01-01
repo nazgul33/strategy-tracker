@@ -25,7 +25,7 @@ async function endedThenSaved() {
   await seedIbFill(s, id, 'buy', 175, 100_000n, '2026-12-07')
   await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
   await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 100_000n, source: 'premarket' })
-  expect((await save(s, id, { reverseAboveTenths: 180, reverseFrom: 'next' })).status).toBe(204)
+  expect((await save(s, id, { reverseAboveTenths: 180, reverseFrom: 'next' })).status).toBe(200)
   expect(await reverseOf(s, id)).toEqual(pendingShown)
 
   s.setNow(PM)
@@ -33,7 +33,7 @@ async function endedThenSaved() {
   expect((await acceptEnd((a) => s.req('POST', `/api/ib/runs/${id}/fills`, { ...sell, ...a }))).status).toBe(201)
   expect(s.f.ib.settles).toMatchObject([{ endedCycle: true }])
   expect(s.f.ib.cycles).toHaveLength(1)
-  expect((await save(s, id, { reverseAboveTenths: 150 })).status).toBe(204)
+  expect((await save(s, id, { reverseAboveTenths: 150 })).status).toBe(200)
   expect(rows(s)).toEqual([[NEXT, 180]])
   return { s, id }
 }

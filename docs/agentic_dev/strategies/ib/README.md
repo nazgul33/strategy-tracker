@@ -13,8 +13,8 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 - [Cycle](states.md#cycle): open, looks ended and waiting, ended by an accepted write or with no funds, next opened.
 - [Mode](states.md#mode): `first-buy`, `first-half`, `second-half`, `reverse`, `held`, `cycle-ended`.
 - [Day](states.md#day): order day, not counted yet, an early take-profit, assumed, flagged, settled, a settle undone.
-- [Plan blocked](states-plan.md#plan-blocked): the nine `blocked` values in `planView`'s order.
-- [Reference price](states-plan.md#reference-price): provisional, final, replaced before 09:30, or by the button from 04:30 with no 09:30 limit.
+- [Plan blocked](states-plan.md#plan-blocked): the ten `blocked` values in `planView`'s order.
+- [Reference price](states-plan.md#reference-price): no price (no orders), final, or final with orders that differ from the sent ones.
 - [Split and answer](states-more.md#a-recorded-split-and-the-runs-answer): assumed, answered, denied, taken back, locked.
 - [Pair](states-more.md#an-owners-split-and-its-pair): owner's row, pair, merged, kept apart, removed.
 - [Hold](states-more.md#hold): `owner`, `no-data`, `split-suspected` (`closes`, `missing`, `premarket`), released.
@@ -31,13 +31,15 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [closed-run.md](closed-run.md) | A closed run | `apps/server/src/domain/ib/closed.ts` |
 | [engine.md](engine.md) | Replay, T, budget, orders | `packages/strategies/src/ib/` |
 | [day-log.md](day-log.md) | `ib_day_logs` | `apps/server/src/domain/ib/day-log.ts` |
+| [day-plan.md](day-plan.md) | Stored day orders, "Resend", books-changed notice | `apps/server/src/db/repos-ib-plan.ts` |
+| [day-cancel.md](day-cancel.md) | A day's voided orders: the mark, the cancel message, its repeat, the cancels still owed | `apps/server/src/wire/ib-day-cancel.ts` |
 | [reverse.md](reverse.md) | Reverse threshold | `apps/server/src/domain/ib/reverse-change.ts` |
 | [reverse-settings.md](reverse-settings.md) | Reverse settings | `apps/server/src/domain/ib/settings-check.ts` |
 | [morning.md](morning.md) | The 04:30 job | `apps/server/src/pipeline/ib-day.ts` |
-| [morning-resend.md](morning-resend.md) | "Resend" | `apps/server/src/domain/ib/resend.ts` |
-| [reference.md](reference.md) | The reference price | `apps/server/src/wire/ib-premarket.ts` |
+| [market-closed.md](market-closed.md) | Closed answer, "market is open" | `apps/server/src/pipeline/ib-market-closed.ts` |
+| [reference.md](reference.md) | The reference price | `apps/server/src/wire/ib-price-today.ts` |
 | [telegram.md](telegram.md) | Orders, reply | `packages/telegram/src/ib.ts` |
-| [telegram-gained.md](telegram-gained.md) | After gained candles | `apps/server/src/wire/ib-after-candles.ts` |
+| [telegram-gained.md](telegram-gained.md) | The notice after gained candles or closes | `apps/server/src/wire/ib-after-candles.ts` |
 | [telegram-days.md](telegram-days.md) | Day messages | `apps/server/src/pipeline/ib-day-skip.ts` |
 | [telegram-take-profit.md](telegram-take-profit.md) | The take-profit line | `apps/server/src/wire/ib-take-profit-notice.ts` |
 | [telegram-buttons.md](telegram-buttons.md) | The buttons | `apps/server/src/wire/ib-actions.ts` |
@@ -66,7 +68,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [web-pending.md](web-pending.md) | The Pending tab | `apps/web/src/components/ib/IbPendingPanel.tsx` |
 | [web-confirm.md](web-confirm.md) | The confirm step | `apps/web/src/components/ib/useConfirmAction.ts` |
 | [api.md](api.md) | Run, fill, correction, settle routes | `apps/server/src/http/routes/ib-entries.ts` |
-| [api-more.md](api-more.md) | Owner's splits, waiting rows, shots, sims | `apps/server/src/http/routes/ib-pending.ts` |
+| [api-more.md](api-more.md) | Splits, waiting rows, shots, sims, open day | `apps/server/src/http/routes/ib-pending.ts` |
 | [history.md](history.md) | Feature record | none |
 
 ## Design record

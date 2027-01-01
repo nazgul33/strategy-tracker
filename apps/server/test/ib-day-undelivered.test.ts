@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { loadIbDetail } from '../src/domain/ib/runs'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { servedToday } from '../src/pipeline/ib-day-skip'
-import { sendChangedOrders, sendIbOrders } from '../src/wire/ib-orders'
+import { sendIbOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { logStoredDay } from '../src/wire/ib-stored-send'
+import { fixSent, holdingDay } from './ib-plan-fixture'
 
 const REPLACE = 'These replace the orders sent earlier today.'
 const ZERO = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -36,7 +37,7 @@ async function setup(o: { allowedChatIds?: string[] } = {}) {
     return runIbMorning(s.deps, { kind })
   }
   const rows = () => s.f.ib.logs.map((l) => [l.kind, l.delivery])
-  const served = async () => servedToday(s.f.repos, await run(), IB_TODAY)
+  const served = async () => servedToday(s.f.repos, await run(), IB_TODAY, 0)
   const detail = async (time: string, day = IB_TODAY) => loadIbDetail(await run(), { repos: s.f.repos, now: nyNow(day, time) })
   const notify = () => ({ allowedChatIds: s.deps.allowedChatIds, send: s.deps.send, notificationRepo: s.f.repos.notificationRepo })
   return { ...s, net, clock, texts, run, pass, rows, served, detail, notify }
@@ -110,7 +111,7 @@ describe('an undelivered orders message is sent again by the passes', () => {
     expect(s.texts).toEqual([])
   })
 
-  test('a blocked plan sends nothing', async () => {
+  test('an expected split holds the retry back', async () => {
     const restore = silence()
     try {
       const s = await setup()
@@ -135,9 +136,8 @@ describe('an undelivered orders message is sent again by the passes', () => {
       s.net.failing = false
       expect((await s.detail('05:00')).undelivered).toBe(true)
 
-      const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '05:00') })
-      if (logged === 'blocked') throw new Error('the plan is blocked')
-      expect(await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, logged, logged, 'en')).toEqual({ delivery: 'telegram', recorded: 1 })
+      const logged = (await logStoredDay(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '05:00') }))!
+      expect(await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, logged, logged.plan, 'en')).toEqual({ delivery: 'telegram', recorded: 1 })
       expect((await s.detail('05:00')).undelivered).toBe(false)
     } finally {
       restore()
@@ -147,58 +147,51 @@ describe('an undelivered orders message is sent again by the passes', () => {
   test('a pending row swept to none at boot is sent again by the next pass', async () => {
     const s = await setup()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
-    const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '04:35') })
-    if (logged === 'blocked') throw new Error('the plan is blocked')
-    logged.turn.done() // the process died before the send: nobody sends this row
-    expect(s.rows()).toEqual([['resend', 'pending']])
+    await fixSent(s.f.repos, s.runId, IB_TODAY, '04:35') // the process died before the send: nobody sends this row
+    expect(s.rows()).toEqual([['morning', 'pending']])
     expect(await s.pass('early', '04:40')).toEqual(ZERO) // a pending row is not undelivered yet
 
     expect(await s.f.repos.ibDayLogRepo.sweepPendingDelivery()).toBe(1)
     expect((await s.detail('05:00')).undelivered).toBe(true)
     expect(await s.pass('early', '05:00')).toEqual({ ...ZERO, sent: 1 })
-    expect(s.rows()).toEqual([['resend', 'none'], ['resend', 'telegram']])
+    expect(s.rows()).toEqual([['morning', 'none'], ['resend', 'telegram']])
     expect(s.texts[0]).not.toContain(REPLACE)
   })
 
-  test('an undelivered 04:30 message and a delivered settle at 10:00: no replace head, undelivered false, the 10:30 pass idle', async () => {
+  test('a day whose send never happened is sent from the stored parts although the books moved', async () => {
     const restore = silence()
     try {
-      const s = await setup()
-      s.net.failing = true
-      await s.pass('early', '04:30')
-      s.net.failing = false
-      expect((await s.detail('10:00')).undelivered).toBe(true)
-
-      await ibFill(s.f, s.runId, 'buy', 5, 100_000n, IB_PREV)
-      const deps = { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00'), notify: s.notify() }
-      expect(await sendChangedOrders(await s.run(), 'en', deps)).toBe('telegram')
-      expect(s.rows()).toEqual([['morning', 'none'], ['resend', 'telegram']])
-      expect(s.texts).toHaveLength(1)
-      expect(s.texts[0]).not.toContain(REPLACE)
-      expect((await s.detail('10:00')).undelivered).toBe(false)
-      expect(await s.pass('retry', '10:30')).toBe('idle')
+      const { f, deps, runId, sent, chats } = await holdingDay()
+      chats.down = true
+      expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
+      expect(f.ib.logs.map((l) => [l.kind, l.delivery])).toEqual([['morning', 'none']])
+      const firstText = f.notifications.at(-1)!.text
+      await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)
+      chats.down = false
+      expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
+      // the stored orders first, then the plain notice that the books moved since
+      expect(sent.at(-2)).toBe(firstText)
+      expect(sent.at(-1)).toContain('no longer match the books')
+      expect(f.ib.plans).toHaveLength(2)
     } finally {
       restore()
     }
   })
 
-  test('an evening undelivered resend row for tomorrow makes the 04:30 pass send a resend row; a delivered one leaves the run alone', async () => {
+  test.each(['a pending split', 'a calendar entry'])('the retry waits while the ticker has %s; the owner\'s own Resend does not', async (what) => {
     const restore = silence()
     try {
-      for (const failing of [true, false]) {
-        const s = await setup()
-        await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
-        s.net.failing = failing
-        const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_PREV, '20:00') })
-        if (logged === 'blocked') throw new Error('the plan is blocked')
-        await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, logged, logged, 'en')
-        expect(s.rows()).toEqual([['resend', failing ? 'none' : 'telegram']])
-        s.net.failing = false
-        s.texts.length = 0
-        expect(await s.pass('early', '04:30')).toEqual(failing ? { ...ZERO, sent: 1 } : ZERO)
-        expect(s.rows()).toEqual(failing ? [['resend', 'none'], ['resend', 'telegram']] : [['resend', 'telegram']])
-        expect(s.texts.filter((t) => t.includes(REPLACE))).toEqual([])
-      }
+      const { f, deps, run, plans, chats } = await holdingDay()
+      chats.down = true
+      await runIbMorning(deps, { kind: 'early' })
+      const firstText = f.notifications.at(-1)!.text
+      chats.down = false
+      if (what === 'a pending split') {
+        await f.repos.priceSplitPendingRepo.put([{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1, quiet: false }])
+      } else f.cal.seed([{ ticker: 'TQQQ', effectiveOn: IB_TODAY }])
+      expect(await logStoredDay(run, 'en', plans, { undeliveredOnly: true })).toBeNull()
+      expect(f.ib.logs).toHaveLength(1)
+      expect((await logStoredDay(run, 'en', plans))!.chunks).toEqual([firstText])
     } finally {
       restore()
     }

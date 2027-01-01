@@ -225,9 +225,9 @@ describeIf('db integration: infinite buying repositories', () => {
 
   test('reference prices: insertIfAbsent keeps the first row and upper-cases the ticker', async () => {
     const ticker = ('r' + uniq().slice(-9)).toLowerCase()
-    const first = await repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' })
+    const first = await repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 451_500n, source: 'premarket', pricedAt: 1_794_303_000 })
     const second = await repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 999_999n, source: 'premarket' })
-    const want = { ticker: ticker.toUpperCase(), tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' as const }
+    const want = { ticker: ticker.toUpperCase(), tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' as const, pricedAt: 1_794_303_000 }
     expect(first).toEqual({ row: want, inserted: true })
     expect(second).toEqual({ row: want, inserted: false })
     expect(await repos.ibRefPriceRepo.get(ticker, '2026-11-10')).toEqual(want)
@@ -266,26 +266,5 @@ describeIf('db integration: infinite buying repositories', () => {
     expect(await repos.ibDayLogRepo.latestForDate(a, '2026-11-03', [])).toBeNull()
     expect((await repos.ibDayLogRepo.get(a, l3))!.id).toBe(l3)
     expect(await repos.ibDayLogRepo.get(a, foreign)).toBeNull()
-  })
-
-  test('listSent answers morning and resend rows from the day on, oldest first, and no provisional, skipped or paused row', async () => {
-    const a = await repos.ibRunRepo.create(newIb())
-    const b = await repos.ibRunRepo.create(newIb())
-    const log = (runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused') =>
-      repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{}', ordersJson: '[{"o":1}]', explainJson: '[]', engineVersion: 3 })
-    await log(a, '2026-11-02', 'morning')
-    const m3 = await log(a, '2026-11-03', 'morning')
-    await log(a, '2026-11-04', 'provisional')
-    const m5 = await log(a, '2026-11-05', 'morning')
-    await log(a, '2026-11-06', 'skipped')
-    await log(a, '2026-11-09', 'paused')
-    const r3 = await log(a, '2026-11-03', 'resend')
-    await log(b, '2026-11-03', 'morning')
-    const rows = await repos.ibDayLogRepo.listSent(a, '2026-11-03')
-    expect(rows.map((r) => [r.id, r.tradeDate])).toEqual([[m3, '2026-11-03'], [m5, '2026-11-05'], [r3, '2026-11-03']])
-    // Only what the assumption reads: the state and the explanation stay in the database.
-    expect(rows[0]).toEqual({ id: m3, tradeDate: '2026-11-03', ordersJson: '[{"o":1}]', cycleSeq: null, sentAt: rows[0]!.sentAt, delivery: null })
-    expect(Number.isInteger(rows[0]!.sentAt)).toBe(true)
-    expect(await repos.ibDayLogRepo.listSent(a, '2026-11-06')).toEqual([])
   })
 })

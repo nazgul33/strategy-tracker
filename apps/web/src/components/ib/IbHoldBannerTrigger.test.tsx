@@ -66,14 +66,14 @@ describe('IbHoldBanner by trigger', () => {
   it('a premarket hold reads ib.hold.textPremarket and the premarket line, whatever closes are stored', async () => {
     await mount(PREMARKET);
     expect(text('ibHoldText')).toBe(lookup('en', 'ib.hold.textPremarket'));
-    expect(text('ibHoldPremarket')).toBe('Last close 2026-12-07 $60.00 → pre-market 2026-12-08 $30.00');
+    expect(text('ibHoldPremarket')).toBe('Last close 2026-12-07 $60.00 → today\'s price 2026-12-08 $30.00');
     expect(text('ibHoldCloses')).toBeUndefined();
     // No closes stored: a premarket hold still says what raised it.
     await mount({ ...PREMARKET, prevClose: null, lastClose: null, suggested: null });
     expect(text('ibHoldText')).toBe(lookup('en', 'ib.hold.textPremarket'));
-    expect(text('ibHoldPremarket')).toBe('Last close 2026-12-07 — → pre-market 2026-12-08 —');
+    expect(text('ibHoldPremarket')).toBe('Last close 2026-12-07 — → today\'s price 2026-12-08 —');
     expect(lookup('ko', 'ib.hold.premarket', { lastDate: '2026-12-07', lastClose: '$60.00', date: '2026-12-08', price: '$30.00' })).toBe(
-      '직전 종가 2026-12-07 $60.00 → 프리마켓 2026-12-08 $30.00',
+      '직전 종가 2026-12-07 $60.00 → 오늘 가격 2026-12-08 $30.00',
     );
   });
 

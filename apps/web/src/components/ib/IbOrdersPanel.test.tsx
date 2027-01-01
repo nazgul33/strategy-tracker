@@ -1,5 +1,5 @@
-// IbOrdersPanel: the orders of the day, their warnings and explanation, and the sentences of a blocked plan. The notes about the sent orders are
-// in IbOrdersPanelNotes.test.tsx, the two buttons in IbOrdersPanelActions.test.tsx.
+// IbOrdersPanel with nothing fixed yet: the plan's orders, their warnings and explanation, and the sentences of a blocked plan. The day once
+// fixed is in IbOrdersPanelFixed.test.tsx, the notes about the sent orders in IbOrdersPanelNotes.test.tsx, Resend in IbOrdersPanelActions.test.tsx.
 // react-dom/client must stay a dynamic import: it has to load *after*
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -38,7 +38,6 @@ describe('IbOrdersPanel', () => {
     await flush();
   };
   const byId = (id: string) => container.querySelector(`[data-testid="${id}"]`);
-  const findButton = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === text);
   const rows = () =>
     [...container.querySelectorAll('[data-testid="ibOrderRow"]')].map((tr) =>
       [...tr.querySelectorAll('td')].map((td) => td.textContent),
@@ -77,7 +76,6 @@ describe('IbOrdersPanel', () => {
       ['Sell', 'Limit on close (LOC)', '2', '$71.81', 'Quarter sell', ''],
       ['Sell', 'Limit order', '6', '$73.04', 'Take profit', ''],
     ]);
-    expect(byId('ibProvisional')).toBeNull();
     expect(byId('ibWarnings')).toBeNull();
   });
 
@@ -129,13 +127,6 @@ describe('IbOrdersPanel', () => {
     expect(rows()).toEqual([['Sell', 'Market on close (MOC)', '19', 'market on close', 'Reverse sell', '']]);
   });
 
-  it('labels a provisional plan and offers Resend and the fetch', async () => {
-    await render(withPlan(ibPlan({ provisional: true })));
-    expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent to Telegram by themselves; after that, the orders shown here change and "Resend to Telegram" sends them.');
-    expect(findButton('Resend to Telegram')).toBeDefined();
-    expect(findButton('Try fetching the current price')).toBeDefined();
-  });
-
   const WAITING = 'The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.';
   const NO_FUNDS = 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed. Close this run and start a new one.';
   const unsettled: Partial<IbPlanDto> = { blocked: 'unsettled', kind: 'cycle-ended' };
@@ -149,7 +140,8 @@ describe('IbOrdersPanel', () => {
     ['split-pending', { blocked: 'split-pending' }, 'No orders for this day: the price provider reported a split that is not recorded yet. The orders go out by themselves once it is recorded.'],
     ['split-merge', { blocked: 'split-merge' }, 'No orders for this day: a split you entered and the provider\'s split a few days apart may be the same split, and both count now. Decide above.'],
     ['split-books', { blocked: 'split-books' }, 'No orders for this day: the assumed split leaves the books below zero. Answer the split above.'],
-    ['split-jump', { blocked: 'split-jump' }, 'No orders for this day: the pre-market price moved like a stock split.'],
+    ['no-price', { blocked: 'no-price', provisional: false }, 'No orders for this day yet: there is no price of the day for this ticker.'],
+    ['split-jump', { blocked: 'split-jump' }, "No orders for this day: today's price moved like a stock split."],
     ['unsettled', unsettled, WAITING],
     ['unsettled, with no close to wait for', { ...unsettled, waitingClose: null }, WAITING],
     [

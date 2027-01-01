@@ -5,7 +5,7 @@ import type {
 import type { RunStatus } from '../repo-types'
 import type { IbAssumedDayView, IbEarlyView } from './assumed-views'
 import type { IbExpectedSplit } from './expected-split'
-import type { IbSplitTrigger } from './repo-types'
+import type { IbCancelBy, IbPlanPartName, IbPlanPrice, IbSplitTrigger } from './repo-types'
 import type { IbReverseView } from './reverse-view'
 import type { IbLastSettleView } from './settle-undo'
 import type { IbSplitBlock } from './split-block'
@@ -22,7 +22,7 @@ export interface IbRunView {
 }
 export interface IbPlanView {
   date: ISODate; provisional: boolean
-  blocked: 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | null
+  blocked: 'paused' | 'cancelled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | 'no-price' | null
   kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'price' | null
   t: string; shares: number; avg: bigint | null; cashCents: number
   budgetCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
@@ -69,6 +69,16 @@ export interface IbSplitHoldView {
   /** The day a split would take effect for the hold (`holdSplitOn`); null for none. */
   splitOn: ISODate | null
 }
+export interface IbFixedPart {
+  part: IbPlanPartName
+  /** null: the stored orders cannot be read. */
+  orders: IbOrder[] | null
+  price: IbPlanPrice | null
+  /** Epoch seconds. */
+  fixedAt: number
+}
+/** What is fixed for the plan's day. `differs`: the parts `differsFrom` names, empty for a cancelled day and for a run that is not active. */
+export interface IbFixedDay { date: ISODate; parts: IbFixedPart[]; differs: IbPlanPartName[]; cancelled: IbCancelBy | null }
 export interface IbRunDetail {
   run: IbRunView; today: ISODate; /** The New York time of the read, 'HH:MM'. */ nowTime: string; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
   cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
@@ -76,8 +86,10 @@ export interface IbRunDetail {
   pendingCount: number
   /** The run's waiting screenshot rows. */
   waitingCount: number
-  /** How the orders sent for the plan's day stand to the plan's orders (`sentAgainst`): none sent, the same, or not the same any more. */
+  /** How the plan's day stands (`sentOf`): no part fixed or the day cancelled, else whether `fixed.differs` names a part. */
   sent: 'none' | 'same' | 'differs'
+  /** `fixedDayOf`'s for the plan's day: null when no part is fixed and the day has no cancel mark. */
+  fixed: IbFixedDay | null
   /** `warnDays`': the days a typed fill would settle. */
   warnDays: { date: ISODate; assumedFills: number | null }[]
   /** `settledByFills`': the days that would be assumed days but for their booked fills, with those fills' ids. */
@@ -88,8 +100,10 @@ export interface IbRunDetail {
   cashAdjustable: boolean
   /** The newest settle record of the latest cycle (`lastSettleView`): null when it has none. */
   lastSettle: IbLastSettleView | null
-  /** The plan's day's newest orders message (a provisional one included) was sent to no chat: its delivery is `none` (`dayDelivery`). */
+  /** The plan's day's newest orders message was sent to no chat: its delivery is `none` (`dayDelivery`). */
   undelivered: boolean
+  /** The outside calendar called today closed and the active run has no "The market is open" mark, no close part and no cancel mark for today. */
+  marketClosed: boolean
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null

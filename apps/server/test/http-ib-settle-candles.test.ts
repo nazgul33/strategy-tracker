@@ -4,11 +4,11 @@ import { assumedHttp } from './ib-assumed-http-fixture'
 import { candlesKit, nyAt } from './ib-candles-fixture'
 
 /** 100 shares held; Monday's orders sent at 04:30, close $31.02 with a high of $31.80: the main buy fills, and a candle after hours reaches the take-profit of $36.20. */
-async function monday(afterHours = true) {
+async function monday(afterHours = true, send = (k: ReturnType<typeof candlesKit>): Promise<unknown> => k.sentAt(A_DAY, '04:30', DAY_ORDERS)) {
   const s = await assumedHttp()
   const k = candlesKit(s.f, s.runId, A_TICKER)
   await s.hold(100)
-  await k.sentAt(A_DAY, '04:30', DAY_ORDERS)
+  await send(k)
   await s.close(A_DAY, 310_200n, 318_000n)
   k.candle(A_DAY, '10:00', 'regular', 318_000n)
   if (afterHours) k.candle(A_DAY, '17:30', 'post', 363_000n)
@@ -50,25 +50,24 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
     expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])).toEqual([['take-profit', 'before-close'], ['main', 'close']])
   })
 
-  it('two sent rows, the first one\'s price reached before the second was written: the fill stored is the first row\'s take-profit, and no figure moves', async () => {
-    const { s, k } = await monday(false)
-    await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, price: 350_000n, shares: 70 }], { kind: 'resend' })
+  it('a resend with another take-profit, the older price reached before it: no sale is stored, and no figure moves', async () => {
+    // An old day: sent again with another take-profit before the parts were stored.
+    const { s, k } = await monday(false, (k) => k.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, price: 350_000n, shares: 70 }]]))
     await k.close(A_DAY, 310_200n, 363_000n)
     k.candle(A_DAY, '10:30', 'regular', 363_000n)
     const before = await s.detail()
     expect((await s.settle(A_DAY)).status).toBe(200)
     expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.orderPrice, f.price, f.shares, f.source, f.dayPart])).toEqual([
-      ['take-profit', 362_000n, 362_000n, 75, 'assumed', 'before-close'], ['main', 314_000n, 310_200n, 12, 'assumed', 'close'],
+      ['main', 314_000n, 310_200n, 12, 'assumed', 'close'],
     ])
     const after = await s.detail()
     expect(after.books).toEqual(before.books)
     expect(after.plan.orders).toEqual(before.plan.orders)
   })
 
-  it('"Edit and book" puts the line of an earlier row\'s reached take-profit first, as a limit order of the day', async () => {
-    const { s, k } = await monday(false)
-    // A resend at 11:10 whose take-profit is a LOC order: the earlier row's limit take-profit, reached at 10:00, is the day's take-profit order.
-    await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, type: 'loc', price: 350_000n }], { kind: 'resend' })
+  it('"Edit and book" puts the line of a take-profit reached before an unchanged resend first, as a limit order of the day', async () => {
+    // An old day: sent again, unchanged, before the parts were stored.
+    const { s, k } = await monday(false, (k) => k.oldDayAt(A_DAY, ['04:30', DAY_ORDERS], ['11:10', DAY_ORDERS]))
     await k.close(A_DAY, 310_200n, 363_000n)
     k.candle(A_DAY, '10:30', 'regular', 363_000n)
     const rows = await mondayRows(s)

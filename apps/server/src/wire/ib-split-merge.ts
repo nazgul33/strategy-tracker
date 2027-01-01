@@ -23,8 +23,7 @@ export interface IbSplitMergeDeps {
  * by itself or, when it cannot, tells the owner that the two splits count until he decides on a run's page (`autoMergeSplit`). One
  * message, kind `ib-split-merge`, through `broadcastNotice`; nothing when no owner's split pairs with the record. It takes the locks of
  * every IB run on the ticker (`withTickerLocks`): it must never be called while a run lock is held, and no path that holds one records
- * a provider's split today (the 04:30 pass and the "Try fetching the current price" route ask the provider for splits before they take
- * a lock). Never rejects.
+ * a provider's split today (the 04:30 pass asks the provider for splits before it takes a lock). Never rejects.
  */
 export function makeIbSplitMerge(deps: IbSplitMergeDeps): (split: NewPriceSplit, ctx: RecordedContext) => Promise<void> {
   const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }

@@ -1,0 +1,93 @@
+import type { ISODate } from '@st/core'
+import { renderIbOrders } from '@st/telegram/ib'
+import type { Lang } from '@st/telegram/i18n'
+import { withRunLock } from '../run-lock'
+import { takeSendTurn, type SendTurn } from '../send-turns'
+import { bookedTakeProfitShares, logRow, ordersViewOf, wire } from './day-log'
+import { splitOrders } from './day-plan'
+import { orderDto } from './order-wire'
+import { readDay } from './plan-input'
+import type { IbCycleRow, IbDayLogRepo, IbHoldRepo, IbRefPriceRow, IbRunRow, NewIbDayPart } from './repo-types'
+import type { IbPlanDeps } from './runs'
+import { splitBlockFor } from './split-block'
+import { planFor, type IbPlanView } from './view'
+
+/** A day's logged orders message: what its sender takes (`sendIbOrdersFrom`), with the plan and the language of the text. */
+export interface IbLoggedDay { logId: number; chunks: string[]; turn: SendTurn; plan: IbPlanView; lang: Lang }
+export type IbFixAnswer =
+  | ({ outcome: 'fixed'; run: IbRunRow } & IbLoggedDay)
+  | { outcome: 'blocked'; run: IbRunRow; cycle: IbCycleRow; plan: IbPlanView }
+  /** `already`: a part of the day exists. `inactive`: the run is gone or not active. `held`: `fixDay`'s caller said the day may not start. */
+  | { outcome: 'already' | 'cancelled' | 'inactive' | 'held' }
+
+/** The two parts of a plan that is not blocked, both on the day's reference price, with the state and explanation `logRow` writes. */
+export function partsOfPlan(i: { runId: number; cycleSeq: number; plan: IbPlanView; ref: IbRefPriceRow; at: number }): NewIbDayPart[] {
+  const row = logRow('morning', i.runId, i.cycleSeq, i.plan)
+  const orders = splitOrders(i.plan.orders)
+  return (['limit', 'close'] as const).map((part) => ({
+    runId: i.runId, tradeDate: i.plan.date, part, cycleSeq: i.cycleSeq, ordersJson: wire(orders[part].map(orderDto)),
+    price: { price: i.ref.price, source: i.ref.source, at: i.ref.pricedAt, candle: null },
+    stateJson: row.stateJson, explainJson: row.explainJson, engineVersion: row.engineVersion, fixedAt: i.at,
+  }))
+}
+
+/** Deletes the run's day hold of `day`; call under the run lock right after writing a `morning` or `resend` row dated `day`. */
+export function liftDayHold(repos: { ibHoldRepo: Pick<IbHoldRepo, 'removeDayHold'> }, runId: number, day: ISODate): Promise<number> {
+  return repos.ibHoldRepo.removeDayHold(runId, day)
+}
+
+/**
+ * Runs the steps between a `morning` or `resend` row's insert and the return of its send turn. A row is `pending` until its sender writes the
+ * delivery, and a throw here leaves no sender: the row is set to `none` (best effort, its own failure only logged), so the day reads
+ * undelivered and the next pass sends it again, and the throw goes on.
+ */
+export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 'setDelivery'> }, logId: number, steps: () => Promise<T>): Promise<T> {
+  try {
+    return await steps()
+  } catch (e) {
+    try {
+      await repos.ibDayLogRepo.setDelivery(logId, 'none')
+    } catch (e2) {
+      console.error('ib orders delivery not written:', { logId, delivery: 'none' }, String(e2))
+    }
+    throw e
+  }
+}
+
+/**
+ * Call under the run lock. Plans the run's `day` from its stored price and writes both parts of the plan with the `morning` row, once: a day
+ * that has a part or a cancel mark is left alone, and a blocked plan writes nothing. `lang` is read once, right before the text is built.
+ * `deps.repos` must not be bound to an open transaction: `ibDayPlanRepo.fix` opens its own.
+ */
+export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, deps: IbPlanDeps): Promise<IbFixAnswer> {
+  const { repos } = deps
+  const run = await repos.ibRunRepo.get(id)
+  if (!run || run.status !== 'active') return { outcome: 'inactive' }
+  if (await repos.ibDayCancelRepo.get(id, day)) return { outcome: 'cancelled' }
+  if ((await repos.ibDayPlanRepo.forDates(id, [day])).length > 0) return { outcome: 'already' }
+  const ref = await repos.ibRefPriceRepo.get(run.ticker, day)
+  const { parts, cycle, morning, waiting, waitingClose, days, expectedSplit } = await readDay(repos, run, day)
+  const splitPending = (await repos.priceSplitPendingRepo.list(run.ticker)).length > 0
+  const splitBlock = splitBlockFor(parts, ref, morning, day, day)
+  const plan = planFor(parts, cycle, morning, {
+    storedRef: ref, date: day, waiting, waitingClose, expectedSplit, splitBlock, splitPending, assumed: { days, on: day },
+  })
+  // A plan that is not blocked stands on a stored price (`no-price` otherwise).
+  if (plan.blocked !== null || ref === null) return { outcome: 'blocked', run, cycle, plan }
+  const language = lang()
+  const chunks = renderIbOrders(ordersViewOf(run, cycle, plan, bookedTakeProfitShares(parts.fills, day)), language)
+  const at = deps.clock?.() ?? deps.now.at
+  const written = partsOfPlan({ runId: id, cycleSeq: cycle.seq, plan, ref, at })
+  const logId = await repos.ibDayPlanRepo.fix(written, logRow('morning', id, cycle.seq, plan, at, 'both'))
+  if (logId === null) return { outcome: 'already' }
+  return guardPending(repos, logId, async () => {
+    // The hold stands until the day's close orders are fixed.
+    if (written.some((p) => p.part === 'close')) await liftDayHold(repos, id, day)
+    return { outcome: 'fixed' as const, run, logId, chunks, turn: takeSendTurn(repos.ibDayLogRepo, id), plan, lang: language }
+  })
+}
+
+/** `fixDayLocked` under the run lock. `held` is asked first, under the same lock: true writes nothing. */
+export function fixDay(id: number, day: ISODate, lang: () => Lang, deps: IbPlanDeps, held?: () => Promise<boolean>): Promise<IbFixAnswer> {
+  return withRunLock(id, async () => ((await held?.()) ? { outcome: 'held' } : fixDayLocked(id, day, lang, deps)))
+}

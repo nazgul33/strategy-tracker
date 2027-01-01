@@ -3,6 +3,7 @@ import { roundDiv } from '@st/core/money'
 import { A_DAY, A_NEXT } from './ib-assumed-fixture'
 import { WED } from './ib-assumed-http-fixture'
 import { closedScenario, closeRun, reading, seededRun, type SeededRun } from './ib-closed-as-of-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 
 const AFTER_CLOSE = '2026-12-09T22:05:00Z'
 const MON_12_14 = '2026-12-14T15:00:00Z'
@@ -63,6 +64,7 @@ describe('a closed run is read as of its close date', () => {
 
   test('closed in the evening (17:05 on C): the detail before and after the PATCH deep-equal apart from the run, its close date and the blocked plan', async () => {
     const s = await seededRun(AFTER_CLOSE)
+    priceAtLastClose(s.f)
     await s.close(WED, 300_000n, 301_000n)
     const before = await detailOf(s)
     await closeRun(s)

@@ -18,16 +18,16 @@ export const stamp = (epochSeconds: number): string => new Date(epochSeconds * 1
 /** What a test adds to an IB run of `f` besides the assumed-fills kit: a sent row written at a given moment, and stored 30-minute candles. */
 export function candlesKit(f: Fakes, runId: number, ticker: string) {
   const kit = assumedKit(f, runId, ticker)
-  /** A morning (or resend) row written at `hhmm` New York time on `day`. */
-  const sentAt = async (day: string, hhmm: string, orders: readonly IbOrder[] | string, o: { kind?: 'morning' | 'resend'; cycleSeq?: number | null; offset?: number } = {}): Promise<number> => {
-    const id = await kit.sent(day, orders, o)
-    f.ib.logs.find((r) => r.id === id)!.createdAt = stamp(nyAt(day, hhmm, o.offset))
-    return id
-  }
+  /** `sent` at `hhmm` New York time on `day`: the day's sent orders, or a `resend` row after them. */
+  const sentAt = (day: string, hhmm: string, orders: readonly IbOrder[] | string, o: { cycleSeq?: number | null; offset?: number } = {}): Promise<number> =>
+    kit.sent(day, orders, { cycleSeq: o.cycleSeq, sentAt: nyAt(day, hhmm, o.offset) })
+  /** `oldDay` with each row at its New York time of `day`. */
+  const oldDayAt = (day: string, ...rows: [hhmm: string, orders: readonly IbOrder[] | string, cycleSeq?: number | null][]): Promise<void> =>
+    kit.oldDay(day, rows.map(([hhmm, orders, cycleSeq]) => ({ orders, sentAt: nyAt(day, hhmm), cycleSeq })))
   /** A stored 30-minute candle starting at `hhmm` New York time on `day`, with `high` as its high and `close` as its close (in the shares stored). */
   const candle = (day: string, hhmm: string, session: Session, high: bigint, offset = 5, close: bigint = high): void => {
     const startAt = nyAt(day, hhmm, offset)
     f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: day, session, open: high, high, low: close < high ? close : high, close, volume: 0n, ticker, barSize: '30m' })
   }
-  return { ...kit, sentAt, candle }
+  return { ...kit, sentAt, oldDayAt, candle }
 }

@@ -101,15 +101,15 @@ async function main(): Promise<void> {
       if (res.status !== 200) throw new Error(`settings/check ${JSON.stringify(over)}: ${res.status} ${await res.text()}`)
       return (await res.json()) as any
     }
-    // A threshold that flips the order day's mode and could start the next trading day instead.
+    // A threshold that flips the mode of the trading day after the order day (the answer's `date`): the order day's orders are out (`closeFixed`).
     const tThousandths = BigInt(String(detail.plan.t).replace('.', ''))
     let flipTenths: number | null = null
     for (const v of [Number(tThousandths / 100n) - 1, 199, 100]) {
       if (v < 100 || v > 199) continue
       const a = await check({ reverseAboveTenths: v })
-      if (a.flip !== null && a.deferrable === true) { flipTenths = v; break }
+      if (a.flip !== null && a.closeFixed === true) { flipTenths = v; break }
     }
-    if (flipTenths === null) throw new Error(`no threshold flips ${orderDay} (T ${detail.plan.t}, ${detail.plan.kind})`)
+    if (flipTenths === null) throw new Error(`no threshold flips the trading day after ${orderDay} (on ${orderDay}: T ${detail.plan.t}, ${detail.plan.kind})`)
 
     interface Row { label: string; run: () => Promise<Response>; verify?: (res: Response) => Promise<void> }
     const day365 = story.dates[364]!
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
       {
         label: `POST settings/check (threshold ${flipTenths}, flips)`,
         run: () => call('POST', `/ib/runs/${runId}/settings/check`, { ...base, reverseAboveTenths: flipTenths }),
-        verify: async (res) => { const a = (await res.clone().json()) as any; if (a.flip === null || a.deferrable !== true) throw new Error(`no flip: ${JSON.stringify(a)}`) },
+        verify: async (res) => { const a = (await res.clone().json()) as any; if (a.flip === null || a.closeFixed !== true) throw new Error(`no flip: ${JSON.stringify(a)}`) },
       },
       { label: 'POST settings/check (fee only)', run: () => call('POST', `/ib/runs/${runId}/settings/check`, { ...base, costPpm: COST_PPM + 100 }) },
       { label: 'GET cycles', run: () => call('GET', `/ib/runs/${runId}/cycles`) },
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
     for (const d of sim.days) {
       for (let i = 1; i <= RESENDS_PER_DAY; i++) {
         await repos.ibDayLogRepo.insert({
-          runId, tradeDate: d.date, kind: 'resend', stateJson: d.stateJson, ordersJson: d.ordersJson, explainJson: d.explainJson, engineVersion: IB_ENGINE_VERSION,
+          runId, tradeDate: d.date, kind: 'resend', parts: 'both', stateJson: d.stateJson, ordersJson: d.ordersJson, explainJson: d.explainJson, engineVersion: IB_ENGINE_VERSION,
           at: sentMoment(d.date, d.candles) + 60 * i,
         })
       }

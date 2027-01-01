@@ -8,7 +8,7 @@ const row = (side: Row['side'], type: Row['type'], kind: string, price: bigint |
   ({ side, type, kind, price, shares, outcome, fillPrice, place: outcome === 'filled' ? (type === 'limit' ? 'before-close' : 'close') : null, seen: null })
 
 const VIEW: IbOrdersView = {
-  runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08', provisional: false, cycleSeq: 2,
+  runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08', cycleSeq: 2,
   kind: 'second-half', reverseDay: 0, reverseEnteredOn: null, reverseReason: null,
   t: '11.000', splits: 20, starPpm: -18_000, starPrice: 331_000n,
   ref: { price: 311_000n, source: 'premarket' }, lastClose: 310_200n,

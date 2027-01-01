@@ -24,6 +24,7 @@ import { IbSplitMergeBanner } from '../components/ib/IbSplitMergeBanner';
 import { IbSplitMismatchLine } from '../components/ib/IbSplitMismatchLine';
 import { IbStatusConfirmModal } from '../components/ib/IbStatusConfirmModal';
 import { IbSummary } from '../components/ib/IbSummary';
+import { fixedOrders } from '../components/ib/ibText';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { useAsync, useMounted } from '../components/hooks';
@@ -53,7 +54,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [pendingKey, setPendingKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  // Closing always asks; pausing asks only when today's unsettled orders would be assumed.
+  // Closing always asks; pausing asks only when it would void today's orders or today's unsettled orders would be assumed.
   const [confirming, setConfirming] = useState<'close' | 'pause' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -80,7 +81,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     return reload();
   };
 
-  // A resend or a fetched price logs a row: the open tab (the cycle view) lists it.
+  // A resend logs a row: the open tab (the cycle view) lists it.
   const ordersChanged = splitAnswered;
 
   /** A read of the run for a reason of the page's own: the open Pending tab reads its view again, in place. */
@@ -103,7 +104,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   };
 
   const pressStatus = (action: 'pause' | 'resume') => {
-    if (action === 'pause' && ordersSentToday) setConfirming('pause');
+    if (action === 'pause' && (pauseVoids || ordersSentToday)) setConfirming('pause');
     else void setStatus(action === 'pause' ? 'paused' : 'active');
   };
 
@@ -132,6 +133,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   // The calendar's entry matters to the run only while it blocks the plan: a paused or closed run sends no orders either way.
   const expectedSplit = data.plan.blocked === 'split-expected' ? data.plan.expectedSplit : null;
   const ordersSentToday = data.warnDays.some((day) => day.date === data.today);
+  // The server's rule for a pause that cancels the day (`setIbStatus`): the fixed day is today until its close. A day with no order has nothing to void.
+  const pauseVoids = data.fixed !== null && data.fixed.date === data.today && data.fixed.cancelled === null && data.fixed.parts.length > 0 && fixedOrders(data)?.length !== 0;
   // The days to settle and the screenshot fills to confirm are both on the Pending tab.
   const openCount = data.pendingCount + data.waitingCount;
   const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
@@ -145,7 +148,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     early: data.plan.early,
     assumedDays: data.plan.assumedDays,
     orderDays: [
-      { date: data.plan.date, orders: data.plan.orders },
+      // What was sent for the order day, also when cancelled since; the plan's while nothing readable is fixed.
+      { date: data.plan.date, orders: fixedOrders(data) ?? data.plan.orders },
       ...(data.plan.closePendingDay ? [{ date: data.plan.closePendingDay.date, orders: data.plan.closePendingDay.book ?? data.plan.closePendingDay.rows }] : []),
     ],
     settledByFills: data.settledByFills,
@@ -221,6 +225,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           confirming={confirming}
           busyStatus={busyStatus}
           ordersSentToday={ordersSentToday}
+          pauseVoids={pauseVoids}
           onDismiss={() => setConfirming(null)}
           onConfirm={setStatus}
         />

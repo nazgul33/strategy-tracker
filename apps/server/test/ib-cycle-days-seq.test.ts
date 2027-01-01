@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { IB_ENGINE_VERSION, defaultIbSettings } from '@st/strategies/infinite-buying'
-import { cycleDates, cycleDays } from '../src/domain/ib/cycle-days'
+import { cycleDates } from '../src/domain/ib/cycle-days'
 import { cycleDayDetail } from '../src/domain/ib/cycle-day-detail'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { cycleOfLog, logContextOf, logDto, logStanding } from '../src/domain/ib/day-log'
-import { loadIbParts } from '../src/domain/ib/load'
+import { loadIbParts, type IbParts } from '../src/domain/ib/load'
 import { loggedSeq } from '../src/domain/ib/log-light'
 import { checkLog } from '../src/domain/ib/log-check'
 import type { IbLogKind } from '../src/domain/ib/repo-types'
 import { nyAt } from './ib-candles-fixture'
 import { makeFakes } from './http-fakes'
+import { cycleDaysOf, insertLogRow } from './ib-plan-fixture'
 
 const D1 = '2026-12-07'
 const D2 = '2026-12-08'
@@ -23,7 +24,7 @@ async function twoCycles() {
   const runId = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: D1 })
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
-  const log = (day: string, kind: IbLogKind, stateJson: string) => f.repos.ibDayLogRepo.insert({
+  const log = (day: string, kind: IbLogKind, stateJson: string) => insertLogRow(f.repos, {
     runId, tradeDate: day, kind, engineVersion: IB_ENGINE_VERSION, ordersJson: '[]', explainJson: '[]', stateJson, at: nyAt(day, '04:30'),
   })
   await fill('buy', 9, 110_000n, D1)
@@ -34,7 +35,10 @@ async function twoCycles() {
   const parts = async () => loadIbParts((await f.repos.ibRunRepo.get(runId))!, f.repos, D4)
   const lights = () => f.repos.ibDayLogRepo.listLight(runId)
   const rows = (date: string) => f.repos.ibDayLogRepo.listForDate(runId, date)
-  return { runId, log, first, second, parts, lights, rows }
+  const days = async (p: IbParts, at: number) => cycleDaysOf(f.repos, runId, p, p.cycles[at]!)
+  const stored = async (date: string) => ({ parts: await f.repos.ibDayPlanRepo.forDates(runId, [date]), cancel: await f.repos.ibDayCancelRepo.get(runId, date) })
+  const cancel = (date: string) => f.repos.ibDayCancelRepo.put(runId, date, { cause: 'pause' })
+  return { runId, log, first, second, parts, lights, rows, days, stored, cancel }
 }
 
 describe('loggedSeq', () => {
@@ -57,10 +61,15 @@ describe('a log row belongs to the cycle stored in it', () => {
     expect(parts.cycles.map((c) => [c.seq, c.startDate])).toEqual([[1, D1], [2, M]])
     expect(lights.find((l) => l.id === skipped)!.cycleSeq).toBe(1)
     expect(cycleDates(parts, lights, parts.cycles[0]!)).toEqual([D1, D2, M])
-    const one = cycleDays(parts, lights, parts.cycles[0]!).find((d) => d.date === M)!
+    const one = (await s.days(parts, 0)).find((d) => d.date === M)!
     expect(one).toMatchObject({ cycleSeq: 1, headKind: 'skipped' })
-    const two = cycleDays(parts, lights, parts.cycles[1]!).find((d) => d.date === M)!
+    const two = (await s.days(parts, 1)).find((d) => d.date === M)!
     expect(two).toMatchObject({ cycleSeq: 2, headKind: 'morning', t: '9.000' })
+    // The parts of M are cycle 2's, and its cancel mark with them.
+    expect([one.sent, two.sent.map((x) => x.part)]).toEqual([[], ['limit', 'close']])
+    await s.cancel(M)
+    expect((await s.days(parts, 0)).find((d) => d.date === M)).toMatchObject({ cancelled: false })
+    expect((await s.days(parts, 1)).find((d) => d.date === M)).toMatchObject({ cancelled: true })
     const [row1, row2] = await s.rows(M)
     expect(row1!.id).toBe(s.second)
     expect(logStanding(row2!, logContextOf(parts))).toMatchObject({ checkable: false })
@@ -75,9 +84,13 @@ describe('a log row belongs to the cycle stored in it', () => {
     const skipped = await s.log(M, 'skipped', JSON.stringify({ kind: 'held', cycleSeq: 1 }))
     const parts = await s.parts()
     const rows = await s.rows(M)
-    expect(cycleDayDetail(parts, rows, parts.cycles[1]!, M)!.rows.map((r) => r.id)).toEqual([s.second])
-    expect(cycleDayDetail(parts, rows, parts.cycles[0]!, M)!.rows.map((r) => r.id)).toEqual([skipped])
-    expect(cycleDayDetail(parts, rows, parts.cycles[0]!, M)!.headId).toBe(skipped)
+    await s.cancel(M)
+    const stored = await s.stored(M)
+    expect(cycleDayDetail(parts, rows, stored, parts.cycles[1]!, M)!.rows.map((r) => r.id)).toEqual([s.second])
+    expect(cycleDayDetail(parts, rows, stored, parts.cycles[0]!, M)!.rows.map((r) => r.id)).toEqual([skipped])
+    expect(cycleDayDetail(parts, rows, stored, parts.cycles[0]!, M)!.headId).toBe(skipped)
+    expect(cycleDayDetail(parts, rows, stored, parts.cycles[0]!, M)!.fixed).toBeNull()
+    expect(cycleDayDetail(parts, rows, stored, parts.cycles[1]!, M)!.fixed).toMatchObject({ date: M, cancelled: { cause: 'pause' } })
   })
 
   test('a row with no cycleSeq keeps the date rule', async () => {
@@ -90,13 +103,13 @@ describe('a log row belongs to the cycle stored in it', () => {
     expect(cycleOfLog(parts.cycles, { tradeDate: M, cycleSeq: null })!.seq).toBe(2)
     expect(cycleOfLog(parts.cycles, { tradeDate: D2, cycleSeq: null })!.seq).toBe(1)
     expect(cycleOfLog(parts.cycles, { tradeDate: '2026-12-01', cycleSeq: null })!.seq).toBe(1)
-    expect(cycleDays(parts, lights, parts.cycles[1]!).find((d) => d.date === M)!.sent).toHaveLength(1)
-    expect(cycleDays(parts, lights, parts.cycles[1]!).find((d) => d.date === M)!.headKind).toBe('morning')
-    expect(cycleDays(parts, lights, parts.cycles[0]!).find((d) => d.date === D2)!.headKind).toBe('skipped')
+    expect((await s.days(parts, 1)).find((d) => d.date === M)!.sent).toHaveLength(2)
+    expect((await s.days(parts, 1)).find((d) => d.date === M)!.headKind).toBe('morning')
+    expect((await s.days(parts, 0)).find((d) => d.date === D2)!.headKind).toBe('skipped')
     const [, row] = await s.rows(M)
     expect(logStanding(row!, logContextOf(parts)).checkable).toBe(true)
     expect(checkLog(row!, parts).now.cashCents).toBe(200_000)
-    expect(cycleDayDetail(parts, await s.rows(M), parts.cycles[0]!, M)).toBeNull()
+    expect(cycleDayDetail(parts, await s.rows(M), await s.stored(M), parts.cycles[0]!, M)).toBeNull()
   })
 
   test('a row whose cycleSeq names no cycle keeps the date rule', async () => {
@@ -107,9 +120,9 @@ describe('a log row belongs to the cycle stored in it', () => {
     expect(lights.find((l) => l.id === odd)!.cycleSeq).toBe(9)
     expect(cycleOfLog(parts.cycles, { tradeDate: M, cycleSeq: 9 })!.seq).toBe(2)
     expect(cycleOfLog(parts.cycles, { tradeDate: D2, cycleSeq: 9 })!.seq).toBe(1)
-    expect(cycleDays(parts, lights, parts.cycles[0]!).map((d) => d.date)).toEqual([D2, D1])
+    expect((await s.days(parts, 0)).map((d) => d.date)).toEqual([D2, D1])
     const [, row] = await s.rows(M)
     expect(checkLog(row!, parts).now.cashCents).toBe(200_000)
-    expect(cycleDayDetail(parts, await s.rows(M), parts.cycles[1]!, M)!.rows.map((r) => r.id)).toEqual([s.second, odd])
+    expect(cycleDayDetail(parts, await s.rows(M), await s.stored(M), parts.cycles[1]!, M)!.rows.map((r) => r.id)).toEqual([s.second, odd])
   })
 })

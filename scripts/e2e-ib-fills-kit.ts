@@ -5,8 +5,9 @@
  *   F1  40.00 / 40.60  first buy, 2 sh at 44.00: it fills at the close.
  *   F2  40.00 / 40.40  the main row and the average row (40.00) fill at the close; the take-profit (46.00) is over the high: uncertain.
  *   F3  38.00 / 38.40  the main row and the average row fill at the close.
- *   F4  38.00 / 50.00  the take-profit's price is reached (an assumed sell, before the close) and the main row and the average row fill at the close:
- *                      with day 3's two buys and the 1 sh the owner booked as a take-profit for day 3, the two days' assumed fills net to nothing.
+ *   F4  33.00 / 50.00  the take-profit's price is reached (an assumed sell, before the close) and the main, average and ladder rows fill at the
+ *                      close. The take-profit sells 5 sh: the day's orders were stored before the owner booked his 1 sh for day 3. With day 3's two
+ *                      buys and this day's three, the two days' assumed fills net to nothing.
  *   F5  38.00 / 38.40  the day of the typed sell-out (its close is never stored before the sell).
  *   F6  40.00 / 40.60  cycle 2, first buy at the pre-market price 38.00 (the last close): 2 sh at 41.80, they fill at the close.
  *   F7  45.80 / 46.20  over the main row (about 45.5), under the take-profit (46.00), whose price the high reaches: an assumed sell of both shares.
@@ -30,7 +31,7 @@ while (days.length < 9) days.push(nextTradingDay(days.at(-1)!))
 export const F = (n: number): ISODate => days[n - 1]!
 
 const CLOSES: Record<string, string> = {
-  [prevTradingDay(F(1))]: '40.00', [F(1)]: '40.00', [F(2)]: '40.00', [F(3)]: '38.00', [F(4)]: '38.00', [F(5)]: '38.00', [F(6)]: '40.00', [F(7)]: '45.80', [F(8)]: '40.00',
+  [prevTradingDay(F(1))]: '40.00', [F(1)]: '40.00', [F(2)]: '40.00', [F(3)]: '38.00', [F(4)]: '33.00', [F(5)]: '38.00', [F(6)]: '40.00', [F(7)]: '45.80', [F(8)]: '40.00',
 }
 const HIGHS: Record<string, string> = {
   [F(1)]: '40.60', [F(2)]: '40.40', [F(3)]: '38.40', [F(4)]: '50.00', [F(5)]: '38.40', [F(6)]: '40.60', [F(7)]: '46.20', [F(8)]: '40.40',

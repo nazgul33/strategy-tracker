@@ -14,6 +14,14 @@ const RETRY_KO = '앱은 뉴욕 시간 15:00까지 계속 시도합니다.'
 const HELD_KO = '오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다.'
 
 describe('renderIbSkipped', () => {
+  test('a day with no price of today says so, with the retry and held lines of a day with no data', () => {
+    const view = { ...v, reason: 'no-price' as const, until: '15:00' }
+    expect(renderIbSkipped(view, 'en'))
+      .toBe(`Soxl  SOXL — No orders yet today (2026-12-08): there is no price of today for this ticker. ${RETRY_EN} ${HELD_EN}`)
+    expect(renderIbSkipped(view, 'ko'))
+      .toBe(`Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 이 티커의 오늘 가격이 없습니다. ${RETRY_KO} ${HELD_KO}`)
+  })
+
   test('says there are no orders today and why; the no-funds skip says to close the run and start a new one', () => {
     const out = renderIbSkipped(v, 'en')
     expect(out).toContain('Soxl  SOXL')
@@ -44,8 +52,10 @@ describe('renderIbSkipped', () => {
         'Soxl  SOXL — No orders yet today (2026-12-08): the assumed 1-for-10 split of 2026-12-03 leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split; the orders go out as soon as you do.',
         'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 2026-12-03의 1대 10 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. 답하면 주문이 바로 나갑니다.'],
     ] as const
+    // Every reason but `unsettled` is held by the job, so its line says so also without the retry line.
+    const held = (reason: IbSkipReason, line: string) => (reason === 'unsettled' ? '' : ` ${line}`)
     expect(rows.map(([view]) => [view.reason, renderIbSkipped(view, 'en'), renderIbSkipped(view, 'ko')]))
-      .toEqual(rows.map(([view, en, ko]) => [view.reason, en, ko]))
+      .toEqual(rows.map(([view, en, ko]) => [view.reason, `${en}${held(view.reason, HELD_EN)}`, `${ko}${held(view.reason, HELD_KO)}`]))
   })
 
   test('an expected split whose ratio could not be read is worded with the calendar\'s own text', () => {
@@ -78,10 +88,22 @@ describe('renderIbSkipped', () => {
     expect(renderIbSkipped({ ...v, reason: 'no-funds', closeDay: '2026-12-07' }, 'en')).toBe(t('ib-skipped-no-funds', 'en', { name: 'Soxl', ticker: 'SOXL', date: '2026-12-08' }))
   })
 
+  test('without until (from the cutoff on) every held reason still says the day is held; unsettled and no-funds get their head alone', () => {
+    for (const reason of [undefined, 'no-data', 'no-price', 'split-pending', 'split-expected', 'split-merge', 'split-books'] as const) {
+      for (const [lang, held] of [['en', HELD_EN], ['ko', HELD_KO]] as const) {
+        const text = renderIbSkipped(withParts(reason), lang)
+        expect(text).toEndWith(` ${held}`)
+        expect(text).not.toContain(t('ib-skipped-retry', lang, { until: '15:00' }).split('15:00')[0]!)
+      }
+    }
+    expect(renderIbSkipped({ ...v, reason: 'no-price' }, 'en')).toBe(`Soxl  SOXL — No orders yet today (2026-12-08): there is no price of today for this ticker. ${HELD_EN}`)
+    for (const reason of ['unsettled', 'no-funds'] as const) expect(renderIbSkipped({ ...v, reason }, 'en')).toBe(t(`ib-skipped-${reason}`, 'en', { name: 'Soxl', ticker: 'SOXL', date: '2026-12-08' }))
+  })
+
   test('with until, every held reason gets the retry and held lines; unsettled the retry line only, no-funds neither', () => {
     for (const reason of [undefined, 'no-data', 'split-pending', 'split-expected', 'split-merge', 'split-books'] as const) {
       for (const [lang, retry, held] of [['en', RETRY_EN, HELD_EN], ['ko', RETRY_KO, HELD_KO]] as const) {
-        const head = renderIbSkipped(withParts(reason), lang)
+        const head = renderIbSkipped(withParts(reason), lang).slice(0, -(held.length + 1))
         expect(renderIbSkipped({ ...withParts(reason), until: '15:00' }, lang)).toBe(`${head} ${retry} ${held}`)
       }
     }
@@ -95,10 +117,10 @@ describe('renderIbSkipped', () => {
   test('renderIbUnsentFinal names the cutoff and the close', () => {
     const f = { name: 'Soxl', ticker: 'SOXL', date: '2026-12-24', until: '12:00', close: '13:00' }
     expect(renderIbUnsentFinal(f, 'en')).toBe(
-      'Soxl  SOXL — Today\'s orders (2026-12-24) were not sent, and the app has stopped trying (12:00 New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before 13:00, "Resend to Telegram" on the run\'s page still sends them.',
+      'Soxl  SOXL — Today\'s orders (2026-12-24) were not sent, and the app has stopped trying (12:00 New York). The day is held: it does not count toward reverse mode. If you clear what blocks the run before 13:00 (a settle, for example), the orders go out then; otherwise none go out today.',
     )
     expect(renderIbUnsentFinal(f, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-24) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 12:00). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. 13:00 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.',
+      'Soxl  SOXL — 오늘(2026-12-24) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 12:00). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. 13:00 전에 막힌 것을 풀면(예: 정산) 그때 주문을 보냅니다. 그러지 않으면 오늘은 주문을 보내지 않습니다.',
     )
   })
 })

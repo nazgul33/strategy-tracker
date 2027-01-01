@@ -229,6 +229,11 @@ export function buildIbOrdersKeyboard(runId: number, splits: { effectiveOn: stri
   }
 }
 
+/** Under the closed-market message: one "The market is open" row per waiting run; a press comes back as `ib:mo:<runId>:<date>`. */
+export function buildIbMarketOpenKeyboard(rows: { runId: number; label: string }[], date: string) {
+  return { inline_keyboard: rows.map((r) => [{ text: r.label, callback_data: `ib:mo:${r.runId}:${date}` }]) }
+}
+
 /** The warning before a press ends a cycle: one row, Confirm (`confirmData`: `ib:fc:<runId>:<date>:<token>` or `ib:sc:<runId>:<date>:<token>`, the token of the warning's end, at most 40 bytes) and Cancel (`ib:x:<runId>`). */
 export function buildIbCycleEndKeyboard(runId: number, confirmData: string, labels: { confirm: string; cancel: string }) {
   return {

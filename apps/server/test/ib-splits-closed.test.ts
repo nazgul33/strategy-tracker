@@ -24,7 +24,7 @@ const recorded = (effectiveOn: string, over: Partial<PriceSplitRow> = {}): Price
 const correction = (id: number, kind: IbCorrectionRow['kind'], effectiveOn: string, over: Partial<IbCorrectionRow> = {}): IbCorrectionRow =>
   ({ id, runId: 1, kind, effectiveOn, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null, createdAt: 'x', ...over })
 const parts = (r: IbRunRow, priceSplits: PriceSplitRow[], corrections: IbCorrectionRow[] = []): IbParts => ({
-  run: r, cycles: [cycle], fills: [buy], corrections, holds: [], closes: [], priceSplits, sent: [], settled: [], assumeBefore: '2026-12-11', bars: [],
+  run: r, cycles: [cycle], fills: [buy], corrections, holds: [], closes: [], priceSplits, plans: [], cancelled: [], settled: [], assumeBefore: '2026-12-11', bars: [],
 })
 const readings = (p: IbParts) => ({
   states: splitStates(p, p.corrections), priceSplits: priceSplitsOf(p.priceSplits, p.corrections, closedOnOf(p.run)), slice: bookedSliceOf(p, cycle),

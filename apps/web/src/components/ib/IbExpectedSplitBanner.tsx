@@ -1,4 +1,4 @@
-// Shown while the split calendar lists a split for the run's ticker that nothing has answered: why no orders are sent, and the three
+// Shown while the split calendar lists a split for the run's ticker that nothing has answered: why no new orders are sent, and the three
 // ways out. Each one asks the page to read the run again.
 import { useState } from 'react';
 

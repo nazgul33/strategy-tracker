@@ -145,4 +145,4 @@ export type IbAskWire =
   | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: IbCycleEndBookDayWire[]; token: string; leaves: string[]; later: string[]; moves?: number[] }
   | { day: string; kind: 'early-loss'; dates: string[] }
   | { day: string; kind: 'rebook-later'; endsOn: string; later: string[]; moves?: number[] };
-export interface PressResultWire { days: DayResultWire[]; ask: IbAskWire | null; resent?: boolean; delivered?: boolean }
+export interface PressResultWire { days: DayResultWire[]; ask: IbAskWire | null; orders?: 'sent' | 'differ' | null }

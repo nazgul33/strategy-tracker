@@ -4,6 +4,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { insertResend } from './ib-plan-fixture'
 
 /** Cycle 1 holds 10 shares and the orders sent on 12-07 sell them at that day's close: the run waits to be settled. */
 async function assumedSoldOut() {
@@ -22,15 +23,15 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
       const s = await assumedSoldOut()
       // The press arrives while the pass holds the run's lock for its plan: it is queued behind it, and the skip's own lock behind the press.
       let press: Promise<unknown> | null = null
-      const latestForDate = s.f.repos.ibDayLogRepo.latestForDate.bind(s.f.repos.ibDayLogRepo)
+      const forDates = s.f.repos.ibDayPlanRepo.forDates.bind(s.f.repos.ibDayPlanRepo)
       let calls = 0
-      s.f.repos.ibDayLogRepo.latestForDate = async (runId, tradeDate, kinds) => {
-        // The looks for a sent row: the served check, the pass's first look, the one under the plan's lock (the third), the one under the skip's lock.
-        if (kinds.includes('morning') && ++calls === 3) {
+      s.f.repos.ibDayPlanRepo.forDates = async (runId, dates) => {
+        // The looks for the day's parts: the served check, the pass's first look, the one under the plan's lock (the third), the one under the skip's lock.
+        if (++calls === 3) {
           const run = (await s.f.repos.ibRunRepo.get(s.runId))!
           press = settleAsAssumed(run, IB_PREV, { repos: s.f.repos, now: nyNow(IB_TODAY, '07:00') }, { acceptCycleEnd: true })
         }
-        return latestForDate(runId, tradeDate, kinds)
+        return forDates(runId, dates)
       }
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       expect(press).not.toBeNull()
@@ -50,14 +51,12 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
     const restore = silence()
     try {
       const s = await assumedSoldOut()
-      const latestForDate = s.f.repos.ibDayLogRepo.latestForDate.bind(s.f.repos.ibDayLogRepo)
+      const forDates = s.f.repos.ibDayPlanRepo.forDates.bind(s.f.repos.ibDayPlanRepo)
       let calls = 0
-      s.f.repos.ibDayLogRepo.latestForDate = async (runId, tradeDate, kinds) => {
-        // After the plan and before the skip's lock (its look for a sent row is the fourth): the owner's press logged a resend row for today.
-        if (kinds.includes('morning') && ++calls === 4) {
-          await s.f.repos.ibDayLogRepo.insert({ runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
-        }
-        return latestForDate(runId, tradeDate, kinds)
+      s.f.repos.ibDayPlanRepo.forDates = async (runId, dates) => {
+        // After the plan and before the skip's lock (its look for the day's parts is the fourth): today's orders went out meanwhile.
+        if (++calls === 4) await insertResend(s.f.repos, runId)
+        return forDates(runId, dates)
       }
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['resend', IB_TODAY]])

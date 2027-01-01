@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
-import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence, priceOfToday } from './ib-day-fixture'
 import { json, loginAs, makeDeps } from './http-fakes'
 
 const PRE = 1_010_000n
@@ -14,7 +14,7 @@ const ordersSent = (s: Setup) => s.sent.filter((t) => t.includes('Infinite Buyin
 /** The web app over the morning's fakes: the owner answers at `at` (09:40 by default) and the messages land in the morning's `sent`. */
 async function webOver(s: Setup, at: () => Date = AT_09_40) {
   const app = createApp({
-    ...makeDeps(s.f), send: s.deps.send, allowedChatIds: ['c1'], now: at, today: () => IB_TODAY, fetchPreMarketPrice: async () => PRE,
+    ...makeDeps(s.f), send: s.deps.send, allowedChatIds: ['c1'], now: at, today: () => IB_TODAY, fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
   })
   const auth = await loginAs(app)
   return async (method: string, path: string, body?: unknown) => {
@@ -42,7 +42,7 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
       expect(res).toEqual({ status: 201, body: { id: expect.any(Number), applied: true, replaced: null } })
       expect(s.sent).toHaveLength(before + 1)
       expect(s.sent.at(-1)).toContain(`Infinite Buying orders for ${IB_TODAY}`)
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()
@@ -57,7 +57,7 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
       const res = await req('POST', `/api/ib/runs/${fixed.runId}/corrections`, { kind: 'manual', effectiveOn: IB_TODAY, shares: 20, avgPrice: '50' })
       expect(res).toEqual({ status: 201, body: { id: expect.any(Number) } })
       expect(ordersSent(fixed)).toHaveLength(1)
-      expect(kinds(fixed)).toEqual(['skipped', 'resend'])
+      expect(kinds(fixed)).toEqual(['skipped', 'morning'])
 
       // "no split": the calendar's entry is answered by the provider's record, the owner says there was none
       const none = await skipped()
@@ -65,7 +65,7 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
       const reqNone = await webOver(none)
       expect(await reqNone('POST', `/api/ib/runs/${none.runId}/corrections`, { kind: 'none', effectiveOn: IB_TODAY })).toEqual({ status: 201, body: { id: expect.any(Number) } })
       expect(ordersSent(none)).toHaveLength(1)
-      expect(kinds(none)).toEqual(['skipped', 'resend'])
+      expect(kinds(none)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }
@@ -76,29 +76,27 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
     try {
       const OWNER_ON = '2026-12-03'
       const PROVIDER_ON = '2026-12-04'
-      const s = await skipped()
-      s.f.cal.rows.length = 0
+      const s = await ibDaySetup({}, { premarket: PRE })
       s.f.ib.cycles[0]!.startDate = '2026-12-01'
-      await seedCloses(s.f, 'TQQQ', [['2026-12-02', 1_000_000n], ['2026-12-03', 1_000_000n]])
-      await ibFill(s.f, s.runId, 'buy', 5, 1_000_000n, '2026-12-02')
-      const req = await webOver(s)
-      expect((await req('POST', `/api/ib/runs/${s.runId}/splits`, { effectiveOn: OWNER_ON, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
+      await ibFill(s.f, s.runId, 'buy', 15, 1_000_000n, '2026-12-02')
+      await seedCloses(s.f, 'TQQQ', [['2026-12-02', 1_000_000n], ['2026-12-03', 1_000_000n], ['2026-12-04', 1_000_000n], ['2026-12-07', 1_000_000n]])
+      // the owner's day and the provider's are a day apart, both recorded before the morning
+      await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
       await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: PROVIDER_ON, numerator: 2, denominator: 1 }, [])
-      // the morning's skip is rewritten by a fresh pass: the owner's day and the provider's are a day apart
-      s.f.ib.logs.length = 0
+      const req = await webOver(s)
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
       expect(s.f.ib.logs.map((l) => [l.kind, JSON.parse(l.stateJson).blocked])).toEqual([['skipped', 'split-merge']])
       const before = ordersSent(s).length
 
       expect(await req('POST', `/api/ib/runs/${s.runId}/splits/${OWNER_ON}/merge`, { action: 'merge' })).toEqual({ status: 204, body: null })
       expect(ordersSent(s)).toHaveLength(before + 1)
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }
   })
 
-  test('after the close nothing is sent; a run not skipped is sent nothing', async () => {
+  test('after the close nothing is sent; a run whose orders are out gets the cancel message, no orders', async () => {
     const restore = silence()
     try {
       const late = await skipped()
@@ -116,8 +114,9 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
       const count = sentMorning.sent.length
       const req = await webOver(sentMorning)
       expect((await req('POST', `/api/ib/runs/${sentMorning.runId}/splits`, SPLIT_TODAY)).status).toBe(201)
-      expect(kinds(sentMorning)).toEqual(rowsBefore)
-      expect(sentMorning.sent).toHaveLength(count)
+      expect(kinds(sentMorning)).toEqual([...rowsBefore, 'cancelled'])
+      expect(sentMorning.sent).toHaveLength(count + 1)
+      expect(sentMorning.sent.at(-1)).toContain('Cancel at your broker')
     } finally {
       restore()
     }
@@ -145,7 +144,7 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
 
       expect(await req('DELETE', `/api/ib/runs/${s.runId}/splits/${OWNER_ON}`)).toEqual({ status: 204, body: null })
       expect(ordersSent(s)).toHaveLength(before + 1)
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()
     }
@@ -167,7 +166,7 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
 
       expect(await req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'none', effectiveOn: OWNER_ON })).toEqual({ status: 201, body: { id: expect.any(Number) } })
       expect(ordersSent(s)).toHaveLength(1)
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()

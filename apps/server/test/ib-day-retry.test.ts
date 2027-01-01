@@ -7,6 +7,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 
 const UNSETTLED = `Tq  TQQQ — No orders yet today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle; its orders then go out.`
 
@@ -26,14 +27,14 @@ describe('the IB 04:30 job: retries', () => {
       expect(s.sent[0]).toContain(t('ib-skipped-retry', 'en', { until: '15:00' }))
       expect(s.sent[0]).toContain(t('ib-skipped-held', 'en'))
       expect(s.f.notifications).toHaveLength(1)
-      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(s.preCalls).toEqual([['TQQQ', IB_TODAY]])
 
       s.deps.fetchLastClose = async () => ({ date: IB_PREV, close: 100_000n })
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain('pre-market')
-      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
     } finally {

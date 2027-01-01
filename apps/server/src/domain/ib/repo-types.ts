@@ -5,6 +5,7 @@ import type { IbCorrectionRepo, IbFillRepo } from './repo-types-fills'
 import type { IbDayNoticeRepo, IbHoldRepo, IbRefPriceRepo } from './repo-types-day'
 import type { IbDayLogRepo } from './repo-types-log'
 import type { IbPendingRepo } from './repo-types-pending'
+import type { IbDayCancelRepo, IbDayPlanRepo } from './repo-types-plan'
 import type { IbSettledDayRepo, IbSettleRepo } from './repo-types-settle'
 import type { SharedRunRow } from '../vr/repo-types'
 
@@ -12,6 +13,7 @@ export * from './repo-types-fills'
 export * from './repo-types-day'
 export * from './repo-types-log'
 export * from './repo-types-pending'
+export * from './repo-types-plan'
 export * from './repo-types-settle'
 
 export interface IbRunRow extends SharedRunRow, IbSettings {
@@ -92,4 +94,5 @@ export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
   ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo; ibSettleRepo: IbSettleRepo
   ibPendingRepo: IbPendingRepo; ibDayNoticeRepo: IbDayNoticeRepo; ibReverseChangeRepo: IbReverseChangeRepo
+  ibDayPlanRepo: IbDayPlanRepo; ibDayCancelRepo: IbDayCancelRepo
 }

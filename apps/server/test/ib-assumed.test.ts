@@ -7,8 +7,9 @@ import { checkLog } from '../src/domain/ib/log-check'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_COST_PPM, A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
-import { sentOrdersOfOrders } from './ib-fakes'
+import { storedDayOfOrders } from './ib-fakes'
 import { nyNow } from './ny-now-fixture'
+import { priceAtLastClose } from './ib-day-fixture'
 
 // 12 shares at $31.02 with a fee of 0.07%: 26 cents.
 const BUY_FEE = 26
@@ -63,6 +64,7 @@ describe('assumption', () => {
 
   it('the run detail and the log check read the books with the assumed fill', async () => {
     const s = await daySetup()
+    priceAtLastClose(s.f)
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
     const detail = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(A_NEXT, '05:00') })
     expect(detail.books).toMatchObject({ shares: 12, avg: 310_200n, cashCents: 1_000_000 - 37_224 - BUY_FEE })
@@ -154,9 +156,12 @@ describe('assumption', () => {
     const a = assumedOf(await s.partsAt(A_NEXT))
     expect(a.notCountedYet).toBe(A_DAY)
     expect(a.days.map((d) => [d.date, d.flag])).toEqual([['2026-12-04', null]])
-    // Also a row that cannot be read: nothing is said about the day before its close is in.
-    await s.sent(A_DAY, 'not json', { kind: 'resend' })
-    expect(assumedOf(await s.partsAt(A_NEXT))).toMatchObject({ notCountedYet: A_DAY, days: [{ date: '2026-12-04' }] })
+    // Also a day that cannot be read: nothing is said about it before its close is in.
+    const t = await assumedSetup()
+    await t.sent('2026-12-04', [order('buy', 'loc', 'main', 314_000n, 3)])
+    await t.close('2026-12-04', 312_000n)
+    await t.sent(A_DAY, 'not json')
+    expect(assumedOf(await t.partsAt(A_NEXT))).toMatchObject({ notCountedYet: A_DAY, days: [{ date: '2026-12-04' }] })
   })
 
   it('a day of an earlier cycle is never assumed', async () => {
@@ -173,17 +178,17 @@ describe('assumption', () => {
     // Nothing is assumed for the cycle that is not the latest, and a sent row from before the latest cycle's start is not read.
     expect(assumption(p, p.cycles[0]!)).toEqual({ days: [], notCountedYet: null, early: [], closePending: null, takeProfitBookedOn: false })
     expect(sliceOf(p, p.cycles[0]!)).toEqual(bookedSliceOf(p, p.cycles[0]!))
-    const earlier = sentOrdersOfOrders('2026-12-04', [order('buy', 'loc', 'main', 314_000n, 3)], 2)
-    expect(assumedOf({ ...p, sent: [earlier, ...p.sent] }).days.map((d) => d.date)).toEqual([A_DAY])
+    const earlier = storedDayOfOrders('2026-12-04', [order('buy', 'loc', 'main', 314_000n, 3)], 2)
+    expect(assumedOf({ ...p, plans: [earlier, ...p.plans] }).days.map((d) => d.date)).toEqual([A_DAY])
   })
 
-  it('the resend of a day replaces its morning orders', async () => {
+  it('a stored day is final: a later sent row does not replace its orders', async () => {
     const s = await daySetup()
-    const resent = [order('buy', 'loc', 'main', 314_000n, 5)]
-    await s.sent(A_DAY, resent, { kind: 'resend' })
+    const before = assumedOf(await s.partsAt(A_NEXT)).days[0]!
+    await s.sent(A_DAY, [order('buy', 'loc', 'main', 314_000n, 5)])
     const day = assumedOf(await s.partsAt(A_NEXT)).days[0]!
-    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: feeCents(310_200n, 5, A_COST_PPM), place: 'close', seen: null, highReached: false }])
-    expect(day.fills).toMatchObject([{ id: ASSUMED_FILL_ID_BASE, side: 'buy', shares: 5, price: 310_200n }])
+    expect(day).toEqual(before)
+    expect(day.fills.map((f) => f.shares)).not.toContain(5)
   })
 
   it('a paused or skipped day has nothing to assume', async () => {
@@ -239,13 +244,13 @@ describe('assumption', () => {
     expect(ibBooks(mixed.cycle, mixed.fills, mixed.corrections)).toEqual(assumedBooks)
   })
 
-  it('a day with only close fills keeps sent order, and so does each group of a mixed day', async () => {
+  it('a day with only close fills keeps the orders\' order, and so does each group of a mixed day; the rows read close orders, then limit orders', async () => {
     const s = await assumedSetup()
     await s.fill('buy', 100, 315_000n, '2026-12-01')
     const closeOnly = [order('buy', 'loc', 'main', 314_000n, 12), order('sell', 'moc', 'reverse-sell', null, 10), order('sell', 'loc', 'quarter', 300_000n, 25)]
     await s.sent('2026-12-04', closeOnly)
     await s.close('2026-12-04', 310_200n, 318_000n)
-    // Two limit sells among the close orders: the limit fills first, each group in the order sent.
+    // Two limit sells among the close orders: the limit fills first, each group in the order given.
     const mixed = [
       order('buy', 'loc', 'main', 314_000n, 5), order('sell', 'limit', 'take-profit', 316_000n, 20), order('sell', 'moc', 'reverse-sell', null, 7),
       order('sell', 'limit', 'take-profit', 315_000n, 30),
@@ -260,7 +265,7 @@ describe('assumption', () => {
     expect(days[1]!.fills.map((f) => [f.id - ASSUMED_FILL_ID_BASE, f.side, f.shares, f.price])).toEqual([
       [3, 'sell', 20, 316_000n], [4, 'sell', 30, 315_000n], [5, 'buy', 5, 310_200n], [6, 'sell', 7, 310_200n],
     ])
-    expect(days[1]!.rows.map((r) => r.order)).toEqual(mixed)
+    expect(days[1]!.rows.map((r) => r.order)).toEqual([mixed[0]!, mixed[2]!, mixed[1]!, mixed[3]!])
   })
 
   it('assumed fill ids sort after a booked fill of the same day', async () => {

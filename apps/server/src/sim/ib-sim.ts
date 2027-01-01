@@ -23,7 +23,7 @@ export function simulateIb(input: IbSimInput, prices: IbSimPrices): IbSimResult 
 
   const s: SimState = {
     run: simRunRow(input, firstDay), cycles: [firstCycleRow(input, firstDay)], fills: [], closes, candles: candleDays(prices.candles),
-    nextFillId: 1, nextSentId: 1,
+    nextFillId: 1,
   }
   const days: IbSimDayRecord[] = []
   let stop: IbSimResult['stop'] = null

@@ -20,6 +20,7 @@ export interface E2eBot {
   onPhoto: (chatId: string, image: { base64: string; mime: string }, caption?: string) => void | Promise<void>
   onChoice: (chatId: string, data: string) => Promise<void>
   onStatus: (chatId: string) => Promise<void>
+  onOrders: (chatId: string) => Promise<void>
   /** What the fake vision endpoint answers with from now on; without an argument, the default of the script. */
   setFills: (fills?: VisionFill[]) => void
 }

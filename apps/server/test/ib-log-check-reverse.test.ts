@@ -7,6 +7,7 @@ import { loadIbDetail } from '../src/domain/ib/runs'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, type Fakes } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 // N 20, pool 200_000: 175 shares at 10.00 are T 17.5, which is second-half with the default 19.0 and reverse above 17.4.
 async function logged(shares = 175, close07 = 100_000n) {
@@ -25,7 +26,7 @@ async function logged(shares = 175, close07 = 100_000n) {
   /** Writes the row of `kind` for `day` from the plan the run page reads then, as the job and "Resend" do. */
   const logPlan = async (kind: 'morning' | 'resend', day: string) => {
     const detail = await loadIbDetail((await s.f.repos.ibRunRepo.get(runId))!, { repos: s.f.repos, now: nyNow(day, '09:00') })
-    const id = await s.f.repos.ibDayLogRepo.insert(logRow(kind, runId, detail.cycle.seq, detail.plan))
+    const id = await insertLogRow(s.f.repos, logRow(kind, runId, detail.cycle.seq, detail.plan))
     return (await s.f.repos.ibDayLogRepo.get(runId, id))!
   }
   return { ...s, runId, row: s.f.ib.logs[0]!, change, logPlan }

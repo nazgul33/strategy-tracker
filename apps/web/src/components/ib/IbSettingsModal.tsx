@@ -1,4 +1,5 @@
 // Settings dialog of an IB run: every setting of the create form except the name and the ticker, plus the fee rate.
+import type { IbOrdersAnswer } from '../../api.ib.assumed.types';
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -10,7 +11,7 @@ import { limitDecimals } from '../../usd';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../ui';
 import { IbReverseChoice } from './IbReverseChoice';
 import { settingsBody, type IbSettingsBody } from './ibSettingsBody';
-import { ppmInputText, type IbResent } from './ibText';
+import { ppmInputText } from './ibText';
 import { ReverseAboveField } from './ReverseAboveField';
 import { ReverseOnPriceField } from './ReverseOnPriceField';
 import { reverseInputText } from './reverseText';
@@ -49,7 +50,8 @@ export function IbSettingsModal({
   const [cost, setCost] = useState(costInputText(run.costPpm));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<IbResent | null>(null);
+  // `fixedFrom`: the day a saved reverse change applies from, when today's close orders were fixed.
+  const [saved, setSaved] = useState<{ orders: IbOrdersAnswer; fixedFrom: string | null } | null>(null);
   const [ask, setAsk] = useState<{ body: IbSettingsBody; check: IbSettingsCheckDto } | null>(null);
 
   // Runs one request; a failure is worded on the form (or on the question), and the buttons are off meanwhile.
@@ -64,10 +66,11 @@ export function IbSettingsModal({
     }
   };
 
-  const persist = async (body: IbSettingsBody, from?: 'now' | 'next') => {
+  const persist = async (body: IbSettingsBody, from?: 'now' | 'next', check?: IbSettingsCheckDto) => {
     const res = await ibApi.saveSettings(run.id, body, from);
+    const reverse = 'reverseAboveTenths' in body || 'reverseOnPrice' in body;
     setAsk(null);
-    setSaved({ resent: res?.resent === true, delivered: res?.delivered === true });
+    setSaved({ orders: res.orders, fixedFrom: check?.closeFixed && reverse ? check.date : null });
     onSaved();
   };
 
@@ -103,14 +106,14 @@ export function IbSettingsModal({
       const check = await ibApi.checkSettings(run.id, body);
       const flip = check?.flip;
       if (flip === 'enters' || flip === 'leaves') return setAsk({ body, check });
-      await persist(body);
+      await persist(body, undefined, check);
     });
   };
 
   const choose = (from: 'now' | 'next') => {
     if (busy || ask === null) return;
     setError(null);
-    void guarded(() => persist(ask.body, from));
+    void guarded(() => persist(ask.body, from, ask.check));
   };
 
   const percent = (testId: string, value: string, set: (v: string) => void) => (
@@ -124,10 +127,12 @@ export function IbSettingsModal({
           <div
             role="status"
             className={`rounded border px-3 py-2 text-sm ${
-              saved.resent && !saved.delivered ? 'border-warning/40 bg-warning/10 text-warning' : 'border-positive/40 bg-positive/10 text-positive'
+              saved.orders === 'differ' ? 'border-warning/40 bg-warning/10 text-warning' : 'border-positive/40 bg-positive/10 text-positive'
             }`}
           >
-            {t(!saved.resent ? 'ib.settingsSaved' : saved.delivered ? 'ib.settingsSavedResent' : 'ib.settingsSavedLogged')}
+            {t(saved.orders === 'differ' ? 'ib.settingsSavedDiffer' : 'ib.settingsSaved')}
+            {saved.orders === 'sent' && ` ${t('ib.assumed.resultSent')}`}
+            {saved.fixedFrom !== null && ` ${t('ib.reverseFixedDay', { date: saved.fixedFrom })}`}
           </div>
           <div className="flex justify-end">
             <Button onClick={onClose}>{t('close')}</Button>
@@ -142,6 +147,7 @@ export function IbSettingsModal({
             busy={busy}
             onNow={() => choose('now')}
             onNext={() => choose('next')}
+            onSave={() => choose('now')}
             onCancel={() => {
               setError(null);
               setAsk(null);

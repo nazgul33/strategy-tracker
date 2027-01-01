@@ -106,11 +106,11 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
 }
 
 /**
- * The fills that answer a limit order sent that day first, the others after, each group in the order given; the fills after the close
+ * The fills that answer a limit order of the day first, the others after, each group in the order given; the fills after the close
  * are stored last. A limit order fills during the day, before the close, and the average price depends on that order: the assumption
- * counts them so (`filledRows`), and the lines of the dialog come in the order the orders were sent. A fill after the close is
+ * counts them so (`filledRows`), and the lines of the dialog come in the day's stored order. A fill after the close is
  * not put first, whatever it answers. Without the day's orders (they cannot be read) only the fills after the close move.
- * `orders` are the day's orders as judged: an earlier row's take-profit that was reached is a limit order of the day.
+ * `orders` are the day's orders as judged.
  */
 function limitFirst(fills: NewIbFill[], orders: readonly IbOrder[]): NewIbFill[] {
   const limitKinds = new Set<string>(orders.filter((o) => o.type === 'limit').map((o) => o.kind))
@@ -166,8 +166,8 @@ export async function settleByHandLocked(
   const a = assumption(parts, cycle)
   const assumed = a.days.find((d) => d.date === day) ?? (a.closePending?.date === day ? a.closePending : undefined)
   if (assumed === undefined) throw new DomainError('ib-day-not-assumed')
-  // A flagged day and the day not counted yet keep no rows: their orders are the newest sent row's, unjudged.
-  const orders = assumed.rows.length > 0 ? assumed.rows.map((r) => r.order) : parts.sent.find((s) => s.tradeDate === day)?.orders ?? []
+  // A flagged day and the day not counted yet keep no rows: their orders are the stored plan's, unjudged.
+  const orders = assumed.rows.length > 0 ? assumed.rows.map((r) => r.order) : parts.plans.find((s) => s.tradeDate === day)?.orders ?? []
   const fills = limitFirst(parsed.map((p): NewIbFill => {
     const dayPart = placeOfFill({ orderKind: p.orderKind, takeProfitType: run.takeProfitType, afterClose: p.afterClose ?? false })
     return { runId: run.id, ...withFee(p, cycle.costPpm), source: 'manual', orderPrice: null, dayPart }

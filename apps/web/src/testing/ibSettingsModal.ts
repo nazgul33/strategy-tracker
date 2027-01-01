@@ -10,7 +10,7 @@ import { flush } from './flush';
 import type { FetchCalls } from './fetchStub';
 import { IB_RUN, IB_SETTINGS } from './ib';
 
-export const ENTERS: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
+export const ENTERS: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', closeFixed: false, t: '17.500', reverseDay: 0, aboveTenths: 174 };
 /** What a save of an untouched form carries: nothing, since only the fields the owner changed are sent. */
 export const BASE_BODY = {};
 
@@ -29,7 +29,7 @@ export function settingsModalHarness({ act, createRoot, createElement, IbSetting
   let root: ReturnType<typeof createRoot>;
   let mounts = 0;
   const check = { method: 'POST' as const, url: '/api/ib/runs/5/settings/check', status: 200, json: { flip: null } as unknown };
-  const save = { method: 'POST' as const, url: '/api/ib/runs/5/settings', status: 200, json: { resent: false } as unknown };
+  const save = { method: 'POST' as const, url: '/api/ib/runs/5/settings', status: 200, json: { orders: null } as unknown };
 
   const type = (id: string, value: string) => act(async () => setInputValue(inputByTestId(id), value));
   const choose = (id: string, value: string) =>
@@ -52,7 +52,7 @@ export function settingsModalHarness({ act, createRoot, createElement, IbSetting
   const start = (): FetchCalls => {
     check.status = 200;
     check.json = { flip: null };
-    save.json = { resent: false };
+    save.json = { orders: null };
     save.status = 200;
     const calls = installFetchStub([check, save]);
     container = document.createElement('div');

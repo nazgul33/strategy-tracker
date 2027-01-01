@@ -122,6 +122,8 @@ export async function checkPriceBarsHolds(s: Story): Promise<void> {
   c.ok(row12d.state === 'ok' && row12d.hold === null && (await repos.priceBarRepo.tickers.get('CNDE'))?.held === false, `status route: CNDE is ok, not held: ${JSON.stringify(row12d)}`)
 
   // ---- 13. CNDC, held since step 5, with no 30-minute answer that overlaps its stored candles: only a recorded split that adjusted its days ends the hold (or "Start again")
+  // A split releases only when recorded strictly after the hold, both stamped to the second: the hold moves back so they never share one.
+  await pool.query("UPDATE price_bar_tickers SET held_at = held_at - INTERVAL 1 DAY WHERE ticker = 'CNDC'")
   const hold13 = (await row('CNDC')).hold
   // the hold counts the candles up to the day of the newest one that differed: the 15 candles dated after it (2027-02-02, which came back as stored) are no evidence and no longer counted (315 before the scoped rule)
   c.ok(hold13 !== null && hold13.compared === 300 && hold13.differed === 300 && hold13.factorPpm === 2_000_000 && !Number.isNaN(Date.parse(hold13.since)), `CNDC's hold keeps what its last answer showed (300 of the 300 stored candles up to the newest one that differed, the ten days before 2027-02-02, came back at x2.00): ${JSON.stringify(hold13)}`)

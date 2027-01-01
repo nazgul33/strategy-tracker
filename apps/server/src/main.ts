@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
-import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@st/market-data'
+import { fetchDailyBarsAndSplits, fetchLastClose, fetchPriceOfToday } from '@st/market-data'
 import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { mysqlConnect, takeServerLock } from './db/server-lock'
@@ -18,19 +18,19 @@ import { makeCachedBarReader } from './market/bars'
 import { makeSplitRecorder } from './market/splits'
 import { crossCheckOncePerDay } from './pipeline/cross-check'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
-import { askTickerSplits } from './pipeline/ib-day'
 import { runIbStartupPass } from './pipeline/ib-startup'
-import { runIbStartupResend } from './pipeline/ib-startup-resend'
 import { answerRefusal } from './pipeline/split-calendar-refusal'
 import { makeAfterSplitAnswer, makeSplitHoldStart } from './pipeline/split-hold-jobs'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
+import { clearUntoldBooksMarks } from './wire/ib-books-notices'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { drainReads, limitWithin, makeCaptureInflight } from './wire/capture-inflight'
 import { captureRouteDepsOf } from './wire/capture-deps'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, todayEt } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
+import { lateOpenMarket } from './wire/ib-market-open'
 import { makeBrokerWiring, runtimeWebSocket } from './wire/broker/wiring'
 import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
@@ -78,6 +78,7 @@ async function main(): Promise<void> {
 
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
   const swept = await runBootSweeps(repos, new Date())
+  await clearUntoldBooksMarks(repos, new Date())
 
   // The one settings cache: every saved PUT refreshes it (`settingsSaved`), and `GET /api/settings` answers from it.
   const live = makeLiveSettings({
@@ -106,7 +107,8 @@ async function main(): Promise<void> {
     send,
     chatAction: makeChatAction(() => bot?.api ?? null),
   })
-  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
+  const marketOpen = lateOpenMarket()
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date), openMarket: marketOpen.run })
 
   // The orders that follow a split answer need `dayDeps`, built after the bot: a press made before then waits for it (`afterSplitAnswer.ready`).
   const afterSplitAnswer = lateAfterSplitAnswer()
@@ -155,7 +157,7 @@ async function main(): Promise<void> {
       makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt }),
       (split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx),
       makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang }),
-      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
+      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) }),
     ]),
   })
 
@@ -173,7 +175,7 @@ async function main(): Promise<void> {
     persistMissingCloses: (ticker, rows) => repos.priceHistoryRepo.insertMissingCloses(ticker, rows),
     latestStoredCloseDate: (ticker) => repos.priceHistoryRepo.latestDate(ticker),
     storedCloseDates: async (ticker, from) => (await repos.priceHistoryRepo.listForTicker(ticker, from)).map((r) => r.tradeDate),
-    fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date),
+    fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date),
     priceBars: makePriceBarsDeps({ repos, recordSplits, today: todayEt }),
     splitCalendar: {
       fetch: (from) => fetchSplitCalendar(from),
@@ -192,17 +194,11 @@ async function main(): Promise<void> {
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
   afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
+  marketOpen.ready(dayDeps)
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`), live.refresh)
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
-  // After it, whatever it answered or if it throws, the orders that changed while the server was down are sent again (neither should reject; a throw is logged).
   const logJob = (m: string): void => console.log(`[jobs] ${m}`)
-  void (async () => {
-    try {
-      await runIbStartupPass(dayDeps, logJob)
-    } finally {
-      await runIbStartupResend(dayDeps, logJob)
-    }
-  })().catch((e) => console.error('[main] IB start-up failed:', e))
+  void runIbStartupPass(dayDeps, logJob).catch((e) => console.error('[main] IB start-up failed:', e))
   broker.start()
 
   const app = createApp({
@@ -224,8 +220,8 @@ async function main(): Promise<void> {
     runBroker: broker.runCreate,
     brokerPanel: broker.panel,
     collectBars: dayDeps.priceBars!.collect,
-    askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
-    fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
+    fetchPriceOfToday: dayDeps.fetchPriceOfToday,
+    openMarket: marketOpen.run,
     answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
     afterSplitAnswer: afterSplitAnswer.run,
   })

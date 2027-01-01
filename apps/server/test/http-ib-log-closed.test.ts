@@ -4,6 +4,7 @@ import { acceptEnd } from './ib-accept-end'
 import { detail, post } from './ib-corrections-fixture'
 import { M, splitTakesLast } from './ib-end-morning-fixture'
 import { ibSetup, listIbLog, newIbRun, seedClose, seedIbFill, type IbSetup } from './ib-http-fixture'
+import { insertLogRow } from './ib-plan-fixture'
 
 const THU_AM = '2026-12-03T15:00:00Z'
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -12,7 +13,7 @@ const SPLIT = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, afterClose:
 const AFTER = { effectiveOn: '2026-12-10', ratioNum: 3, ratioDen: 1, afterClose: true }
 
 const addLog = (s: IbSetup, runId: number, tradeDate: string, cycleSeq: number) =>
-  s.f.repos.ibDayLogRepo.insert({
+  insertLogRow(s.f.repos, {
     runId, tradeDate, kind: 'morning', stateJson: JSON.stringify({ kind: 'first-buy', cycleSeq }), ordersJson: '[]', explainJson: '[]', engineVersion: IB_ENGINE_VERSION,
   })
 

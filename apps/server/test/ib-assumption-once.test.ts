@@ -179,6 +179,6 @@ describe('latestForDate', () => {
     const db: any = { select: (cols?: Record<string, unknown>) => { fields = cols; return chain } }
     await getIbRepos(db).ibDayLogRepo.latestForDate(1, '2026-12-07', ['morning'])
     expect(fields).toBeDefined()
-    expect(Object.keys(fields!).sort()).toEqual(['createdAt', 'delivery', 'engineVersion', 'id', 'kind', 'runId', 'tradeDate'])
+    expect(Object.keys(fields!).sort()).toEqual(['createdAt', 'delivery', 'engineVersion', 'id', 'kind', 'parts', 'runId', 'tradeDate'])
   })
 })

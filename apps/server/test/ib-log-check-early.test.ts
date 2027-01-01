@@ -24,7 +24,7 @@ async function setup() {
 }
 
 const rowOf = (tradeDate: string): IbDayLogRow =>
-  ({ id: 1, runId: 1, tradeDate, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3, createdAt: '2026-12-09 14:30:00', delivery: null })
+  ({ id: 1, runId: 1, tradeDate, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3, createdAt: '2026-12-09 14:30:00', delivery: null, parts: null })
 
 describe('checkLog keeps of the early days only those dated before the logged day', () => {
   it('the early days and the day not counted yet go from a row dated on or before them, and stay on a later one', async () => {

@@ -9,8 +9,9 @@
  *        and after the close the sale is an assumed fill seen by that candle
  *   Wed  (e2e-ib-safe-candles-end.ts) the chart answers every candle at 10 times (an unreported 1-for-10): the 08:03 run is held, "Start again", the
  *        next run backfills in the new terms; the guard drops Monday's, Tuesday's and Wednesday's candles, Tuesday's take-profit is withdrawn and
- *        the day's orders are sent again
- *   Thu  (e2e-ib-safe-candles-end.ts) the outside calendar says closed: the 04:30 pass sends no orders and one message
+ *        the owner is told once that the orders sent no longer match the books
+ *   Thu  (e2e-ib-safe-candles-end.ts) the outside calendar says closed: the 04:30 pass sends no orders and one message; the owner then presses
+ *        "The market is open", which sends the run the day's orders
  * The messages are compared whole (e2e-ib-safe-candles-msg.ts), the guard's log lines exactly.
  */
 import type { HttpDeps } from '../apps/server/src/http/app'

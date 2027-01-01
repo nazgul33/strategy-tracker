@@ -1,11 +1,11 @@
 import type { ISODate } from '@st/core'
 import {
-  ibCloseAt, ibJudgedOrders, ibJudgeTakeProfit, type IbDayBar, type IbOrder, type IbPriceSplit, type IbSentDay, type IbTakeProfitJudgement,
+  ibCloseAt, ibJudgeTakeProfit, type IbDayBar, type IbOrder, type IbPriceSplit, type IbTakeProfitJudgement,
 } from '@st/strategies/infinite-buying'
 import { etTime } from '../ny-time'
 import type { DayBar } from '../repo-types'
 import { candlesAgree, logCandleDrop, type CheckedBar, type PriorClose } from './candle-check'
-import type { IbSentDayRow } from './sent-orders'
+import type { IbStoredDay } from './day-plan'
 
 interface StoredPrices { close: bigint; high: bigint | null }
 
@@ -41,21 +41,21 @@ function regularOpenAt(date: ISODate): number {
 export interface DayJudged { orders: IbOrder[] | null; judgement: IbTakeProfitJudgement | null; candles: 'used' | 'none' | 'dropped' }
 
 /**
- * The day's orders as judged, and the take-profit judgement they carry. `rows` are the day's sent rows (any order; taken by id), `bars` the
- * stored 30-minute candles (those of other days are left out), `stored` the day's close and high, `priceSplits` as for `dayPrices`.
- * `orders` is null when the newest row cannot be read. A candle's high and close are read in the day's own share basis exactly as the day's high is.
+ * The stored day's orders and the judgement of their take-profit: the one limit part, from the moment it was fixed; a day with no limit part
+ * has no judgement. `bars` are the stored 30-minute candles (those of other days are left out), `stored` the day's close and high,
+ * `priceSplits` as for `dayPrices`. `orders` is null when a part of the day cannot be read. A candle's high and close are read in the day's
+ * own share basis exactly as the day's high is.
  * The candles are checked against the stored prices (`candlesAgree`, with `before`, the newest stored close dated before the day, for a day with
  * no stored close); a day whose candles disagree is judged as a day with no candle and the drop is logged.
  * The engine is given the daily high, or the close when no high counts: a day with no usable high is judged on its close, as a day with
  * no candle always was; `seen` then says nothing of a high. Without a stored close the day is judged by its candles alone.
  */
 export function judgeDay(i: {
-  date: ISODate; rows: readonly IbSentDayRow[]; bars: readonly DayBar[]; stored: StoredPrices | undefined; priceSplits: readonly IbPriceSplit[]
+  date: ISODate; day: Pick<IbStoredDay, 'limit' | 'orders'>; bars: readonly DayBar[]; stored: StoredPrices | undefined; priceSplits: readonly IbPriceSplit[]
   ticker: string; before: PriorClose | null
 }): DayJudged {
-  const rows = [...i.rows].sort((a, b) => a.id - b.id).map((r): IbSentDay => ({ sentAt: r.sentAt, cycleSeq: r.cycleSeq, orders: r.orders }))
-  const newest = rows.at(-1)
-  if (newest === undefined || newest.orders === null) return { orders: null, judgement: null, candles: 'none' }
+  const { limit, orders } = i.day
+  if (orders === null) return { orders: null, judgement: null, candles: 'none' }
   const own = i.bars.filter((b) => b.tradeDate === i.date).map((b): CheckedBar => ({
     startAt: b.startAt, session: b.session, high: ibCloseAt({ date: i.date, close: b.high }, i.priceSplits, i.date),
     close: ibCloseAt({ date: i.date, close: b.close }, i.priceSplits, i.date),
@@ -65,7 +65,9 @@ export function judgeDay(i: {
   const drop = candlesAgree({ date: i.date, bars: own, close, high, before })
   if (drop !== null) logCandleDrop(i.ticker, i.date, drop)
   const bars = drop !== null ? [] : own.map((b): IbDayBar => ({ startAt: b.startAt, session: b.session, high: b.high }))
-  const found = ibJudgeTakeProfit({ rows, bars, high: high ?? close, regularOpenAt: regularOpenAt(i.date) })
+  const found = limit === null || limit.orders === null
+    ? null
+    : ibJudgeTakeProfit({ limit: { fixedAt: limit.fixedAt, orders: limit.orders }, bars, high: high ?? close, regularOpenAt: regularOpenAt(i.date) })
   const judgement = found !== null && high === null && found.seen?.by === 'day-high' ? { ...found, seen: null } : found
-  return { orders: ibJudgedOrders(rows, judgement), judgement, candles: drop !== null ? 'dropped' : own.length > 0 ? 'used' : 'none' }
+  return { orders: [...orders], judgement, candles: drop !== null ? 'dropped' : own.length > 0 ? 'used' : 'none' }
 }

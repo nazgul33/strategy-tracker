@@ -2,13 +2,16 @@
  * The second half of the Infinite Buying e2e step (see e2e-ib.ts): the days from day 7 on. The split steps themselves live in e2e-ib-splits.ts.
  *   Day 8: the provider reports a 2-for-1 split, which the run assumes and the owner answers. Day 9: the orders on the split books, a resend, and all
  *   shares sold. Day 10 opens cycle 2 with the pool capped at 2000.00: the dashboard, a refused oversell, and cycle 1 as a record.
- *   Days 11 to 14: a split entered by hand and a split hold (two more closes halve). Then the run is paused, and closed on day 15.
+ *   Days 11 to 14: a split entered by hand, which cancels day 12's orders, and a split hold (two more closes halve).
+ *   Day 14: paused after its orders, which are void, and resumed; day 15 sends orders again; paused after that close, and closed on day 16.
  */
 import { nextTradingDay } from '../packages/calendar/src/index'
 import { roundDiv } from '../packages/core/src/money'
 import { ibBooks, type IbCycleParams } from '../packages/strategies/src/infinite-buying'
 import { jsonOf } from './e2e-ctx'
-import { D, POOL_CENTS, SPLITS, VOLATILITY_PPM, head, px, row, usd, type IbKit } from './e2e-ib-kit'
+import { morning, orderLine, partsOf, sentOf } from './e2e-ib-assumed-kit'
+import { cancelText, checkOrders, checkVoidDay, markOf, partsText } from './e2e-ib-day-kit'
+import { D, POOL_CENTS, SPLITS, VOLATILITY_PPM, booksOn, head, linesOn, px, row, usd, type IbKit } from './e2e-ib-kit'
 import { checkCycleOneClosed, checkProviderSplit, checkSplitByHand, checkSplitHolds, ordinaryMorning } from './e2e-ib-splits'
 
 export async function checkIbEnd(k: IbKit): Promise<void> {
@@ -95,22 +98,65 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   await ordinaryMorning(k, D(11), 2)
   await k.settle(D(11))
   await checkSplitByHand(k, cycle2)
-  await checkCycleOneClosed(k, [{ effectiveOn: D(11), ratioNum: 3, ratioDen: 2, afterClose: false }])
-  await k.settle(D(12))
+  await checkCycleOneClosed(k, [{ effectiveOn: D(11), ratioNum: 3, ratioDen: 2, afterClose: false }], ['cancelled'])
+  // Day 12 was cancelled: it is no assumed day, so there is nothing to settle for it.
+  k.clock(D(12), '17:10')
+  const kept = async () => JSON.stringify([await k.get(`${runs}/fills`), await k.repos.ibSettledDayRepo.listForRun(id)])
+  const unsettled12 = await kept()
+  const refused12 = await k.send('PUT', `${runs}/assumed/${D(12)}`, { fills: [] })
+  c.ok(refused12.status === 422 && (await jsonOf(refused12)).error === 'ib-day-not-assumed' && (await kept()) === unsettled12,
+    `PUT /api/ib/runs/:id/assumed/${D(12)} for the cancelled day -> 422 ib-day-not-assumed, nothing written`)
+  const books2 = () => booksOn(cycle2, k.ledger.second, k.ledger.secondCorrections)
   await ordinaryMorning(k, D(13), 2)
+  await checkOrders(k, D(13), k.texts().at(-1)!, linesOn(books2(), true))
+  await checkVoidDay(k, D(12), books2().b, 'above-range')
   await k.settle(D(13))
+  k.clock(D(13), '17:10')
+  await checkVoidDay(k, D(12), books2().b, 'above-range')
   await checkSplitHolds(k, cycle2)
 
-  // ---- 13. pause, close --------------------------------------------------------------
+  // ---- 13. paused after the orders went out, resumed the same day ------------------------
+  k.clock(D(14), '10:00')
+  const [parts14, sent14] = [await partsText(k, D(14)), await sentOf(k, D(14))]
+  const [webPause, textsPause] = [k.httpSent.length, k.texts().length]
   const pause = await k.send('PATCH', runs, { status: 'paused' })
   c.ok(pause.status === 200 && (await jsonOf(pause)).ok === true, 'PATCH status paused -> 200 ok')
+  c.ok(JSON.stringify(k.httpSent.slice(webPause)) === JSON.stringify([cancelText(k, D(14), sent14, { cause: 'pause' })]) && k.texts().length === textsPause,
+    `the pause sends one message, to cancel the ${sent14.length} orders sent today: ${k.httpSent.slice(webPause).join(' | ')}`)
+  c.ok(JSON.stringify(await markOf(k, D(14))) === JSON.stringify({ tradeDate: D(14), by: { cause: 'pause' } }) && (await partsText(k, D(14))) === parts14
+    && (await k.log()).find((e) => e.tradeDate === D(14))!.kind === 'cancelled', 'day 14 has its cancel mark and row, and its parts are as sent')
+  const resume = await k.send('PATCH', runs, { status: 'active' })
+  const same14 = await morning(k, D(14), false, '10:30')
+  const resend14 = await k.send('POST', `${runs}/resend`, {})
+  c.ok(resume.status === 200 && same14.counts.sent === 0 && same14.counts.failed === 0 && same14.msgs.length === 0 && resend14.status === 409 && (await jsonOf(resend14)).error === 'ib-nothing-to-send'
+    && k.httpSent.length === webPause + 1 && (await partsText(k, D(14))) === parts14, 'resumed the same day: a pass sends nothing for it and "Resend" answers 409 ib-nothing-to-send')
+
+  // The next trading morning plans as usual, without the void orders. Day 14's close would have filled its buys.
+  k.CLOSE[D(14)] = '1.80'
+  k.PRE[D(15)] = '1.82'
+  await ordinaryMorning(k, D(15), 2)
+  // The price of day 15 is far under the average price: the main row is capped at 1.15 x it and the sells are out of range.
+  const { b: held, star } = books2()
+  c.ok(held.shares === 26 && held.avg === usd('3.60') && star === usd('4.09'), `day 15 is planned on ${held.shares} sh at ${px(held.avg)}, star price ${px(star)}`)
+  await checkOrders(k, D(15), k.texts().at(-1)!, [
+    orderLine({ side: 'buy', type: 'loc', kind: 'main', price: usd('2.09').toString(), shares: 47, remarks: ['big-number'] }),
+    orderLine({ side: 'sell', type: 'loc', kind: 'quarter', price: star.toString(), shares: 6, remarks: ['above-range'] }),
+    orderLine({ side: 'sell', type: 'limit', kind: 'take-profit', price: usd('4.14').toString(), shares: 20, remarks: ['above-range'] }),
+  ])
+  await checkVoidDay(k, D(14), books2().b, 'above-range')
+
+  // ---- 14. pause after the close (nothing to cancel), close --------------------------------
+  k.clock(D(15), '17:00')
+  const webLate = k.httpSent.length
+  const late = await k.send('PATCH', runs, { status: 'paused' })
+  c.ok(late.status === 200 && k.httpSent.length === webLate && (await markOf(k, D(15))) === null, 'paused after the close: 200, no message and no cancel mark')
   const quietBefore = k.texts().length
-  const quiet: any = await k.job(D(15))
-  const quietLog = (await k.log()).filter((e) => e.tradeDate === D(15))
-  c.ok(quiet.paused === 1 && quiet.sent === 0 && quiet.failed === 0 && k.texts().length === quietBefore, 'day 15: the job sends nothing for the paused run')
-  const again: any = await k.job(D(15))
-  c.ok(quietLog.length === 1 && quietLog[0].kind === 'paused' && again.paused === 1 && again.failed === 0 && (await k.log()).filter((e) => e.tradeDate === D(15)).length === 1, 'and writes one paused row, also after a second pass')
-  k.clock(D(15), '10:00')
+  const quiet: any = await k.job(D(16))
+  const quietLog = (await k.log()).filter((e) => e.tradeDate === D(16))
+  c.ok(quiet.paused === 1 && quiet.sent === 0 && quiet.failed === 0 && k.texts().length === quietBefore, 'day 16: the job sends nothing for the paused run')
+  const again: any = await k.job(D(16))
+  c.ok(quietLog.length === 1 && quietLog[0].kind === 'paused' && again.paused === 1 && again.failed === 0 && (await k.log()).filter((e) => e.tradeDate === D(16)).length === 1, 'and writes one paused row, also after a second pass')
+  k.clock(D(16), '10:00')
   const blocked = await k.send('POST', `${runs}/resend`, {})
   c.ok(blocked.status === 409 && (await jsonOf(blocked)).error === 'ib-nothing-to-send', 'POST /resend for a paused run -> 409 ib-nothing-to-send')
   const closed = await k.send('PATCH', runs, { status: 'closed' })
@@ -181,9 +227,11 @@ async function checkCycleView(k: IbKit, cycles: any[], realized: number, resends
   const day9 = oneDays.find((d) => d.date === D(9))
   const detail9 = await dayRoute(1, D(9))
   const sentIds = detail9.rows.filter((r: any) => r.kind === 'morning' || r.kind === 'resend').map((r: any) => r.id)
-  c.ok(day9.sent.map((s: any) => s.kind).join() === 'morning,resend,resend' && sentIds.length === 3 && sentIds.slice(1).join() === resends.join() && detail9.headId === resends[1]
-    && day9.sent.every((s: any, i: number, all: any[]) => i === 0 || all[i - 1].at <= s.at),
-    `day 9 lists its morning and its two resends in Sent, and its detail's head row is the newest resend (${detail9.headId})`)
+  const parts9 = await partsOf(k, D(9))
+  const listed9 = (['limit', 'close'] as const).map((name) => parts9.find((p) => p.part === name)!).map((p) => ({ part: p.part, at: new Date(p.fixedAt * 1000).toISOString(), price: usd(k.PRE[D(9)]!).toString(), source: 'premarket' }))
+  c.ok(parts9.length === 2 && JSON.stringify(day9.sent) === JSON.stringify(listed9) && sentIds.length === 3 && sentIds.slice(1).join() === resends.join() && detail9.headId === resends[1]
+    && detail9.rows.filter((r: any) => sentIds.includes(r.id)).map((r: any) => r.kind).join() === 'morning,resend,resend',
+    `day 9 lists its two fixed parts in Sent (the two resends add none), and its detail's head row is the newest resend (${detail9.headId})`)
   const check = await k.send('GET', `${runs}/log/${detail9.headId}/check`)
   c.ok(detail9.rows.length >= 3 && detail9.rows.every((r: any) => r.checkable === false) && check.status === 409 && (await jsonOf(check)).error === 'ib-log-not-checkable',
     'the rows of a cycle 1 day are not checkable, and the check answers 409 ib-log-not-checkable')

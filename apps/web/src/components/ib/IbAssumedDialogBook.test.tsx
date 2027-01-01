@@ -35,7 +35,7 @@ const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keep
 const URL_07 = '/api/ib/runs/5/assumed/2026-12-07';
 const MAIN = { side: 'buy', shares: 3, price: '60.0000', fee: '0.13', orderKind: 'main' };
 const AVERAGE = { side: 'buy', shares: 5, price: '60.0000', fee: '0.21', orderKind: 'average' };
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31, 32], resent: false } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31, 32], orders: null } as unknown };
 
 describe('IbAssumedDialog booking', () => {
   let container: HTMLDivElement;
@@ -76,7 +76,7 @@ describe('IbAssumedDialog booking', () => {
 
   beforeEach(() => {
     put.status = 201;
-    put.json = { ids: [31, 32], resent: false };
+    put.json = { ids: [31, 32], orders: null };
     closed = 0;
     saved = 0;
     calls = installFetchStub([put]);
@@ -191,7 +191,7 @@ describe('IbAssumedDialog booking', () => {
     expect(saved).toBe(1);
 
     put.status = 201;
-    put.json = { ids: [31, 32], resent: false };
+    put.json = { ids: [31, 32], orders: null };
     await h.submit();
     expect(saved).toBe(2);
     expect(closed).toBe(1);
@@ -267,7 +267,7 @@ describe('IbAssumedDialog booking', () => {
     await mount();
     await pressTwice(submitButton());
     put.status = 201;
-    put.json = { ids: [31, 32], resent: false };
+    put.json = { ids: [31, 32], orders: null };
     await h.submit();
     expect(calls).toHaveLength(2);
     expect(saved).toBe(1);

@@ -1,32 +1,40 @@
 /**
  * The middle of the assumed-fills e2e (see e2e-ib-assumed.ts), days 2 to 7:
- *   4. day 2 is assumed with two fills and "Edit and book" changes one and leaves the other out
+ *   4. day 2 is assumed with two fills and "Edit and book" changes one and leaves the other out, after day 2b's orders went out
+ *   day 2b: those orders stay; they are judged as sent at its close, the day is settled as nothing filled and day 3's orders are on the books
  *   5. day 3's close fills nothing: the day is not pending, and "Filled as assumed" on day 5 marks it with the day after it
  *   6. a take-profit fill that sells every share, typed before the close of day 4, is refused (sale-before-close); typed after the close it settles
  *      nothing and is not counted twice
  *   7. a fill typed for day 5 replaces what day 5 assumed
  *   8. a typed sell that only an assumed buy of day 6 can carry is refused, and taken once that day is settled
  */
+import type { ISODate } from '../packages/calendar/src/index'
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
 import {
-  A, AQ, AQ_NAME, bookedLine, booksOf, evening, feeOf, figures, fill, filledKinds, filledLine, hasBlock, logOf, morning, notFilledLine, pressButton, px, rowOf, sentOf,
-  uncertainLine, usd, type Ledger, type OrderWire,
+  A, A2B, AQ, AQ_NAME, bookedLine, booksOf, cycleA, evening, feeOf, figures, fill, filledKinds, filledLine, hasBlock, logOf, morning, notFilledLine, orderLine, orderLinesIn, pressButton,
+  px, rowOf, sentOf, uncertainLine, usd, type Ledger, type OrderWire,
 } from './e2e-ib-assumed-kit'
-import type { IbKit } from './e2e-ib-kit'
+import { booksChanged, checkOrders, partsText } from './e2e-ib-day-kit'
+import { booksOn, linesOn, type IbKit } from './e2e-ib-kit'
 
-/** The orders of the plan are sent again when they differ from the ones sent, as the owner would after a change by hand. */
-async function resendAfterChange(k: IbKit, day: string): Promise<void> {
+/** "Resend" repeats the orders as they were sent, also when the books have moved since. */
+async function resendStored(k: IbKit, day: ISODate): Promise<void> {
   const { c } = k
-  const differs = (await k.detail()).sent
+  const [differs, parts, stored] = [(await k.detail()).sent, await partsText(k, day), await sentOf(k, day)]
+  const webBefore = k.httpSent.length
   const res = await k.send('POST', `/ib/runs/${k.state.id}/resend`, {})
   const after = await k.detail()
-  c.ok(differs === 'differs' && res.status === 200 && (await jsonOf(res)).sent === true && after.sent === 'same' && (await logOf(k, day, 'resend')).length === 1,
-    `the orders sent on ${day} differed from the plan, so POST /resend sends them again and logs a resend row`)
+  const resent = await logOf(k, day, 'resend')
+  c.ok(differs === 'differs' && res.status === 200 && (await jsonOf(res)).sent === true && after.sent === 'differs' && (await partsText(k, day)) === parts
+    && resent.length === 1 && JSON.stringify(resent[0].orders) === JSON.stringify(stored) && k.httpSent.length === webBefore + 1
+    && orderLinesIn(k.httpSent.at(-1)!).join('\n') === stored.map(orderLine).join('\n'),
+  `the orders sent on ${day} differ from the plan; POST /resend sends those again, as stored, and logs a resend row`)
 }
 
 export async function checkAssumedDays(k: IbKit, ledger: Ledger): Promise<void> {
   await editAndBook(k, ledger)
+  await dayOnOldOrders(k, ledger)
   await dayWithNothing(k, ledger)
   await typedTakeProfit(k, ledger)
   await typedFillForAssumedDay(k, ledger)
@@ -51,19 +59,19 @@ async function editAndBook(k: IbKit, ledger: Ledger): Promise<void> {
   const withDay2 = [...ledger, fill('buy', main.shares, '40.00', A(2)), fill('buy', average.shares, '40.00', A(2))]
   await figures(k, 'with day 2 assumed', withDay2)
 
-  const day3 = await morning(k, A(3))
+  const day2b = await morning(k, A2B)
   const block = [
     t('ib-assumed-day', 'en', { date: A(2), close: px(usd('40.00')) }), filledLine(main, usd('40.00')), filledLine(average, usd('40.00')),
     uncertainLine(takeProfit), notFilledLine(1), t('ib-assumed-days-how', 'en'),
   ]
-  c.ok(day3.msgs.length === 1 && hasBlock(day3.msgs[0]!, block), `day 3 message: two fills assumed for day 2, the take-profit uncertain:\n    ${block.join('\n    ')}`)
-  const sent3 = await sentOf(k, A(3))
-  c.ok(sent3.some((o) => o.kind === 'quarter') && sent3.filter((o) => o.kind === 'take-profit')[0]!.shares === withDay2.reduce((n, f) => n + f.shares, 0) - 1,
-    'day 3 is planned on the four assumed shares: it has a quarter sell')
+  c.ok(day2b.msgs.length === 1 && hasBlock(day2b.msgs[0]!, block), `day 2b message: two fills assumed for day 2, the take-profit uncertain:\n    ${block.join('\n    ')}`)
+  const sent2b = await sentOf(k, A2B)
+  c.ok(sent2b.some((o) => o.kind === 'quarter') && sent2b.filter((o) => o.kind === 'take-profit')[0]!.shares === withDay2.reduce((n, f) => n + f.shares, 0) - 1,
+    'day 2b is planned on the four assumed shares: it has a quarter sell')
 
-  // "Edit and book": the main row at another price, the average row left out.
-  k.clock(A(3), '04:40')
-  const httpBefore = k.httpSent.length
+  // "Edit and book": the main row at another price, the average row left out. The day's orders went out at 04:30 and stay as sent.
+  k.clock(A2B, '04:40')
+  const [httpBefore, textsBefore, parts2b] = [k.httpSent.length, k.texts().length, await partsText(k, A2B)]
   const edited = await k.send('PUT', `/ib/runs/${id}/assumed/${A(2)}`, { fills: [{ side: 'buy', shares: main.shares, price: '39.50', orderKind: 'main' }] })
   const editedBody = await jsonOf(edited)
   const { ids } = editedBody
@@ -76,17 +84,31 @@ async function editAndBook(k: IbKit, ledger: Ledger): Promise<void> {
   const after = await figures(k, 'after Edit and book', ledger)
   c.ok(after.pendingCount === 0 && after.plan.assumedDays.length === 0 && after.plan.orders.every((o: OrderWire) => o.kind !== 'quarter'),
     'pendingCount drops to 0, and the plan on the booked fill has no quarter sell')
-  // The plan differs from the orders sent that morning, so the web settle sends the new ones, as the button does.
-  const resent = await logOf(k, A(3), 'resend')
-  c.ok(editedBody.resent === true && resent.length === 1 && JSON.stringify(resent[0].orders) === JSON.stringify(after.plan.orders) && k.httpSent.length === httpBefore + 1 && after.sent === 'same',
-    'the web settle sent the changed orders: resent true, one resend row for day 3 with the plan\'s orders, one message, and they no longer differ')
+  // The plan differs from the orders sent that morning: the web settle tells it once and sends no orders, and the parts stay.
+  const told = k.httpSent.slice(httpBefore)
+  c.ok(editedBody.orders === 'differ' && JSON.stringify(told) === JSON.stringify([booksChanged(k, A2B)]) && k.texts().length === textsBefore && (await logOf(k, A2B, 'resend')).length === 0
+    && (await partsText(k, A2B)) === parts2b && after.sent === 'differs', `the web settle answers orders differ and sends one plain notice, no orders: ${told.join(' | ')}`)
+}
+
+// The close of the day whose orders stand on the old books: they are judged as sent. The owner's broker shows nothing filled, and the next
+// morning's orders are on the books.
+async function dayOnOldOrders(k: IbKit, ledger: Ledger): Promise<void> {
+  const { c } = k
+  await evening(k, A2B)
+  const old = await figures(k, 'before the old orders are settled', [...ledger, fill('sell', 1, '45.30', A2B)])
+  c.ok(filledKinds(old.plan.assumedDays.find((x: any) => x.date === A2B)).join() === 'quarter', 'the orders as sent are judged: their quarter sell, which the books no longer give, fills at the close')
+  await k.settle(A2B)
+  await figures(k, 'with nothing filled that day', ledger)
+  const next = await morning(k, A(3))
+  c.ok(next.counts.sent === 1 && next.msgs.length === 1, `the next morning sends one orders message: ${JSON.stringify(next.counts)}`)
+  await checkOrders(k, A(3), next.msgs[0]!, linesOn(booksOn(cycleA, ledger, []), true))
 }
 
 // ---- 5. day 3: the close fills nothing ----------------------------------------------------------------------------------------------------
 async function dayWithNothing(k: IbKit, ledger: Ledger): Promise<void> {
   const { c } = k
   const id = k.state.id
-  const sent3 = (await logOf(k, A(3), 'resend'))[0].orders as OrderWire[]
+  const sent3 = await sentOf(k, A(3))
   const main = sent3.find((o) => o.kind === 'main')!
   const takeProfit = sent3.find((o) => o.kind === 'take-profit')!
   // Close 45.30 is above every buy (the main row is about 45.08) and under the take-profit (about 45.81), the high 45.50 as well; three shares
@@ -174,10 +196,13 @@ async function typedFillForAssumedDay(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(filledKinds(assumed5).join() === 'main,average' && sent5.find((o) => o.kind === 'average')!.price === usd('45.00').toString(), 'day 5 assumes two fills, the main row and the average row')
   const day6 = await morning(k, A(6))
   k.clock(A(6), '10:00')
+  const [parts6, webBefore] = [await partsText(k, A(6)), k.httpSent.length]
   const warn = (await k.detail()).warnDays.find((w: any) => w.date === A(5))
   c.ok(day6.msgs.length === 1 && warn?.assumedFills === 2, 'before the typed fill the run page says that day 5 counts 2 assumed fills')
   const typed = await k.send('POST', `/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '44.10', filledOn: A(5) })
   ledger.push(fill('buy', 1, '44.10', A(5)))
+  c.ok(JSON.stringify(k.httpSent.slice(webBefore)) === JSON.stringify([booksChanged(k, A(6))]) && (await partsText(k, A(6))) === parts6 && (await k.detail()).sent === 'differs',
+    `the typed fill changes the books under day 6's orders: one plain notice, no orders, the parts unchanged: ${k.httpSent.slice(webBefore).join(' | ')}`)
   const d = await figures(k, 'after the fill typed for day 5', ledger)
   c.ok(typed.status === 201 && !(await k.repos.ibSettledDayRepo.listForRun(id)).some((m) => m.tradeDate === A(5)) && !d.plan.assumedDays.some((x: any) => x.date === A(5)) && d.pendingCount === 0,
     'POST /fills dated day 5 -> 201: no mark; the day is settled by the fill, its assumed fills stop counting and nothing is pending')
@@ -192,8 +217,8 @@ async function typedFillForAssumedDay(k: IbKit, ledger: Ledger): Promise<void> {
     'DELETE of that fill -> 204: day 5 is assumed again with its two fills and one day is pending')
   const retyped = await k.send('POST', `/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '44.10', filledOn: A(5) })
   await figures(k, 'after the fill of day 5 is typed again', ledger)
-  c.ok(retyped.status === 201, 'the fill is typed again: day 5 is settled by it as before')
-  await resendAfterChange(k, A(6))
+  c.ok(retyped.status === 201 && k.httpSent.length === webBefore + 1, 'the fill is typed again: day 5 is settled by it as before, and the notice is not repeated')
+  await resendStored(k, A(6))
 }
 
 // ---- 8. a sell that only day 6's assumed buys can carry -------------------------------------------------------------------------------------------
@@ -204,7 +229,8 @@ async function refusedSell(k: IbKit, ledger: Ledger): Promise<void> {
   const assumed6 = (await k.detail()).plan.assumedDays.find((x: any) => x.date === A(6))
   const bought = assumed6.rows.filter((r: any) => r.outcome === 'filled')
   c.ok(filledKinds(assumed6).join() === 'main,average', 'day 6: the close 43.00 fills the main row and the average row')
-  await morning(k, A(7))
+  const day7 = await morning(k, A(7))
+  await checkOrders(k, A(7), day7.msgs[0]!, linesOn(booksOn(cycleA, [...ledger, ...bought.map((r: any) => fill('buy', r.shares, px(BigInt(r.fillPrice)).slice(1), A(6)))], []), true))
   k.clock(A(7), '10:00')
   const booked = booksOf(ledger).shares
   const assumedBuys = bought.reduce((n: number, r: any) => n + r.shares, 0)

@@ -1,20 +1,17 @@
-import type { ISODate } from '@st/core'
-import type { IbOrder, IbOrderKind, IbOrderType, IbRemark } from '@st/strategies/infinite-buying'
-import type { IbDelivery, IbSentRow } from './repo-types'
+import { isPlacedTakeProfitLimit, type IbOrder, type IbOrderKind, type IbOrderType, type IbRemark } from '@st/strategies/infinite-buying'
+import type { IbLogKind } from './repo-types'
 
-/** The log rows that say a day's orders went out: the job's own and a resend. A provisional row is written before the day's reference price. */
+/** The log rows that say a day's orders went out, and that carry an orders message: the job's own and a resend. */
 export const SENT_KINDS = ['morning', 'resend'] as const
 
-/** The log rows that carry an orders message: `SENT_KINDS` and the provisional row. Read only for the delivery state, the retry and `/orders`. */
-export const MESSAGE_KINDS = ['morning', 'resend', 'provisional'] as const
+/** Whether a log row of `kind` is one of `SENT_KINDS`. */
+export const isSentKind = (kind: IbLogKind): kind is (typeof SENT_KINDS)[number] => (SENT_KINDS as readonly string[]).includes(kind)
 
-/** One morning or resend row of a day: when it was written (epoch seconds), its cycle number, its orders (null when they cannot be read) and its delivery. */
-export interface IbSentDayRow { id: number; sentAt: number; cycleSeq: number | null; orders: IbOrder[] | null; delivery: IbDelivery | null }
-/**
- * The orders sent for a day: the newest morning or resend row of that trade date. `orders` is null when the row cannot be read.
- * `rows` is every such row of the day, ascending id, the newest one included.
- */
-export interface IbSentOrders { tradeDate: ISODate; cycleSeq: number | null; orders: IbOrder[] | null; rows: IbSentDayRow[] }
+/** Whether a log row of `kind` only tells something about a day's orders and carries none: the plain notice's and a cancel's. */
+export const isNoticeKind = (kind: IbLogKind): boolean => kind === 'changed' || kind === 'cancelled'
+
+/** A sent row of a day as `takeProfitSince` reads it: when it was written (epoch seconds), its cycle number and its orders (null when they cannot be read). */
+export interface IbSentMoment { sentAt: number; cycleSeq: number | null; orders: IbOrder[] | null }
 
 // Every value the engine can write; a record, so a value added to the engine's type is missed here at compile time.
 const SIDES: Record<IbOrder['side'], true> = { buy: true, sell: true }
@@ -62,19 +59,22 @@ export function ordersOf(ordersJson: string): IbOrder[] | null {
   return orders
 }
 
+const placedTakeProfit = (orders: readonly IbOrder[] | null): IbOrder | null => orders?.find(isPlacedTakeProfitLimit) ?? null
+
 /**
- * What was sent, day by day: of the morning and resend rows given, the newest of each trade date (the highest id) gives the day's
- * orders and cycle number, and every row of the day is listed beside them, ascending id; ascending trade date.
- * The orders are read apart from the cycle number, which the repository reads from the state, and reading never throws.
+ * Since when the newest row's take-profit has been at the broker: the moment of the first row of the unbroken series, ending at the newest, of
+ * one cycle number and an equal placed take-profit (side, type, price, shares). A row with no placed take-profit, or that cannot be read, is
+ * in no series. `rows`: the day's sent rows, ascending id. Undefined with no series.
  */
-export function sentOrdersOf(rows: readonly IbSentRow[]): IbSentOrders[] {
-  const days = new Map<ISODate, IbSentRow[]>()
-  for (const row of rows) days.set(row.tradeDate, [...(days.get(row.tradeDate) ?? []), row])
-  return [...days.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([tradeDate, dayRows]) => {
-      const byId = dayRows.map((r) => ({ id: r.id, sentAt: r.sentAt, cycleSeq: r.cycleSeq, orders: ordersOf(r.ordersJson), delivery: r.delivery })).sort((a, b) => a.id - b.id)
-      const newest = byId.at(-1)!
-      return { tradeDate, cycleSeq: newest.cycleSeq, orders: newest.orders, rows: byId }
-    })
+export function takeProfitSince(rows: readonly IbSentMoment[]): number | undefined {
+  const newest = rows.at(-1)
+  const kept = newest && placedTakeProfit(newest.orders)
+  if (!newest || !kept) return undefined
+  let since = newest.sentAt
+  for (const row of [...rows].reverse()) {
+    const own = placedTakeProfit(row.orders)
+    if (row.cycleSeq !== newest.cycleSeq || own === null || own.side !== kept.side || own.price !== kept.price || own.shares !== kept.shares) break
+    since = row.sentAt
+  }
+  return since
 }

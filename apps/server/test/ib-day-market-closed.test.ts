@@ -2,16 +2,19 @@ import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
 import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendIbOrders } from '../src/wire/ib-orders'
-import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, seedRef } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 type Answer = Awaited<ReturnType<DayDeps['crossCheck']>>
 const CLOSED: Answer = { agree: false, remoteOpen: false }
-const MESSAGE = t('ib-market-closed', 'en', { date: IB_TODAY })
+const PLAIN = t('ib-market-closed', 'en', { date: IB_TODAY })
+const PRESS = t('ib-market-closed-press', 'en')
+/** The message with a button under it, and with none (`PLAIN`). */
+const MESSAGE = `${PLAIN} ${PRESS}`
 const ZERO = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 /** The ib-day fixture's active run; `check` answers (or throws) and counts its requests. */
@@ -55,6 +58,18 @@ describe('the 04:30 IB job and the outside calendar', () => {
     }
   })
 
+  test('the press sentence points to "The market is open", and neither closed text to a button or to "Resend to Telegram", in both languages', () => {
+    expect(PRESS).toBe('If the market is open, press "The market is open" for each run below, or on its page.')
+    for (const lang of ['en', 'ko'] as const) {
+      // the one thing the sentence quotes is the button's own name
+      const name = t('ib-btn-market-open', lang, { name: '' }).replace(/:\s*$/, '')
+      expect(t('ib-market-closed-press', lang).match(/"[^"]*"/g)).toEqual([`"${name}"`])
+      for (const key of ['ib-market-closed', 'ib-market-closed-some'] as const) {
+        expect(t(key, lang, { date: IB_TODAY }).match(/"[^"]*"/g)).toBeNull()
+      }
+    }
+  })
+
   test('a second pass that day sends nothing more and writes nothing', async () => {
     const restore = silence()
     try {
@@ -77,7 +92,7 @@ describe('the 04:30 IB job and the outside calendar', () => {
         const s = await setup(answer)
         expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, sent: 1 })
         expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
-        expect(s.sent.some((m) => m === MESSAGE)).toBe(false)
+        expect(s.sent.some((m) => m.startsWith(PLAIN))).toBe(false)
       }
     } finally {
       restore()
@@ -167,7 +182,7 @@ describe('the 04:30 IB job and the outside calendar', () => {
       answer = CLOSED
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       expect(s.sent).toHaveLength(sent)
-      expect(s.sent.some((m) => m === MESSAGE)).toBe(false)
+      expect(s.sent.some((m) => m.startsWith(PLAIN))).toBe(false)
       expect(s.f.notifications).toHaveLength(notes)
       expect(s.f.ib.logs).toHaveLength(logs)
       expect(s.f.ib.holds).toEqual([])
@@ -187,9 +202,10 @@ describe('the 04:30 IB job and the outside calendar', () => {
         answer = CLOSED
         const before = s.sent.length
         expect(await runIbMorning(s.deps, { kind })).toBe('market-closed')
-        expect(s.sent.slice(before)).toEqual([t('ib-market-closed-some', 'en', { date: IB_TODAY })])
+        const some = `${t('ib-market-closed-some', 'en', { date: IB_TODAY })} ${PRESS}`
+        expect(s.sent.slice(before)).toEqual([some])
         expect(await runIbMorning(s.deps, { kind })).toBe('market-closed')
-        expect(s.sent.slice(before)).toEqual([t('ib-market-closed-some', 'en', { date: IB_TODAY })])
+        expect(s.sent.slice(before)).toEqual([some])
       }
     } finally {
       restore()
@@ -233,25 +249,24 @@ describe('the 04:30 IB job and the outside calendar', () => {
       await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       expect(s.asked).toEqual([IB_TODAY])
-      expect(s.sent).toEqual([MESSAGE])
+      expect(s.sent).toEqual([PLAIN])
       expect(s.f.ib.logs).toEqual([])
     } finally {
       restore()
     }
   })
 
-  test('a run resent by hand then counts as served', async () => {
+  test('a run whose day was fixed and sent then counts as served', async () => {
     const restore = silence()
     try {
       const s = await setup(CLOSED, { now: () => new Date(Date.parse(`${IB_TODAY}T10:00:00Z`)) })
       await seedCloses(s.f, 'TQQQ', [[IB_PREV, 100_000n]])
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
-      const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-      const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '05:00') })
-      if (logged === 'blocked') throw new Error('the plan is blocked')
+      await seedRef(s.f, IB_TODAY, 100_000n)
+      const logged = await fixSent(s.f.repos, s.runId, IB_TODAY, '05:00')
       const notify = { allowedChatIds: s.deps.allowedChatIds, send: s.deps.send, notificationRepo: s.f.repos.notificationRepo }
-      await sendIbOrders(notify, s.f.repos.ibDayLogRepo, s.runId, logged, logged, 'en')
-      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
+      await sendIbOrders(notify, s.f.repos.ibDayLogRepo, s.runId, logged, logged.plan, 'en')
+      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     } finally {
       restore()

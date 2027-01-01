@@ -17,7 +17,7 @@ async function reachedThenLoc() {
   await s.close(A_DAY, 310_200n, 365_000n)
   const run = (await s.req('GET', `/api/ib/runs/${s.runId}`)).body.run
   const res = await s.req('POST', `/api/ib/runs/${s.runId}/settings`, { ...run.settings, takeProfitType: 'loc', costPpm: run.costPpm })
-  expect(res.status).toBe(204)
+  expect(res.status).toBe(200)
   expect(s.f.ib.runs.find((r) => r.id === s.runId)!.takeProfitType).toBe('loc')
   return s
 }

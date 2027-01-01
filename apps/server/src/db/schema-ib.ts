@@ -116,7 +116,9 @@ export const ibReferencePrices = mysqlTable('ib_reference_prices', {
   ticker: varchar('ticker', { length: 16 }).notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
   price: bigint('price', { mode: 'bigint' }).notNull(),
-  source: mysqlEnum('source', ['premarket']).notNull(),
+  source: mysqlEnum('source', ['premarket', 'regular']).notNull(),
+  // When the price was seen, epoch seconds; null when it was not kept.
+  pricedAt: bigint('priced_at', { mode: 'number' }),
 }, (t) => ({
   pk: primaryKey({ columns: [t.ticker, t.tradeDate] }),
 }))
@@ -125,7 +127,7 @@ export const ibDayLogs = mysqlTable('ib_day_logs', {
   id: int('id').primaryKey().autoincrement(),
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
-  kind: mysqlEnum('kind', ['morning', 'resend', 'provisional', 'skipped', 'paused']).notNull(),
+  kind: mysqlEnum('kind', ['morning', 'resend', 'provisional', 'skipped', 'paused', 'changed', 'cancelled']).notNull(),
   // MEDIUMTEXT: the state lists every open assumed day with its sent orders, and the explanation has steps for each; TEXT ends at 64 KB.
   stateJson: mediumtext('state_json').notNull(),
   ordersJson: text('orders_json').notNull(),
@@ -134,6 +136,8 @@ export const ibDayLogs = mysqlTable('ib_day_logs', {
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
   // How an orders message reached the owner; null for a row that sends none and for every row before 0041 (read as delivered).
   delivery: mysqlEnum('delivery', ['pending', 'telegram', 'web', 'none']),
+  // The parts of the day's plan the row's message carried; null for a row that names none.
+  parts: mysqlEnum('parts', ['limit', 'close', 'both']),
 }, (t) => ({
   runDateIdx: index('ib_day_logs_run_date_idx').on(t.runId, t.tradeDate),
 }))
@@ -166,7 +170,7 @@ export const ibPendingFills = mysqlTable('ib_pending_fills', {
 export const ibDayNotices = mysqlTable('ib_day_notices', {
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
-  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting', 'split-fraction']).notNull(),
+  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting', 'split-fraction', 'books-changed', 'market-open']).notNull(),
   // The price the told take-profit line named; null for every other kind and for a mark written before it was kept.
   price: bigint('price', { mode: 'bigint' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
@@ -198,3 +202,31 @@ export const ibSettles = mysqlTable('ib_settles', {
 }, (t) => ({
   runIdx: index('ib_settles_run_idx').on(t.runId),
 }))
+
+// A part of a day's orders, written once and never updated or deleted. Moments are epoch seconds.
+export const ibDayPlans = mysqlTable('ib_day_plans', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  tradeDate: date('trade_date', { mode: 'string' }).notNull(),
+  part: mysqlEnum('part', ['limit', 'close']).notNull(),
+  cycleSeq: int('cycle_seq'),
+  ordersJson: text('orders_json').notNull(),
+  price: bigint('price', { mode: 'bigint' }),
+  priceSource: mysqlEnum('price_source', ['premarket', 'regular', 'candle', 'last-close', 'provisional-close']),
+  priceAt: bigint('price_at', { mode: 'number' }),
+  candleSize: mysqlEnum('candle_size', ['30m', '1h']),
+  candleStartAt: bigint('candle_start_at', { mode: 'number' }),
+  stateJson: mediumtext('state_json').notNull(),
+  explainJson: mediumtext('explain_json').notNull(),
+  engineVersion: int('engine_version').notNull(),
+  fixedAt: bigint('fixed_at', { mode: 'number' }).notNull(),
+}, (t) => ({ dayPartUnique: uniqueIndex('ib_day_plans_day_part_unique').on(t.runId, t.tradeDate, t.part) }))
+
+// The day's sent orders are void. One row per run and day: the first cause stands.
+export const ibDayCancels = mysqlTable('ib_day_cancels', {
+  runId: int('run_id').notNull(),
+  tradeDate: date('trade_date', { mode: 'string' }).notNull(),
+  cause: mysqlEnum('cause', ['split', 'pause']).notNull(),
+  splitOn: date('split_on', { mode: 'string' }),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({ pk: primaryKey({ columns: [t.runId, t.tradeDate] }) }))

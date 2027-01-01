@@ -1,6 +1,8 @@
 // Wire shapes of the IB routes (apps/server/src/domain/ib/{view,day-log,log-check}.ts; the fills, corrections and input bodies are in api.ib.entries.types.ts).
 // Cents are integers, prices are myriadth strings, T is the engine's 3-decimal text.
 import type { IbAssumedDayDto, IbEarlyDto } from './api.ib.assumed.types';
+import type { IbFixedDayDto } from './api.ib.fixed.types';
+export type { IbFixedDayDto, IbFixedPartDto } from './api.ib.fixed.types';
 import type { IbLastSettleDto } from './api.ib.settle.types';
 import type { IbSplitBlockDto, IbSplitMismatchDto } from './api.ib.split.types';
 import type { RunStatus } from './api.types';
@@ -19,14 +21,13 @@ export type IbOrderKind = 'main' | 'average' | 'ladder' | 'quarter' | 'take-prof
 export type IbOrderType = 'loc' | 'moc' | 'limit';
 export type IbRemark = 'above-range' | 'below-range' | 'forced-minimum' | 'big-number';
 export type IbWarning = 'forced-minimum' | 'no-cash' | 'ref-fallback' | 'missing-close' | 'short-closes' | 'gap-closes';
-export type IbRefSource = 'premarket' | 'last-close' | 'provisional-close' | 'premarket-1h';
+export type IbRefSource = 'premarket' | 'last-close' | 'provisional-close' | 'premarket-1h' | 'regular';
 export type IbExplainCode =
   | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'reverse-stay-test' | 'returned' | 't' | 't-running' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
-export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
-export type IbBlocked = 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled';
-export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'too-early' | 'no-price' | 'split-held';
+export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused' | 'changed' | 'cancelled';
+export type IbBlocked = 'paused' | 'cancelled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | 'no-price';
 export type IbSide = 'buy' | 'sell';
 
 export interface IbSettingsDto {
@@ -52,7 +53,10 @@ export interface IbSettingsCheckDto {
   flip: 'enters' | 'leaves' | null;
   /** True when dating the threshold change the next trading day avoids the flip; "Start from the next trading day" is offered only then (absent reads as false). */
   deferrable: boolean;
+  /** The day the change would apply from. */
   date: string;
+  /** Today's close orders are fixed: the change applies from `date`, with no day to choose. */
+  closeFixed: boolean;
   t: string;
   reverseDay: number;
   aboveTenths: number;
@@ -249,6 +253,8 @@ export interface IbRunDetailDto {
   waitingCount: number;
   /** The orders of the order day against the ones sent that day: none sent, the same, or others. */
   sent: 'none' | 'same' | 'differs';
+  /** null: no part is fixed for the plan's day and it has no cancel mark. */
+  fixed: IbFixedDayDto | null;
   warnDays: { date: string; assumedFills: number | null }[];
   /** The latest cycle has no buy yet, so a cash adjustment is accepted. */
   cashAdjustable: boolean;
@@ -258,6 +264,8 @@ export interface IbRunDetailDto {
   lastSettle: IbLastSettleDto | null;
   /** The order day's newest orders message did not reach Telegram (its row is logged with no delivery). */
   undelivered: boolean;
+  /** The outside calendar holds the run's orders of today as for a closed market, and today's close has not passed. */
+  marketClosed: boolean;
   /** Absent from an older server: no line. */
   reverse?: IbReverseDto;
 }

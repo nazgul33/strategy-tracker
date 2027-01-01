@@ -6,7 +6,7 @@ type Row = IbAssumedDayLine['rows'][number]
 type Lang = 'en' | 'ko'
 
 const VIEW: IbOrdersView = {
-  runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-10', provisional: false, cycleSeq: 2,
+  runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-10', cycleSeq: 2,
   kind: 'second-half', reverseDay: 0, reverseEnteredOn: null, reverseReason: null,
   t: '11.000', splits: 20, starPpm: -18_000, starPrice: 331_000n,
   ref: { price: 311_000n, source: 'premarket' }, lastClose: 310_200n,

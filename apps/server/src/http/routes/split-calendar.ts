@@ -103,7 +103,7 @@ export function splitCalendarRouter(deps: HttpDeps): Hono {
         try {
           await sendWaitingOrders({
             repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.live.lang, today: deps.today, now: deps.now,
-            fetchPreMarketPrice: deps.fetchPreMarketPrice,
+            fetchPriceOfToday: deps.fetchPriceOfToday,
           }, entry.ticker, [], 'a dismissal')
         } catch (e) {
           console.error('[split-calendar] the orders after a dismissal failed:', String(e))

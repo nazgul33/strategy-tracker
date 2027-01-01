@@ -1,10 +1,9 @@
 import { describe, test, expect } from 'bun:test'
-import { nyNowOf } from '../src/domain/ib/order-day'
-import { logIbPlan } from '../src/domain/ib/resend'
 import { makeIbActions } from '../src/wire/ib-actions'
 import { ibOrderButtons } from '../src/wire/ib-orders'
 import { makeFakes } from './http-fakes'
-import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses, seedRef } from './ib-day-fixture'
+import { fixSent } from './ib-plan-fixture'
 
 const FRI = '2026-12-04'
 const NOW = () => new Date(`${IB_TODAY}T09:15:00Z`)
@@ -16,6 +15,7 @@ async function setup(ratio: [number, number]) {
   f.ib.cycles[0]!.startDate = FRI
   await ibFill(f, runId, 'buy', 10, 500_000n, FRI)
   await seedCloses(f, 'TQQQ', [[FRI, 500_000n], [IB_PREV, 500_000n]])
+  await seedRef(f, IB_TODAY, 250_000n)
   await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: ratio[0], denominator: ratio[1] }, [])
   const sent: [string, string][] = []
   const actions = makeIbActions({
@@ -26,13 +26,11 @@ async function setup(ratio: [number, number]) {
 }
 
 describe('the orders message of a run whose answer has another ratio than the recorded split', () => {
-  test('the plan\'s mismatch is in the message after the assumed-split lines, and the log result carries the plan\'s day', async () => {
+  test('the plan\'s mismatch is in the message after the assumed-split lines, and the logged day carries its plan', async () => {
     const s = await setup([2, 1])
     await s.f.repos.ibCorrectionRepo.insert({ runId: s.runId, kind: 'split', effectiveOn: IB_TODAY, ratioNum: 3, ratioDen: 2, shares: null, avgPrice: null, amountCents: null, note: null })
-    const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNowOf({ today: () => IB_TODAY, now: NOW }) })
-    if (logged === 'blocked') throw new Error('the plan is blocked')
-    expect(logged.date).toBe(IB_TODAY)
+    const logged = await fixSent(s.f.repos, s.runId, IB_TODAY, '04:15')
+    expect(logged.plan.date).toBe(IB_TODAY)
     const lines = logged.chunks.join('\n').split('\n')
     expect(lines.filter((l) => l.includes('the recorded split is'))).toEqual([
       `Your answer to the split of ${IB_TODAY} is 3-for-2; the recorded split is 2-for-1. Take the answer back on the run's page and answer again.`,

@@ -7,6 +7,7 @@ import type { IbCycleRow, IbFillRow, IbRunRow } from '../src/domain/ib/repo-type
 import { cycleOn } from '../src/sim/ib-sim-day'
 import type { SimState } from '../src/sim/ib-sim-types'
 import { COST_PPM, days, simSettings } from './ib-sim-fixture'
+import { storedDayOfOrders } from './ib-fakes'
 
 const D1: ISODate = '2027-03-01'
 const [D2, D3] = days(D1, 2) as [ISODate, ISODate]
@@ -21,7 +22,7 @@ const fill = (id: number, side: 'buy' | 'sell', shares: number, price: bigint, f
   ({ id, runId: 0, side, shares, price, fee: 0, filledOn, source: 'assumed', orderKind: side === 'buy' ? 'main' : 'take-profit', orderPrice: null, dayPart: 'close', createdAt: '' })
 
 const stateOf = (fills: IbFillRow[]): SimState =>
-  ({ run, cycles: [cycle1], fills, closes: [], candles: new Map(), nextFillId: fills.length + 1, nextSentId: 1 })
+  ({ run, cycles: [cycle1], fills, closes: [], candles: new Map(), nextFillId: fills.length + 1 })
 
 test('cycleOn opens the next cycle with nextCycleAt and replays it', () => {
   const s = stateOf([fill(1, 'buy', 10, 100_000n, D1), fill(2, 'sell', 10, 120_000n, D2)])
@@ -45,13 +46,12 @@ test('cycleOn answers no-funds when the ended cycle cannot fund one share a spli
 })
 
 test('nextCycleAt answers waiting while the end rests on an open assumed day, and the next cycle otherwise', () => {
-  const parts = (fills: IbFillRow[], sent: IbParts['sent']): IbParts => ({
+  const parts = (fills: IbFillRow[], plans: IbParts['plans']): IbParts => ({
     run, cycles: [cycle1], fills, corrections: [], holds: [], closes: [{ date: D1, close: 99_000n, high: 99_000n }], priceSplits: [],
-    sent, settled: [], assumeBefore: D2, bars: [],
+    plans, cancelled: [], settled: [], assumeBefore: D2, bars: [],
   })
   const buyOrder = { side: 'buy' as const, type: 'loc' as const, kind: 'main' as const, price: 100_000n, shares: 5, remarks: [] }
-  const sentD1: IbParts['sent'] = [{ tradeDate: D1, cycleSeq: 1, orders: [buyOrder], rows: [{ id: 1, sentAt: 0, cycleSeq: 1, orders: [buyOrder], delivery: null }] }]
-  const open = parts([], sentD1)
+  const open = parts([], [storedDayOfOrders(D1, [buyOrder])])
   expect(endsOnAssumption(open, cycle1, D2)).toBe(true)
   expect(nextCycleAt(open, cycle1, D2)).toEqual({ waiting: true })
   const booked = parts([fill(1, 'buy', 10, 100_000n, D1), fill(2, 'sell', 10, 120_000n, D1)], [])

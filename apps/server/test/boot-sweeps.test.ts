@@ -13,6 +13,7 @@ describe('runBootSweeps', () => {
       ['deleteOlderThan', 'expired question sweep failed (continuing):'],
       ['sweepPendingDelivery', 'IB delivery sweep failed (continuing):'],
       ['requeueUnfinished', 'screenshot re-queue failed (continuing):'],
+      ['unplanned', 'IB day plan backfill failed (continuing):'],
     ] as const
     for (const [step, line] of steps) {
       const err = spyOn(console, 'error').mockImplementation(() => {})

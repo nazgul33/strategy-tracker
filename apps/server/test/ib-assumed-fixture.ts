@@ -2,11 +2,14 @@ import { defaultIbSettings, type IbOrder, type IbOrderKind, type IbOrderType, ty
 import { assumption } from '../src/domain/ib/assumed'
 import type { IbAssumedDayView, IbEarlyView } from '../src/domain/ib/assumed-views'
 import { loadIbParts, type IbParts } from '../src/domain/ib/load'
+import { backfillDayPlans } from '../src/domain/ib/plan-backfill'
 import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbCycleRow, IbSettledHow, NewIbPending } from '../src/domain/ib/repo-types'
 import type { IbAssumedSplitView, IbSplitMismatchView } from '../src/domain/ib/split-views'
 import type { ReadDraft } from '../src/domain/vision-records-types'
+import { nyInstant } from '../src/sim/ib-sim-prices'
 import { makeFakes } from './http-fakes'
+import { insertLogRow } from './ib-plan-fixture'
 
 type Fakes = ReturnType<typeof makeFakes>
 
@@ -35,15 +38,31 @@ export const DAY_ORDERS: IbOrder[] = [
   order('sell', 'limit', 'take-profit', 362_000n, 75),
 ]
 
+/** A `morning` or `resend` row of a day; its fields as `sent` of `assumedKit` takes them. */
+export interface OldRow { orders: readonly IbOrder[] | string; sentAt?: number; cycleSeq?: number | null }
+
 /** What a test adds to an IB run of `f`: sent orders, closes, booked fills, marks; and the parts as a reader of `orderDay` loads them. */
 export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
-  /** `orders`: the engine's orders, or the raw text of the row for one that cannot be read. */
-  const sent = (day: string, orders: readonly IbOrder[] | string, o: { kind?: 'morning' | 'resend'; cycleSeq?: number | null } = {}) =>
-    f.repos.ibDayLogRepo.insert({
-      runId, tradeDate: day, kind: o.kind ?? 'morning', engineVersion: 3, explainJson: '[]',
-      stateJson: JSON.stringify(o.cycleSeq === null ? {} : { cycleSeq: o.cycleSeq ?? 1 }),
-      ordersJson: typeof orders === 'string' ? orders : JSON.stringify(orders.map(orderDto)),
-    })
+  const logRowOf = (day: string, { orders, sentAt, cycleSeq }: OldRow) => ({
+    runId, tradeDate: day, kind: 'resend' as const, engineVersion: 3, explainJson: '[]', at: sentAt ?? nyInstant(day, '04:30'),
+    stateJson: JSON.stringify(cycleSeq === null ? {} : { cycleSeq: cycleSeq ?? 1 }),
+    ordersJson: typeof orders === 'string' ? orders : JSON.stringify(orders.map(orderDto)),
+  })
+  /**
+   * `orders`: the engine's orders, or the raw text of the row for one that cannot be read. The first call for a day writes the sent day with its
+   * parts; a later one only a `resend` row, as "Resend" does (`insertLogRow`). `sentAt`: epoch seconds, 04:30 New York of the day when absent.
+   */
+  const sent = (day: string, orders: readonly IbOrder[] | string, o: Omit<OldRow, 'orders'> = {}): Promise<number> =>
+    insertLogRow(f.repos, logRowOf(day, { orders, ...o }))
+  /**
+   * A day sent before the parts were stored: its rows are written to the log alone, in the order given, and the start-up backfill then gives the
+   * day its parts (the newest row's orders, the limit part fixed at `takeProfitSince`). The day has no part before.
+   */
+  const oldDay = async (day: string, rows: readonly OldRow[]): Promise<void> => {
+    if ((await f.repos.ibDayPlanRepo.forDates(runId, [day])).length > 0) throw new Error(`${day} has its parts already`)
+    for (const [i, row] of rows.entries()) await f.repos.ibDayLogRepo.insert({ ...logRowOf(day, row), kind: i === 0 ? 'morning' : 'resend' })
+    await backfillDayPlans(f.repos, (message) => { throw new Error(message) })
+  }
   const close = (day: string, price: bigint, high: bigint | null = null) => f.repos.priceHistoryRepo.upsertClose({ ticker, tradeDate: day, close: price, high })
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, orderKind: IbOrderKind | null = null, fee = 0) =>
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind, orderPrice: null })
@@ -62,7 +81,7 @@ export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
     if (image) await f.repos.captureImageRepo.insertIgnore({ captureId: row.captureId!, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
     return id!
   }
-  return { sent, close, fill, mark, partsAt, pending }
+  return { sent, oldDay, close, fill, mark, partsAt, pending }
 }
 
 /** A TQQQ run from 2026-12-01 with cycle 1, a $10,000 pool and a fee rate of 0.07%, created in `f`: its id. */

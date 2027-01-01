@@ -29,7 +29,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], resent: false } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], orders: null } as unknown };
 
 const row = (over: Partial<IbAssumedRowDto>): IbAssumedRowDto => ({
   side: 'buy', type: 'loc', kind: 'main', price: null, shares: 1, remarks: [], outcome: 'not-filled', fillPrice: null, feeCents: null, place: null, seen: null, ...over,

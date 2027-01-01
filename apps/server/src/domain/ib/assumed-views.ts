@@ -11,7 +11,7 @@ import type { IbCycleRow } from './repo-types'
 /** Where the price of a take-profit was seen: the candle (its start as an ISO instant and its session) or the day's high. */
 export type IbSeenView = { by: 'candle'; at: string; session: IbSession } | { by: 'day-high' }
 /**
- * A sent order next to what its day's close implies for it. `booked`: a booked take-profit fill stands in for the order.
+ * An order of the day next to what its day's close implies for it. `booked`: a booked take-profit fill stands in for the order.
  * `place`: where in its day an assumed fill is; `seen`: where a take-profit's price was seen. Both null for a row that is not assumed filled.
  */
 export interface IbAssumedRowView {
@@ -24,7 +24,7 @@ export interface IbAssumedRowView {
 export const seenView = (seen: IbSeen | null): IbSeenView | null =>
   seen === null ? null : seen.by === 'day-high' ? seen : { by: 'candle', at: new Date(seen.startAt * 1000).toISOString(), session: seen.session }
 /**
- * An assumed day as it is shown and logged: its prices, its flag and its rows in the order sent. A flagged day counts as nothing filled.
+ * An assumed day as it is shown and logged: its prices, its flag and its rows in the stored order. A flagged day counts as nothing filled.
  * `book`: every order of the day with its outcome (`IbAssumedDay.book`); the log leaves it out.
  */
 export interface IbAssumedDayView {
@@ -76,7 +76,7 @@ const usd = (v: bigint | null): string => (v === null ? '' : formatUsd(v))
 
 /**
  * The steps that say what the plan's figures assume, day by day: one `assumed-day` step with the day's prices and how many of its rows
- * are filled, not filled, uncertain and not placed, then one step per filled row and per uncertain row, in the order sent.
+ * are filled, not filled, uncertain and not placed, then one step per filled row and per uncertain row, in the stored order.
  * A filled row's step also says where in its day the fill is (`place`) and where the price was seen (`seen`: `candle`, with the candle's
  * start `at` and its `session`, or `day-high`; empty for a row no take-profit judgement is about).
  * A flagged day has its day step only, with the flag and no count; an unflagged day's `flag` is empty. A `booked` row is a fact: it counts
@@ -112,20 +112,20 @@ export function assumedExplain(days: readonly IbAssumedDayView[]): IbExplainStep
 }
 
 /**
- * The unsettled days with sent orders from the cycle's start (and assume_from) through today: what a typed fill would settle.
+ * The unsettled days with a stored plan (a cancelled day has none) from the cycle's start (and assume_from) through today: what a typed fill would settle.
  * Oldest first; none for a cycle that is not the latest. `assumedFills` is the number of assumed fills of that day that count (none for a
  * flagged day), and null for a day whose close is not in yet: today before the order day moves on, and the day not counted yet.
  */
 export function warnDays(parts: IbParts, cycle: IbCycleRow, a: IbAssumption, today: ISODate): { date: ISODate; assumedFills: number | null }[] {
   if (parts.cycles.at(-1)?.id !== cycle.id) return []
   const counted = new Map(a.days.map((d) => [d.date, d.fills.length]))
-  return parts.sent
+  return parts.plans
     .filter((s) => s.tradeDate >= cycle.startDate && s.tradeDate <= today && isTradingDay(s.tradeDate) && !isSettled(parts, s.tradeDate))
     .map((s) => ({ date: s.tradeDate, assumedFills: counted.get(s.tradeDate) ?? null }))
 }
 
 /**
- * The days of the latest cycle that would be assumed days but for their booked fills: trading days with sent orders, from the cycle's start
+ * The days of the latest cycle that would be assumed days but for their booked fills: trading days with a stored plan, from the cycle's start
  * and the run's `assume_from` (a run that assumes nothing has none), on or before today, with no mark and at least one booked fill that is
  * not a take-profit fill. `fillIds` are those fills' ids. Oldest first; none for a cycle that is not the latest.
  */
@@ -134,7 +134,7 @@ export function settledByFills(parts: IbParts, cycle: IbCycleRow, today: ISODate
   if (from === null || parts.cycles.at(-1)?.id !== cycle.id) return []
   const marked = new Set(parts.settled.map((d) => d.tradeDate))
   const fills = cycleFillRows(parts, cycle).filter((f) => f.orderKind !== 'take-profit')
-  return parts.sent
+  return parts.plans
     .filter((s) => s.tradeDate >= cycle.startDate && s.tradeDate >= from && s.tradeDate <= today && isTradingDay(s.tradeDate) && !marked.has(s.tradeDate))
     .flatMap((s) => {
       const fillIds = fills.filter((f) => f.filledOn === s.tradeDate).map((f) => f.id)

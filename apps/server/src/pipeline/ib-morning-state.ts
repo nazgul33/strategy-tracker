@@ -29,6 +29,7 @@ export const ibMorningBusy = (): boolean => passes.size > 0
 
 /**
  * Resolves at once when no pass of the job is running, and otherwise when the passes running now have returned, whatever their outcome. A
- * step that may send orders again awaits it first: its replacement must not reach the owner before the morning message it replaces.
+ * step that may message the owner about the day's orders awaits it first (the candle collect route, whose fetch can record a split and so
+ * cancel a day): that message must not reach him before the morning message it speaks of.
  */
 export const ibMorningIdle = async (): Promise<void> => { await Promise.allSettled([...passes]) }

@@ -1,11 +1,14 @@
 // Pure IB text helpers shared by the create form, the runs list and the run page.
+import type { IbOrdersAnswer } from '../../api.ib.assumed.types';
 import type {
   IbBlocked,
   IbDayKind,
+  IbOrderDto,
   IbOrderKind,
   IbOrderType,
   IbRefSource,
   IbRemark,
+  IbRunDetailDto,
   IbSettingsDto,
   IbSplits,
   IbTakeProfitType,
@@ -64,6 +67,7 @@ const REF_SOURCE_KEY: Record<IbRefSource, string> = {
   'last-close': 'ib.refSource.lastClose',
   'provisional-close': 'ib.refSource.provisionalClose',
   'premarket-1h': 'ib.refSource.premarket1h',
+  regular: 'ib.refSource.regular',
 };
 
 /** The day's mode in words: first buy, first half, second half, "Reverse day N", paused, cycle ended. */
@@ -73,6 +77,7 @@ export function modeText(t: Translate, kind: IbDayKind, reverseDay: number): str
 
 const BLOCKED_KEY: Record<IbBlocked, string> = {
   paused: 'ib.blocked.paused',
+  cancelled: 'ib.blocked.cancelled',
   'split-pending': 'ib.blocked.splitPending',
   'split-expected': 'ib.blocked.splitExpected',
   'split-merge': 'ib.blocked.splitMerge',
@@ -81,6 +86,7 @@ const BLOCKED_KEY: Record<IbBlocked, string> = {
   'no-close': 'ib.blocked.noClose',
   'no-funds': 'ib.blocked.noFunds',
   unsettled: 'ib.blocked.unsettled',
+  'no-price': 'ib.blocked.noPrice',
 };
 
 /** `waitingClose`: the day an `unsettled` plan waits the close of (only); its text names that day. */
@@ -205,9 +211,13 @@ export function parseIbSettingsText(s: IbSettingsText): { settings: IbSettingsDt
   };
 }
 
-/** What an answer says of the orders it changed: logged again (`resent`), and a chat got them (`delivered`). */
-export type IbResent = { resent: boolean; delivered: boolean };
+/** The orders fixed for the plan's day, close part before limit part; null with nothing fixed, and when a part cannot be read. */
+export function fixedOrders({ fixed }: Pick<IbRunDetailDto, 'fixed'>): IbOrderDto[] | null {
+  const parts = fixed?.parts ?? [];
+  if (parts.length === 0 || parts.some((p) => p.orders === null)) return null;
+  return (['close', 'limit'] as const).flatMap((name) => parts.find((p) => p.part === name)?.orders ?? []);
+}
 
-/** null when nothing was resent; `ib.assumed.resultResent` when delivered; `ib.assumed.resultLogged` when logged and not delivered. */
-export const resentText = (t: Translate, r: IbResent): string | null =>
-  !r.resent ? null : t(r.delivered ? 'ib.assumed.resultResent' : 'ib.assumed.resultLogged');
+/** null when the write did nothing about today's orders. */
+export const ordersAnswerText = (t: Translate, answer: IbOrdersAnswer): string | null =>
+  answer === null ? null : t(answer === 'sent' ? 'ib.assumed.resultSent' : 'ib.assumed.resultDiffer');

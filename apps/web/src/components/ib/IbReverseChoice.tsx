@@ -1,5 +1,6 @@
-// The question of the settings dialog when the save changes today's mode: now (and resend), from the next trading day (only when the check says
-// that defers the flip), or cancel.
+// The question of the settings dialog when the save changes the mode: now, from the next trading day (only when the check says that defers the
+// flip), or cancel. With today's close orders fixed there is no day to choose: one line says from when, another that the mode asked about is a
+// forecast, and the save is confirmed or cancelled.
 import type { IbSettingsCheckDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { Button } from '../ui';
@@ -24,6 +25,7 @@ export function IbReverseChoice({
   busy,
   onNow,
   onNext,
+  onSave,
   onCancel,
 }: {
   check: IbSettingsCheckDto;
@@ -32,6 +34,8 @@ export function IbReverseChoice({
   busy: boolean;
   onNow: () => void;
   onNext: () => void;
+  /** The save offered when the check says `closeFixed`: sent as "now", so that the answer says what became of today's orders. */
+  onSave: () => void;
   onCancel: () => void;
 }) {
   const t = useT();
@@ -45,6 +49,12 @@ export function IbReverseChoice({
           t: check.t,
         })}
       </p>
+      {check.closeFixed && (
+        <>
+          <p className="text-sm">{t('ib.reverseFixedDay', { date: check.date })}</p>
+          <p className="text-sm text-muted-foreground">{t('ib.reverseFixedDayForecast')}</p>
+        </>
+      )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button disabled={busy} data-testid="ibReverseCancel" onClick={onCancel}>
           {t('cancel')}
@@ -54,9 +64,15 @@ export function IbReverseChoice({
             {t('ib.reverseChoice.next')}
           </Button>
         )}
-        <Button variant="primary" disabled={busy} data-testid="ibReverseNow" onClick={onNow}>
-          {t(enters ? 'ib.reverseChoice.nowEnter' : 'ib.reverseChoice.nowLeave')}
-        </Button>
+        {check.closeFixed ? (
+          <Button variant="primary" disabled={busy} data-testid="ibReverseSave" onClick={onSave}>
+            {t('save')}
+          </Button>
+        ) : (
+          <Button variant="primary" disabled={busy} data-testid="ibReverseNow" onClick={onNow}>
+            {t(enters ? 'ib.reverseChoice.nowEnter' : 'ib.reverseChoice.nowLeave')}
+          </Button>
+        )}
       </div>
     </div>
   );

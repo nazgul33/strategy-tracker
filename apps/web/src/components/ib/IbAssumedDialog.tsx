@@ -1,6 +1,7 @@
 // "Edit and book" for one assumed day of an IB run: the fills the close implies as editable lines, every order of the day
 // with its mark and a tick, and "Book", which settles the day with the lines as they stand. With no line it records that nothing filled.
 // A request that fails without a refusal may have booked the day: the page is asked to re-read and the dialog stays open.
+import type { IbOrdersAnswer } from '../../api.ib.assumed.types';
 import { useRef, useState, type FormEvent } from 'react';
 
 import { ApiError } from '../../api';
@@ -16,7 +17,6 @@ import { IbEarlyLossStep } from './IbEarlyLossStep';
 import { IbAssumedLine, type IbAssumedLineState as Line, type IbAssumedLineText as LineText } from './IbAssumedLine';
 import { needsReread } from './ibAssumedText';
 import { ibFillChecks, type IbFillField } from './ibFillChecks';
-import type { IbResent } from './ibText';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 export interface IbAssumedDialogProps {
@@ -30,10 +30,10 @@ export interface IbAssumedDialogProps {
   takeProfitType: IbTakeProfitType;
   onClose: () => void;
   /**
-   * The day was booked (`resent`: the changed orders were logged, `delivered`: Telegram got them), or a request failed in a way that may have booked it or
+   * The day was booked (`orders`: what that did about today's orders), or a request failed in a way that may have booked it or
    * that says the page is stale: the page re-reads.
    */
-  onSaved: (outcome: IbResent) => void;
+  onSaved: (orders: IbOrdersAnswer) => void;
 }
 
 const EMPTY_LINE: LineText = { side: 'buy', shares: '', price: '', fee: '', orderKind: '' };
@@ -130,7 +130,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
     sending.current = true;
     setBusy(true);
     setError(null);
-    // The step makes room for what the re-send may answer (a changed cycle end shows its warning on top, alone).
+    // The step makes room for what the repeat may answer (a changed cycle end shows its warning on top, alone).
     if (early !== undefined) setLost(null);
     let sent = early?.token;
     try {
@@ -140,7 +140,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
       }, early?.token);
       // Cancelled at the warning: nothing was booked.
       if (booked === null) return;
-      onSaved({ resent: booked.resent, delivered: booked.delivered });
+      onSaved(booked.orders);
       onClose();
     } catch (err) {
       if (early === undefined && err instanceof ApiError && err.code === 'ib-early-sale-lost') {
@@ -150,7 +150,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
       }
       // Anything but a refusal may have booked the day, and two refusals say the page is stale: the page re-reads behind the
       // dialog, which stays open with the error.
-      if (needsReread(err)) onSaved({ resent: false, delivered: false });
+      if (needsReread(err)) onSaved(null);
       setError(ibWriteErrorText(err, t));
     } finally {
       sending.current = false;

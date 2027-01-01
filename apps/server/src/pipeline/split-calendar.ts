@@ -69,7 +69,7 @@ async function sendForGone(deps: DayDeps, repo: SplitCalendarRepo, from: ISODate
     const runs = await deps.repos.ibRunRepo.list()
     const senderDeps = {
       repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.digestLang, today: deps.today, now: deps.now,
-      fetchPreMarketPrice: deps.fetchPreMarketPrice,
+      fetchPriceOfToday: deps.fetchPriceOfToday,
     }
     for (const ticker of turned) {
       const ids = await sendWaitingOrders(senderDeps, ticker, [], 'a calendar read')

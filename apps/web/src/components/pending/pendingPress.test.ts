@@ -67,8 +67,8 @@ describe('asksOf and mergeAnswers', () => {
   });
 
   test('the days of a later press replace the same days of the earlier one; a failure after an answer is kept under its days', () => {
-    const merged = mergeAnswers(first, { days: [day(IB_NOTHING_DAY, 'done', { settled: 1 })], ask: null, resent: true });
-    expect(merged).toMatchObject({ ask: null, resent: true });
+    const merged = mergeAnswers(first, { days: [day(IB_NOTHING_DAY, 'done', { settled: 1 })], ask: null, orders: 'differ' });
+    expect(merged).toMatchObject({ ask: null, orders: 'differ' });
     expect('days' in merged && merged.days.map((d) => [d.day, d.status])).toEqual([[IB_FLAGGED_DAY.day, 'done'], [IB_NOTHING_DAY.day, 'done'], [IB_ASSUMED_DAY.day, 'not-run']]);
     expect(mergeAnswers(first, { error: 'boom' })).toEqual({ ...first, failure: 'boom' });
     const afterFailure = mergeAnswers(mergeAnswers(first, { error: 'boom' }), { days: [day(IB_NOTHING_DAY, 'done', { settled: 1 })], ask: null });

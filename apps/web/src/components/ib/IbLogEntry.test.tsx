@@ -82,7 +82,7 @@ describe('IbLogEntry', () => {
     expect(container.querySelector('[data-testid="ibLogLaterSplits"]')).toBeNull();
   });
 
-  it('words a day with no orders, and the provisional mark and the warnings of the state', async () => {
+  it('words a day with no orders and the warnings of the state, with no provisional note', async () => {
     await mount(
       ibLog({
         kind: 'skipped',
@@ -92,7 +92,7 @@ describe('IbLogEntry', () => {
       }),
     );
     expect(container.textContent).toContain('No orders were logged for this day.');
-    expect(container.textContent).toContain('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent to Telegram by themselves; after that, the orders shown here change and "Resend to Telegram" sends them.');
+    expect(container.textContent).not.toContain('Provisional:');
     expect(container.textContent).toContain('There is not enough cash for one share, so no buy orders are placed today.');
     expect(container.querySelector('[data-testid="ibExplain"]')).toBeNull();
   });
@@ -264,5 +264,31 @@ describe('IbLogEntry', () => {
     await h.clickId('ibLogCheck');
     expect(tableRows('ibCheckLogged')).toHaveLength(7);
     expect(tableRows('ibCheckNow')).toHaveLength(1);
+  });
+
+  it('a notice row of the current cycle has no check and no not-checkable note; a sent row keeps its check', async () => {
+    for (const kind of ['changed', 'cancelled'] as const) {
+      // As the server answers it: not checkable, with no orders.
+      await mount(ibLog({ kind, checkable: false, orders: [], explain: [] }));
+      expect(container.querySelector('[data-testid="ibLogEntry"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="ibLogCheck"]')).toBeNull();
+      expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();
+    }
+    await mount(ibLog({ kind: 'morning' }));
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).not.toBeNull();
+  });
+
+  it('a notice row shows no orders at all; a sent row and a skipped row show their logged orders as before', async () => {
+    for (const kind of ['changed', 'cancelled'] as const) {
+      await mount(ibLog({ kind, checkable: false, orders: [], explain: [] }));
+      expect(container.textContent).not.toContain('Logged orders');
+      expect(container.textContent).not.toContain('No orders were logged for this day.');
+    }
+    await mount(ibLog({ kind: 'morning' }));
+    expect(container.textContent).toContain('Logged orders');
+    expect(container.querySelector('[data-testid="ibLogOrders"]')).not.toBeNull();
+    await mount(ibLog({ kind: 'skipped', orders: [] }));
+    expect(container.textContent).toContain('Logged orders');
+    expect(container.textContent).toContain('No orders were logged for this day.');
   });
 });

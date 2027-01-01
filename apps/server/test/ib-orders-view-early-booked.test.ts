@@ -52,6 +52,6 @@ describe('a take-profit fill booked for the plan\'s day gives the booked line wh
     expect(earlyOf(plan([], true), 74)).toEqual({ why: 'booked', shares: 74 })
     expect(earlyOf(plan([], true), 0)).toEqual({ why: 'booked' })
     expect(earlyOf(plan([], true))).toEqual({ why: 'booked' })
-    expect(ordersViewOf(run, cycle, plan([], true), false, false, 74).early).toEqual({ why: 'booked', shares: 74 })
+    expect(ordersViewOf(run, cycle, plan([], true), 74).early).toEqual({ why: 'booked', shares: 74 })
   })
 })

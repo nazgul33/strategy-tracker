@@ -6,6 +6,7 @@ import type { IbParts } from './load'
 import { loggedSeq } from './log-light'
 import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow, IbDayLogRow, IbFillRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
+import { isNoticeKind } from './sent-orders'
 import type { IbSplitBlockDto } from './split-block'
 import type { IbAssumedSplitView } from './split-views'
 import { cycleViews, type IbCycleView, type IbLaterSplit, type IbPlanView } from './view'
@@ -47,10 +48,11 @@ export const cycleOfLog = <C extends { startDate: string; seq: number }>(cycles:
  * Where a log row stands. It is checkable only in the latest cycle of a run that is not closed, and only when it was written by this engine:
  * an ended cycle stands on its own records, whatever the stored prices become, and says which splits came after it; a row of another engine
  * version was written under rules that no longer exist. Both say which splits came after the cycle.
+ * A `changed` or `cancelled` row is never checkable: it carries no orders to replay.
  */
-export function logStanding(r: Pick<IbDayLogRow, 'tradeDate' | 'engineVersion' | 'stateJson'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
+export function logStanding(r: Pick<IbDayLogRow, 'kind' | 'tradeDate' | 'engineVersion' | 'stateJson'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
   const cycle = cycleOfLog(ctx.cycles, { tradeDate: r.tradeDate, cycleSeq: loggedSeq(r.stateJson) })
-  return { checkable: !ctx.runClosed && cycle?.ended === false && r.engineVersion === IB_ENGINE_VERSION, laterSplits: cycle?.laterSplits ?? [] }
+  return { checkable: !isNoticeKind(r.kind) && !ctx.runClosed && cycle?.ended === false && r.engineVersion === IB_ENGINE_VERSION, laterSplits: cycle?.laterSplits ?? [] }
 }
 
 export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
@@ -65,16 +67,19 @@ export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
  * The daily log row of a plan: the state without the orders and the explanation (the assumed splits, the assumed days and the day not
  * counted yet are part of it; `closePendingDay` and each day's `book` are left out), the orders, the explanation, and the engine version. `at`: the moment of writing, from the writer's clock; a
  * sent row's moment decides which stored candles belong to it, so the app's clock stamps it and not the database's.
+ * `parts`: the parts of the day's plan the row's message carries.
  */
-export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView, at?: number): NewIbDayLog {
+export function logRow(
+  kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView, at?: number, parts?: NonNullable<NewIbDayLog['parts']>,
+): NewIbDayLog {
   const { orders, explain, closePendingDay: _pending, ...state } = plan
   // An older plan handed in whole (a test's partial one) may have no days.
   const assumedDays = state.assumedDays?.map(({ book: _book, ...day }) => day)
   return {
     runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, ...(assumedDays === undefined ? {} : { assumedDays }), cycleSeq }),
     ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
-    engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
-    ...(kind === 'morning' || kind === 'resend' || kind === 'provisional' ? { delivery: 'pending' as const } : {}),
+    engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }), ...(parts === undefined ? {} : { parts }),
+    ...(kind === 'morning' || kind === 'resend' ? { delivery: 'pending' as const } : {}),
   }
 }
 
@@ -89,9 +94,6 @@ export function blockedOf(stateJson: string): unknown {
     return null
   }
 }
-
-/** A clock's moment in whole epoch seconds: what a sent row is stamped with (`NewIbDayLog.at`). The real time when there is no injected clock. */
-export const epochSeconds = (now?: () => Date): number => Math.floor((now ? now() : new Date()).getTime() / 1000)
 
 /**
  * What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. A `no-close` day
@@ -139,23 +141,22 @@ export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date' | 'takeProfitBoo
 }
 
 /**
- * What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace
- * them; `replacesProvisional`: the ones they replace were provisional (the last close stood in for the pre-market price), and the message says why.
+ * What the Telegram message shows. Only for a plan that is not blocked and stands on a price of the day (one worked out from the last close
+ * throws).
  * `bookedShares`: the take-profit shares booked for the plan's day (`bookedTakeProfitShares`), handed to `earlyOf`.
  */
-export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false, replacesProvisional = false, bookedShares?: number): IbOrdersView {
+export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, bookedShares?: number): IbOrdersView {
   const { kind, ref, lastClose } = plan
   const early = earlyOf(plan, bookedShares)
-  if (plan.blocked !== null || ref === null || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
+  if (plan.blocked !== null || ref === null || ref.source === 'provisional-close' || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
     throw new Error(`ib run ${run.id}: no orders to show for ${plan.date} (${plan.blocked ?? kind})`)
   }
   return {
-    runId: run.id, name: run.name, ticker: run.ticker, date: plan.date, provisional: plan.provisional, cycleSeq: cycle.seq,
+    runId: run.id, name: run.name, ticker: run.ticker, date: plan.date, cycleSeq: cycle.seq,
     kind, reverseDay: plan.reverseDay, reverseEnteredOn: plan.reverseEnteredOn, reverseReason: plan.reverseReason,
-    t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
+    t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref: { price: ref.price, source: ref.source }, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
-    orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
-    ...(replacesProvisional ? { replacesProvisional } : {}),
+    orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings],
     ...(early === undefined ? {} : { early }),
     ...(plan.splitMismatches.length === 0 ? {} : { splitMismatches: plan.splitMismatches.map((m) => ({ ...m })) }),
     ...(plan.reverseAboveTenths === (cycle.splits - 1) * 10 ? {} : { reverseAbove: tenthsText(plan.reverseAboveTenths) }),

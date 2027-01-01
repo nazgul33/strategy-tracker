@@ -2,21 +2,21 @@ import { describe, expect, it } from 'bun:test'
 import type { IbOrder, IbPriceSplit } from '@st/strategies/infinite-buying'
 import { judgeDay } from '../src/domain/ib/day-judgement'
 import type { DayBar } from '../src/domain/repo-types'
-import type { IbSentDayRow } from '../src/domain/ib/sent-orders'
 import { order } from './ib-assumed-fixture'
 import { nyAt } from './ib-candles-fixture'
+import { storedDayOfRows, type SentRow } from './ib-judge-fixture'
 
 const DAY = '2026-12-07'
 const TP = 521_000n
 const tp = (price = TP): IbOrder => order('sell', 'limit', 'take-profit', price, 10)
 const main = order('buy', 'loc', 'main', 480_000n, 12)
-const row = (id: number, hhmm: string, orders: IbOrder[] | null, cycleSeq: number | null = 1, day = DAY, offset = 5): IbSentDayRow =>
-  ({ id, sentAt: nyAt(day, hhmm, offset), cycleSeq, orders, delivery: null })
+const row = (id: number, hhmm: string, orders: IbOrder[] | null, cycleSeq: number | null = 1, day = DAY, offset = 5): SentRow =>
+  ({ id, sentAt: nyAt(day, hhmm, offset), cycleSeq, orders })
 const bar = (hhmm: string, session: DayBar['session'], high: bigint, day = DAY, offset = 5, close: bigint = high): DayBar =>
   ({ startAt: nyAt(day, hhmm, offset), tradeDate: day, session, high, close })
 const split = (effectiveOn: string, ratioNum: number, ratioDen: number, adjusted: boolean, denied = false): IbPriceSplit => ({ effectiveOn, ratioNum, ratioDen, adjusted, denied })
-const judge = (rows: IbSentDayRow[], bars: DayBar[], stored: { close: bigint; high: bigint | null } | undefined, priceSplits: IbPriceSplit[] = [], date = DAY) =>
-  judgeDay({ date, rows, bars, stored, priceSplits, ticker: 'TQQQ', before: null })
+const judge = (rows: SentRow[], bars: DayBar[], stored: { close: bigint; high: bigint | null } | undefined, priceSplits: IbPriceSplit[] = [], date = DAY) =>
+  judgeDay({ date, day: storedDayOfRows(date, rows), bars, stored, priceSplits, ticker: 'TQQQ', before: null })
 
 describe('judgeDay reads a candle in the day\'s own share basis', () => {
   it('a provider\'s split recorded for a later day: the candle is stored adjusted and is read multiplied back', () => {
@@ -62,6 +62,29 @@ describe('judgeDay maps the sent rows and the daily high', () => {
     }
   })
 
+  it('two rows with an equal take-profit are judged from the first row\'s moment', () => {
+    // 09:00 reached the price before the 11:10 re-send; the order was at the broker since 04:30.
+    const rows = [row(1, '04:30', [main, tp()]), row(2, '11:10', [tp()])]
+    const j = judge(rows, [bar('09:00', 'pre', TP)], { close: 480_000n, high: 500_000n })
+    expect(j.judgement).toEqual({ order: tp(), outcome: 'filled', place: 'before-close', seen: { by: 'candle', startAt: nyAt(DAY, '09:00'), session: 'pre' } })
+    expect(j.orders).toEqual([tp()])
+  })
+
+  it('two rows with different take-profits judge the newest one from the newest row\'s moment', () => {
+    // 10:00 reached the new price (50.00) before the 11:10 row sent it, and not the old one (52.10).
+    const rows = [row(1, '04:30', [main, tp()]), row(2, '11:10', [main, tp(500_000n)])]
+    const j = judge(rows, [bar('10:00', 'regular', 510_000n)], { close: 480_000n, high: 510_000n })
+    expect(j.judgement).toEqual({ order: tp(500_000n), outcome: 'uncertain', place: null, seen: null })
+    expect(j.orders).toEqual([main, tp(500_000n)])
+  })
+
+  it('a newest row with no placed take-profit: no judgement, though an earlier row\'s take-profit was reached', () => {
+    const rows = [row(1, '04:30', [main, tp()]), row(2, '11:10', [main])]
+    const j = judge(rows, [bar('09:00', 'pre', TP)], { close: 480_000n, high: TP })
+    expect(j.judgement).toBeNull()
+    expect(j.orders).toEqual([main])
+  })
+
   it('the newest row that cannot be read: no orders and no judgement', () => {
     expect(judge([row(1, '04:30', [tp()]), row(2, '11:10', null)], [bar('10:00', 'regular', TP)], { close: 480_000n, high: 485_000n })).toEqual({ orders: null, judgement: null, candles: 'none' })
     expect(judge([], [], undefined)).toEqual({ orders: null, judgement: null, candles: 'none' })
@@ -105,11 +128,11 @@ describe('judgeDay maps the sent rows and the daily high', () => {
     expect(judge([row(1, '09:30', [tp()], 1, half)], regular(half, 5), stored, [], half).judgement?.outcome).toBe('uncertain')
   })
 
-  it('a row whose cycle cannot be read closes the window before it: it is never a row of another cycle', () => {
-    // 04:30 (cycle 4, take-profit 52.10), an unreadable row at 09:00 with no cycle, 11:10 (cycle 4, take-profit 50.00); 10:00 reached 52.10.
-    const rows = [row(1, '04:30', [tp(521_000n)], 4), row(2, '09:00', null, null), row(3, '11:10', [tp(500_000n)], 4)]
-    const j = judge(rows, [bar('10:00', 'regular', 521_000n)], { close: 480_000n, high: 515_000n })
-    expect(j.judgement).toEqual({ order: tp(500_000n), outcome: 'uncertain', place: null, seen: null })
-    expect(j.orders).toEqual([tp(500_000n)])
+  it('a row whose cycle cannot be read ends the unbroken series: the take-profit counts from the row after it', () => {
+    // 04:30 and 11:10 (cycle 4) with one take-profit, an unreadable row at 09:00 with no cycle between them; 10:00 reached the price.
+    const rows = [row(1, '04:30', [tp()], 4), row(2, '09:00', null, null), row(3, '11:10', [tp()], 4)]
+    const j = judge(rows, [bar('10:00', 'regular', TP)], { close: 480_000n, high: 515_000n })
+    expect(j.judgement).toEqual({ order: tp(), outcome: 'uncertain', place: null, seen: null })
+    expect(j.orders).toEqual([tp()])
   })
 })

@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { addDays } from '@st/calendar'
-import { t as tr } from '@st/telegram/i18n'
 import { nyNowOf } from '../src/domain/ib/order-day'
-import { orderDayPlan } from '../src/domain/ib/resend'
-import { sentAgainst } from '../src/domain/ib/view'
+import { loadIbDetail } from '../src/domain/ib/runs'
 import * as afterCandles from '../src/wire/ib-after-candles'
 import { makeDailyChangedHook } from '../src/wire/ib-after-closes'
 import { A_START, A_TICKER, order } from './ib-assumed-fixture'
@@ -15,12 +13,13 @@ const ABOVE_MAIN = 315_000n
 const SELL_ALL = [order('sell', 'limit', 'take-profit', TP_PRICE, 100)]
 const WED_ORDERS = [order('buy', 'loc', 'main', 310_000n, 12)]
 
+const CHANGED = 'no longer match the books'
+
 async function hooked(o: Parameters<typeof setup>[0] = {}) {
   const x = await setup(o)
   const hook = makeDailyChangedHook(x.deps)
   const sentOf = async () => {
-    const read = await orderDayPlan((await x.f.repos.ibRunRepo.get(x.runId))!, { repos: x.f.repos, now: nyNowOf(x.deps) })
-    return sentAgainst(read.parts, read.plan)
+    return (await loadIbDetail((await x.f.repos.ibRunRepo.get(x.runId))!, { repos: x.f.repos, now: nyNowOf(x.deps) })).sent
   }
   return { ...x, hook, sentOf }
 }
@@ -29,29 +28,27 @@ let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
 beforeEach(() => { errors = spyOn(console, 'error').mockImplementation(() => {}) })
 afterEach(() => errors.mockRestore())
 
-describe('a changed daily close sends the changed orders of an unsettled day', () => {
-  test('a corrected close of an unsettled assumed day stored after the 04:30 send sends the replacement once', async () => {
+describe('a changed daily close tells of an unsettled day', () => {
+  test('a corrected close of an unsettled assumed day stored after the 04:30 send gives one notice and leaves the parts', async () => {
     const x = await hooked()
     await x.sendMorning()
     expect(await x.sentOf()).toBe('same')
+    const before = structuredClone(x.f.ib.plans)
     await x.close(TUE, ABOVE_MAIN, 318_000n)
     expect(await x.sentOf()).toBe('differs')
 
     x.hook(A_TICKER, [TUE])
     await x.hook.idle()
-    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['resend', WED]])
-    expect(x.messages).toHaveLength(1)
-    expect(x.messages[0]!.text).toContain(`Infinite Buying orders for ${WED}`)
-    expect(x.messages[0]!.text).toContain(tr('ib-orders-replace', 'en'))
-    expect(await x.sentOf()).toBe('same')
-
     x.hook(A_TICKER, [TUE])
     await x.hook.idle()
-    expect(x.rows()).toHaveLength(3)
+    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['changed', WED]])
     expect(x.messages).toHaveLength(1)
+    expect(x.messages[0]!.text).toContain(CHANGED)
+    expect(x.f.ib.plans).toEqual(before)
+    expect(x.f.ib.logs.filter((l) => l.kind === 'resend')).toEqual([])
   })
 
-  test('a corrected close of a day settled by a mark, or by a typed LOC fill, sends nothing', async () => {
+  test('a corrected close of a day settled by a mark, or by a typed LOC fill, tells nothing', async () => {
     for (const settle of [
       (x: Awaited<ReturnType<typeof hooked>>) => x.mark(TUE),
       (x: Awaited<ReturnType<typeof hooked>>) => x.fill('buy', 12, 310_200n, TUE, 'main'),
@@ -69,7 +66,7 @@ describe('a changed daily close sends the changed orders of an unsettled day', (
     }
   })
 
-  test('a booked take-profit fill leaves the day assumed: its LOC buy flips with the new close and resends; the booked fill is untouched', async () => {
+  test('a booked take-profit fill leaves the day assumed: its LOC buy flips with the new close and is told; the booked fill is untouched', async () => {
     const x = await hooked()
     await x.fill('sell', 75, 362_000n, TUE, 'take-profit')
     await x.sendMorning()
@@ -78,14 +75,13 @@ describe('a changed daily close sends the changed orders of an unsettled day', (
 
     x.hook(A_TICKER, [TUE])
     await x.hook.idle()
-    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['resend', WED]])
+    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['changed', WED]])
     expect(x.messages).toHaveLength(1)
-    expect(x.messages[0]!.text).toContain(tr('ib-orders-replace', 'en'))
+    expect(x.messages[0]!.text).toContain(CHANGED)
     expect(await x.f.repos.ibFillRepo.listForRun(x.runId)).toEqual(booked)
-    expect(await x.sentOf()).toBe('same')
   })
 
-  test('the same figures stored again send nothing', async () => {
+  test('the same figures stored again tell nothing', async () => {
     const x = await hooked()
     await x.sendMorning()
     await x.close(TUE, 310_200n, 318_000n)
@@ -116,21 +112,21 @@ describe('a changed daily close sends the changed orders of an unsettled day', (
     await x.sendMorning()
     const old = Array.from({ length: 400 }, (_, i) => addDays(A_START, -(i + 1)))
     const marks = spyOn(x.f.repos.ibDayNoticeRepo, 'get')
-    const sent = spyOn(x.f.repos.ibDayLogRepo, 'listSent')
+    const plans = spyOn(x.f.repos.ibDayPlanRepo, 'listFrom')
     const bars = spyOn(x.f.repos.priceBarRepo, 'barsOn')
     x.hook(A_TICKER, old)
     await x.hook.idle()
-    expect([marks.mock.calls.length, sent.mock.calls.length, bars.mock.calls.length]).toEqual([0, 0, 0])
+    expect([marks.mock.calls.length, plans.mock.calls.length, bars.mock.calls.length]).toEqual([0, 0, 0])
     expect(x.messages).toEqual([])
 
     await x.close(TUE, ABOVE_MAIN, 318_000n)
     x.hook(A_TICKER, [...old, TUE])
     await x.hook.idle()
     expect(marks.mock.calls.map((c) => c[1])).toEqual([TUE])
-    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['resend', WED]])
+    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['changed', WED]])
   })
 
-  test('a close stored by the pass before the run\'s morning row sends nothing', async () => {
+  test('a close stored by the pass before the run\'s morning row tells nothing', async () => {
     const x = await hooked()
     await x.close(TUE, ABOVE_MAIN, 318_000n)
     x.hook(A_TICKER, [TUE]) // queued, not awaited: the pass goes on and logs its row from the stored close
@@ -162,7 +158,7 @@ describe('the hook runs its steps one at a time', () => {
     release()
     await x.hook.idle()
     expect(list.mock.calls.length).toBe(2)
-    expect(x.messages).toHaveLength(1) // the second step found the orders sent
+    expect(x.messages).toHaveLength(1) // the second step found the day told
     expect(x.rows()).toHaveLength(3)
   })
 
@@ -170,32 +166,32 @@ describe('the hook runs its steps one at a time', () => {
     const x = await hooked()
     await x.sendMorning()
     await x.close(TUE, ABOVE_MAIN, 318_000n)
-    const resend = spyOn(afterCandles, 'resendAfterCandles').mockRejectedValueOnce(new Error('step down'))
+    const notice = spyOn(afterCandles, 'noticeAfterCandles').mockRejectedValueOnce(new Error('step down'))
     try {
       x.hook(A_TICKER, [TUE])
       x.hook(A_TICKER, [TUE])
       await x.hook.idle()
     } finally {
-      resend.mockRestore()
+      notice.mockRestore()
     }
     expect(errors.mock.calls.filter((c) => c[0] === '[ib-after-closes] step failed:')).toEqual([['[ib-after-closes] step failed:', 'Error: step down']])
-    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['resend', WED]])
+    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['changed', WED]])
     expect(x.messages).toHaveLength(1)
   })
 })
 
 describe('a changed high', () => {
-  test('a change that makes the plan wait on a day-high sale tells settle-waiting once', async () => {
+  test('a change that makes the plan wait on a day-high sale tells the finished cycle once', async () => {
     const x = await hooked({ tuesday: SELL_ALL })
     await x.sentAt(WED, '04:30', WED_ORDERS)
     await x.close(TUE, 310_200n, REACHED) // the high now reaches the sale of the whole holding
     x.hook(A_TICKER, [TUE])
     await x.hook.idle()
-    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED]])
+    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['changed', WED]])
     expect(x.messages).toHaveLength(1)
-    expect(x.messages[0]!.text.split('\n')[0]).toContain('an assumed take-profit sold the last shares')
+    expect(x.messages[0]!.text).toContain('belong to a finished cycle')
     expect(x.f.notifications.map((n) => [n.runId, n.chatId])).toEqual([[x.runId, 'c1']])
-    expect(await x.f.repos.ibDayNoticeRepo.has(x.runId, WED, 'settle-waiting')).toBe(true)
+    expect(await x.f.repos.ibDayNoticeRepo.has(x.runId, WED, 'books-changed')).toBe(true)
 
     x.hook(A_TICKER, [TUE])
     await x.hook.idle()
