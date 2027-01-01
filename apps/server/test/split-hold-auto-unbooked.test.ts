@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { NewOrder, OrderStatus } from '../src/domain/repo-types'
-import { runMorningPipeline } from '../src/pipeline/day'
+import { findSplitRun } from '../src/domain/run-split-answer'
 import { makeSplitHoldStart } from '../src/pipeline/split-hold-jobs'
+import { holdStep } from '../src/pipeline/split-hold-step'
 import { SPLIT_DAY, setup, type World } from './split-hold-jobs-fixture'
 import { waitingFill } from './vr-day-fixture'
 
@@ -17,12 +18,16 @@ const pendingRow = (w: World, runId: number) => w.f.repos.pendingRepo.insert({
   runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'SOXL', shares: 2, price: 40_000n, fee: null, filledOn: DAY_BEFORE, status: 'pending',
 })
 const kinds = (w: World) => w.f.runSplits.answers.map((a) => a.kind)
+/** The first step of a job, for every MR and VR run of the world. */
+async function holdSteps(w: World) {
+  for (const id of [...w.mrIds, ...(w.vrId ? [w.vrId] : [])]) await holdStep(w.deps, (await findSplitRun(w.f.repos, id))!, w.deps.today())
+}
 
 describe('C4 asks while a fill before the split may be unbooked: an MR run with no shares', () => {
   test.each(['stale', 'open'] as const)('a %s buy order dated the day before the split: asked, no auto answer', async (status) => {
     const w = await setup({ mr: [0] })
     await w.f.repos.orderRepo.insertMany([order(w.mrIds[0]!, status)])
-    await runMorningPipeline(w.deps)
+    await holdSteps(w)
     expect(kinds(w)).toEqual([])
     expect(w.asked()).toHaveLength(1)
   })
@@ -30,7 +35,7 @@ describe('C4 asks while a fill before the split may be unbooked: an MR run with 
   test.each(['filled', 'cancelled'] as const)('the same order %s: answered by itself', async (status) => {
     const w = await setup({ mr: [0] })
     await w.f.repos.orderRepo.insertMany([order(w.mrIds[0]!, status)])
-    await runMorningPipeline(w.deps)
+    await holdSteps(w)
     expect(kinds(w)).toEqual(['auto'])
     expect(w.asked()).toEqual([])
   })
@@ -38,14 +43,14 @@ describe('C4 asks while a fill before the split may be unbooked: an MR run with 
   test('a stale order of an earlier day does not matter', async () => {
     const w = await setup({ mr: [0] })
     await w.f.repos.orderRepo.insertMany([order(w.mrIds[0]!, 'stale', '2026-12-03')])
-    await runMorningPipeline(w.deps)
+    await holdSteps(w)
     expect(kinds(w)).toEqual(['auto'])
   })
 
   test('a pending fill row of the run: asked; another run\'s row does not matter', async () => {
     const w = await setup({ mr: [0, 0] })
     await pendingRow(w, w.mrIds[0]!)
-    await runMorningPipeline(w.deps)
+    await holdSteps(w)
     expect(w.f.runSplits.answers.map((a) => [a.runId, a.kind])).toEqual([[w.mrIds[1], 'auto']])
     expect(w.asked()).toHaveLength(1)
     expect(w.asked()[0]).toContain(`run #${w.mrIds[0]} `)
@@ -67,12 +72,12 @@ describe('C4 asks while a fill before the split may be unbooked: a VR run with n
   test('a pending fill row: asked; without one: answered by itself', async () => {
     const waiting = await world()
     await waitingFill(waiting.f, waiting.vrId, 1)
-    await runMorningPipeline(waiting.deps)
+    await holdSteps(waiting)
     expect(kinds(waiting)).toEqual([])
     expect(waiting.asked()).toHaveLength(1)
 
     const none = await world()
-    await runMorningPipeline(none.deps)
+    await holdSteps(none)
     expect(kinds(none)).toEqual(['auto'])
     expect(none.asked()).toEqual([])
   })
@@ -80,7 +85,7 @@ describe('C4 asks while a fill before the split may be unbooked: a VR run with n
   test('an open capture choice: asked (it may be routed to the run)', async () => {
     const w = await world()
     await w.f.repos.captureChoiceRepo.park({ chatId: 'c1', messageId: 1, pinnedRunId: null, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: DAY_BEFORE })
-    await runMorningPipeline(w.deps)
+    await holdSteps(w)
     expect(kinds(w)).toEqual([])
     expect(w.asked()).toHaveLength(1)
   })
@@ -103,20 +108,20 @@ describe('a photo pinned to another run does not block the zero-share auto answe
   test('MR: a choice pinned to the other run is ignored, one pinned to the run or not pinned asks', async () => {
     const other = await setup({ mr: [0, 0] })
     await park(other, other.mrIds[1]!)
-    await runMorningPipeline(other.deps)
+    await holdSteps(other)
     expect(other.f.runSplits.answers.map((a) => [a.runId, a.kind])).toEqual([[other.mrIds[0], 'auto']])
     expect(other.asked()).toHaveLength(1)
     expect(other.asked()[0]).toContain(`run #${other.mrIds[1]} `)
 
     const own = await setup({ mr: [0] })
     await park(own, own.mrIds[0]!)
-    await runMorningPipeline(own.deps)
+    await holdSteps(own)
     expect(kinds(own)).toEqual([])
     expect(own.asked()).toHaveLength(1)
 
     const open = await setup({ mr: [0] })
     await park(open, null)
-    await runMorningPipeline(open.deps)
+    await holdSteps(open)
     expect(kinds(open)).toEqual([])
     expect(open.asked()).toHaveLength(1)
   })
@@ -129,13 +134,13 @@ describe('a photo pinned to another run does not block the zero-share auto answe
     })
     expect(elsewhere).not.toBe(other.vrId)
     await park(other, elsewhere)
-    await runMorningPipeline(other.deps)
+    await holdSteps(other)
     expect(kinds(other)).toEqual(['auto'])
     expect(other.asked()).toEqual([])
 
     const own = await setup({ vr: true, over })
     await park(own, own.vrId)
-    await runMorningPipeline(own.deps)
+    await holdSteps(own)
     expect(kinds(own)).toEqual([])
     expect(own.asked()).toHaveLength(1)
   })

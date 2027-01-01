@@ -88,3 +88,6 @@ export async function holdStepOfPaused(deps: DayDeps, run: SplitRunRef, today: I
 export function closeThrough(checked: CheckedClose, step: Pick<HoldStep, 'answers' | 'splits'>, today: ISODate): CheckedClose {
   return { closeDate: checked.closeDate, close: closeThroughAnswers({ date: checked.closeDate, close: checked.close }, step.answers, step.splits, today) }
 }
+
+/** The daily line of each run a split paused. A stub: it sends nothing yet. */
+export async function sendPauseLines(_deps: DayDeps): Promise<void> {}

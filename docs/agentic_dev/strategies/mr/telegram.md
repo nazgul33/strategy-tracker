@@ -69,7 +69,7 @@ The codes only an override raises (`invalid-side`, `invalid-fee`, and a chosen b
 
 ## /status and /orders
 `/status` starts with one block per `active` mean-reversion run, ascending id: `status-run-line` "Run #{id} {ticker}", `status-cash` "Cash: ${amount}" (the state's cash), then a line per bucket of the state aged to today: `bucket-idle` "Bucket {index}: idle", `bucket-held` "Bucket {index}: held {shares} sh @ ${price}" or `bucket-force-sell` "Bucket {index}: FORCE SELL {shares} sh @ ${price}". `/orders` lists the mean-reversion orders dated today (the server's New York date) that are still `open`, one `orders-line` "#{id} {kind} {shares} sh @ ${price}" each. A filled, cancelled or stale order is left out (the read is `orderRepo.listOpenForDate`), so a run with no open order today adds no block. The run headers, the VR and IB blocks after these, the packing and the answer when nothing is listed (`no-runs` "No runs yet — start one from the web app.", `no-orders` "No orders due on {date}."): [commands](../../shared/capture-and-bot.md#commands). The reads take no run lock. A run held for a split ([the split hold](../../shared/run-split-holds-jobs.md#telegram-status-orders-and-the-notice)) adds a line `split-hold-status-line` before these blocks, to both commands.
-- Code: `apps/server/src/wire/capture-status.ts` (`onStatus`, `onOrders`), `apps/server/src/wire/split-hold-status.ts` (`splitHoldStatusLines`), `apps/server/src/db/repos.ts` (`listOpenForDate`)
+- Code: `apps/server/src/wire/capture-status.ts` (`onStatus`, `onOrders`), `apps/server/src/db/repos.ts` (`listOpenForDate`)
 - Tests: `apps/server/test/wire-capture-status.test.ts`, `apps/server/test/wire-mr-close-orders.test.ts`, `apps/server/test/db.test.ts`
 
 ## Removed or legacy

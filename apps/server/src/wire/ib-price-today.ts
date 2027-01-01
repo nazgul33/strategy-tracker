@@ -1,22 +1,11 @@
-import { langOf, type Lang } from '@st/telegram/i18n'
+import { langOf } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { nyNowOf } from '../domain/ib/order-day'
 import { storeReference } from '../domain/reference-price'
-import type { IbRepos, IbRunRow } from '../domain/ib/repo-types'
-import type { IbPlanDeps } from '../domain/ib/runs'
+import type { IbRunRow } from '../domain/ib/repo-types'
 import type { DayDeps } from '../pipeline/day'
-import type { BroadcastDeps } from './broadcast'
-import { noticePremarketFraction } from './ib-split-fraction'
+import { noticePremarketFraction, type PriceEnv } from './ib-split-fraction'
 import { holdSplitJumps } from './ib-split-jump'
-
-/** What serving a stored price needs: the repositories, the clock (`today`, and `now` when it is injected), the chats to tell and their language. */
-export interface PriceEnv {
-  repos: IbPlanDeps['repos'] & Pick<IbRepos, 'ibDayNoticeRepo'>
-  today: () => string
-  now?: () => Date
-  notify: BroadcastDeps
-  lang: Lang
-}
 
 /**
  * The stored day's price is every run's on the ticker, so whoever's own insert stored it does this, with all of them in `runs`: holds the

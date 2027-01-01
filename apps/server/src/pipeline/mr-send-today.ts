@@ -1,13 +1,14 @@
 import { outsideMorningWindow } from '../domain/day-window'
 import { loadSplitHold } from '../domain/run-split-hold'
 import { withRunLock } from '../domain/run-lock'
+import type { TodayAnswer } from '../domain/today-answer'
 import { fetchCheckedClose } from './close'
 import type { DayDeps } from './day'
 import { computeAndSave, sendDigest } from './mr-day-plan'
 import { closeThrough } from './split-hold-step'
 
 /** The day the orders of the run were planned after an answer, or why nothing was: the market was closed, the morning job is still to run or the day's close has passed, the run is still held, not active or has no close, or the answer left the orders as they were. */
-export type AfterAnswer = 'planned' | 'after-close' | 'not-trading' | 'before-morning' | 'held' | 'inactive' | 'no-close' | 'unchanged'
+type AfterAnswer = 'planned' | 'after-close' | 'not-trading' | 'before-morning' | 'held' | 'inactive' | 'no-close' | 'unchanged'
 
 /**
  * After a split answer, the day's orders of a mean reversion run in the new terms, as the morning plan sends them. Only on a trading day from
@@ -16,7 +17,7 @@ export type AfterAnswer = 'planned' | 'after-close' | 'not-trading' | 'before-mo
  * does (a derived age, so the morning's own ageing is not repeated). A "no split" answer leaves existing orders as
  * they are. The digest is sent after the lock is let go.
  */
-export async function planMrToday(deps: DayDeps, runId: number): Promise<AfterAnswer> {
+async function planMrToday(deps: DayDeps, runId: number): Promise<AfterAnswer> {
   const today = deps.today()
   const closed = outsideMorningWindow((deps.now ?? (() => new Date()))(), today)
   if (closed !== null) return closed
@@ -38,4 +39,12 @@ export async function planMrToday(deps: DayDeps, runId: number): Promise<AfterAn
   if (typeof planned === 'string') return planned
   await sendDigest(deps, planned.run, today, planned.day, checked.closeDate)
   return 'planned'
+}
+
+/** `planMrToday` as an answer about today's orders. */
+export async function sendMrToday(deps: DayDeps, runId: number): Promise<TodayAnswer> {
+  const did = await planMrToday(deps, runId)
+  if (did === 'planned') return { kind: 'sent', same: false }
+  if (did === 'unchanged') return { kind: 'none', why: 'already-out' }
+  return { kind: 'none', why: did === 'held' ? 'inactive' : did }
 }

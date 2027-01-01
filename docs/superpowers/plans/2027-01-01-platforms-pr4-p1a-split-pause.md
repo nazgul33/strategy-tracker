@@ -311,8 +311,11 @@ export type TodayAnswer =
 export function scaleOrders(orders: readonly OutOrder[], ratio: { numerator: number; denominator: number } | null): OutOrder[]
 
 // apps/server/src/domain/orders-out.ts
-/** What he may have at the broker for the run today: MR the open rows of today, or those the event voided; VR the open rungs; IB the day's newest parts, live or voided. */
-export function ordersOutOf(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate): Promise<OutOrder[]>
+/** What he may have at the broker for the run today: MR the open rows of today, or those the event voided (of two voidings, the newer one's); VR the open rungs; IB the day's newest parts, live or voided. */
+// `followedAnswerId` (VR) is passed ONLY for the answer just stored by the act that calls: the ladder is then read without it, in the terms
+// he placed it, and `scaleOrders` adds the new ones (Task 9's `fill` answer). A later plain Resume passes none: the ladder already reflects
+// older answers.
+export function ordersOutOf(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate, followedAnswerId?: number): Promise<OutOrder[]>
 
 // apps/server/src/domain/today-fills.ts
 export function fillsOfToday(repos: SplitPauseRepos, run: Pick<SplitPauseRun, 'id' | 'strategy'>, today: ISODate): Promise<TodayFill[]>
@@ -324,11 +327,14 @@ export interface SplitHooks { look(ticker: string): Promise<void>; sendToday(run
 export interface ResumeDeps extends SplitPauseDeps { splitHooks?: SplitHooks }
 export type ResumeAnswer =
   | { kind: 'resumed'; today: TodayAnswer } | { kind: 'active' } | { kind: 'refused'; code: 'split-unanswered'; split: OpenSplitDto }
+  // `confirmNoSplit` only: his "no split" is gone, so the run counts the split; nothing changed. Text: `split-pause-already-counted` ({shares}).
+  | { kind: 'refused'; code: 'split-counted'; shares: number }
   | { kind: 'not-found' } | { kind: 'closed' }
 export function resumeRun(deps: ResumeDeps, runId: number): Promise<ResumeAnswer>
-/** IB, a record after his "no split": [No split, I am sure]. */
+/** IB, a record after his "no split": [No split, I am sure]. A `split-unanswered` refusal whose split is `recorded` is another denied record:
+ * the confirmed one is closed and this one waits for the next press. Text: `split-pause-one-more` ({ticker}, {num}, {den}, {day}). */
 export function confirmNoSplit(deps: ResumeDeps, runId: number): Promise<ResumeAnswer>
-/** IB, the same: [Count the split]. */
+/** IB, the same: [Count the split]. Other `DomainError`s of `removeIbSplitAnswer` are thrown; the caller answers them as the corrections route does. */
 export function countSplit(deps: ResumeDeps, runId: number): Promise<{ kind: 'counted'; shares: number } | { kind: 'refused'; code: 'ib-cycle-closed' | 'split-not-held' } | { kind: 'not-found' }>
 /** Late-bound hooks for main.ts. */
 export function lateSplitHooks(): { hooks: SplitHooks; ready(h: SplitHooks): void }

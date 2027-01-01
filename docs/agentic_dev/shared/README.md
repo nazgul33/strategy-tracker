@@ -13,7 +13,7 @@ Scope: what every strategy uses.
 | [candles-health.md](candles-health.md) | Outcome, failure streak, `barState`, `barWhy`, the daily notice. | `apps/server/src/wire/price-bars-notice.ts`, `apps/server/src/pipeline/bar-ticker-list.ts` |
 | [candles-ui.md](candles-ui.md) | The owner's list `barTickers`, the status, restart, ready and collect routes, the Settings candle table. | `apps/server/src/http/routes/price-bars.ts` |
 | [split-calendar.md](split-calendar.md) | Nasdaq.com's split list: reader, `split_calendar` table, entry states, the job (04:15, 12:15, 20:15). | `apps/server/src/pipeline/split-calendar.ts`, `packages/market-data/src/split-calendar.ts` |
-| [split-calendar-notice.md](split-calendar-notice.md) | The advance notice after every read: announcement, held-runs line, gone message. | `apps/server/src/wire/split-calendar-notice.ts` |
+| [split-calendar-notice.md](split-calendar-notice.md) | The notice after every read: announcement, held runs, gone. | `apps/server/src/wire/split-calendar-notice.ts` |
 | [split-calendar-refusal.md](split-calendar-refusal.md) | Refusing an answer that lacks most listed entries: state, question, read queue. | `apps/server/src/pipeline/split-calendar.ts` |
 | [split-decisions.md](split-decisions.md) | A hold's explanation (`calendar`, `lagging`), the board's decisions, `GET /api/split-calendar`, the decision route, messages. | `apps/server/src/domain/split-decisions.ts` |
 | [split-decisions-web.md](split-decisions-web.md) | The Settings frame's board read, the waiting count and banner, "Needs your decision", restart dialog, split table. | `apps/web/src/components/SplitDecisions.tsx` |
@@ -35,9 +35,10 @@ Scope: what every strategy uses.
 | [run-split-holds.md](run-split-holds.md) | A MR or VR run's split hold: `run_split_answers`, `run_split_asks`, `runSplitRepo`, the hold rule. | `apps/server/src/db/repos-run-splits.ts` |
 | [run-split-holds-books.md](run-split-holds-books.md) | An answer on a MR or VR run's books: MR's state adjustment, the split gate on fills, VR's reading. | `apps/server/src/domain/split-gate.ts` |
 | [run-split-holds-answer.md](run-split-holds-answer.md) | Answering a split hold: its refusals, the automatic answer, the take-back, the split routes. | `apps/server/src/domain/run-split-answer.ts` |
-| [run-split-holds-web.md](run-split-holds-web.md) | The split hold on the web: the routes' client, run-page banner, "Split hold" badge. | `apps/web/src/components/SplitHoldBanner.tsx` |
-| [run-split-holds-jobs.md](run-split-holds-jobs.md) | The split hold's Telegram question, buttons, `/status` lines, jobs around an answer. | `apps/server/src/pipeline/split-hold-jobs.ts` |
+| [run-split-holds-web.md](run-split-holds-web.md) | The split hold on the web: client, banner, badge. | `apps/web/src/components/SplitHoldBanner.tsx` |
+| [run-split-holds-jobs.md](run-split-holds-jobs.md) | The split hold's question, buttons, `/status` lines, jobs. | `apps/server/src/pipeline/split-hold-jobs.ts` |
 | [split-pause.md](split-pause.md) | `run_split_events`, `splitEventRepo`, the pause cause. | `apps/server/src/db/repos-split-events.ts` |
+| [split-resume.md](split-resume.md) | Resume and today's orders. | `apps/server/src/wire/run-resume.ts` |
 | [pending-review.md](pending-review.md) | The review view of MR, VR and IB (groups, lines, pairing, greyed and hand-only boxes, version); the press. | `apps/server/src/domain/pending-view.ts`, `apps/server/src/domain/pending-press.ts` |
 | [pending-review-web.md](pending-review-web.md) | The review view on the web: ticks, buttons, outcomes, footer, confirm step, press, asks. | `apps/web/src/components/pending/PendingReview.tsx` |
 | [pending-review-web-result.md](pending-review-web-result.md) | A press's result and popup. | `apps/web/src/components/pending/ConfirmCheckedAlert.tsx` |

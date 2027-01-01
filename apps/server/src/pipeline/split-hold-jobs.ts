@@ -3,14 +3,14 @@ import type { NewPriceSplit } from '../domain/repo-types'
 import { findSplitRun, type SplitRunRef } from '../domain/run-split-answer'
 import type { RecordedContext } from '../market/splits'
 import type { DayDeps } from './day'
-import { planMrToday } from './mr-send-today'
+import { sendMrToday } from './mr-send-today'
 import { holdStep } from './split-hold-step'
-import { sendVrLadderAgain } from './vr-send-today'
+import { sendVrToday } from './vr-send-today'
 
 /**
  * The recorder's step after a split is recorded, whatever `ctx.announce` says (a quietly recorded split holds runs too): every active or paused
  * MR and VR run on the ticker is asked its question, or answered by itself when it holds no shares (`holdStep`). A run whose step fails is
- * logged and the others go on; never throws. A mean reversion run answered by itself has the day planned again (`planMrToday`, the
+ * logged and the others go on; never throws. A mean reversion run answered by itself has the day planned again (`sendMrToday`, the
  * same rules as after an owner's answer; a Value Rebalancing run needs nothing).
  */
 export function makeSplitHoldStart(deps: DayDeps): (split: NewPriceSplit, ctx: RecordedContext) => Promise<void> {
@@ -29,7 +29,7 @@ export function makeSplitHoldStart(deps: DayDeps): (split: NewPriceSplit, ctx: R
         if (r.status === 'closed' || normTicker(r.ticker) !== ticker) continue
         try {
           const step = await holdStep(deps, { id: r.id, strategy, ticker, status: r.status, createdAt: r.createdAt }, today)
-          if (step.auto !== undefined && strategy === 'mr') await planMrToday(deps, r.id)
+          if (step.auto !== undefined && strategy === 'mr') await sendMrToday(deps, r.id)
         } catch (e) {
           console.error('[splits] split hold start failed:', { runId: r.id, ticker }, String(e))
         }
@@ -43,7 +43,7 @@ export function makeAfterSplitAnswer(deps: DayDeps): (runId: number) => Promise<
   return async (runId) => {
     const run: SplitRunRef | null = await findSplitRun(deps.repos, runId)
     if (run === null) return
-    if (run.strategy === 'mr') await planMrToday(deps, runId)
-    else await sendVrLadderAgain(deps, runId)
+    if (run.strategy === 'mr') await sendMrToday(deps, runId)
+    else await sendVrToday(deps, runId)
   }
 }
