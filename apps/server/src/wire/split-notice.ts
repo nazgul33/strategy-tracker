@@ -1,5 +1,5 @@
 import { addDays, nextTradingDay, type ISODate } from '@st/calendar'
-import { langOf, type Lang, type LangSource } from '@st/telegram/i18n'
+import { langOf, type LangSource } from '@st/telegram/i18n'
 import { renderSplitRecorded, renderSplitRecordedRunsUnknown, type SplitRecordedView } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
 import type { IbCorrectionRepo, IbCycleRepo } from '../domain/ib/repo-types'
@@ -14,9 +14,9 @@ import { cycleAssumes } from '../domain/ib/split-cycles-rule'
 import { tradingDayOf } from '../domain/run-split-hold'
 import { SPLIT_HOLD_FROM } from '../domain/run-split-types'
 import { createdOnNy } from '../domain/ny-time'
-import { mrVrSplitGroups, type MrVrSplitGroups, type SplitNoticeHoldRepos } from './split-notice-holds'
+import { splitRunGroups, type HoldRun, type SplitNoticeHoldRepos } from './split-notice-holds'
 
-interface RunLine { id: number; name: string; ticker: string; status: string; createdAt?: string }
+interface RunLine { id: number; name: string; ticker: string; status: string; pauseCause?: HoldRun['pauseCause']; createdAt?: string }
 interface RunLister { list(): Promise<RunLine[]> }
 interface Run { id: number; name: string }
 
@@ -28,8 +28,13 @@ export interface SplitNoticeDeps {
     priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>; notificationRepo: BroadcastDeps<null>['notificationRepo']
     /** Both given: the notice says when the split calendar, read in the last two days, lists no entry near the split's day. */
     splitCalendarRepo?: Pick<SplitCalendarRepo, 'listForTicker'>; settingsRepo?: { getAll(): Promise<Record<string, string>> }
-    /** With the calendar repository and the settings too: the notice names the MR and VR runs held for the split and those that answered it. */
-    runSplitRepo?: SplitNoticeHoldRepos['runSplitRepo']
+    /**
+     * With these, the calendar repository and the settings all given: the notice says which runs wait for an answer or for Resume, and
+     * which MR and VR runs answered the split.
+     */
+    runSplitRepo?: SplitNoticeHoldRepos['runSplitRepo']; splitEventRepo?: SplitNoticeHoldRepos['splitEventRepo']
+    priceSplitPendingRepo?: SplitNoticeHoldRepos['priceSplitPendingRepo']; priceHistoryRepo?: SplitNoticeHoldRepos['priceHistoryRepo']
+    ibRefPriceRepo?: SplitNoticeHoldRepos['ibRefPriceRepo']
   }
   /** The clock the calendar's last read is aged by; the real time by default. */
   now?: () => Date
@@ -52,8 +57,8 @@ function tradingDaysApart(a: ISODate, b: ISODate, limit: number): number {
 }
 
 // The split recorder's `onRecorded`: one system notice per recorded split, naming the active and paused runs on the
-// ticker. An Infinite Buying run assumes the split unless it already has an answer for that day; a mean-reversion or VR run
-// is held until the owner answers (`held`), or has answered (`answered`, `answerDiffers`). Never rejects.
+// ticker by what the owner can do (`splitRunGroups`). An Infinite Buying run that no split stops assumes this one unless it
+// already has an answer for that day. Never rejects.
 export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, ctx: RecordedContext) => Promise<void> {
   const { repos } = deps
 
@@ -129,18 +134,21 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     return runs.filter((_, i) => !dropped[i])
   }
 
-  /** The MR and VR runs by their hold and their answer; with no hold reads given, none is named. */
-  async function otherGroups(runs: RunLine[], split: NewPriceSplit, lang: Lang): Promise<MrVrSplitGroups> {
-    const { splitCalendarRepo, settingsRepo, runSplitRepo } = repos
-    if (!splitCalendarRepo || !settingsRepo || !runSplitRepo) return { held: [], answered: [], answerDiffers: [] }
-    const holdRepos = { priceSplitRepo: repos.priceSplitRepo, splitCalendarRepo, settingsRepo, runSplitRepo }
-    return mrVrSplitGroups(holdRepos, runs, split, { today: todayEt(deps.now?.() ?? new Date()), lang })
+  /** What `splitRunGroups` reads; null when one of them is not given. */
+  function openSplitReads(): SplitNoticeHoldRepos | null {
+    const { splitCalendarRepo, settingsRepo, runSplitRepo, splitEventRepo, priceSplitPendingRepo, priceHistoryRepo, ibRefPriceRepo } = repos
+    if (!splitCalendarRepo || !settingsRepo || !runSplitRepo || !splitEventRepo || !priceSplitPendingRepo || !priceHistoryRepo || !ibRefPriceRepo) return null
+    const { priceSplitRepo, ibCorrectionRepo, ibCycleRepo } = repos
+    return {
+      splitCalendarRepo, settingsRepo, runSplitRepo, splitEventRepo, priceSplitPendingRepo, priceHistoryRepo, ibRefPriceRepo, priceSplitRepo,
+      ibCorrectionRepo, ibCycleRepo,
+    }
   }
 
   /** True when an MR or VR run on the ticker began before the split's day and yet none is held because the split predates `splitHoldFrom` (or none is stored). False with no hold reads given: nothing was read, so the notice makes no claim. */
   async function predatesHold(runs: RunLine[], split: NewPriceSplit): Promise<boolean> {
-    const { splitCalendarRepo, settingsRepo, runSplitRepo } = repos
-    if (!splitCalendarRepo || !settingsRepo || !runSplitRepo) return false
+    const { settingsRepo } = repos
+    if (!settingsRepo || openSplitReads() === null) return false
     const day = tradingDayOf(split.effectiveOn)
     if (!runs.some((r) => (createdOnNy(r.createdAt) ?? '') < day)) return false
     try {
@@ -161,20 +169,21 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     const onTicker = (runs: RunLine[]): RunLine[] =>
       runs.filter((r) => (r.status === 'active' || r.status === 'paused') && normTicker(r.ticker) === ticker).sort((a, b) => a.id - b.id)
     const named = (runs: RunLine[]): Run[] => runs.map((r) => ({ id: r.id, name: r.name }))
+    const of = (strategy: HoldRun['strategy'], runs: RunLine[]): HoldRun[] => onTicker(runs).map((r) => ({ ...r, strategy }))
 
     let view: SplitRecordedView | null = null
     try {
       const [mr, vr, ib] = await Promise.all([repos.runRepo.list(), repos.vrRunRepo.list(), repos.ibRunRepo.list()])
       // A record that replaced the owner's split has taken its place: there is no second one to point at.
       const near = replacedOwner ? null : await nearOwnerSplit(split)
-      const ibOnTicker = onTicker(ib)
-      const otherOnTicker = [...onTicker(mr), ...onTicker(vr)]
-      const ibRuns = await ibStillAssuming(named(ibOnTicker), split)
-      const others = await otherGroups(otherOnTicker, split, lang)
-      const affected = ibRuns.length + others.held.length + others.answered.length + others.answerDiffers.length
-      const noneAffected = affected === 0 && ibOnTicker.length + otherOnTicker.length > 0
+      const otherOnTicker = [...of('mr', mr), ...of('vr', vr)]
+      const runs = [...otherOnTicker, ...of('ib', ib)]
+      const { ib: ibRest, ...groups } = await splitRunGroups(openSplitReads(), runs, split, { today: todayEt(deps.now?.() ?? new Date()), lang })
+      const ibRuns = await ibStillAssuming(named(ibRest), split)
+      const affected = ibRuns.length + groups.held.length + groups.paused.length + groups.answered.length + groups.answerDiffers.length
+      const noneAffected = affected === 0 && runs.length > 0
       view = {
-        ...head, ...(await ibGroups(ibRuns, split)), ...others, nearOwnerSplit: near, notOnCalendar: await notOnCalendar(split),
+        ...head, ...(await ibGroups(ibRuns, split)), ...groups, nearOwnerSplit: near, notOnCalendar: await notOnCalendar(split),
         older: ctx.older, noneAffected, noneNew: noneAffected && (await predatesHold(otherOnTicker, split)),
       }
     } catch (e) {

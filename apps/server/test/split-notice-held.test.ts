@@ -4,12 +4,12 @@ import { ctxOf } from './recorded-ctx'
 
 // SPLIT is the provider's 2-for-1 of 2026-12-08; the clock reads 2026-12-08 at 10:00 New York.
 const mr = (id: number, name: string, extra: Partial<Run> = {}): Run => ({ id, name, ticker: 'TQQQ', status: 'active', createdAt: '2026-11-01 10:00:00', ...extra })
-const HELD = (list: string) => `MR and VR runs on it are held until you answer: ${list}. Answer on Telegram or on the run's page.`
+const HELD = (list: string) => `Paused until you answer: ${list}. Answer in the split message or on the run's page.`
 const answer = (o: Partial<{ effectiveOn: string; numerator: number; denominator: number; kind: 'confirmed' | 'edited' | 'none' | 'auto' }> = {}) =>
   ({ effectiveOn: '2026-12-08', numerator: 2, denominator: 1, kind: 'confirmed' as const, ...o })
 
-describe('makeSplitNotice: MR and VR runs held for the split', () => {
-  test('a held MR run and a held VR run are listed under split-recorded-held, and the old line is gone', async () => {
+describe('makeSplitNotice: MR and VR runs the split stops', () => {
+  test('an MR run and a VR run that have not answered are listed as waiting for his answer, and the old line is gone', async () => {
     const s = setup({ hold: {}, mr: [mr(7, 'soxl-mr')], vr: [mr(100001, 'soxl-vr')] })
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', [HEAD, HELD('#7 soxl-mr, #100001 soxl-vr')].join('\n')]])
@@ -46,10 +46,10 @@ describe('makeSplitNotice: MR and VR runs that answered', () => {
       lines: ['#1 Mr answered 2-for-1 (2026-12-07), the provider recorded 2-for-1 (2026-12-08): check the answer.'],
     },
     {
-      why: 'a "no split" answer to a split the provider records is named', runs: [mr(1, 'Mr')], answers: { 1: [answer({ kind: 'none' })] },
-      lines: ['#1 Mr answered no split, the provider recorded 2-for-1: check the answer.'],
+      why: 'a "no split" from before the record is asked again, and is not named as an answer', runs: [mr(1, 'Mr')], answers: { 1: [answer({ kind: 'none' })] },
+      lines: [HELD('#1 Mr')],
     },
-    { why: 'an answer too far from the split does not cover it: the run is held', runs: [mr(1, 'Mr')], answers: { 1: [answer({ effectiveOn: '2026-11-20' })] }, lines: [HELD('#1 Mr')] },
+    { why: 'an answer too far from the split does not cover it: the run waits for one', runs: [mr(1, 'Mr')], answers: { 1: [answer({ effectiveOn: '2026-11-20' })] }, lines: [HELD('#1 Mr')] },
   ])('$why', async ({ answers, runs, vr, lines }) => {
     const s = setup({ hold: { answers }, mr: runs, vr })
     await s.notice(SPLIT, ctxOf(false))
@@ -57,11 +57,35 @@ describe('makeSplitNotice: MR and VR runs that answered', () => {
   })
 })
 
+describe('makeSplitNotice: the paused runs of all three strategies', () => {
+  const RESUME = (list: string) => `Paused until you press Resume: ${list}. Check your orders at the broker, then press Resume in the split message or on the run's page.`
+  const paused = (id: number, name: string): Run => mr(id, name, { status: 'paused', pauseCause: 'split' })
+
+  test('the notice of a recorded split counts the paused runs of all three strategies and names no answer that is not open', async () => {
+    const s = setup({
+      hold: { pauseFrom: '2026-11-20', answers: { 2: [answer({ kind: 'auto' })] } },
+      mr: [paused(1, 'Mr'), paused(2, 'Mr without shares')], vr: [paused(100001, 'Vr')], ib: [paused(200001, 'Ib'), mr(200002, 'Ib active')],
+    })
+    await s.notice(SPLIT, ctxOf(false))
+    expect(s.sent[0]![1].split('\n')).toEqual([HEAD, HELD('#1 Mr, #100001 Vr'), RESUME('#2 Mr without shares, #200001 Ib, #200002 Ib active')])
+  })
+
+  test('an IB run whose "no split" from before the record stands open is asked, and one a split paused with nothing left open waits for Resume', async () => {
+    const s = setup({
+      hold: { pauseFrom: '2026-11-20', from: '2026-12-09' },
+      ib: [paused(200001, 'Denied')], corrections: { 200001: [{ id: 1, kind: 'none', effectiveOn: '2026-12-08' }] },
+      mr: [paused(1, 'Old split'), mr(2, 'Paused by him', { status: 'paused' })],
+    })
+    await s.notice(SPLIT, ctxOf(false))
+    expect(s.sent[0]![1].split('\n')).toEqual([HEAD, HELD('#200001 Denied'), RESUME('#1 Old split')])
+  })
+})
+
 describe('makeSplitNotice: a hold that cannot be read', () => {
   test('is logged, the run is left out and the other runs are still named', async () => {
     const s = setup({ hold: { failAnswers: 1 }, mr: [mr(1, 'Unread'), mr(2, 'Held')] })
     const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
-    expect(errors).toEqual([['[splits] split notice: the split hold of a run could not be read:', 1, 'TQQQ', '2026-12-08', 'Error: db-down']])
+    expect(errors).toEqual([['[splits] split notice: the open split of a run could not be read:', 1, 'TQQQ', '2026-12-08', 'Error: db-down']])
     expect(s.sent[0]![1]).toBe([HEAD, HELD('#2 Held')].join('\n'))
   })
 

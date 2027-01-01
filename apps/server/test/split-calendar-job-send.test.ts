@@ -128,7 +128,7 @@ describe('a calendar read that turns an entry gone', () => {
       let calls = 0
       t.f.repos.ibRunRepo.list = async () => {
         calls += 1
-        if (calls === 2) throw new Error('db down') // the first read is the one before the answer
+        if (calls === 3) throw new Error('db down') // before it: the read before the answer, then the split pause's
         return list()
       }
       expect(await t.run()).toEqual({ rows: 1, announced: 1 })
