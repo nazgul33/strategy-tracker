@@ -19,16 +19,24 @@ function recordInsideFetch(m: MrSplit) {
 
 describe('a plan never crosses a split the run was not paused for', () => {
   test.each([
-    ['a recorded split', (m: MrSplit) => { m.w.recorded() }],
-    ['a jump', (m: MrSplit) => { m.w.price(TODAY, NEW) }],
-  ])('N4: the pause write fails, for %s: the 07:30 job and sendMrToday plan nothing', async (_name, split) => {
+    ['a recorded split', (m: MrSplit) => { m.w.recorded() }, 'warn-run-split', '2 for 1'],
+    ['a jump', (m: MrSplit) => { m.w.price(TODAY, NEW) }, 'warn-run-split-no-ratio', 'a stock split'],
+  ] as const)('N4: the pause write fails, for %s: the 07:30 job and sendMrToday plan nothing', async (_name, split, key, named) => {
     const m = await mrSplit({ rows: 'none' })
     split(m)
     m.w.repos.splitEventRepo.open = async () => { throw new Error('db down') }
     await runMorningPipeline(m.deps)
     expect(m.run().status).toBe('active')
     expect(m.orders()).toEqual([])
-    expect(m.sent).toContain(t('warn-run-error', 'en', { id: m.id, ticker: 'TQQQ' }))
+    const values = { id: m.id, ticker: 'TQQQ', day: TODAY, num: 2, den: 1 }
+    expect(m.sent).toContain(t(key, 'en', values))
+    expect(t(key, 'en', values)).toContain(named)
+    expect(t(key, 'en', values)).toContain(TODAY)
+    m.sent.length = 0
+    m.deps.digestLang = 'ko'
+    await runMorningPipeline(m.deps)
+    expect(m.sent).toContain(t(key, 'ko', values))
+    expect(m.orders()).toEqual([])
     expect(await m.send()).toEqual(INACTIVE)
     expect(m.orders()).toEqual([])
   })

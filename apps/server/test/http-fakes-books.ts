@@ -32,6 +32,7 @@ export function makeBookFakes(records: Pick<ReturnType<typeof makeVisionRecordsF
     async listForRunFrom(runId: number, fromDate: string) {
       return orders.filter((o) => o.runId === runId && o.tradeDate >= fromDate).sort((a, b) => a.id - b.id)
     },
+    async reopen(ids: number[]) { for (const o of orders) if (ids.includes(o.id)) { o.status = 'open'; o.cancelReason = null } },
     async listUnreportedStale(runId: number) { return orders.filter((o) => o.runId === runId && o.status === 'stale' && o.reportedAt === null).sort((a, b) => a.id - b.id) },
     async markReported(ids: number[]) { for (const o of orders) if (ids.includes(o.id)) o.reportedAt = FAKE_CREATED_AT },
   } satisfies HttpRepoSurface['orderRepo']

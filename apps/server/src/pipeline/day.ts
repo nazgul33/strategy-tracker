@@ -3,7 +3,7 @@ import type { MrParams } from '@st/strategies'
 import { rollStaleMr, type BookingDeps } from '../domain/mr/booking'
 import type { DayRepoSurface, RunRow } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
-import { openSplitFor } from '../domain/split-open'
+import { openSplitFor, type OpenSplit } from '../domain/split-open'
 import { pauseDepsOf } from '../domain/split-pause-types'
 import { stopForFills } from '../domain/today-fills'
 import { renderClosed, renderReminder } from '@st/telegram/digest'
@@ -15,6 +15,7 @@ import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
 import { anyLiveRun, catchUpCloses } from './close-catchup'
 import { computeAndSave, sendDigest } from './mr-day-plan'
+import { sendMrTodayOrSplit, voidedForSplit, type MrTodayAnswer } from './mr-send-today'
 import { notifyDay } from './notify'
 import type { CaptureInflight } from '../wire/capture-inflight'
 import { openSplitEvents } from '../wire/split-events'
@@ -98,7 +99,8 @@ export async function runMorningPipeline(
   } finally {
     // The end of every run, whatever it answered or threw (a weekend, a closed day, a conflict): a question whose send failed is asked again.
     await askUnaskedQuestions(deps)
-    await steps.sendPauseLines(deps)
+    // A failure of the paused runs' lines is logged: it never replaces what the morning answered or threw.
+    await steps.sendPauseLines(deps).catch((e) => console.error('morning pause lines failed:', String(e)))
   }
 }
 
@@ -178,13 +180,35 @@ async function processRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<R
     return await planRun(deps, run, today)
   } catch (e) {
     console.error('morning run failed:', { runId: run.id, ticker: run.ticker }, String(e))
-    return runFailed(deps, run)
+    await notifyDay(deps, run.id, t('warn-run-error', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'run-error')
+    return 'failed'
   }
 }
 
-async function runFailed(deps: DayDeps, run: RunRow): Promise<RunOutcome> {
-  await notifyDay(deps, run.id, t('warn-run-error', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'run-error')
+async function splitStopped(deps: DayDeps, run: RunRow, split: OpenSplit): Promise<RunOutcome> {
+  console.error('morning run stopped, a split is open and the run is not paused:', { runId: run.id, ticker: run.ticker })
+  const lang = langOf(deps.digestLang)
+  const { effectiveOn: day, numerator: num, denominator: den } = split
+  const named = { id: run.id, ticker: run.ticker, day }
+  const text = num === null || den === null ? t('warn-run-split-no-ratio', lang, named) : t('warn-run-split', lang, { ...named, num, den })
+  await notifyDay(deps, run.id, text, 'run-error')
   return 'failed'
+}
+
+async function sayNoOrders(deps: DayDeps, run: RunRow, answer: Exclude<MrTodayAnswer, { kind: 'split-open' }>): Promise<void> {
+  const lang = langOf(deps.digestLang)
+  const text = `${t('status-run-line', lang, { id: run.id, ticker: run.ticker })}\n${renderTodayAnswer(answer, lang)}`
+  await notifyDay(deps, run.id, text, 'no-orders')
+}
+
+// Rows of today that a split voided are no plan: what is owed for them is `sendMrToday`'s to decide, and he hears why when nothing goes out.
+async function sendOverVoided(deps: DayDeps, run: RunRow): Promise<RunOutcome> {
+  const answer = await sendMrTodayOrSplit(deps, run.id)
+  if (answer.kind === 'split-open') return splitStopped(deps, run, answer.split)
+  if (answer.kind === 'sent') return 'completed'
+  if (answer.kind === 'none' && answer.why === 'inactive') return 'skipped'
+  await sayNoOrders(deps, run, answer)
+  return answer.kind === 'none' && answer.why === 'no-close' ? 'failed' : 'completed'
 }
 
 // A run with orders dated today is already planned: skip it and say so. It has its
@@ -196,10 +220,11 @@ async function skipPlanned(deps: DayDeps, run: RunRow): Promise<RunOutcome> {
 }
 
 async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunOutcome> {
-  const hasOrdersToday = async () => (await deps.repos.orderRepo.listForRun(run.id, today)).length > 0
+  const todays = () => deps.repos.orderRepo.listForRun(run.id, today)
 
   // The ages are derived from the buy dates and today (ageState), so planning a run again cannot age it twice.
-  if (await hasOrdersToday()) return skipPlanned(deps, run)
+  const listed = await todays()
+  if (listed.length > 0) return listed.every(voidedForSplit) ? sendOverVoided(deps, run) : skipPlanned(deps, run)
 
   const checked = await fetchCheckedClose(deps, run, today)
   if (!checked) return 'failed'
@@ -218,9 +243,10 @@ async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunO
     current = fresh
     const ref = { ...fresh, strategy: 'mr' as const }
     if ((await stopForFills(deps.repos, ref, today)).stop === 'deleted-fills') return 'deleted-fills' as const
-    if (await hasOrdersToday()) return null
+    const rows = await todays()
+    if (rows.length > 0) return rows.every(voidedForSplit) ? 'voided' as const : null
     const read = await openSplitFor(deps.repos, ref, today)
-    if (read.open !== null) return 'split-open' as const
+    if (read.open !== null) return { split: read.open }
     return computeAndSave(deps, current, today, closeThrough(checked, read, today).close)
   })
   if (planned === 'not-active') {
@@ -228,16 +254,12 @@ async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunO
     return 'skipped'
   }
   if (planned === null) return skipPlanned(deps, run)
-  if (planned === 'split-open') {
-    console.error('morning run stopped, a split is open and the run is not paused:', { runId: run.id, ticker: run.ticker })
-    return runFailed(deps, run)
-  }
+  if (planned === 'voided') return sendOverVoided(deps, run)
   if (planned === 'deleted-fills') {
-    const lang = langOf(deps.digestLang)
-    const text = `${t('status-run-line', lang, { id: run.id, ticker: run.ticker })}\n${renderTodayAnswer({ kind: 'none', why: planned }, lang)}`
-    await notifyDay(deps, run.id, text, planned)
+    await sayNoOrders(deps, run, { kind: 'none', why: planned })
     return 'completed'
   }
+  if ('split' in planned) return splitStopped(deps, run, planned.split)
 
   await sendDigest(deps, current, today, planned, checked.closeDate)
   return 'completed'

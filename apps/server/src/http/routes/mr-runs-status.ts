@@ -12,17 +12,29 @@ import { parseId } from '../params'
 
 const isRunStatus = (x: unknown): x is RunStatus => (RUN_STATUSES_SERVER as readonly unknown[]).includes(x)
 
-/** Resumes each paused run of the ids; one whose split has no answer stays paused and is named. Takes run locks: call it under none. */
-async function resumeMany(deps: HttpDeps, ids: number[]): Promise<{ updated: number; refused: { id: number; name: string; split: OpenSplitDto }[] }> {
+interface BulkResumed {
+  updated: number; refused: { id: number; name: string; split: OpenSplitDto }[]
+  /** The runs whose resume threw; left out when there is none. */
+  failed?: { id: number; name: string }[]
+}
+
+/** Resumes each paused run of the ids; one whose split has no answer stays paused and is named, as is one that fails. Takes run locks: call it under none. */
+async function resumeMany(deps: HttpDeps, ids: number[]): Promise<BulkResumed> {
   const runs = (await deps.repos.runRepo.getMany(ids)).filter((run) => run.status === 'paused').sort((a, b) => a.id - b.id)
   let updated = 0
-  const refused: { id: number; name: string; split: OpenSplitDto }[] = []
+  const refused: BulkResumed['refused'] = []
+  const failed: NonNullable<BulkResumed['failed']> = []
   for (const { id, name } of runs) {
-    const done = await resumeRun(httpPauseDeps(deps), id)
-    if (done.kind === 'resumed') updated += 1
-    else if (done.kind === 'refused' && done.code === 'split-unanswered') refused.push({ id, name, split: done.split })
+    try {
+      const done = await resumeRun(httpPauseDeps(deps), id)
+      if (done.kind === 'resumed') updated += 1
+      else if (done.kind === 'refused' && done.code === 'split-unanswered') refused.push({ id, name, split: done.split })
+    } catch (e) {
+      console.error('bulk resume failed:', { runId: id }, String(e))
+      failed.push({ id, name })
+    }
   }
-  return { updated, refused }
+  return { updated, refused, ...(failed.length > 0 ? { failed } : {}) }
 }
 
 export function mrRunsStatusRouter(deps: HttpDeps): Hono {

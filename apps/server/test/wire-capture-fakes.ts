@@ -71,6 +71,7 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
     listForRunFrom: async (_runId: number, _fromDate: string) => [] as OrderRecord[],
     markStale: async (_date: string) => 0,
     setStatus: async (_id: number, _status: OrderStatus, _cancelReason?: string | null) => {},
+    reopen: async (_ids: number[]) => {},
     listUnreportedStale: async (_runId: number) => [] as OrderRecord[],
     markReported: async (_ids: number[]) => {},
   };

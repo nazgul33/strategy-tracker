@@ -124,6 +124,24 @@ describe('resuming a mean reversion run', () => {
     expect((await listed(m, m.runId)).status).toBe('paused')
   })
 
+  test('bulk active goes on past a resume that throws, and names that run', async () => {
+    const m = await mrWorld()
+    const broken = await otherRun(m, 'broken')
+    const plain = await otherRun(m, 'plain')
+    for (const id of [broken, plain]) await m.call('PATCH', `/mr/runs/${id}`, { status: 'paused' })
+    const { splitEventRepo } = m.f.repos
+    const list = splitEventRepo.listForRun
+    splitEventRepo.listForRun = async (id) => {
+      if (id === broken) throw new Error('db down')
+      return list(id)
+    }
+    const res = await m.call('POST', '/mr/runs/bulk-status', { ids: [broken, plain], status: 'active' })
+    splitEventRepo.listForRun = list
+    expect(res).toEqual({ status: 200, body: { updated: 1, refused: [], failed: [{ id: broken, name: 'broken' }] } })
+    expect((await listed(m, plain)).status).toBe('active')
+    expect((await listed(m, broken)).status).toBe('paused')
+  })
+
   test('single and bulk pause and close answer as before', async () => {
     const m = await mrWorld()
     const other = await otherRun(m, 'other')
