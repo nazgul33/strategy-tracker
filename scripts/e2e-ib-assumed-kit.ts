@@ -24,11 +24,11 @@ export const AQ_VOLATILITY_PPM = 150_000
 /** 0.1 % of every fill, so each assumed fill carries a fee to check. */
 export const AQ_COST_PPM = 1_000
 
-const days: ISODate[] = ['2027-01-04']
+const days: ISODate[] = ['2026-12-31']
 while (days.length < 21) days.push(nextTradingDay(days.at(-1)!))
 /** The day between day 2 and day 3: day 2 is corrected on it after its orders went out, so they stand on books that no longer are. */
 export const A2B = days[2]!
-/** The n-th trading day of the story (Monday 2027-01-04 is day 1; from day 3 on one later, for `A2B`; the holiday of 2027-01-18 is skipped by the calendar). */
+/** The n-th trading day of the story: 2026-12-31 is day 1, 2027-01-04 day 2, and from day 3 (2027-01-06) on one place later, for `A2B`, so that the stories after this one keep their dates. */
 export const A = (n: number): ISODate => days[n <= 2 ? n - 1 : n]!
 
 export const usd = parseUsd

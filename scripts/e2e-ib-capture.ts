@@ -17,12 +17,13 @@ import { prevTradingDay } from '../packages/calendar/src/index'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
-import { AQ_COST_PPM, AQ_POOL_CENTS, AQ_SPLITS, evening, logOf, morning, usd } from './e2e-ib-assumed-kit'
+import { AQ_COST_PPM, AQ_POOL_CENTS, AQ_SPLITS, evening, logOf, morning, partsOf, usd } from './e2e-ib-assumed-kit'
 import {
-  CP, CP_NAME, NO_LABELS, P, books, call, fill, feeOf, fillsOf, followsRows, imageStatus, makeCaptureKit, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, sentRowOf, upload, at,
+  CP, CP_NAME, NO_LABELS, P, books, call, fill, feeOf, fillsOf, followsRows, imageStatus, makeCaptureKit, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, at,
   type Ledger,
 } from './e2e-ib-capture-kit'
 import { checkCaptureDays } from './e2e-ib-capture-more'
+import { booksChanged, partsText } from './e2e-ib-day-kit'
 import type { IbKit } from './e2e-ib-kit'
 
 export async function checkIbCapture(c: E2eCtx, dayDeps: DayDeps, httpDeps: HttpDeps, sent: readonly { text: string }[]): Promise<void> {
@@ -61,7 +62,7 @@ async function firstTwoDays(k: IbKit): Promise<Ledger> {
   k.clock(P(2), '10:00')
   const settled = await call(k, 'POST', '/assumed', { through: P(1) })
   const body = await jsonOf(settled)
-  c.ok(settled.status === 200 && JSON.stringify(body.days) === JSON.stringify([{ date: P(1), fills: 1 }]) && body.resent === false, `"Filled as assumed" for day 1 -> 200, nothing to send again: ${JSON.stringify(body)}`)
+  c.ok(settled.status === 200 && JSON.stringify(body.days) === JSON.stringify([{ date: P(1), fills: 1 }]) && body.orders === null, `"Filled as assumed" for day 1 -> 200, nothing to send again: ${JSON.stringify(body)}`)
   const [assumedFill] = await fillsOf(k)
   c.ok(assumedFill.source === 'assumed' && assumedFill.orderKind === 'main' && String(assumedFill.orderPrice) === first!.price, 'the first buy is booked with source assumed, kind main and the order\'s price')
   await books(k, 'after the press', ledger)
@@ -99,7 +100,7 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
     { side: 'buy', ticker: CP, shares: 3, price: '40.00', date: P(2), orderPrice: '31.07' },
     { side: 'buy', ticker: CP, shares: 1, price: '40.00', date: noOrdersDay },
   ]
-  c.ok(!sent2.some((o) => at(o.price) === '31.07') && (await sentRowOf(k, noOrdersDay)) === null, 'no order of day 2 has price 31.07, and no orders were sent on the day before the run')
+  c.ok(!sent2.some((o) => at(o.price) === '31.07') && (await partsOf(k, noOrdersDay)).length === 0, 'no order of day 2 has price 31.07, and no orders were sent on the day before the run')
   const events = await upload(k, read, 'ibcp-day-2')
   c.ok(JSON.stringify(events) === outcomeOf(k, { waiting: 5, dropped: 0, possibleDuplicates: 0, labels: { ...NO_LABELS, 'as-expected': 2, differs: 1, 'not-expected': 1, 'no-orders': 1 } }),
     `upload -> ib-outcome: 5 waiting, labelled 2 as expected, 1 differs, 1 not expected, 1 no orders: ${JSON.stringify(events)}`)
@@ -128,7 +129,7 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   const all = await pressExpected(k)
   const allBody = await jsonOf(all)
   c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({
-    days: [{ day: P(2), groups: [P(2)], booked: 2, deleted: 0, cleared: 0, applied: 0, settled: 0, status: 'done', refused: [] }], ask: null, resent: false, delivered: false,
+    days: [{ day: P(2), groups: [P(2)], booked: 2, deleted: 0, cleared: 0, applied: 0, settled: 0, status: 'done', refused: [] }], ask: null, orders: null,
   }), `POST /pending/confirm-checked -> day ${P(2)} done with booked 2, nothing to send again: ${JSON.stringify(allBody)}`)
   const booked = await fillsOf(k)
   const fillFor = (kind: string) => booked.find((f) => f.filledOn === P(2) && f.orderKind === kind)
@@ -139,22 +140,23 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   const settled = await k.detail()
   c.ok((await marksOf(k)).join() === `${P(1)} assumed` && settled.pendingCount === 0 && JSON.stringify(settled.books) === JSON.stringify(before.books)
     && settled.plan.assumedDays.length === 0, 'day 2 is settled by the fills and no mark was written; the books are what they were on the assumption')
-  c.ok(k.httpSent.length === sentBefore && (await logOf(k, P(3), 'resend')).length === 0 && settled.sent === 'same', 'the orders did not change, so none were sent again')
+  c.ok(k.httpSent.length === sentBefore && (await logOf(k, P(3), 'resend')).length === 0 && settled.sent === 'same', 'the orders did not change: nothing was sent and nothing is to tell')
   const left = await pendingOf(k)
   c.ok(left.map((r) => r.label).sort().join() === 'differs,no-orders,not-expected', 'the three other rows (the ladder fill, the fill no order matches and the row dated before the run began) still wait')
   await books(k, 'after Confirm checked', ledger)
 
-  // 4. The row that differs, booked by a press of that row alone: the ladder buy is booked (a share more: the plan of the day changes and is sent again).
+  // 4. The row that differs, booked by a press of that row alone: the ladder buy is booked (a share more: the books no longer give day 3's orders).
+  const [parts3, textsBefore] = [await partsText(k, P(3)), k.texts().length]
   const one = await pressRow(k, rLadder.id)
-  const { days: oneDays, resent } = await jsonOf(one)
+  const { days: oneDays, orders } = await jsonOf(one)
   const newest = (await fillsOf(k))[0]
   ledger.push(fill('buy', 1, '33.30', P(2)))
-  c.ok(one.status === 200 && oneDays[0].status === 'done' && oneDays[0].booked === 1 && resent === true && newest.source === 'capture' && newest.orderKind === 'ladder' && String(newest.orderPrice) === ladder.price
-    && String(newest.price) === usd('33.30').toString() && newest.shares === 1 && newest.fee === feeOf('33.30', 1), `press the ladder row alone -> done: a capture fill of kind ladder, ${resent ? 'the changed orders were sent' : 'nothing sent'}`)
+  c.ok(one.status === 200 && oneDays[0].status === 'done' && oneDays[0].booked === 1 && orders === 'differ' && newest.source === 'capture' && newest.orderKind === 'ladder' && String(newest.orderPrice) === ladder.price
+    && String(newest.price) === usd('33.30').toString() && newest.shares === 1 && newest.fee === feeOf('33.30', 1), `press the ladder row alone -> done: a capture fill of kind ladder, orders ${orders}`)
   const changed = await books(k, 'after the ladder fill', ledger)
-  const resend = await logOf(k, P(3), 'resend')
-  c.ok(resend.length === 1 && JSON.stringify(resend[0].orders) === JSON.stringify(changed.plan.orders) && k.httpSent.length === sentBefore + 1 && changed.sent === 'same' && (await marksOf(k)).join() === `${P(1)} assumed`,
-    'the new orders are one resend row and one message; still no mark')
+  c.ok(JSON.stringify(k.httpSent.slice(sentBefore)) === JSON.stringify([booksChanged(k, P(3))]) && k.texts().length === textsBefore && (await logOf(k, P(3), 'resend')).length === 0
+    && (await partsText(k, P(3))) === parts3 && changed.sent === 'differs' && (await marksOf(k)).join() === `${P(1)} assumed`,
+  'one plain notice and no orders: the parts of day 3 are as sent, the run page says they differ; still no mark')
   c.ok((await call(k, 'POST', `/pending/${rOther.id}/reject`)).status === 204 && await imageStatus(k, capture) === 200, 'reject the row that is not expected -> 204; the screenshot stays while the last row waits')
   c.ok((await call(k, 'POST', `/pending/${rNone.id}/reject`)).status === 204 && await imageStatus(k, capture) === 404, 'reject the row of the day with no orders -> 204; the last decision deletes the screenshot')
   const decided = [(await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length, (await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).length]

@@ -2,11 +2,12 @@
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
 import { evening, filledKinds, logOf, morning, rowOf, usd } from './e2e-ib-assumed-kit'
+import { booksChanged, checkOrders, partsText } from './e2e-ib-day-kit'
 import {
-  CP, CP_NAME, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, viewOf, type Ledger,
+  CP, CP_NAME, NO_LABELS, P, at, books, call, cycleP, feeOf, fill, fillsOf, followsRows, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, viewOf, type Ledger,
 } from './e2e-ib-capture-kit'
 import { checkCaptureTotals } from './e2e-ib-capture-total'
-import type { IbKit } from './e2e-ib-kit'
+import { booksOn, linesOn, type IbKit } from './e2e-ib-kit'
 
 export async function checkCaptureDays(k: IbKit, ledger: Ledger): Promise<void> {
   await alreadyBooked(k, ledger)
@@ -33,11 +34,13 @@ const bookedShares = (fills: any[]): number => fills.reduce((n, f) => n + (f.sid
 // ---- 5b. rows wait while their day is booked with "Filled as assumed" --------------------------------------------------------------------------
 async function alreadyBooked(k: IbKit, ledger: Ledger): Promise<void> {
   const { c } = k
-  await morning(k, P(4))
+  const day4 = await morning(k, P(4))
   k.clock(P(4), '10:00')
   // Day 3 closed at 38.00 / 38.40: the main row and the average row (about 38.66) fill at the close, the ladder row (33.30) does not, the sells are over the high.
   const { main, average } = await mainAndAverage(k, ledger, P(3), '38.00')
   const before = await books(k, 'day 3 is assumed filled', ledger)
+  // Day 3's orders stayed as sent before the ladder fill; day 4's are on the books.
+  await checkOrders(k, P(4), day4.msgs[0]!, linesOn(booksOn(cycleP, ledger, []), true))
   const events = await upload(k, [readFill(main, P(3), '38.00'), readFill(average, P(3), '38.00')], 'ibcp-day-3')
   c.ok(JSON.stringify(events) === outcomeOf(k, { waiting: 2, dropped: 0, possibleDuplicates: 0, labels: { ...NO_LABELS, 'as-expected': 2 } }), `upload for day 3 -> 2 waiting, both as expected: ${JSON.stringify(events)}`)
   const waiting = await pendingOf(k)
@@ -46,7 +49,7 @@ async function alreadyBooked(k: IbKit, ledger: Ledger): Promise<void> {
   const fillsBefore = (await fillsOf(k)).length
   const pressed = await call(k, 'POST', '/assumed', { through: P(3) })
   const body = await jsonOf(pressed)
-  c.ok(pressed.status === 200 && JSON.stringify(body.days) === JSON.stringify([{ date: P(3), fills: 2 }]) && body.resent === false && (await fillsOf(k)).length === fillsBefore + 2,
+  c.ok(pressed.status === 200 && JSON.stringify(body.days) === JSON.stringify([{ date: P(3), fills: 2 }]) && body.orders === null && (await fillsOf(k)).length === fillsBefore + 2,
     `"Filled as assumed" for day 3 books its two fills: ${JSON.stringify(body)}`)
   const now = await pendingOf(k)
   // The booked assumed fills carry the orders' prices, so each waiting row equals a booked fill and answers an order that has a fill: already booked, and shown as a possible duplicate.
@@ -58,7 +61,7 @@ async function alreadyBooked(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(paired.length === 2 && paired.every((l) => l.kind === 'same' && l.right !== null && l.left!.disabled === 'same'), `the view pairs both rows with their booked fills: same lines, greyed: ${JSON.stringify(paired.map((l) => [l.kind, l.left!.disabled]))}`)
   const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, resent: false, delivered: false }), `Confirm checked has no row to tick and books none of them: ${JSON.stringify(allBody)}`)
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, orders: null }), `Confirm checked has no row to tick and books none of them: ${JSON.stringify(allBody)}`)
   c.ok((await fillsOf(k)).length === fillsBefore + 2 && JSON.stringify((await k.detail()).books) === JSON.stringify(before.books), 'no fill was added and the books are unchanged')
   for (const r of now) c.ok((await call(k, 'POST', `/pending/${r.id}/reject`)).status === 204, `reject row ${r.id} -> 204`)
   await followsRows(k, 'after the rows were rejected', 0)
@@ -119,7 +122,7 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
     days: [{
       day: P(6), groups: [P(6)], booked: 0, deleted: 0, cleared: 0, applied: 0, settled: 0, status: 'refused',
       refused: [{ key: sellKey, error: 'ib-settle-first' }, { key: mainKey, error: 'pending-day-held', by: sellKey }], error: 'ib-settle-first',
-    }], ask: null, resent: false, delivered: false,
+    }], ask: null, orders: null,
   }), `Confirm checked -> day 6 is refused: the sell with ib-settle-first and the main row of its day with pending-day-held (by the sell), nothing is booked: ${JSON.stringify(refusedBody)}`)
   const afterAll = await books(k, 'after the refused Confirm checked', [...ledger, ...day6])
   c.ok((await fillsOf(k)).length === fills0.length && (await pendingOf(k)).length === 2 && JSON.stringify(afterAll.books) === JSON.stringify(beforeAll.books) && afterAll.plan.assumedDays.some((x: any) => x.date === P(6)),
@@ -127,7 +130,7 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
 
   const settled = await call(k, 'POST', '/assumed', { through: P(5) })
   const settledBody = await jsonOf(settled)
-  c.ok(settled.status === 200 && settledBody.days.map((x: any) => x.date).join() === `${P(4)},${P(5)}` && settledBody.resent === false, `"Filled as assumed" through day 5 books days 4 and 5: ${JSON.stringify(settledBody)}`)
+  c.ok(settled.status === 200 && settledBody.days.map((x: any) => x.date).join() === `${P(4)},${P(5)}` && settledBody.orders === null, `"Filled as assumed" through day 5 books days 4 and 5: ${JSON.stringify(settledBody)}`)
   const httpBefore = k.httpSent.length
   const taken = await pressRow(k, sellRow.id)
   const takenBody = await jsonOf(taken)
@@ -143,7 +146,7 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   const six = after.plan.assumedDays.find((x: any) => x.date === P(6))
   c.ok(six?.open === true && rowOf(six, 'main').outcome === 'filled' && rowOf(six, 'take-profit').outcome === 'booked' && after.pendingCount === 1
     && (await marksOf(k)).join() === [P(1), P(3), P(4), P(5)].map((d) => `${d} assumed`).join(), 'day 6 is still assumed for its main row, its take-profit reads booked, and day 6 has no mark')
-  c.ok(takenBody.resent === false && k.httpSent.length === httpBefore, 'the books did not change, so no orders were sent again')
+  c.ok(takenBody.orders === null && k.httpSent.length === httpBefore, 'the books did not change, so nothing was sent')
   const left = await pendingOf(k)
   c.ok(left.length === 1 && left[0].label === 'as-expected' && left[0].order.kind === 'main', 'the main row of day 6 still waits, as expected')
   await followsRows(k, 'one row waits', 1)
@@ -227,10 +230,13 @@ async function typedWhileWaiting(k: IbKit, ledger: Ledger): Promise<void> {
 
   // Day 8 assumed two fills (main and average); the typed main fill settles the day alone, with no order kind.
   const fillsBefore = (await fillsOf(k)).length
+  const [parts9, httpBefore] = [await partsText(k, P(9)), k.httpSent.length]
   const typed = await call(k, 'POST', '/fills', { side: 'buy', shares: main.shares, price: '38.00', filledOn: P(8) })
   ledger.push(fill('buy', main.shares, '38.00', P(8)))
   const d = await books(k, 'after the typed fill (day 8 is settled by it alone)', ledger)
   c.ok(typed.status === 201 && (await fillsOf(k)).length === fillsBefore + 1 && (await fillsOf(k))[0].orderKind === null && d.waitingCount === 1, 'POST /fills -> 201: a fill with no order kind; the row still waits')
+  c.ok(JSON.stringify(k.httpSent.slice(httpBefore)) === JSON.stringify([booksChanged(k, P(9))]) && (await partsText(k, P(9))) === parts9 && d.sent === 'differs',
+    'the average fill of day 8 is no longer assumed, so day 9\'s orders no longer match: one plain notice, no orders, the parts unchanged')
   const [row] = await pendingOf(k)
   const [stored] = await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')
   c.ok(row.label === 'as-expected' && row.dupPrice === usd('38.00').toString() && stored!.dupPrice === null,
@@ -238,7 +244,7 @@ async function typedWhileWaiting(k: IbKit, ledger: Ledger): Promise<void> {
   const rejectedBefore = (await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length
   const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, resent: false, delivered: false }), `Confirm checked has no row to tick, the view holds it back as marked: ${JSON.stringify(allBody)}`)
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, orders: null }), `Confirm checked has no row to tick, the view holds it back as marked: ${JSON.stringify(allBody)}`)
   await books(k, 'after Confirm checked', ledger)
   c.ok((await fillsOf(k)).length === fillsBefore + 1 && (await call(k, 'POST', `/pending/${row.id}/reject`)).status === 204, 'no fill was added; the row is rejected -> 204')
   c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length === rejectedBefore + 1 && (await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).length === 0, 'it is recorded as rejected, and nothing waits')

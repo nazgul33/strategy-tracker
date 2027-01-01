@@ -14,8 +14,9 @@
  */
 import { jsonOf } from './e2e-ctx'
 import { evening, morning, usd } from './e2e-ib-assumed-kit'
-import { CP, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, imageStatus, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
-import type { IbKit } from './e2e-ib-kit'
+import { booksChanged, checkOrders, partsText } from './e2e-ib-day-kit'
+import { CP, NO_LABELS, P, at, books, call, cycleP, feeOf, fill, fillsOf, followsRows, imageStatus, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
+import { booksOn, linesOn, type IbKit } from './e2e-ib-kit'
 
 const entriesOf = async (k: IbKit): Promise<any[]> => (await k.get('/vision-reviews?strategy=ib')).entries
 /** The latest decision of each read of the capture, oldest first (they stay when the image goes). */
@@ -68,14 +69,18 @@ async function keptScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
     'PUT the price of the main row -> 204: it is listed as edited, still as expected; the average row is not')
 
   // A press of the edited row with its keep tick: the edited fill is booked and the screenshot is kept.
+  const [parts12, httpBefore] = [await partsText(k, P(12)), k.httpSent.length]
   const confirmed = await pressRow(k, mainRow.id, { keep: true })
-  const confirmedDay = (await jsonOf(confirmed)).days[0]
+  const confirmedBody = await jsonOf(confirmed)
+  const confirmedDay = confirmedBody.days[0]
   const booked = (await fillsOf(k))[0]
   c.ok(confirmed.status === 200 && confirmedDay.status === 'done' && confirmedDay.booked === 1 && booked.source === 'capture' && booked.orderKind === 'main' && booked.filledOn === P(11) && booked.shares === main.shares
     && String(booked.price) === usd('37.95').toString() && booked.fee === feeOf('37.95', main.shares), `a press with the keep tick -> done: a capture fill of kind main at 37.95, ${main.shares} sh, the automatic fee`)
   ledger.push(fill('buy', main.shares, '37.95', P(11)))
   const settled = await books(k, 'the confirmed fill settles day 11 alone (the average row\'s assumed fill is gone)', ledger)
-  c.ok(open(settled) === [P(6), P(7)].join() && settled.waitingCount === 1 && settled.sent === 'same', 'day 11 is no longer assumed, one row waits, and the orders sent are the plan')
+  c.ok(open(settled) === [P(6), P(7)].join() && settled.waitingCount === 1 && settled.sent === 'differs', 'day 11 is no longer assumed, one row waits, and day 12\'s orders sent are no longer the plan')
+  c.ok(confirmedBody.orders === 'differ' && JSON.stringify(k.httpSent.slice(httpBefore)) === JSON.stringify([booksChanged(k, P(12))]) && (await partsText(k, P(12))) === parts12,
+    'the press answers orders differ and sends one plain notice, no orders: the parts of day 12 are as sent')
 
   const listed = await entriesOf(k)
   const first = listed[0]?.fills[0]
@@ -114,10 +119,12 @@ async function keptScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
 async function pressKeepsNothing(k: IbKit, ledger: Ledger): Promise<void> {
   const { c } = k
   await evening(k, P(12))
-  await morning(k, P(13))
+  const day13 = await morning(k, P(13))
   k.clock(P(13), '10:00')
   const { main, average } = await bothRows(k, P(12))
-  const before = await books(k, 'day 12 is assumed filled (the main row and the average row)', [...ledger, fill('buy', main.shares, '38.00', P(12)), fill('buy', average.shares, '38.00', P(12))])
+  const assumed12 = [...ledger, fill('buy', main.shares, '38.00', P(12)), fill('buy', average.shares, '38.00', P(12))]
+  const before = await books(k, 'day 12 is assumed filled (the main row and the average row)', assumed12)
+  await checkOrders(k, P(13), day13.msgs[0]!, linesOn(booksOn(cycleP, assumed12, []), true))
   c.ok(open(before) === [P(6), P(7), P(12)].join() && before.waitingCount === 0, `days 6, 7 and 12 are assumed and nothing waits: ${open(before)}`)
 
   // The third fill's order price (31.07) is no order's.
@@ -129,7 +136,7 @@ async function pressKeepsNothing(k: IbKit, ledger: Ledger): Promise<void> {
 
   const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && allBody.days.length === 1 && allBody.days[0].day === P(12) && allBody.days[0].status === 'done' && allBody.days[0].booked === 2 && allBody.days[0].refused.length === 0 && allBody.ask === null,
+  c.ok(all.status === 200 && allBody.days.length === 1 && allBody.days[0].day === P(12) && allBody.days[0].status === 'done' && allBody.days[0].booked === 2 && allBody.days[0].refused.length === 0 && allBody.ask === null && allBody.orders === null,
     `POST /pending/confirm-checked with no keep tick -> day ${P(12)} done, booked 2, the third row not ticked: ${JSON.stringify(allBody)}`)
   ledger.push(fill('buy', main.shares, '38.00', P(12)), fill('buy', average.shares, '38.00', P(12)))
   await books(k, 'after Confirm checked (the same books as on the assumption)', ledger)
@@ -175,10 +182,14 @@ async function rejectKeeps(k: IbKit, ledger: Ledger): Promise<void> {
   await books(k, 'a reject books nothing (day 13 is still assumed filled)', both)
 
   // The sibling is booked by a press as it stands, with no keep tick: the screenshot is kept already, so it stays and the entry has both fills.
+  const [parts14, httpBefore] = [await partsText(k, P(14)), k.httpSent.length]
   const confirmed = await pressRow(k, averageRow.id)
-  const confirmedDay = (await jsonOf(confirmed)).days[0]
+  const confirmedBody = await jsonOf(confirmed)
+  const confirmedDay = confirmedBody.days[0]
   ledger.push(fill('buy', average.shares, '38.00', P(13)))
   c.ok(confirmed.status === 200 && confirmedDay.status === 'done' && (await pendingOf(k)).length === 0 && await keptOf(k, capture) && await imageStatus(k, capture) === 200, 'a press of the average row with no keep tick -> done: no row waits and the screenshot stays kept')
+  c.ok(confirmedBody.orders === 'differ' && JSON.stringify(k.httpSent.slice(httpBefore)) === JSON.stringify([booksChanged(k, P(14))]) && (await partsText(k, P(14))) === parts14,
+    'the main row of day 13 is no longer assumed: orders differ, one plain notice, no orders, the parts of day 14 unchanged')
   const settled = await books(k, 'the confirmed fill settles day 13 alone (the main row\'s assumed fill is gone)', ledger)
   c.ok(open(settled) === [P(6), P(7)].join(), `day 13 is no longer assumed: ${open(settled)}`)
   const after = await entriesOf(k)
