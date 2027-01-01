@@ -1,7 +1,7 @@
 # Trading platforms: a platform layer and the Meritz broker — design
 
-> **Revised 2027-01-01.** PR 4 is revised by `docs/superpowers/specs/2027-01-01-platforms-pr4-semi-ib-design.md` for Infinite Buying at
-> Semi-automatic. What this file says on provisional plans, replaced orders and reconcile at a resend is stale since #346.
+> **Revised 2027-01-01.** PR 4 and PR 5 are replaced by the six pieces of `docs/superpowers/specs/2027-01-01-platforms-pr4-pieces.md`, which
+> says where each item of this file went. What this file says on provisional plans, replaced orders and reconcile at a resend is stale since #346.
 
 Date: 2026-12-20. Branch `docs/trading-platforms-design`, from `main` at `47ea9226`. Owner: the app's single user. Related issues: #182 (Korean platforms and the Korean market, left for later) and #98 (the mPOP-specific screenshot path).
 
@@ -688,8 +688,8 @@ Five PRs, each in its own worktree, built by subagents. Each lands only on the o
 | 4. Automation | Wanted orders per strategy, VR's rungs both as day limit orders and as reservations (decision 13); the dry run; Semi and Full, at creation and by a raise; reconcile, the gate and guards; approvals; level changes, previews, Place anyway and halts; safety cancels and pausing; crash recovery; Meritz place, cancel and reservations; auto-press with IB's questions; IB day settles. The first PR that can send a real order. The plan may split it in two. | 3 |
 | 5. The app-side stop | The price subscription, the delayed check, the stop watcher and the Manual alert. | 4 |
 
-**PR 4 is revised** for Infinite Buying at Semi-automatic by `docs/superpowers/specs/2027-01-01-platforms-pr4-semi-ib-design.md`, which has its own
-delivery. Full automatic, MR, VR and reservations stay as described here and are not built by it.
+**PR 4 and PR 5 are replaced** by the six pieces of `docs/superpowers/specs/2027-01-01-platforms-pr4-pieces.md`. Each piece has its own design; the
+first is `docs/superpowers/specs/2027-01-01-platforms-pr4-p1-hooks-design.md`.
 
 PRs 1 and 2 can be built in parallel.
 
