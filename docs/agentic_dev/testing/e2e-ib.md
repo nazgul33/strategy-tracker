@@ -1,12 +1,12 @@
 # Testing: E2E smoke, Infinite Buying (orders, assumed fills, screenshots)
-Scope: the order of the fourteen Infinite Buying steps of the operator smoke, the IB kit they share and the first three stories (IBTQ: orders, reverse mode, splits and cycles; IBAQ: assumed fills; IBCP: screenshot intake).
+Scope: the order of the fifteen Infinite Buying steps of the operator smoke, the IB kit they share and the first three stories (IBTQ: orders, reverse mode, splits and cycles; IBAQ: assumed fills; IBCP: screenshot intake).
 Read with: [README.md](README.md), [e2e-ib-more.md](e2e-ib-more.md), [e2e-ib-mornings.md](e2e-ib-mornings.md), [e2e-ib-last.md](e2e-ib-last.md), [e2e-calendar-and-sim.md](e2e-calendar-and-sim.md), [tools.md](tools.md).
 Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib.ts`, `scripts/e2e-ib-assumed.ts`, `scripts/e2e-ib-capture.ts`
 
-## The fourteen Infinite Buying steps run in order
+## The fifteen Infinite Buying steps run in order
 - Files: `scripts/e2e-ib-stories.ts`
 
-`scripts/e2e-ib-stories.ts` runs the fourteen Infinite Buying steps in this order; each lives on a ticker and a run of its own. `scripts/e2e.ts` calls it after the dashboard step and hands it `db.$client` for the candles step.
+`scripts/e2e-ib-stories.ts` runs the fifteen Infinite Buying steps in this order; each lives on a ticker and a run of its own. `scripts/e2e.ts` calls it after the dashboard step and hands it `db.$client` for the candles step.
 
 | # | Step | Ticker | Story |
 | --- | --- | --- | --- |
@@ -24,6 +24,7 @@ Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib
 | 12 | `scripts/e2e-ib-oneshot.ts` | IBOS | [a sell-out over assumed buys asks once](e2e-ib-last.md#ibos-a-sell-out-over-assumed-buys-asks-once) |
 | 13 | `scripts/e2e-ib-fraction-end.ts` | IBFE | [a fraction's cash ends the cycle that held it](e2e-ib-last.md#ibfe-a-fractions-cash-ends-the-cycle-that-held-it) |
 | 14 | `scripts/e2e-ib-closed.ts` | IBCL | [a closed run as a record](e2e-ib-last.md#ibcl-a-closed-run-as-a-record) |
+| 15 | `scripts/e2e-ib-final-day.ts` | IBFD | [a day whose orders are final](e2e-ib-last.md#ibfd-a-day-whose-orders-are-final) |
 
 - Code: `scripts/e2e-ib-stories.ts` (`checkIbStories`)
 

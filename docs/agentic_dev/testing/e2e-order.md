@@ -22,7 +22,7 @@ Main code: `scripts/e2e.ts`, `scripts/e2e-last-steps.ts`, `scripts/e2e-confirm-c
 | 11 | VR screenshots | `scripts/e2e-vr-capture.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#vr-screenshots) |
 | 11a | VR: Confirm checked on the view, a closed run is a record | `scripts/e2e-vr-closed.ts` (`checkVrClosedRun`) | [e2e-mr-vr.md](e2e-mr-vr.md#vr-confirm-checked-and-a-closed-run) |
 | 12 | The dashboard | `scripts/e2e-dashboard.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-dashboard) |
-| 13 | The fourteen Infinite Buying steps | `scripts/e2e-ib-stories.ts` | [e2e-ib.md](e2e-ib.md#the-fourteen-infinite-buying-steps-run-in-order) |
+| 13 | The fifteen Infinite Buying steps | `scripts/e2e-ib-stories.ts` | [e2e-ib.md](e2e-ib.md#the-fifteen-infinite-buying-steps-run-in-order) |
 | 14 | The candle story: intraday candles, holds, the split calendar, the split recorder, candles for simulations, the simulator | `scripts/e2e-price-bars.ts` | [e2e-candles.md](e2e-candles.md#the-candle-story-runs-in-order) |
 | 15 | The closes story: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line | `scripts/e2e-closes.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-closes-story) |
 | 16 | IBSC: candles that disagree with the stored prices are dropped, a take-profit withdrawn, and a closed morning sends no IB orders and one message | `scripts/e2e-ib-safe-candles.ts` | [e2e-candles.md](e2e-candles.md#ibsc-candles-in-other-terms-and-a-closed-morning) |

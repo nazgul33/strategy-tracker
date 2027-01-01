@@ -5,7 +5,7 @@
  */
 import { ceilDiv, floorCents, roundDiv } from '../packages/core/src/money'
 import type { ISODate } from '../packages/calendar/src/index'
-import { formatT, ibBooks, ibBudgetCents, starPpm, starPrice, type IbCycleParams, type IbFill, type IbOrderKind } from '../packages/strategies/src/infinite-buying'
+import { formatT, ibBooks, ibBudgetCents, starPpm, starPrice, type IbCorrection, type IbCycleParams, type IbFill, type IbOrderKind } from '../packages/strategies/src/infinite-buying'
 import { t, type MsgKey } from '../packages/telegram/src/i18n'
 import { formatPct } from '../packages/telegram/src/ib'
 import { bookedLine, filledLine, notFilledLine, orderLine, px, uncertainLine, usd, type OrderWire } from './e2e-ib-assumed-kit'
@@ -25,8 +25,8 @@ export function firstBuyOrders(ref: bigint): OrderWire[] {
 }
 
 /** The orders of a first-half day of normal mode: main row, average row, ladder row, quarter sell (from four shares) and take-profit. */
-export function normalOrders(params: IbCycleParams, fills: readonly IbFill[], day: ISODate): OrderWire[] {
-  const b = ibBooks(params, [...fills], [], day)
+export function normalOrders(params: IbCycleParams, fills: readonly IbFill[], day: ISODate, corrections: readonly IbCorrection[] = []): OrderWire[] {
+  const b = ibBooks(params, [...fills], [...corrections], day)
   const tt = b.t
   const main = starPrice(b.avg, tt, SPLITS, VOLATILITY_PPM) - 100n
   const left = BigInt(SPLITS) * tt.den - tt.num
@@ -63,8 +63,6 @@ export function dayBlock(date: ISODate, close: string, orders: readonly OrderWir
 
 export interface MessageSpec {
   date: ISODate; cycle: number; params: IbCycleParams; fills: readonly IbFill[]; last: string; ref: string; orders: readonly OrderWire[]
-  /** The message replaces orders sent earlier the same day. */
-  replace?: boolean
   /** The assumed days it explains, oldest first, and the line that says how to settle them. */
   blocks?: string[][]
   how?: MsgKey
@@ -72,17 +70,20 @@ export interface MessageSpec {
   flagged?: ISODate
   /** The run the message is about, when it is not the fills step's (IBFV). */
   run?: { name: string; ticker: string }
+  /** The corrections the books count (a split assumed until answered), and the lines that say so, under the head. */
+  corrections?: readonly IbCorrection[]
+  splits?: string[]
 }
 
 /** One orders message of the story, whole, in the order the renderer writes it: first buy, or first half of normal mode. */
 export function ordersMessage(o: MessageSpec): string {
-  const b = ibBooks(o.params, [...o.fills], [], o.date)
+  const b = ibBooks(o.params, [...o.fills], [...(o.corrections ?? [])], o.date)
   const held = b.shares > 0
   const explained = o.flagged !== undefined ? [t('ib-assumed-flag-misfit', 'en', { date: o.flagged }), t('ib-assumed-days-how-nobutton', 'en')]
     : o.blocks !== undefined ? [...o.blocks.flat(), t(o.how ?? 'ib-assumed-days-how', 'en')] : []
   return [
     t('ib-orders-head', 'en', { name: o.run?.name ?? 'E2E IB fills', ticker: o.run?.ticker ?? 'IBFV', date: o.date, cycle: o.cycle }),
-    ...(o.replace === true ? ['These replace the orders sent earlier today.'] : []),
+    ...(o.splits ?? []),
     ...explained,
     t('ib-mode', 'en', { mode: t(held ? 'ib-day-first-half' : 'ib-day-first-buy', 'en') }),
     t('ib-t-line', 'en', { t: formatT(b.t), splits: SPLITS }),
