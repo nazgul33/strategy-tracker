@@ -52,8 +52,10 @@ describe('renderIbSkipped', () => {
         'Soxl  SOXL — No orders yet today (2026-12-08): the assumed 1-for-10 split of 2026-12-03 leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split; the orders go out as soon as you do.',
         'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 2026-12-03의 1대 10 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. 답하면 주문이 바로 나갑니다.'],
     ] as const
+    // Every reason but `unsettled` is held by the job, so its line says so also without the retry line.
+    const held = (reason: IbSkipReason, line: string) => (reason === 'unsettled' ? '' : ` ${line}`)
     expect(rows.map(([view]) => [view.reason, renderIbSkipped(view, 'en'), renderIbSkipped(view, 'ko')]))
-      .toEqual(rows.map(([view, en, ko]) => [view.reason, en, ko]))
+      .toEqual(rows.map(([view, en, ko]) => [view.reason, `${en}${held(view.reason, HELD_EN)}`, `${ko}${held(view.reason, HELD_KO)}`]))
   })
 
   test('an expected split whose ratio could not be read is worded with the calendar\'s own text', () => {
@@ -86,10 +88,22 @@ describe('renderIbSkipped', () => {
     expect(renderIbSkipped({ ...v, reason: 'no-funds', closeDay: '2026-12-07' }, 'en')).toBe(t('ib-skipped-no-funds', 'en', { name: 'Soxl', ticker: 'SOXL', date: '2026-12-08' }))
   })
 
+  test('without until (from the cutoff on) every held reason still says the day is held; unsettled and no-funds get their head alone', () => {
+    for (const reason of [undefined, 'no-data', 'no-price', 'split-pending', 'split-expected', 'split-merge', 'split-books'] as const) {
+      for (const [lang, held] of [['en', HELD_EN], ['ko', HELD_KO]] as const) {
+        const text = renderIbSkipped(withParts(reason), lang)
+        expect(text).toEndWith(` ${held}`)
+        expect(text).not.toContain(t('ib-skipped-retry', lang, { until: '15:00' }).split('15:00')[0]!)
+      }
+    }
+    expect(renderIbSkipped({ ...v, reason: 'no-price' }, 'en')).toBe(`Soxl  SOXL — No orders yet today (2026-12-08): there is no price of today for this ticker. ${HELD_EN}`)
+    for (const reason of ['unsettled', 'no-funds'] as const) expect(renderIbSkipped({ ...v, reason }, 'en')).toBe(t(`ib-skipped-${reason}`, 'en', { name: 'Soxl', ticker: 'SOXL', date: '2026-12-08' }))
+  })
+
   test('with until, every held reason gets the retry and held lines; unsettled the retry line only, no-funds neither', () => {
     for (const reason of [undefined, 'no-data', 'split-pending', 'split-expected', 'split-merge', 'split-books'] as const) {
       for (const [lang, retry, held] of [['en', RETRY_EN, HELD_EN], ['ko', RETRY_KO, HELD_KO]] as const) {
-        const head = renderIbSkipped(withParts(reason), lang)
+        const head = renderIbSkipped(withParts(reason), lang).slice(0, -(held.length + 1))
         expect(renderIbSkipped({ ...withParts(reason), until: '15:00' }, lang)).toBe(`${head} ${retry} ${held}`)
       }
     }

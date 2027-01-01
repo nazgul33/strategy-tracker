@@ -49,15 +49,16 @@ type IbSkippedView = {
 
 /**
  * `expected` is required for the reason `split-expected`, whose line names the entry's day (not `date`) and ratio. `split` is required for
- * `split-merge` and `split-books` and must be of that kind. With `until` (the day's cutoff, `HH:MM`) every reason but `no-funds` gets the
- * retry line, and every reason the job holds the day for (all but `unsettled`) the held line too. `closeDay` words an `unsettled` head as a wait
- * for that day's close.
+ * `split-merge` and `split-books` and must be of that kind. Every reason the job holds the day for (all but `unsettled` and `no-funds`) gets
+ * the held line. With `until` (the day's cutoff, `HH:MM`; left out from the cutoff on) every reason but `no-funds` gets the retry line before
+ * it. `closeDay` words an `unsettled` head as a wait for that day's close.
  */
 export function renderIbSkipped(v: IbSkippedView & { until?: string }, lang: Lang): string {
   const head = skippedHead(v, lang)
-  if (v.until === undefined || v.reason === 'no-funds') return head
-  const retry = t('ib-skipped-retry', lang, { until: v.until })
-  return v.reason === 'unsettled' ? `${head} ${retry}` : `${head} ${retry} ${t('ib-skipped-held', lang)}`
+  if (v.reason === 'no-funds') return head
+  const retry = v.until === undefined ? [] : [t('ib-skipped-retry', lang, { until: v.until })]
+  const held = v.reason === 'unsettled' ? [] : [t('ib-skipped-held', lang)]
+  return [head, ...retry, ...held].join(' ')
 }
 
 function skippedHead(v: IbSkippedView, lang: Lang): string {
