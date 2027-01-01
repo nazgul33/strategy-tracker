@@ -24,8 +24,8 @@ export interface SplitEventWrite {
   runId: number; effectiveOn: ISODate; found: SplitFound; numerator: number | null; denominator: number | null
   seen: SplitSeen | null; was: 'active' | 'paused'; hadFills: boolean; at: number
   /**
-   * The open row of the same split under another day: it moves to `effectiveOn`. A row already at that day is replaced, and the voided ids of an
-   * open one join the moved row's.
+   * The open row of the same split under another day: it moves to `effectiveOn`. A row already at that day is replaced; the voided ids of an open
+   * one join the moved row's, and a moved row without a ratio takes its ratio and `asked_at`.
    */
   movesFrom?: ISODate
   /** MR: the day whose `open` rows become `cancelled` with the reason `split`; their ids join `voidedIds`. */
@@ -47,10 +47,16 @@ export interface SplitEventRepo {
   /**
    * One transaction. An active run becomes paused with the cause `split`. A closed row opens again: `closed_*`, `told_at`, `asked_at` and the
    * voided ids are cleared. An open row keeps them, but `asked_at` is cleared when a ratio is known that is not the stored one. A write without a
-   * ratio leaves the stored ratio.
+   * ratio leaves the stored ratio, also on a closed row that opens again.
+   * Inside a caller's transaction that has already read, the caller must hold the run lock; otherwise this can fail: with a duplicate key, or, with
+   * `innodb_snapshot_isolation` on, with an error that rolls the whole transaction back.
    */
   open(w: SplitEventWrite): Promise<SplitEventRow>
-  /** One transaction. Also rewrites `closed_by` of a closed row. False when there is no row. */
+  /**
+   * One transaction. Also rewrites `closed_by` of a closed row. False when there is no row.
+   * Inside a caller's transaction that has already read, the caller must hold the run lock; otherwise this can answer false for a row written
+   * since, or, with `innodb_snapshot_isolation` on, fail as `open` does.
+   */
   close(runId: number, effectiveOn: ISODate, c: SplitEventClose): Promise<boolean>
   setTold(runId: number, effectiveOn: ISODate, at: number | null): Promise<void>
   setAsked(runId: number, effectiveOn: ISODate, at: number | null): Promise<void>
@@ -59,6 +65,8 @@ export interface SplitEventRepo {
    * Stores a whole row as given and touches nothing else, in one transaction; for the first start, and for a split answered on a run that was
    * not stopped. With `cause`, a run that is paused gets it; its status, holds and marks stay. False, and nothing written, when the run has a
    * row of that day: so it can be repeated.
+   * Inside a caller's transaction that has already read, the caller must hold the run lock; otherwise, with `innodb_snapshot_isolation` on, this
+   * can fail as `open` does.
    */
   put(row: SplitEventRow, cause?: RunPauseCause): Promise<boolean>
   /** Sets `pause_line_on` to `day` when it is another day or null. `before` is the old value. */
@@ -66,7 +74,10 @@ export interface SplitEventRepo {
   /** Puts `before` back, only while the claim of `day` stands. */
   restorePauseLine(runId: number, day: ISODate, before: ISODate | null): Promise<void>
 }
-/** What is written in the same transaction as an answer: the run's answer with the id `replaces` is deleted first, and the event of `closes` is closed. */
+/**
+ * What is written in the same transaction as an answer: the run's answer with the id `replaces` is deleted first, and the event of `closes` is closed.
+ * The lock contract of `SplitEventRepo.close` holds for it, and that of `open` for `remove` with `reopen`.
+ */
 export interface AnswerWrites { replaces?: number; closes?: SplitEventClose & { effectiveOn: ISODate } }
 
 /**

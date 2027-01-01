@@ -44,14 +44,20 @@ async function lockedEvent(tx: DbOrTx, runId: number, day: ISODate): Promise<Spl
   return row === undefined ? null : rowOf(row)
 }
 
-/** Moves the open event of `from` to `to`. A row at `to` is replaced; the voided ids of an open one join the moved row's, so they stay listed. */
+/**
+ * Moves the open event of `from` to `to`. A row at `to` is replaced. The voided ids of an open one join the moved row's, so they stay listed; and a
+ * moved row without a ratio takes that one's ratio, with whether it was asked.
+ */
 async function moveEvent(tx: DbOrTx, runId: number, from: ISODate, to: ISODate): Promise<void> {
   const moving = await lockedEvent(tx, runId, from)
   if (moving === null || moving.closedAt !== null) return
   const there = await lockedEvent(tx, runId, to)
   if (there !== null) await tx.delete(e).where(ofDay(runId, to))
-  const voidedIds = there?.closedAt === null ? [...moving.voidedIds, ...there.voidedIds] : moving.voidedIds
-  await tx.update(e).set(valuesOf({ ...moving, effectiveOn: to, voidedIds })).where(ofDay(runId, from))
+  const open = there?.closedAt === null ? there : null
+  const voidedIds = open === null ? moving.voidedIds : [...moving.voidedIds, ...open.voidedIds]
+  const known = moving.numerator === null && open !== null && open.numerator !== null
+    ? { numerator: open.numerator, denominator: open.denominator, askedAt: open.askedAt } : {}
+  await tx.update(e).set(valuesOf({ ...moving, ...known, effectiveOn: to, voidedIds })).where(ofDay(runId, from))
 }
 
 /** Cancels the run's open mean reversion orders of the day with the reason `split`; their ids. */

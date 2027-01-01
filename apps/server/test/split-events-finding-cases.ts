@@ -49,4 +49,19 @@ export function splitFindingCases(setup: () => ReturnType<typeof splitEventSetup
     expect([...moved.voidedIds].sort((a, b) => a - b)).toEqual(ids)
     expect(await repo.listForRun(runId)).toEqual([moved])
   })
+
+  test('a move onto an open row with a ratio keeps that ratio, and whether it was asked', async () => {
+    const { repo, mrRun, w } = await setup()
+    const none = { found: 'due' as const, numerator: null, denominator: null }
+    for (const askedThere of [2000, null]) {
+      const runId = await mrRun()
+      await repo.open(w(runId, { ...none, effectiveOn: '2027-02-09' }))
+      await repo.setAsked(runId, '2027-02-09', 1500)
+      await repo.open(w(runId))
+      await repo.setAsked(runId, DAY, askedThere)
+      const moved = await repo.open(w(runId, { ...none, movesFrom: '2027-02-09' }))
+      expect(moved).toMatchObject({ effectiveOn: DAY, numerator: 2, denominator: 1, askedAt: askedThere })
+      expect(await repo.listForRun(runId)).toEqual([moved])
+    }
+  })
 }

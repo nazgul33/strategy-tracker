@@ -87,7 +87,10 @@ export function makeSplitEventFake(deps: SplitEventFakeDeps) {
         if (from !== undefined && from.closedAt === null) {
           const there = find(runId, effectiveOn)
           if (there !== undefined) events.splice(events.indexOf(there), 1)
-          if (there?.closedAt === null) from.voidedIds = [...from.voidedIds, ...there.voidedIds]
+          if (there?.closedAt === null) {
+            from.voidedIds = [...from.voidedIds, ...there.voidedIds]
+            if (from.numerator === null && there.numerator !== null) Object.assign(from, { numerator: there.numerator, denominator: there.denominator, askedAt: there.askedAt })
+          }
           from.effectiveOn = effectiveOn
         }
       }
