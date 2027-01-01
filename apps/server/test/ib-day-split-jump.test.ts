@@ -66,7 +66,7 @@ describe('the IB passes hold a run that holds shares when the pre-market price m
     const stored = storedDaysOf(await s.f.repos.ibDayPlanRepo.forDates(s.runId, [IB_TODAY]))[0]!.orders!
     expect(stored.length).toBeGreaterThan(0)
     const cancel = renderIbDayCancelled({ name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, by: { cause: 'jump' }, orders: stored.map((o) => ({ ...o, remarks: [...o.remarks] })) }, 'en')
-    expect(lines.slice(4, -1)).toEqual(cancel.split('\n').slice(1, -2))
+    expect(lines.slice(4, -1)).toEqual(cancel.split('\n').slice(1, -1))
     expect(lines.at(-1)).toBe(t('ib-split-answer', 'en'))
     expect(await s.pass('06:00')).toEqual(NONE)
     expect(s.sent).toHaveLength(1)

@@ -23,12 +23,13 @@ export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
   return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), ...closes, ...cancel, t('ib-split-answer', lang)].join('\n')
 }
 
+// Says of the orders out what their cancel message says (`renderIbDayCancelled`), which this one stands for.
 function sentLines({ sent }: IbSplitHoldView, lang: Lang): string[] {
   if (!sent) return []
   const list = sent.orders === null
     ? [t('ib-day-cancelled-unreadable', lang)]
     : [t('ib-split-cancel-list', lang), ...sent.orders.map((o) => orderLine(o, lang))]
-  return [t('ib-split-sent-cancel', lang, { time: sent.time }), ...list]
+  return [t('ib-split-sent-cancel', lang, { time: sent.time }), ...list, t('ib-day-cancelled-filled', lang)]
 }
 
 export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'no-price'

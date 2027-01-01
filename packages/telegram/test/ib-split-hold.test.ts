@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { renderIbSplitHold } from '../src/ib'
+import { t } from '../src/i18n'
 import { orderLine } from '../src/ib-words'
 
 const ANSWER = 'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split by hand, fix shares and price, or say there was no split.'
@@ -70,17 +71,19 @@ describe('renderIbSplitHold with the pre-market trigger', () => {
 
   const ORDERS = [{ side: 'sell' as const, type: 'limit' as const, price: 1_150_000n, shares: 8, kind: 'take-profit' as const, remarks: [] }]
 
-  test('with orders out it says to cancel them and lists them, between the prices and the answers; null or absent adds nothing', () => {
+  test('with orders out it says to cancel them, lists them and says to add a fill made already, between the prices and the answers; null or absent adds nothing', () => {
     const sent = { time: '04:30', orders: ORDERS }
     const lines = renderIbSplitHold({ ...view, sent }, 'en').split('\n')
-    expect(lines).toHaveLength(6)
+    expect(lines).toHaveLength(7)
     expect(lines[2]).toBe('The orders sent today at 04:30 New York were computed on the old share count: cancel them at your broker.')
     expect(lines[3]).toBe('Cancel these orders at your broker:')
     expect(lines[4]).toBe(orderLine(ORDERS[0]!, 'en'))
-    expect(lines[5]).toStartWith('No orders today.')
+    expect(lines[5]).toBe('If one of them filled already, add the fill on the run\'s page.')
+    expect(lines[6]).toStartWith('No orders today.')
     const ko = renderIbSplitHold({ ...view, sent }, 'ko').split('\n')
-    expect(ko.slice(2, 5)).toEqual([
+    expect(ko.slice(2, 6)).toEqual([
       '오늘 뉴욕 시간 04:30에 보낸 주문은 이전 보유 수량으로 계산되었습니다. 증권사에서 취소하세요.', '증권사에서 다음 주문을 취소하세요:', orderLine(ORDERS[0]!, 'ko'),
+      '이미 체결된 주문이 있으면 런 페이지에서 체결을 추가하세요.',
     ])
     expect(renderIbSplitHold({ ...view, sent: null }, 'en')).toBe(renderIbSplitHold(view, 'en'))
   })
@@ -90,8 +93,16 @@ describe('renderIbSplitHold with the pre-market trigger', () => {
     expect(renderIbSplitHold({ ...closes, sent: { time: '04:30', orders: ORDERS } }, 'en').split('\n')).toContain(orderLine(ORDERS[0]!, 'en'))
     for (const trigger of ['closes', 'premarket'] as const) {
       const lines = renderIbSplitHold({ ...view, trigger, sent: { time: '04:30', orders: null } }, 'en').split('\n')
-      expect(lines.at(-2)).toBe('The orders cannot be read back; cancel every open order of this run sent today.')
+      expect(lines.slice(-3, -1)).toEqual(['The orders cannot be read back; cancel every open order of this run sent today.', t('ib-day-cancelled-filled', 'en')])
       expect(lines).not.toContain('Cancel these orders at your broker:')
+    }
+  })
+
+  test('with no orders out, under either trigger, nothing is said about a fill', () => {
+    for (const trigger of ['closes', 'premarket'] as const) {
+      for (const lang of ['en', 'ko'] as const) {
+        for (const sent of [null, undefined]) expect(renderIbSplitHold({ ...view, trigger, sent }, lang)).not.toContain(t('ib-day-cancelled-filled', lang))
+      }
     }
   })
 })

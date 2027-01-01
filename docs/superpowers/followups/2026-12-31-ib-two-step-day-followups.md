@@ -61,6 +61,8 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - `/status` does not mention a day cancelled before a same-day resume, and `/orders` never says that a day differs: `apps/server/src/wire/ib-status.ts`.
 - `ib.blocked.unsettledClose` on a fixed day says the next cycle's orders go out once the day is settled; they come the next trading morning: `apps/web/src/i18n/en.json`.
 - The split hold and cancel texts are not chunked: at the 30-row ladder maximum, with a 128-character name and a remark on every line, they stay near 3,300 characters, under Telegram's 4,096; a higher row limit needs chunking: `packages/telegram/src/ib-day.ts`.
+- `ib.pauseVoids` says "Today's orders were sent" also when the orders message reached no chat (the pause cancels that day too): `apps/web/src/components/ib/IbStatusConfirmModal.tsx`.
+- The cancel message of a suspected split ends with `ib-split-answer`, which opens "No orders today." right after the list of today's orders to cancel: `packages/telegram/src/ib-day.ts`.
 - A pause that cancels nothing is still two writes (the owner's hold, then the status): `apps/server/src/domain/ib/runs.ts`.
 - The `split-pending` and `split-expected` skip heads say the orders "go out by themselves" without naming the day's close: `packages/telegram/src/i18n-ib.ts`.
 - `checkOnBooks`, `takeProfitOn` and `afterBuys` repeat `checkOrders`, `tpOf` and the average loop: `scripts/e2e-ib-candles-kit.ts`.
