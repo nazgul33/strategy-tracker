@@ -1,5 +1,8 @@
 # Trading platforms, PR 4 piece 1a: a split pauses every run — Design
 
+**Approved by the owner on 2027-01-01**, with two answers: a new list on the same day after his check, and a split always pauses (see "The
+owner's decisions").
+
 Written 2027-01-01 against `main` at `336256a1` (#346). The first of the two pull requests of piece 1 in
 `docs/superpowers/specs/2027-01-01-platforms-pr4-pieces.md` (the **pieces document**). It touches every run he has today, so it is read and
 approved on its own. The second is `docs/superpowers/specs/2027-01-01-platforms-pr4-p1b-hooks-design.md`.
@@ -18,7 +21,7 @@ says why, and goes on when he says so.
 - G1. A detected split pauses every active run on the ticker, with one message that says what to cancel and what to answer.
 - G2. One stored row per run and split event. Every trigger, question, repeat and resume reads it.
 - G3. He can answer at once, on every strategy, whatever found the split.
-- G4. His answer or his Resume also sends today's orders again, when the day allows it.
+- G4. His answer or his Resume also sends today's orders again, for all three strategies, while orders can still be placed that day.
 - G5. A price jump is noticed on every ticker that has a run, by one test.
 - G6. The code that is replaced is gone.
 
@@ -39,15 +42,21 @@ says why, and goes on when he says so.
 | N5 | A pause nobody heard of | Make the send fail: the next pass sends it again, for each strategy |
 | N6 | A paused run with no way on, or silent | For each row of the table, what the message asks for resumes the run, also with fills on the split's day; the 07:30 line names the press |
 | N7 | A jump is missed because no IB run trades the ticker | A ticker with only an MR run, and one with only a VR run: both are paused |
+| N8 | A second list goes out without his press, twice for one split, or for shares he has sold today | Passes before and after his Resume: none, then one. A fill of today: none |
 
 ## The owner's decisions
 
 - "But remember these. - a split detection pauses all run with all strategies."
 - "A price jump is only noticed on a ticker that an active Infinite Buying run holds. -> a price jump is noticed on a ticker that has any
   run with any strategy." (His fix after he read this design.)
+- On new orders the same day, after a split voided an IB day that was already sent: "After user verification, same day order is possible, if
+  platform accepts order on that day."
+- On IB stopping for a split it already counted correctly: "Split always pauses every afftected run. Only user resumes the paused runs. Keep
+  notifying user about the paused runs, once per day."
 
 His working rule 6: "Do not make logic too complex and do lean toward user's manual intervention, giving user enough information." Still
-binding from before: an order that went out is final for the day, and nothing sent is replaced.
+binding from before: an order that went out is final for the day, and nothing sent is replaced. A split is now the one exception, after his
+check.
 
 ## Readings and calls
 
@@ -62,12 +71,22 @@ None of these is his word.
 - C5 (*call*). He never waits for the provider to answer. Orders can still wait for a close in known terms; see "What can still wait".
 - C6 (*call*). Resume is refused only while the books are known to be unanswered. The refusal names the question and where it is.
 - C7 (*call*). Only a price change that fits a split ratio is a jump. Missing closes pause the IB run, as today, and no other run.
-- C11 (*reading*). "Any run" is a run that is active or paused, also one that holds no shares: its plan is worked out from the same closes,
+- C8 (*reading*). "Any run" is a run that is active or paused, also one that holds no shares: its plan is worked out from the same closes,
   so its orders would be wrong too. The code shows no reason to leave it out. Today IB does leave it out.
-- C12 (*call*). The test and its tolerance stay as they are. A false alarm is his to judge, with "No split".
-- C8 (*call*). The pause voids a day only while its orders can still fill: until the close of the regular session (`sessionCloseOf`).
-- C9 (*call*). His answer resumes a run that the split paused. A run he had paused himself stays paused.
-- C10 (*call*). When an expected split turns out not to exist, the run stays paused. He gets a message with a Resume button.
+- C9 (*call*). The test and its tolerance stay as they are. A false alarm is his to judge, with "No split".
+- C10 (*call*). The pause voids a day only while its orders can still fill: until the close of the regular session (`sessionCloseOf`).
+- C11 (*call*). His answer resumes a run that the split paused. A run he had paused himself stays paused.
+- C12 (*call*). When an expected split turns out not to exist, the run stays paused. He gets a message with a Resume button.
+- C13 (*reading*). "User verification" is the press that lets the run go on: his answer, or Resume where Resume is the whole action. A split he
+  enters or removes himself is found and checked by one press, so it does not pause the run he enters it on.
+- C14 (*reading*). "If platform accepts order on that day": every run is Manual here, so he places the orders and the broker has the last word.
+  The app sends until the close of the regular session (`sessionCloseOf`), the cutoff all three strategies have today. From the hooks on, the
+  platform's own windows decide for a Semi or Full run.
+- C15 (*call*). One new IB list per voiding split. None on a day with a fill of today, unless the list is the same as before (section 5).
+- C16 (*call*). Only a split gives a new list. After his own pause the day stays void, as decision 17 of
+  `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md` has it. The cancel mark stores which of the two it was.
+- C17 (*reading*). "Once per day" is once each morning the 07:30 job runs: Monday to Friday, market holidays too, no weekends.
+- C18 (*call*). A run he paused himself gets the daily line too while it has an open split question.
 
 ## As built today
 
@@ -102,6 +121,7 @@ Verified at head.
 
 > TQQQ split 2 for 1 on 2027-02-10. Run 12 "TQQQ base" is paused.
 > Cancel at the broker, if they are still there: BUY LOC 14 @ 61.20, SELL LOC 30 @ 66.00.
+> If one of them has filled already, book that fill first.
 > You held 30 shares. How many do you hold now? [60 shares] [No split] Other numbers: on the run page.
 
 - IB, recorded split: "The run counts 60 shares now. Compare with the broker, then resume. [Resume]"
@@ -116,9 +136,25 @@ Verified at head.
 - Nothing recorded after all: "The expected split of TQQQ is gone. Resume the run. [Resume]"
 - IB, a split found earlier is now recorded: "The split of TQQQ is recorded. Check the count and resume. [Resume]"
 
-**Each trading morning at 07:30**, every run with the pause cause `split` gets one line, whether its event is open or closed. It says what is
-open and what to press: "Run 12 is paused since 10 Feb: TQQQ split 2 for 1. Answer on the run page how many shares you hold"; "the split is
-recorded: check the count and resume"; "the expected split is gone: resume". All strategies get it from one step.
+**Once a day at 07:30, Monday to Friday**, every run with the pause cause `split` gets one line, whether its event is open or closed. So
+does a run he paused himself while its event is open. The step sits in the `finally` of `runMorningPipeline`, where unsent questions are
+asked again today, so it also runs on a market holiday and after a failed morning. The line says what is open and what to press: "Run 12 is
+paused since 10 Feb: TQQQ split 2 for 1. Answer on the run page how many shares you hold"; "the split is recorded: check the count and
+resume"; "the expected split is gone: resume". All strategies get it from one step.
+
+**A second IB list on one day:**
+
+> New orders for today, TQQQ, run 12. They replace the list of 04:31.
+> Cancel first, if they are still at the broker: BUY LOC 14 @ 61.20, SELL limit 30 @ 66.00.
+> If one of those has filled, do not place the new list. Book the fill, and place by hand what you still want today.
+
+Then the orders as on any day. With the same orders as before it begins: "Nothing changed. Place again only what you cancelled."
+
+**When nothing goes out,** the reply says why:
+- "Too late for today's orders: the market has closed. The next orders come tomorrow morning."
+- "You have a fill of today: SELL 30 @ 66.00. The app makes no second list on such a day, because it would sell those shares again. Place by hand
+  what you still want today. The next orders come tomorrow morning."
+- "There is no price of today yet. The orders follow when there is one."
 
 **Lists, run pages, Dashboard, `/status`, `/orders`** show the open question, also for a run he paused himself: "Paused: split 2 for 1, not
 answered". The IB page shows a pending or due split for as long as its event is open. The Dashboard gives no value to an MR or VR run with an
@@ -270,20 +306,51 @@ Bulk resume leaves refused runs paused and names them in its answer.
 
 `sendToday(run)` (new, one function per strategy behind one name) runs after an answer that resumed the run and after every Resume. After a
 split is recorded it also runs for active runs on the ticker that still wait: MR with no row of today, VR with `orders_wait`, IB with a
-`skipped` or `paused` row. A VR run that answered in the morning and got its ladder does not get it twice; a ladder sent clears the mark.
+`skipped` or `paused` row, or a day that a split voided. A VR run that answered in the morning and got its ladder does not get it twice; a ladder sent clears the mark.
 
 | | Does | Nothing goes out when |
 | --- | --- | --- |
 | MR | After "No split" today, also when his Resume comes later in the day: the rows this event voided are `open` again and listed; no price is needed. Else `planMrAfterSplitAnswer`, renamed; its branch `unchanged` goes | It is before 07:30 or after the close. After a plain Resume also when today has a row that is not cancelled for `split` |
 | VR | `sendVrLadderAgain`, also after "No split". Its early return for that answer goes | It is before 07:30 or after the close and a cycle step is due |
-| IB | `sendWaitingOrders`, which now also takes a run whose row of today is `paused` | The close has passed, or the day was fixed before |
+| IB | `sendWaitingOrders`, which now also takes a run whose row of today is `paused`, and one whose day a split voided (below) | The close has passed, his own pause voided the day, or there is a fill of today and the new orders differ |
 
 MR's rows are opened again and not planned anew because a day can already have a booked fill, and a new plan could then buy twice. So that
 fill stops nothing. If today had no plan yet, "No split" plans it. After "No split" the MR and VR messages begin: "Nothing changed. Place
 again only what you cancelled." When nothing goes out, the reply says why and when the next orders come.
 
-**An IB day that was sent and then voided stays void.** His rule from the two-step day is that an IB day has one list and never a second
-version. The common case is not hit by this: a split is normally found at 04:15 or 04:30, before the day is fixed.
+**An IB day that a split voided gets a second list.** Three things decide it, all stored:
+- the cancel mark of the day (`ib_day_cancels`) has the cause `split`;
+- the event that voided it is closed, and the run is active. Only his press brings that about. Days voided before this change have no event,
+  so they stay void;
+- the close has not passed.
+
+`dayStateOf` (`apps/server/src/domain/ib/day-plan.ts`) answers this as one new field, and `closeFixedOf` reads it. So `sendWaitingOrders`,
+`fixDayLocked` and the passes agree. When the Resume could not send (no price yet), the next pass does.
+
+**How it is stored.** The voided parts stay, as voided parts:
+- `ib_day_plans` gets a number `voided`: 0 for the live parts, else 1, 2 and so on. The unique key becomes run, day, part and `voided`.
+- `fixDayLocked` plans as on any day, from the day's stored price. `ibDayPlanRepo.fix` then does one transaction: number the old parts,
+  delete the cancel mark, insert the new parts and the new `morning` row. The day's hold is lifted, as after any fix.
+- The reads of `ibDayPlanRepo` answer live parts only. Nobody else has to change to read the right list. Two readers ask for the voided ones too:
+  the message, and the opened day in the cycle view, which shows them as cancelled.
+- After that the day is an ordinary day. Another split event, or his own pause, can void it again.
+
+"Once per event" needs no counter: a new list needs a mark, and the mark goes with the list. *Dropped:* to delete the old parts, because from P1b
+on the app's own orders refer to them. *Dropped:* to overwrite them, for the same reason. *Dropped:* to keep the mark and teach every reader that
+a marked day can be live: about 15 places read it.
+
+**Fills.** The assumptions, "Filled as assumed", "Edit and book" and the labels in Pending read the live list, so the new one. The voided list is
+never assumed. While the day is void, nothing is assumed, as today.
+- *An old order filled before the cancel.* He books it by hand, before he resumes. Close orders fill only at the close, so before it this
+  can only be the limit take-profit. A plan counts a fill only from the next morning (`ibBooks`), so a new list would sell those shares once
+  more. Therefore, when a fill dated today is booked or waits in Pending, nothing is sent and the day stays void. The rest of that day is
+  his by hand.
+- *The same orders as before* (`sameOrders`, mostly after "No split"): a fill of today stops nothing. The new parts keep the `fixed_at` of
+  the old ones, so the candles since then still count for the take-profit, and a booked take-profit stands in for its order, as today.
+- *He books it only after the new list went out.* Today's rules apply to the new list: a booked take-profit stands in for the new
+  take-profit; any other fill settles the day, and nothing more of it is assumed. He books the rest with "Edit and book" or "add fill".
+
+No logic guesses whether an old order filled. The messages ask him.
 
 ### 6. The check under the lock
 
@@ -331,16 +398,16 @@ the run's state; they change only what they name. Part A is an active run, on a 
 | 15 | ratio amended | As 7 | Nothing | As 7 | As 7 | The answer | The ladder |
 | 16 | recorded after his "no split" | As 8 | Nothing stored | As 8, with the open rungs | As 8 | The answer | The ladder |
 | | **IB** | | | | | | |
-| 17 | recorded | Event; hold row `owner` | The day: cancel mark | List, the new count, Resume | Checks, resumes | Resume | Nothing today: the day had its list |
-| 18 | pending | Event; hold row `owner` | Same | List, "enter it or answer no split" | Enters the split or "no split" | The answer | Nothing today |
-| 19 | calendar entry due | As 18 | Same | As 18 | As 18 | The answer | Nothing today |
-| 20 | jump | Event; hold row `split-suspected` with trigger and prices | Same | List, both prices and the ratio they fit | As 18 | The answer | Nothing today |
-| 21 | closes missing | As 20, trigger `missing`; this run only | Same | As today | As 18 | The answer | Nothing today |
-| 22 | entered by him on this run | The correction; the event closed as `answered`. An active run is not paused | The day, if its orders change (`cancelForSplit`) | The cancel message, as today | Nothing | The entry, if a split had paused it | Nothing today |
+| 17 | recorded | Event; hold row `owner` | The day: cancel mark | List, the new count, Resume | Checks, resumes | Resume | New list (section 5) |
+| 18 | pending | Event; hold row `owner` | Same | List, "enter it or answer no split" | Enters the split or "no split" | The answer | New list, once the split is recorded |
+| 19 | calendar entry due | As 18 | Same | As 18 | As 18 | The answer | New list |
+| 20 | jump | Event; hold row `split-suspected` with trigger and prices | Same | List, both prices and the ratio they fit | As 18 | The answer | New list |
+| 21 | closes missing | As 20, trigger `missing`; this run only | Same | As today | As 18 | The answer | New list |
+| 22 | entered by him on this run | The correction; the event closed as `answered`. An active run is not paused | The day, if its orders change (`cancelForSplit`) | The cancel message, as today | Nothing | The entry, if a split had paused it | New list |
 | 23 | entered by him on another IB run | As 17 | As 17 | As 17 | As 17 | Resume | As 17 |
-| 24 | his split removed | Open event: `gone`. Closed by Resume: `gone`, no pause | The day, if its orders change | "Is gone", Resume; or the cancel message | Resumes, if paused | Resume | Nothing today |
-| 25 | ratio amended | Counted without an answer: event open again, hold row `owner`. Answered by a correction: nothing | The day | List, old and new ratio, Resume | Checks, resumes | Resume | Nothing today |
-| 26 | recorded after his "no split" | Event open again, once; hold row `owner` | The day: cancel mark | List; "your 'no split' still stands, N shares counted" | "Count the split", checks, resumes; or confirms "no split" | Resume; or the confirmation | Nothing today |
+| 24 | his split removed | Open event: `gone`. Closed by Resume: `gone`, no pause | The day, if its orders change | "Is gone", Resume; or the cancel message | Resumes, if paused | Resume | New list |
+| 25 | ratio amended | Counted without an answer: event open again, hold row `owner`. Answered by a correction: nothing | The day | List, old and new ratio, Resume | Checks, resumes | Resume | New list |
+| 26 | recorded after his "no split" | Event open again, once; hold row `owner` | The day: cancel mark | List; "your 'no split' still stands, N shares counted" | "Count the split", checks, resumes; or confirms "no split" | Resume; or the confirmation | New list |
 | **B** | **Time** | | | | | | |
 | 27 | MR, before 07:30 | | Nothing | No list | | | By the 07:30 job |
 | 28 | MR, after the close | | Nothing: rows stay `open` | No list | | | Nothing; the reply says "next trading morning" |
@@ -395,7 +462,7 @@ when the pass opens events first; the builder proves that with a test and cuts i
 ## Testing
 
 - The table of section 8, one test per row of part A, and for parts B and C one per row against a recorded split and a jump.
-- N1 to N6. Two findings in one pass. Two runs of different strategies on one ticker where one pause fails.
+- N1 to N8. Two findings in one pass. Two runs of different strategies on one ticker where one pause fails.
 - "No split" with a fill of yesterday and one of today, MR and VR: accepted, and the voided orders are back once. Figures: refused with the
   steps.
 - A record after "no split", for each strategy: paused once more; both ways on; the same record again changes nothing. VR with a new cycle,
@@ -409,6 +476,13 @@ when the pass opens events first; the builder proves that with a test and cuts i
   the result is the same as today.
 - IB's notice for a fractional move still goes out when the jump step stored the price.
 - The event write of an MR run fails on a jump: nothing is planned. A record after a ladder went out: no second ladder.
+- **A second IB list.** Sent at 04:30, voided by a recorded split at 10:45, resumed at 11:00: one new list, in the new terms, with the old orders
+  named; the passes after it add none. Not resumed: none. Resumed after the close, also on an early-close day: nothing, and the reply says why.
+  No price at the Resume: the next pass sends it, once. "No split": the same orders, and the old `fixed_at`.
+- An old take-profit filled before the cancel, booked or waiting in Pending: no new list, the reply names the fill, and the next morning
+  counts it. Booked after the new list: counted once. The evening and the settle read the new list only. A second split the same day: voided
+  and sent once more. His own pause: unchanged, no second list, also when a split comes after it.
+- The daily line: once per run, on a holiday too, and for a run he paused himself with an open question.
 - A failing send for each strategy, then the next pass. No second cancel message for an IB day.
 - The Telegram button: resumes; refused with the reason; pressed twice.
 - Migration: asked questions become event rows with `asked_at`; a question with a stored answer does not pause its run at the first pass; an IB
@@ -422,7 +496,7 @@ One plan, one branch, one pull request. 11 to 13 tasks.
 
 | Step | Task | Files it alone edits |
 | --- | --- | --- |
-| First hand | Migration (`0062` or the next free number), event repository, `openSplitFor`, the pause transaction, answers that close events, the shared jump test and the move of `splitBand`, `ibCloseAt` and `storeReference` with IB's imports, the types of `resumeRun`, `sendToday` and `lookForJumps`, the close notice for all strategies, fakes | `apps/server/src/db/`, `apps/server/src/domain/run-split-*.ts` except the badge, `apps/server/src/domain/split-gate.ts`, `apps/server/src/domain/run-pause.ts` (new), `apps/server/src/domain/split-jump.ts` (new), `apps/server/src/domain/reference-price.ts` (moved), `packages/strategies/`, `apps/server/src/http/mr-close-notice.ts` |
+| First hand | Migration (`0062` or the next free number), with `voided` in `ib_day_plans` and its repository, event repository, `openSplitFor`, the pause transaction, answers that close events, the shared jump test and the move of `splitBand`, `ibCloseAt` and `storeReference` with IB's imports, the types of `resumeRun`, `sendToday` and `lookForJumps`, the close notice for all strategies, fakes | `apps/server/src/db/`, `apps/server/src/domain/run-split-*.ts` except the badge, `apps/server/src/domain/split-gate.ts`, `apps/server/src/domain/run-pause.ts` (new), `apps/server/src/domain/split-jump.ts` (new), `apps/server/src/domain/reference-price.ts` (moved), `packages/strategies/`, `apps/server/src/http/mr-close-notice.ts` |
 | A | `openSplitEvents`, the jump step, messages, question, daily line, Resume button and `resumeRun`, `/status`, calendar | `apps/server/src/pipeline/split-hold-jobs.ts`, `apps/server/src/pipeline/split-hold-step.ts`, `apps/server/src/pipeline/split-calendar.ts`, `apps/server/src/wire/split-*.ts`, `apps/server/src/wire/run-resume.ts` (new), `apps/server/src/wire/capture-status.ts`, `apps/server/src/http/routes/run-splits.ts`, `apps/server/src/http/routes/split-calendar.ts`, `packages/telegram/src/bot.ts`, and in the same folder `split-holds.ts`, `splits.ts`, `i18n-split-holds.ts`, `i18n-split-recorded.ts` |
 | B | MR: plan, check under the lock, `sendToday`, routes; the 07:30 job's call of the jump step, for MR and VR | `apps/server/src/pipeline/day.ts`, `apps/server/src/pipeline/mr-day-plan.ts`, `apps/server/src/pipeline/mr-send-today.ts` (new), `packages/telegram/src/digest.ts`, `packages/telegram/src/i18n-digest.ts`, `packages/telegram/src/i18n-mr.ts`, `apps/server/src/http/routes/mr-runs.ts`, `apps/server/src/http/routes/mr-runs-status.ts` |
 | C | VR: the same, `/orders`, close notice | `apps/server/src/pipeline/vr-day*.ts`, `apps/server/src/pipeline/vr-send-today.ts` (new), `packages/telegram/src/vr.ts`, `packages/telegram/src/i18n-vr.ts`, `apps/server/src/domain/vr/`, `apps/server/src/wire/vr-status.ts`, `apps/server/src/http/routes/vr.ts` |
@@ -439,10 +513,13 @@ change here.
 `docs/agentic_dev/shared/runs-and-locks.md`, `docs/agentic_dev/shared/split-notice.md`, `docs/agentic_dev/shared/dashboard.md`,
 `docs/agentic_dev/shared/migrations.md`; `split-holds.md`, `split-expected.md`, `reference.md`, `morning.md`, `split-after.md`,
 `day-cancel.md` and `states.md` in `docs/agentic_dev/strategies/ib/`; `states.md` of MR and VR. The last hand: the shared table list in
-`AGENTS.md`.
+`AGENTS.md`, and the overview sentence there that says the day's orders are sent "never in a second version". It needs the exception: but
+for a new list after a split that he has checked. IB's `day-plan.md` says the same and is D's.
 
 ## Left to the builder
 
+- How the log check (`apps/server/src/domain/ib/log-check.ts`) knows the first list of a day that got a second: its sent row is older than the
+  day's `cancelled` row, and the mark it asks for today is gone.
 - Names marked (new), final texts in both languages, the callback data of the Resume button.
 - How the 07:30 job and the passes order the jump step and the question to the outside calendar.
 - How the event row joins the transaction of `ibDayCancelRepo.cancel`.
@@ -457,12 +534,12 @@ change here.
 | A split smaller than 2 for 1 is not a jump | As today. The recorded split or the calendar finds it |
 | A ticker with no price before 07:30 is planned without the first comparison | As today for IB, which then has no orders at all. The next pass looks again and pauses the run then |
 | One more price request per ticker and day for MR and VR tickers | Small: a handful of tickers |
+| An IB day with a fill of today gets no second list, so its other orders are his by hand | The reply names the fill. Reading a fill into the plan of its own day would change the engine for a rare day |
+| No daily line on Saturday and Sunday | The job does not run then, and nothing can be placed |
+| He does not cancel the old list, and both fill at the close | The new message lists the old orders first. He books what filled |
 | Two real splits of one ticker within three trading days count as one event | Known limit. Answers have it today |
 | VR: a cycle opened between a wrong "no split" and the right answer has its V from the old share count | Nothing is recomputed; the reply says so. With the formula `basic` V does not depend on the count |
 
 ## Left open
 
-| Question | Who |
-| --- | --- |
-| After an IB day was sent and voided by a split, does he want new orders the same day? This design says no, by his rule of one list a day | Owner |
-| Must IB really stop after a split that the provider recorded and the cycle counted correctly? This design says yes, by his words "all run" | Owner |
+Nothing. The owner answered both questions; see "The owner's decisions".

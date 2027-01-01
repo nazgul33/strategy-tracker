@@ -1,5 +1,7 @@
 # Trading platforms, PR 4 piece 1b: hooks for every platform and strategy — Design
 
+**Approved by the owner on 2027-01-01**, with his two answers on the split pause (quoted in P1a). The first one replaces call C1.
+
 Written 2027-01-01 against `main` at `336256a1` (#346). The second of the two pull requests of piece 1 in
 `docs/superpowers/specs/2027-01-01-platforms-pr4-pieces.md` (the **pieces document**), which quotes the owner's order and the decisions this
 design stands on. The first is `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (**P1a**). This one is built on it:
@@ -50,16 +52,19 @@ Each has a test that fails when it happens.
 
 ## The owner's decisions
 
-Quoted in the pieces document. Those that shape this piece: approach A (one fixed list per run and day); "trade platform unavailability pauses
-all semi automatic and full automatic runs with all strategies"; the seven working rules; nothing placed is replaced; an order that went out is
-final for the day.
+Quoted in the pieces document. Those that shape this piece: approach A (one fixed list per run and day); "trade platform unavailability
+pauses all semi automatic and full automatic runs with all strategies"; the seven working rules; nothing placed is replaced; an order that
+went out is final for the day, but for a new list after a split that he has checked ("After user verification, same day order is possible,
+if platform accepts order on that day.").
 
 ## Readings and calls
 
 None of these is the owner's word. All are calls.
 
-- C1. A day whose orders a split voided gets no more orders from the app. A Manual run is still planned again (P1a), because he places those
-  orders himself.
+- C1. After a split voided the day and he checked it, the run gets a new list at every level. It has a new key, so it needs an approval of
+  its own: a new ask at Semi (P4), approved as stored at Full (P5). The old list's approval stays `stopped` (C4). A line whose window is
+  shut is left out and named. On a Semi or Full run there is no new list when an app order of today filled, even in part: the books do not
+  know that fill before the evening, so the new list would trade those shares twice. That day is then his by hand.
 - C2. "Unavailable": a read, a login or a send that never left fails three times, a minute apart. This holds everywhere the app needs the
   broker for a Semi or Full run. A refused login and credentials that do not open count at once. A refused order does not count, nor does an
   order with an unclear answer: that one pauses only its run.
@@ -233,27 +238,31 @@ type NoListReason = 'paused' | 'fills-waiting' | 'not-fixed' | 'nothing' | 'canc
 
 | | List key | `planRef` | Lines |
 | --- | --- | --- | --- |
-| MR | `mr:<day>` | `mr:<mr_orders.id>` | Rows of the day with status `open` or `filled`. `buy_loc` and `sell_loc` are `loc`; `stop_sell` is by hand (`stop`); `market_sell` is `market`, so by hand until it has a window |
+| MR | `mr:<day>:<id>`, the lowest `mr_orders.id` of the day that no split voided | `mr:<mr_orders.id>` | Rows of the day with status `open` or `filled`. `buy_loc` and `sell_loc` are `loc`; `stop_sell` is by hand (`stop`); `market_sell` is `market`, so by hand until it has a window |
 | VR | `vr:<vr_day_lists.id>` | `vr:<vr_day_lists.id>:<rung>` | The stored list, all `limit` |
 | IB | `ib:<ib_day_plans.id>`, one list per part | `ib:<ib_day_plans.id>:<index>` | The part's `ordersJson`, in its stored order. A remark `above-range` or `below-range` makes the line by hand |
 
-MR's day can be planned again after a split. The new rows have new ids, so nothing collides, and C1 keeps the app from placing them.
+MR's day can be planned again after a split. The new rows have new ids, so key and references are new. After "No split"
+P1a opens the voided rows of a Manual run again. Their references may be used up, so on a Semi or Full run the day is planned anew instead.
+IB's second list has new part rows (P1a), so its key and references are new by themselves. `lists` answers the live list, and `cancelled` only
+while a split or pause has voided the day and there is no new one.
 An `mr_orders` row that is corrected by him (shares or price) after an order was sent is not sent again: the reference is used up.
 
 ### 3. VR's stored day list
 
 VR is the one strategy without a fixed list, so it gets one.
 
-**Table `vr_day_lists`** (new): `id`, `run_id`, `cycle_id`, `trade_date`, `lines_json`, `fixed_at`, `voided_at` (null, or when a
-split voided it). Unique on run and trade date.
+**Table `vr_day_lists`** (new): `id`, `run_id`, `cycle_id`, `trade_date`, `lines_json`, `fixed_at`, `voided` (0 for the
+live list, else 1, 2 and so on, as in `ib_day_plans`). Unique on run, trade date and `voided`, so a day has one live list.
 
 **When it is fixed.** In the 07:30 step of an active account run, under the run lock that step already holds. It is written every trading
 morning, also in mid-cycle. mPOP runs get none. The step fixes nothing while fills of the run wait in Pending (`fills-waiting`), because the
 ladder would offer a filled rung again, and nothing when the run has no open cycle. A list that exists is never rewritten. When the answer to a
-split, a Resume or a late confirm unblocks the run during the day, the list is fixed then, if the day has none.
+split, a Resume or a late confirm unblocks the run during the day, the list is fixed then, if the day has no live one.
 
-**A split voids it.** P1a's pause sets `voided_at` of today's list in its transaction, while the orders can still fill. `lists` then answers
-`cancelled`. The ladder that P1a's `sendToday` sends again to a Manual run stays computed, as today.
+**A split voids it.** P1a's pause gives today's list the next free number in `voided`, in its transaction, while the orders can still fill.
+`lists` then answers `cancelled`. His answer or Resume fixes a new list, while the window for `limit` is open. The ladder that P1a's
+`sendToday` sends again to a Manual run stays computed, as today.
 
 **What a line holds:** side, price, shares and the rung's index, counted from the first rung of its side in the full ladder of the cycle
 (`buyRungs`, `sellRungs`), not in what is left of it. So rung 7 is rung 7 on every day of the cycle.
@@ -282,9 +291,9 @@ ladder and the stored list use the same function.
 **Pausing for the new causes.** `pauseRun(runId, cause, note)` (new, in `apps/server/src/domain/run-pause.ts` next to P1a's pause) works
 under the run lock and does nothing on a run that is not active. The causes `platform` and `orders` leave the day's rows alone: those orders
 may be live and may fill. IB writes a hold row of the type `owner`. `resumeRun` has no check of its own for these causes; a split event that
-is open at the same time still refuses. Any resume clears cause, time and note. `sendToday` does nothing for a run that is not Manual; P4
-decides what it does there. P1a's daily line covers these causes too: "Run 12 is paused since 10 Feb: Meritz did not answer. Look there,
-then resume."
+is open at the same time still refuses. Any resume clears cause, time and note. `sendToday` fixes the new list at every level (C1), but
+sends its message only for a Manual run; P4 raises the ask there. P1a's daily line covers these causes too: "Run 12 is paused since 10 Feb:
+Meritz did not answer. Look there, then resume."
 
 **`broker_approvals`** (new name, to keep it apart from the routing questions that the code calls asks): `id`, `run_id`, `trade_date`,
 `list_key`, `status`, `approved_by`, `reason`, `created_at`, `ended_at`. Unique on run and list key. Here the states are `approved`, `done`
@@ -313,7 +322,8 @@ and nobody who holds a run lock waits for the queue.
 1. Placing is on, the run is active and not Manual, the approval is `approved` and of today.
 2. The account's last check did not say that the key belongs to another account (`mismatch`).
 3. A fresh read of the account's orders and holdings works. It goes through the sync, so unclear rows are matched first.
-4. No app order of the account is unclear (`sending` or `unknown`).
+4. No app order of the account is unclear (`sending` or `unknown`), and none of a voided list of this run is still live. Else old and new could
+   both fill.
 5. None of his own orders of today, live or filled, equals a line to be sent in ticker, side, type, price and shares. That catches an order he
    typed himself, and a list that went out before a database restore. An order linked to an app row of any run does not count, so two runs with
    an equal line can both place it.
@@ -457,6 +467,7 @@ Some things are declared although only the gate uses them: `shares` of the port,
 in production yet, so its tests are their user. That is meant: these are proven before they matter.
 
 **What later pieces add:**
+- P2: on a day with two lists it settles the app orders of both; the voided rows are kept for that.
 - P2: a final row takes a fee that a later read shows. Today a final row takes only a higher share count (`lateFillOf`).
 - P4: `BROKER_PLACING` on in production; the ask. "Resume raises the ask again" there is for a list that was never approved (C4).
 
@@ -467,6 +478,8 @@ in production yet, so its tests are their user. That is meant: these are proven 
   changed claim of `packages/brokers/test/meritz-no-post.test.ts`: the token request and the desk's helper are the only POSTs, and no read
   reaches the helper.
 - **Platform contract:** one suite that the fake and Meritz (over recorded answers) both pass, so a second broker has a test to pass.
+- **A second list:** for each strategy, void and verify: another key, other references, a second approval row, the first one still `stopped`. VR
+  keeps both rows. An app order of today with one filled share: no new list. A live order of the voided list: the gate sends nothing.
 - **Ports:** two reads of a fixed day are equal; references are unique over strategies and days; every label has both languages.
 - **VR:** the gap case of section 3; a cycle without broker fills gives the same ladder as before the change.
 - **Gate:** every row of the answer table; a stop between each pair of steps (N2, N3), also between two cancels; recovery with a cancelled and a
@@ -488,8 +501,8 @@ One plan, one branch, one pull request, after P1a is merged. 18 to 22 tasks. No 
 | First hand | Migration; platform and port types; `PlatformInfo.orders` with Meritz's windows; `windowOf`; `pauseRun`; approval, order and VR list repositories; the account queue; the fake's desk and cues | `packages/brokers/src/types.ts`, `packages/brokers/src/registry.ts`, `packages/brokers/src/meritz/info.ts`, `packages/brokers/src/fake/`, `apps/server/src/db/`, `apps/server/src/domain/run-pause.ts`, `apps/server/src/domain/broker/repo-types.ts`, `apps/server/src/wire/broker/account-queue.ts` (new), `apps/server/src/wire/broker/sweeps.ts` |
 | A | Meritz: desk, fee, stream | `packages/brokers/src/meritz/` but `info.ts` |
 | B | Sync: match, candidates, finality, the broker's day, the outage messages, Resume (C11) | `apps/server/src/domain/broker/order-store.ts`, `sync.ts`, `finality.ts`, `account-read.ts` and `read-outage.ts` beside it, `apps/server/src/wire/broker/read-watch.ts`, `apps/server/src/wire/run-resume.ts` (from P1a), `packages/telegram/src/i18n-broker.ts`, `packages/telegram/src/broker.ts` |
-| C | VR: day list, rung charging, port, the confirm that fixes a late list, `sendToday` only for Manual | `packages/strategies/src/value-rebalancing.ts`, `apps/server/src/domain/vr/`, `apps/server/src/pipeline/vr-day.ts`, `vr-day-wait.ts`, `vr-day-notices.ts` and P1a's `vr-send-today.ts` beside it, `apps/server/src/http/routes/vr-pending.ts`, `apps/server/src/domain/broker/port-vr.ts` (new) |
-| D | MR and IB: ports, `sendToday` only for Manual | `apps/server/src/domain/broker/port-mr.ts` (new), `apps/server/src/domain/broker/port-ib.ts` (new), `apps/server/src/pipeline/mr-send-today.ts` (from P1a), `apps/server/src/wire/ib-waiting-send.ts` |
+| C | VR: day list, rung charging, port, the confirm that fixes a late list, `sendToday` by level (C1) | `packages/strategies/src/value-rebalancing.ts`, `apps/server/src/domain/vr/`, `apps/server/src/pipeline/vr-day.ts`, `vr-day-wait.ts`, `vr-day-notices.ts` and P1a's `vr-send-today.ts` beside it, `apps/server/src/http/routes/vr-pending.ts`, `apps/server/src/domain/broker/port-vr.ts` (new) |
+| D | MR and IB: ports, `sendToday` by level (C1) | `apps/server/src/domain/broker/port-mr.ts` (new), `apps/server/src/domain/broker/port-ib.ts` (new), `apps/server/src/pipeline/mr-send-today.ts` (from P1a), `apps/server/src/wire/ib-waiting-send.ts` |
 | E | The gate, recovery and the platform pause, over the fake | `apps/server/src/wire/broker/gate.ts` (new), `apps/server/src/wire/broker/need-broker.ts` (new), `apps/server/src/pipeline/split-hold-step.ts` (the daily line), a Telegram catalog of its own |
 | F | The "would place" list; the cause in lists and run pages; the Settings line, server and web | `apps/server/src/http/routes/run-broker.ts`, `apps/server/src/http/routes/broker-accounts.ts`, `apps/server/src/wire/broker/accounts.ts`, `apps/server/src/wire/broker/accounts-wire.ts`, `apps/server/src/wire/broker/panel.ts`, `apps/web/` |
 | Last hand | The switch, wiring, e2e, `AGENTS.md`, indexes | `apps/server/src/wire/deps.ts`, `apps/server/src/wire/broker/wiring.ts`, `apps/server/src/wire/broker/sessions.ts`, `apps/server/src/main.ts`, `apps/server/src/pipeline/wire.ts`, `apps/server/src/http/app.ts`, `scripts/e2e.ts`, `AGENTS.md`, documentation indexes |

@@ -1,5 +1,7 @@
 # Trading platforms, PR 4 in six pieces
 
+**Approved by the owner on 2027-01-01**, with the two answers in items 7 and 8 of his order.
+
 Written 2027-01-01 against `main` at `336256a1` (#346). This file cuts the work that lets the app place orders at a broker into six pieces.
 Each piece gets its own design and plan. The first has two of each:
 `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (**P1a**) and
@@ -26,10 +28,15 @@ times are New York. Every statement is marked as the owner's **decision**, a **r
 5. Seven working rules, quoted under "The seven working rules".
 6. After he read the design of P1a: "A price jump is only noticed on a ticker that an active Infinite Buying run holds. -> a price jump is
    noticed on a ticker that has any run with any strategy."
+7. On new orders the same day, after a split voided an IB day that was already sent: "After user verification, same day order is possible, if
+   platform accepts order on that day."
+8. On IB stopping for a split it already counted correctly: "Split always pauses every afftected run. Only user resumes the paused runs. Keep
+   notifying user about the paused runs, once per day."
 
 Decisions from before that still bind:
 - An account run whose orders the app places has no assumed fills. Its day is settled in full at 20:00 from the broker's fills and fees.
-- Nothing placed is replaced. Orders are only added or cancelled. An order that went out is final for the day. The take-profit may live until
+- Nothing placed is replaced. Orders are only added or cancelled. An order that went out is final for the day. The one
+  exception is a new list after a split that he has checked (item 7). The take-profit may live until
   19:50.
 - On his own pause, an IB run at Semi gets a notification with buttons; at Full the orders are cancelled for him (decision 17 of
   `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`).
@@ -44,9 +51,10 @@ Decisions from before that still bind:
 | Against | A change during the day waits for the next morning. VR needs a stored list, which it does not have | Several taps a day. Cancel and place race with fills. Most of the old design's rules exist only for this |
 
 **What A means for each strategy** (*reading*):
-- **MR:** the list is the day's `mr_orders` rows, written once at 07:30. Little changes; a split is the one thing that plans a day again.
+- **MR:** the list is the day's `mr_orders` rows, written once at 07:30. Little changes.
 - **VR:** the ladder is computed on every read today and stored nowhere. A new day list is fixed in the 07:30 step, every trading morning.
 - **IB:** the list is the stored parts of the day (`ib_day_plans`), as built. With the 10:00 step later there are two lists a day.
+- A split is the one thing that gives a day a second list, for all three, after his check. It is a new list with its own approval.
 - Reconcile survives in one place: VR's reservations, which outlive a day (P6).
 
 ## The two pause rules, and one answer to trouble
@@ -102,7 +110,8 @@ P1 is two pieces of work with a design, a plan and a pull request each. Where th
 ### P1a. The split pause
 - One stored event per run and split. It pauses the run, asks, and lets the run go on, the same way for all three strategies. Manual runs too.
 - A price jump is looked for on every ticker with a run, before anything is planned for the day.
-- He can answer at once, before the provider records the split. His answer or Resume also sends today's orders again, when the day allows it.
+- He can answer at once, before the provider records the split. His answer or Resume also sends today's orders again, while the session is
+  open. That holds for an IB day that was sent already, too. A day his own pause voided stays void.
   While a split is pending, MR, VR and IB orders still wait for a price in known terms.
 - **The owner sees:** a split pauses his runs, with one message that says what to cancel and what to answer, and a Resume button where a press is
   all that is needed.
@@ -146,7 +155,9 @@ P1 is two pieces of work with a design, a plan and a pull request each. Where th
 - One reminder after 60 minutes. The ask ends at the cutoff for close orders, 15:40.
 - A cancel button. His pause and the close of a run deal with live orders. A split cancels live orders without a tap, also at Semi (D16).
 - On VR, "place, and do not ask again in this cycle".
-- After a pause: if nothing of today's list was sent, Resume raises the ask again; if something was, the rest of that day is his by hand
+- After a split that he has checked, the new list raises a new ask, with the lines whose window is still open. If an order of today filled, there
+  is no new list, and the day is his by hand (*call*).
+- After any other pause: if nothing of today's list was sent, Resume raises the ask again; if something was, the rest of that day is his by hand
   (*call*).
 - **The owner can:** run any strategy with one tap a day.
 - **Needs:** P1, P2, P3. **Waits for:** the market sell, before a run with a cut-loss may be Semi. Market-on-close and market-on-open only
