@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { t } from '../src/i18n'
-import { splitPauseLine } from '../src/split-pause'
+import { renderTodayAnswer, splitPauseLine, type TodayAnswerView } from '../src/split-pause'
 
 const split = (numerator: number | null, question: boolean) => ({ found: 'recorded', numerator, denominator: numerator === null ? null : 1, question })
 
@@ -29,5 +29,71 @@ describe('splitPauseLine', () => {
   test('the words for the same orders sent again', () => {
     expect(t('today-same', 'en')).toBe('Nothing changed. Place again only what you cancelled.')
     expect(t('today-same', 'ko')).toBe('바뀐 것이 없습니다. 취소한 주문만 다시 넣으세요.')
+  })
+})
+
+describe('renderTodayAnswer', () => {
+  const none = (why: Extract<TodayAnswerView, { kind: 'none' }>['why']): TodayAnswerView => ({ kind: 'none', why })
+
+  test.each([
+    ['after-close', 'Too late for today\'s orders: the market has closed. The next orders come tomorrow morning.'],
+    ['not-trading', 'The market is closed today. The next orders come on the next trading morning.'],
+    ['before-morning', 'Today\'s orders come with the 07:30 message.'],
+    ['no-price', 'There is no price of today yet. The orders follow when there is one.'],
+    ['no-close', 'There is no last close yet. The orders follow when there is one.'],
+    ['prices-pending', 'Answered. The orders follow when the prices of TQQQ are corrected.'],
+    ['deleted-fills', 'You deleted fills to answer. Book them again. The next orders come tomorrow morning.'],
+    ['own-pause', 'You paused this run today after its orders went out. The next orders come tomorrow morning.'],
+    ['already-out', 'Today\'s orders are out already.'],
+    ['nothing-due', 'There are no orders for today.'],
+    ['step-due', 'The next cycle step comes with the next morning message.'],
+    ['failed', 'The run goes on, but today\'s orders could not be sent. See the run page.'],
+    ['inactive', ''], ['off', ''],
+  ] as const)('%s', (why, en) => {
+    expect(renderTodayAnswer(none(why), 'en', 'TQQQ')).toBe(en)
+    const ko = renderTodayAnswer(none(why), 'ko', 'TQQQ')
+    expect(ko === '').toBe(en === '')
+    expect(ko).not.toMatch(/[{}]/)
+  })
+
+  test('sent: the same orders are said to be the same, a new list needs no words', () => {
+    expect(renderTodayAnswer({ kind: 'sent', same: true }, 'en')).toBe('Nothing changed. Place again only what you cancelled.')
+    expect(renderTodayAnswer({ kind: 'sent', same: false }, 'en')).toBe('')
+  })
+
+  const fill = (over: Partial<Extract<TodayAnswerView, { kind: 'fill' }>> = {}): TodayAnswerView => ({
+    kind: 'fill', fills: [{ side: 'sell', shares: 30, price: 660_000n, waiting: false }],
+    voided: [{ side: 'buy', type: 'loc', shares: 14, price: 612_000n, then: { shares: 28, price: 306_000n } }], numerator: 2, denominator: 1, ...over,
+  })
+  const start = 'You have a fill of today: SELL 30 @ 66.00. The books count it from tomorrow, so the app makes no new list today.'
+  const end = ' Place by hand what you still want today. The next orders come tomorrow morning.'
+
+  test('a fill of today: the voided orders as sent and in the new terms', () => {
+    expect(renderTodayAnswer(fill(), 'en'))
+      .toBe(`${start} Voided, at the old prices: BUY LOC 14 @ 61.20. The split is 2 for 1: 28 shares at 30.60.${end}`)
+  })
+
+  test('without a ratio the split sentence is left out; with nothing voided, both', () => {
+    expect(renderTodayAnswer(fill({ numerator: null, denominator: null }), 'en')).toBe(`${start} Voided, at the old prices: BUY LOC 14 @ 61.20.${end}`)
+    expect(renderTodayAnswer(fill({ voided: [] }), 'en')).toBe(`${start}${end}`)
+  })
+
+  test('a waiting fill, a market order, and an order with less than one share left', () => {
+    const text = renderTodayAnswer(fill({
+      fills: [{ side: 'sell', shares: 30, price: 660_000n, waiting: true }],
+      voided: [
+        { side: 'sell', type: 'market', shares: 30, price: null, then: { shares: 60, price: null } },
+        { side: 'buy', type: 'limit', shares: 1, price: 612_000n, then: null },
+      ],
+    }), 'en')
+    expect(text).toContain('SELL 30 @ 66.00 (waiting in Pending)')
+    expect(text).toContain('SELL market 30, BUY limit 1 @ 61.20. The split is 2 for 1: 60 shares, 0 shares.')
+  })
+
+  test('in Korean with no placeholder left', () => {
+    const text = renderTodayAnswer(fill(), 'ko')
+    expect(text).toContain('매도 30 @ 66.00')
+    expect(text).toContain('매수 LOC 14 @ 61.20')
+    expect(text).not.toMatch(/[{}]/)
   })
 })

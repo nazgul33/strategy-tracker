@@ -5,6 +5,9 @@ import { DomainError } from '@st/core'
 import { MAX_SPLIT_PART } from '@st/market-data'
 import { answerSplit, findSplitRun, splitView, takeBackSplit, type SplitAnswerInput } from '../../domain/run-split-answer'
 import type { RunSplitAnswerRow } from '../../domain/run-split-types'
+import { fillsAfter, sharesBefore } from '../../domain/run-split-view'
+import type { TodayAnswer } from '../../domain/today-answer'
+import { todayAfterAnswer } from '../../wire/split-hold-actions'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { isSplitConflict } from '../split-conflict'
@@ -39,6 +42,17 @@ function parseInput(body: any): { input: SplitAnswerInput } | { bad: string } {
   return { input }
 }
 
+/** What became of today's orders after a stored answer. With no hooks wired nothing is sent from here, and `afterSplitAnswer` follows. */
+async function todayOf(deps: HttpDeps, runId: number): Promise<TodayAnswer> {
+  if (deps.splitHooks !== undefined) return todayAfterAnswer(deps.repos, deps.splitHooks, runId)
+  try {
+    await deps.afterSplitAnswer?.(runId)
+  } catch (e) {
+    console.error('after the split answer failed:', runId, String(e))
+  }
+  return { kind: 'none', why: 'off' }
+}
+
 /** One router for both strategies: the run id is a `strategy_runs` id, a mean reversion run's first, then a Value Rebalancing run's. */
 export function runSplitsRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -57,7 +71,8 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     const run = await runOf(c.req.param('id'))
     if (!run) return c.json({ error: 'not found' }, 404)
     const view = await splitView(deps.repos, run, deps.today())
-    return c.json(jsonBig({ ...view, answers: view.answers.map(answerDto) }))
+    const hold = view.hold === null ? null : { ...view.hold, question: view.question }
+    return c.json(jsonBig({ ...view, hold, answers: view.answers.map(answerDto) }))
   })
 
   r.post('/runs/:id/split-answers', async (c) => {
@@ -69,14 +84,12 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     try {
       answer = await answerSplit(deps.repos, run, parsed.input, deps.today(), epochNow())
     } catch (e) {
+      if (e instanceof DomainError && e.kind === 'split-fills-after') {
+        return c.json({ error: e.kind, fillsAfter: await fillsAfter(deps.repos, run, parsed.input.effectiveOn) }, 409)
+      }
       return refuse(c, e)
     }
-    try {
-      await deps.afterSplitAnswer?.(run.id)
-    } catch (e) {
-      console.error('after the split answer failed:', run.id, String(e))
-    }
-    return c.json(jsonBig({ answer: answerDto(answer) }), 201)
+    return c.json(jsonBig({ answer: answerDto(answer), today: await todayOf(deps, run.id) }), 201)
   })
 
   r.delete('/runs/:id/split-answers/:answerId', async (c) => {
@@ -93,7 +106,8 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
       const text = t('split-hold-taken-back', langOf(deps.live.lang), { ticker: run.ticker })
       await broadcastNotice({ allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, run.id, text, { kind: 'split-hold-taken-back', extra: { answerId } })
     }
-    return c.body(null, 204)
+    // what the run counts now, over every answer left
+    return c.json({ shares: await sharesBefore(deps.repos, run, '9999-12-31', await deps.repos.runSplitRepo.listForRun(run.id)) })
   })
 
   return r

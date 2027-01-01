@@ -51,7 +51,8 @@ describe('the Telegram actions read the language on every call', () => {
     await actions.onSplitHold('c1', old)
     lang.set('ko')
     await actions.onSplitHold('c1', old)
-    expect(sent).toEqual([t('split-hold-stale', 'en'), t('split-hold-stale', 'ko')])
+    const refused = (code: 'en' | 'ko') => t('split-pause-refused', code, { ticker: 'SOXL', day: DAY })
+    expect(sent).toEqual([refused('en'), refused('ko')])
   })
 
   test('makeSplitCalendarActions', async () => {

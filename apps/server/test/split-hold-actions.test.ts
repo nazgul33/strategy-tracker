@@ -7,6 +7,8 @@ import { lateAfterSplitAnswer, makeSplitHoldActions } from '../src/wire/split-ho
 import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
 import { logged } from './split-notice-fixture'
 
+const UNANSWERED = `SOXL split on ${DAY} is not answered. Answer it on the run page first.`
+
 async function setup(kind: 'mr' | 'vr' = 'mr', lang: 'en' | 'ko' = 'en') {
   const w = kind === 'mr' ? await mrWorld() : await vrWorld()
   const sent: [string, string][] = []
@@ -53,10 +55,10 @@ describe('makeSplitHoldActions', () => {
     expect(s.sent[0]![1]).toStartWith('The figures changed since this question was sent.')
   })
 
-  test('an old 4-field press gets the stale reply', async () => {
+  test('an old 4-field press stores nothing and names the question that is open', async () => {
     const s = await setup()
     await s.press(`sp:c:${s.w.runId}:${DAY}`)
-    expect(s.sent).toEqual([['c1', t('split-hold-stale', 'en')]])
+    expect(s.sent).toEqual([['c1', UNANSWERED]])
     expect(s.extras).toEqual([undefined])
     expect(s.answers()).toEqual([])
     expect(s.after).toEqual([])
@@ -103,22 +105,22 @@ describe('makeSplitHoldActions', () => {
     expect(s.sent[1]![1]).toStartWith('이미 답했습니다.')
   })
 
-  test('a button of a day the run is not held for, a run that is gone and a closed run reply split-hold-stale', async () => {
+  test('a button of another day names the open question, of a run that is gone says out of date, of a closed run that it is closed', async () => {
     const s = await setup()
     await s.press(`sp:c:${s.w.runId}:2026-12-09:2500`)
     await s.press(`sp:c:987654:${DAY}:2500`)
     s.w.f.runs.find((r) => r.id === s.w.runId)!.status = 'closed'
     await s.press(s.data('c'))
-    expect(s.sent.map(([, text]) => text)).toEqual(Array(3).fill('This question is out of date: the run changed, or the split was answered another way. Open the run\'s page for the current question.'))
+    expect(s.sent.map(([, text]) => text)).toEqual([UNANSWERED, t('split-hold-stale', 'en'), `Run ${s.w.runId} is closed.`])
     expect(s.answers()).toEqual([])
     expect(s.after).toEqual([])
   })
 
-  test('a fill dated on or after the split day replies split-hold-fills-after and stores nothing', async () => {
+  test('a fill dated on or after the split day replies with the count and the steps, and stores nothing', async () => {
     const s = await setup()
     await s.w.f.repos.fillRepo.insert({ runId: s.w.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 100_000n, fee: 0, filledOn: DAY, source: 'manual' })
     await s.press(s.data('c'))
-    expect(s.sent[0]![1]).toStartWith('The run has fills dated on or after the split')
+    expect(s.sent[0]![1]).toStartWith(`1 fills are dated on or after the split: 1 on ${DAY}.`)
     expect(s.answers()).toEqual([])
     expect(s.after).toEqual([])
   })
@@ -201,6 +203,6 @@ describe('the old 4-field press', () => {
     expect(s.sent).toEqual([])
     expect(s.answers()).toEqual([])
     await s.press(`sp:c:${s.w.runId}:${DAY}`)
-    expect(s.sent).toEqual([['c1', t('split-hold-stale', 'en')]])
+    expect(s.sent).toEqual([['c1', UNANSWERED]])
   })
 })

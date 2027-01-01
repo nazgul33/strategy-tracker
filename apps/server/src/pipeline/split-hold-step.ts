@@ -2,12 +2,14 @@ import type { ISODate } from '@st/calendar'
 import { renderSplitHoldAutoLine, renderSplitHoldDigestLine } from '@st/telegram/split-holds'
 import { langOf } from '@st/telegram/i18n'
 import type { PriceSplitRow } from '../domain/repo-types'
+import { nyNowOf } from '../domain/ib/order-day'
 import { answerAuto, splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/run-split-answer'
 import { loadSplitHold, type HeldSplit } from '../domain/run-split-hold'
 import { closeThroughAnswers } from '../domain/run-split-prefill'
 import type { RunSplitAnswerRow } from '../domain/run-split-types'
+import { liveRuns } from '../domain/split-open'
 import { askSplitHold } from '../wire/split-hold-ask'
-import { splitRunView } from '../wire/split-hold-text'
+import { pauseLineText, splitRunView } from '../wire/split-hold-text'
 import type { CheckedClose } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
@@ -89,5 +91,25 @@ export function closeThrough(checked: CheckedClose, step: Pick<HoldStep, 'answer
   return { closeDate: checked.closeDate, close: closeThroughAnswers({ date: checked.closeDate, close: checked.close }, step.answers, step.splits, today) }
 }
 
-/** The daily line of each run a split paused. A stub: it sends nothing yet. */
-export async function sendPauseLines(_deps: DayDeps): Promise<void> {}
+/**
+ * The daily line of each run a split paused, and of each run he paused himself that has a split to answer: once a New York weekday, from
+ * 07:30 on. A line that no chat's feed recorded is not counted, and a run that fails is logged and the others go on.
+ */
+export async function sendPauseLines(deps: DayDeps): Promise<void> {
+  const now = nyNowOf(deps)
+  const weekday = new Date(`${now.today}T12:00:00Z`).getUTCDay()
+  if (now.time < '07:30' || weekday === 0 || weekday === 6) return
+  const { splitEventRepo } = deps.repos
+  for (const run of await liveRuns(deps.repos)) {
+    try {
+      const text = await pauseLineText(deps.repos, run, now.today, langOf(deps.digestLang))
+      if (text === null) continue
+      const { claimed, before } = await splitEventRepo.claimPauseLine(run.id, now.today)
+      if (!claimed) continue
+      const { recorded } = await notifyDay(deps, run.id, text, 'split-pause-line')
+      if (recorded === 0) await splitEventRepo.restorePauseLine(run.id, now.today, before)
+    } catch (e) {
+      console.error('split pause line failed:', { runId: run.id }, String(e))
+    }
+  }
+}

@@ -271,3 +271,8 @@ export function buildSplitHoldKeyboard(runId: number, effectiveOn: string, cashI
 export function buildSplitHoldNoneKeyboard(runId: number, effectiveOn: string, label: string) {
   return { inline_keyboard: [[{ text: label, callback_data: `sp:n:${runId}:${effectiveOn}` }]] }
 }
+
+/** One row under a message of a paused run: Resume (`sp:r:<runId>:<day>`), Count the split (`sp:k:`) and No split, I am sure (`sp:s:`). */
+export function buildSplitPauseKeyboard(runId: number, effectiveOn: string, buttons: { press: 'r' | 'k' | 's'; label: string }[]) {
+  return { inline_keyboard: [buttons.map((b) => ({ text: b.label, callback_data: `sp:${b.press}:${runId}:${effectiveOn}` }))] }
+}

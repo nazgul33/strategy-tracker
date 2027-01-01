@@ -1,36 +1,61 @@
 import { describe, expect, test } from 'bun:test'
-import { splitHoldStatusLines } from '../src/wire/split-hold-status'
-import { answerSplit } from '../src/domain/run-split-answer'
-import { AT, DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
+import { openSplitStatusLines } from '../src/wire/split-hold-status'
+import { TODAY, splitWorld } from './split-open-fixture'
+import { runNamed } from './split-tell-fixture'
 import { logged } from './split-notice-fixture'
 
-describe('splitHoldStatusLines', () => {
-  test('a held MR run and a held VR run each get a line, MR first', async () => {
-    const m = await mrWorld()
-    const lines = await splitHoldStatusLines(m.f.repos, TODAY, 'en')
-    expect(lines).toEqual([`MR run #${m.runId} "mr" (SOXL): held for the split of ${DAY}.`])
-    const v = await vrWorld()
-    expect(await splitHoldStatusLines(v.f.repos, TODAY, 'ko')).toEqual([`VR 런 #${v.runId} "vr" (SOXL): ${DAY} 분할로 보류 중.`])
+const WAITING = 'Paused: split 2 for 1, not answered'
+const line = (id: number, name: string, what = WAITING) => `Run ${id} "${name}" (TQQQ): ${what}`
+
+async function world() {
+  const w = splitWorld()
+  const pause = async (kind: 'mr' | 'vr' | 'ib') => {
+    const run = await runNamed(w, kind)
+    if (kind === 'ib') await w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    else await (kind === 'mr' ? w.repos.runRepo : w.repos.vrRunRepo).updateStatus(run.id, 'paused')
+    return run
+  }
+  const lines = (lang: 'en' | 'ko' = 'en') => openSplitStatusLines(w.repos, TODAY, lang)
+  return { w, pause, lines }
+}
+
+describe('openSplitStatusLines', () => {
+  test('each paused run with an open split gets a line, MR first, then VR, then IB', async () => {
+    const { w, pause, lines } = await world()
+    w.due()
+    const ib = await pause('ib')
+    const vr = await pause('vr')
+    const mr = await pause('mr')
+    expect(await lines()).toEqual([line(mr.id, mr.name), line(vr.id, vr.name), line(ib.id, ib.name)])
+    expect((await lines('ko'))[0]).toBe(`런 ${mr.id} "${mr.name}" (TQQQ): 일시정지: 2대 1 분할, 답하지 않음`)
   })
 
-  test('an answered run, a closed run and a day before the split have none', async () => {
-    const m = await mrWorld()
-    expect(await splitHoldStatusLines(m.f.repos, '2026-12-07', 'en')).toEqual([])
-    m.f.runs.find((r) => r.id === m.runId)!.status = 'closed'
-    expect(await splitHoldStatusLines(m.f.repos, TODAY, 'en')).toEqual([])
-    m.f.runs.find((r) => r.id === m.runId)!.status = 'paused'
-    expect(await splitHoldStatusLines(m.f.repos, TODAY, 'en')).toHaveLength(1)
-    await answerSplit(m.f.repos, { ...m.ref, status: 'paused' }, { effectiveOn: DAY, kind: 'none', sharesBefore: 45 }, TODAY, AT)
-    expect(await splitHoldStatusLines(m.f.repos, TODAY, 'en')).toEqual([])
+  test('with nothing to answer it says what is left', async () => {
+    const { w, pause, lines } = await world()
+    const ib = await pause('ib')
+    w.recorded()
+    expect(await lines()).toEqual([line(ib.id, ib.name, 'Paused: split 2 for 1, check the count and resume')])
   })
 
-  test('a run whose hold cannot be read is logged and left out; the others are still named', async () => {
-    const m = await mrWorld()
-    const real = m.f.repos.runSplitRepo.listForRun
-    m.f.repos.runSplitRepo.listForRun = async () => { throw new Error('db-down') }
-    const errors = await logged(async () => { expect(await splitHoldStatusLines(m.f.repos, TODAY, 'en')).toEqual([]) })
-    expect(errors).toEqual([['split hold status failed:', { runId: m.runId }, 'Error: db-down']])
-    m.f.repos.runSplitRepo.listForRun = real
-    expect(await splitHoldStatusLines(m.f.repos, TODAY, 'en')).toHaveLength(1)
+  test('an active run, a closed run and a paused run with no split have none', async () => {
+    const { w, pause, lines } = await world()
+    await w.run('mr')
+    const closed = await pause('vr')
+    await pause('ib')
+    expect(await lines()).toEqual([])
+    w.due()
+    await w.repos.vrRunRepo.updateStatus(closed.id, 'closed')
+    expect(await lines()).toHaveLength(1)
+  })
+
+  test('a run whose split cannot be read is logged and left out; the others are still named', async () => {
+    const { w, pause, lines } = await world()
+    w.due()
+    const first = await pause('mr')
+    const second = await pause('mr')
+    const real = w.repos.runSplitRepo.listForRun
+    w.repos.runSplitRepo.listForRun = async (id) => { if (id === first.id) throw new Error('db-down'); return real(id) }
+    const errors = await logged(async () => { expect(await lines()).toEqual([line(second.id, second.name)]) })
+    expect(errors).toEqual([['split status failed:', { runId: first.id }, 'Error: db-down']])
   })
 })

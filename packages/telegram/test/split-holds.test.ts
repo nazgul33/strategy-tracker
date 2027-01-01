@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  renderSplitHoldAnswer, renderSplitHoldAutoLine, renderSplitHoldDigestLine, renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion, renderSplitHoldStatusLine,
+  renderSplitHoldAnswer, renderSplitHoldAutoLine, renderSplitHoldDigestLine, renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion,
 } from '../src/split-holds'
 import { buildSplitHoldKeyboard, buildSplitHoldNoneKeyboard } from '../src/bot'
 
@@ -51,11 +51,10 @@ describe('the other split hold texts', () => {
     expect(renderSplitHoldAnswer(answer, 'ko')).toContain('$25.00')
   })
 
-  test('the digest line, the auto line and the status line', () => {
+  test('the digest line and the auto line', () => {
     expect(renderSplitHoldDigestLine(base, 'en')).toBe('MR run #7 "soxl-mr" (SOXL) is held for the split of 2027-03-14 (1-for-10). Answer on Telegram or the run\'s page.')
     expect(renderSplitHoldAutoLine(base, 'en')).toBe('MR run #7 "soxl-mr" held no shares on the split of SOXL on 2027-03-14 (1-for-10), so it was answered by itself.')
-    expect(renderSplitHoldStatusLine(base, 'en')).toBe('MR run #7 "soxl-mr" (SOXL): held for the split of 2027-03-14.')
-    for (const render of [renderSplitHoldDigestLine, renderSplitHoldAutoLine, renderSplitHoldStatusLine]) expect(render(base, 'ko')).not.toContain('{')
+    for (const render of [renderSplitHoldDigestLine, renderSplitHoldAutoLine]) expect(render(base, 'ko')).not.toContain('{')
     expect(renderSplitHoldDigestLine(base, 'ko')).toContain('(1대 10)')
   })
 })
