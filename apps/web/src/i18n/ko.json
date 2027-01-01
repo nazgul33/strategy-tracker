@@ -540,6 +540,7 @@
   "ib.ordersStay": "아래 주문은 이 상황이 되기 전에 보낸 것이며 보낸 그대로 둡니다.",
   "ib.ordersUndelivered": "이 날의 주문 메시지가 텔레그램에 전달되지 않았습니다. \"텔레그램으로 다시 보내기\"를 누르세요.",
   "ib.ordersUnreadable": "이 날의 저장된 주문을 읽을 수 없습니다.",
+  "ib.pauseVoids": "오늘 주문을 보냈습니다. 장 마감 전에 일시정지하면 이 주문은 무효가 되니 증권사에서 취소하세요. 오늘 런을 다시 시작해도 더 이상 주문을 보내지 않습니다.",
   "ib.pendingLabel.already-booked": "이미 기록됨",
   "ib.pendingLabel.as-expected": "예상대로",
   "ib.pendingLabel.differs": "주문과 다름",

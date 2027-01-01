@@ -540,6 +540,7 @@
   "ib.ordersStay": "The orders below were sent before this and stay as sent.",
   "ib.ordersUndelivered": "The orders message for this day did not reach Telegram; press \"Resend to Telegram\".",
   "ib.ordersUnreadable": "The stored orders of this day cannot be read.",
+  "ib.pauseVoids": "Today's orders were sent. If you pause before the close, they are void: cancel them at your broker. Nothing more is sent today, even if you resume.",
   "ib.pendingLabel.already-booked": "already booked",
   "ib.pendingLabel.as-expected": "as expected",
   "ib.pendingLabel.differs": "differs",
