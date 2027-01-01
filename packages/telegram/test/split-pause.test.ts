@@ -15,6 +15,11 @@ describe('splitPauseLine', () => {
     expect(splitPauseLine(split(numerator, question), 'ko')).toBe(ko)
   })
 
+  test('the words for "No split, I am sure" pressed on a run that counts the split', () => {
+    expect(t('split-pause-already-counted', 'en', { shares: 60 })).toBe('The run already counts this split: 60 shares. Check the count and resume.')
+    expect(t('split-pause-already-counted', 'ko', { shares: 60 })).toBe('이 런은 이미 이 분할을 반영합니다: 60주. 수량을 확인하고 재개하세요.')
+  })
+
   test('the words for the same orders sent again', () => {
     expect(t('today-same', 'en')).toBe('Nothing changed. Place again only what you cancelled.')
     expect(t('today-same', 'ko')).toBe('바뀐 것이 없습니다. 취소한 주문만 다시 넣으세요.')

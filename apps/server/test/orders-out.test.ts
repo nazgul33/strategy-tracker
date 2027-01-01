@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { NewOrder } from '../src/domain/repo-types'
 import { ordersOutOf } from '../src/domain/orders-out'
+import { scaleOrders } from '../src/domain/today-answer'
 import { KINDS, PREV, TODAY, splitWorld } from './split-open-fixture'
 import { cycle1, openCycle } from './vr-day-fixture'
 
@@ -38,6 +39,18 @@ describe('ordersOutOf: mean reversion', () => {
     expect(w.f.orders.filter((o) => o.status === 'open' && o.tradeDate === TODAY)).toEqual([])
     expect(await ordersOutOf(w.repos, r, TODAY)).toEqual([...MR_OUT])
   })
+
+  test('after two voidings of one day, the rows of the newer one only', async () => {
+    const { w, r } = await world()
+    const voidUnder = (effectiveOn: string) => w.repos.splitEventRepo.open({
+      runId: r.id, effectiveOn, found: 'recorded', numerator: 2, denominator: 1, seen: null, was: 'active', hadFills: false, at: 1, voidMrDay: TODAY,
+    })
+    await voidUnder(TODAY)
+    await w.repos.orderRepo.insertMany([order(r.id, 'buy_loc', 306_000n, 28)])
+    // The second voiding is of the split with the earlier day.
+    await voidUnder(PREV)
+    expect(await ordersOutOf(w.repos, r, TODAY)).toEqual([{ side: 'buy', type: 'loc', shares: 28, price: 306_000n, then: null }])
+  })
 })
 
 describe('ordersOutOf: value rebalancing', () => {
@@ -55,6 +68,22 @@ describe('ordersOutOf: value rebalancing', () => {
 
     await w.repos.vrFillRepo.insert({ runId: r.id, side: 'sell', shares: sells[0]!.shares, price: sells[0]!.price!, fee: 0, filledOn: TODAY, source: 'manual' })
     expect(await ordersOutOf(w.repos, r, TODAY)).toEqual([...buys, ...sells.slice(1)])
+  })
+
+  test('without the answer being followed it is the ladder he placed, and the new terms come behind it once', async () => {
+    const w = splitWorld()
+    const r = await w.run('vr', 100)
+    await openCycle(w.f, cycle1(r.id, { scheduledStart: '2027-02-01', startDate: '2027-02-01' }))
+    const placed = await ordersOutOf(w.repos, r, TODAY)
+    w.answer(r.id, { kind: 'edited', sharesBefore: 100, sharesAfter: 200 })
+    const followed = w.f.runSplits.answers.at(-1)!.id
+    expect(await ordersOutOf(w.repos, r, TODAY)).not.toEqual(placed)
+    const out = await ordersOutOf(w.repos, r, TODAY, followed)
+    expect(out).toEqual(placed)
+    const [first] = scaleOrders(out, { numerator: 2, denominator: 1 })
+    expect(first!.then!.shares).toBe(placed[0]!.shares * 2)
+    expect(first!.then!.price! * 2n - placed[0]!.price!).toBeLessThan(200n)
+    expect(placed[0]!.price! - first!.then!.price! * 2n).toBeLessThan(200n)
   })
 })
 

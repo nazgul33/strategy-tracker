@@ -89,6 +89,40 @@ describe('confirmNoSplit', () => {
     expect(await w.statusOf(r.id)).toEqual(['paused', 'split'])
   })
 
+  test('with a second question it refuses and changes nothing', async () => {
+    const w = resumeWorld()
+    w.recorded('2027-02-01')
+    const r = await w.stopped('ib', 'recorded', { effectiveOn: '2027-02-01' })
+    w.correction(r.id, 'none', '2027-02-01')
+    w.jump()
+    expect(await confirmNoSplit(w.deps, r.id)).toMatchObject({ kind: 'refused', code: 'split-unanswered', split: { found: 'jump', effectiveOn: TODAY } })
+    expect(await w.statusOf(r.id)).toEqual(['paused', 'split'])
+    expect(w.f.ib.runs[0]!.holdReason).toBe('split-suspected')
+    expect(w.f.ib.holds.map((h) => h.toDate)).toEqual([null])
+    expect(w.f.splitEvents.events.map((e) => [e.effectiveOn, e.closedBy])).toEqual([['2027-02-01', null]])
+    expect(w.calls).toEqual(['look TQQQ'])
+  })
+
+  test('pressed after "Count the split" it changes nothing and says how many shares the run counts', async () => {
+    const w = resumeWorld()
+    const r = await denied(w)
+    await countSplit(w.deps, r.id)
+    expect(await confirmNoSplit(w.deps, r.id)).toEqual({ kind: 'refused', code: 'split-counted', shares: 60 })
+    expect(await w.statusOf(r.id)).toEqual(['paused', 'split'])
+    expect(w.f.ib.holds.map((h) => h.toDate)).toEqual([null])
+    expect(w.f.splitEvents.events.map((e) => [e.closedBy, e.found])).toEqual([[null, 'recorded']])
+    expect(w.calls).toEqual(['look TQQQ'])
+  })
+
+  test('resumes again a run he paused after he had confirmed: the "no split" still stands', async () => {
+    const w = resumeWorld()
+    const r = await denied(w)
+    await confirmNoSplit(w.deps, r.id)
+    await w.repos.ibRunRepo.updateStatus(r.id, 'paused', null)
+    expect((await confirmNoSplit(w.deps, r.id)).kind).toBe('resumed')
+    expect(await w.statusOf(r.id)).toEqual(['active', null])
+  })
+
   test('says nothing for an MR run', async () => {
     const w = resumeWorld()
     w.recorded()
@@ -118,6 +152,23 @@ describe('countSplit', () => {
     w.f.ib.cycles.push({ ...w.f.ib.cycles[0]!, id: 999, seq: 2, startDate: TODAY })
     expect(await countSplit(w.deps, r.id)).toEqual({ kind: 'refused', code: 'ib-cycle-closed' })
     expect(w.f.ib.corrections).toHaveLength(1)
+  })
+
+  test('pressed twice at once: one counts, the other says there is nothing to take back', async () => {
+    const w = resumeWorld()
+    const r = await denied(w)
+    const answers = await Promise.all([countSplit(w.deps, r.id), countSplit(w.deps, r.id)])
+    expect(answers).toContainEqual({ kind: 'counted', shares: 60 })
+    expect(answers).toContainEqual({ kind: 'refused', code: 'split-not-held' })
+  })
+
+  test('a "no split" taken back between its two reads is split-not-held too', async () => {
+    const w = resumeWorld()
+    const r = await denied(w)
+    const { listForRun } = w.repos.ibCorrectionRepo
+    let reads = 0
+    const ibCorrectionRepo = { ...w.repos.ibCorrectionRepo, listForRun: async (id: number) => (++reads === 1 ? listForRun(id) : []) }
+    expect(await countSplit({ ...w.deps, repos: { ...w.repos, ibCorrectionRepo } }, r.id)).toEqual({ kind: 'refused', code: 'split-not-held' })
   })
 
   test('with no "no split" to take back it says so', async () => {

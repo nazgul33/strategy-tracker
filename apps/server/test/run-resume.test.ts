@@ -59,13 +59,40 @@ describe('resumeRun', () => {
     expect(w.f.splitEvents.events[0]!.closedAt).toBeNull()
   })
 
-  test('closes an open event that nothing is found for any more', async () => {
+  test.each([['mr', 'due'], ['mr', 'pending'], ['vr', 'pending'], ['ib', 'pending']] as const)(
+    'closes as gone a %s run\'s %s event that nothing is found for any more, so its record stops the run again', async (kind, found) => {
+      const w = resumeWorld()
+      const r = await w.stopped(kind, found)
+      expect((await resumeRun(w.deps, r.id)).kind).toBe('resumed')
+      expect(w.f.splitEvents.events.map((e) => [e.closedBy, e.found])).toEqual([['gone', found]])
+      expect(await w.statusOf(r.id)).toEqual(['active', null])
+      expect(await w.find(r)).toBeNull()
+      // The split is recorded after all.
+      w.recorded()
+      expect(await w.find(r)).toMatchObject({ found: 'recorded', effectiveOn: TODAY })
+    })
+
+  test('closes it as answered where an answer with figures stands: a removal of the record is still found', async () => {
     const w = resumeWorld()
-    const r = await w.stopped('mr', 'due')
+    // The record of the event is removed already.
+    const r = await w.stopped('mr')
+    w.answer(r.id)
     expect((await resumeRun(w.deps, r.id)).kind).toBe('resumed')
-    expect(w.f.splitEvents.events.map((e) => [e.closedBy, e.found])).toEqual([['resumed', 'due']])
-    expect(await w.statusOf(r.id)).toEqual(['active', null])
+    expect(w.f.splitEvents.events.map((e) => [e.closedBy, e.found])).toEqual([['answered', 'recorded']])
+    expect(await w.find(r)).toMatchObject({ found: 'removed', effectiveOn: TODAY })
   })
+
+  test.each([['mr', 'due'], ['ib', 'pending']] as const)(
+    'an event of a %s run that only his "no split" closes opens again on a record', async (kind, found) => {
+      const w = resumeWorld()
+      const r = await w.stopped(kind, found)
+      if (kind === 'ib') w.correction(r.id, 'none', TODAY)
+      else w.answer(r.id, { kind: 'none', sharesAfter: null })
+      expect((await resumeRun(w.deps, r.id)).kind).toBe('resumed')
+      expect(await w.find(r)).toBeNull()
+      w.recorded()
+      expect(await w.find(r)).toMatchObject({ found: 'recorded', effectiveOn: TODAY })
+    })
 
   test('pressed twice: the second answer is active, and nothing is sent again', async () => {
     const w = resumeWorld()

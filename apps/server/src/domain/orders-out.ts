@@ -21,14 +21,18 @@ async function mrOut(repos: SplitPauseRepos, runId: number, today: ISODate): Pro
   const todays = await repos.orderRepo.listForRun(runId, today)
   const open = todays.filter((o) => o.status === 'open')
   if (open.length > 0) return open.map(mrOrder)
-  const voided = new Set((await repos.splitEventRepo.listForRun(runId)).flatMap((e) => e.voidedIds))
-  return todays.filter((o) => voided.has(o.id)).map(mrOrder)
+  // Of two voidings in one day the newer one took the newer rows, maybe in other terms: only its rows are listed.
+  const rows = new Set(todays.map((o) => o.id))
+  const voidings = (await repos.splitEventRepo.listForRun(runId)).map((e) => e.voidedIds.filter((id) => rows.has(id))).filter((ids) => ids.length > 0)
+  const newest = new Set(voidings.sort((a, b) => Math.max(...b) - Math.max(...a))[0])
+  return todays.filter((o) => newest.has(o.id)).map(mrOrder)
 }
 
-async function vrOut(repos: SplitPauseRepos, runId: number): Promise<OutOrder[]> {
-  const [cycle, fills, moves, answers] = await Promise.all([
+async function vrOut(repos: SplitPauseRepos, runId: number, followedAnswerId?: number): Promise<OutOrder[]> {
+  const [cycle, fills, moves, stored] = await Promise.all([
     repos.vrCycleRepo.latest(runId), repos.vrFillRepo.listForRun(runId), repos.vrCashRepo.listForRun(runId), repos.runSplitRepo.listForRun(runId),
   ])
+  const answers = stored.filter((a) => a.id !== followedAnswerId)
   const { shares } = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers))
   const ladder = ladderOf(cycle, shares, fills, answers)
   return (['buy', 'sell'] as const).flatMap((side) => ladder[side].map((r): OutOrder => ({ side, type: 'limit', shares: r.shares, price: r.price, then: null })))
@@ -44,9 +48,13 @@ async function ibOut(repos: SplitPauseRepos, runId: number, today: ISODate): Pro
     .map((o): OutOrder => ({ side: o.side, type: o.type === 'moc' ? 'market' : o.type, shares: o.shares, price: o.price, then: null }))
 }
 
-/** What he may have at the broker for the run today: MR the open rows of today, or those the event voided; VR the open rungs; IB the day's newest parts, live or voided. */
-export function ordersOutOf(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate): Promise<OutOrder[]> {
+/**
+ * What he may have at the broker for the run today: MR the open rows of today, or those the event voided; VR the open rungs; IB the day's
+ * newest parts, live or voided. `followedAnswerId` (VR): the split answer a reply follows, just stored; the ladder is read as it was before
+ * it, as he placed it. `sendVrToday` passes it for its `fill` answer.
+ */
+export function ordersOutOf(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate, followedAnswerId?: number): Promise<OutOrder[]> {
   if (run.strategy === 'mr') return mrOut(repos, run.id, today)
-  if (run.strategy === 'vr') return vrOut(repos, run.id)
+  if (run.strategy === 'vr') return vrOut(repos, run.id, followedAnswerId)
   return ibOut(repos, run.id, today)
 }
