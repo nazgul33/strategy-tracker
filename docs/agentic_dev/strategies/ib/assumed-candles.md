@@ -40,4 +40,4 @@ A dropped day is judged with `bars: []` (the judgement then reads the daily high
 - `partsOf` in `take-profit.ts` (the folding of sent rows into windows), `ibJudgedOrders` (an earlier row's reached take-profit put into the newest row's orders) and `IbSentDay` are gone: the judgement takes one limit part.
 
 ## Known limits
-- A day an earlier version sent twice with different take-profits is judged from its rows on the newest one only too: [the same limit of the stored parts](day-plan.md#known-limits).
+- A day an earlier version sent twice with different take-profits is judged from its rows on the newest one only too: [the same limit of the stored parts](day-plan.md#known-limits); [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).

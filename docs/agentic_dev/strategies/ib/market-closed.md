@@ -23,6 +23,6 @@ The owner can overrule a "closed" answer for one run and day: the mark `market-o
 - Tests: `apps/server/test/ib-market-open.test.ts`, `apps/server/test/ib-market-open-pass.test.ts`, `apps/server/test/ib-market-open-held.test.ts`
 
 ## Known limits
-- After a restart on a day answered "closed" the outside calendar is asked again, and a failed ask counts as open, as on any day: the pass then serves every run.
-- The closed answer is in memory only: after a restart, until a pass has asked again (never from the cutoff on), an owner write, a recorded split or a calendar read can send first orders to an unmarked run that an earlier pass that day skipped or whose split hold of that day was released.
-- While the answer is closed an unmarked run gets no pass at all: a cancel message of its that reached no chat is not sent again.
+- After a restart on a day answered "closed" the outside calendar is asked again, and a failed ask counts as open, as on any day: the pass then serves every run; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- The closed answer is in memory only: after a restart, until a pass has asked again (never from the cutoff on), an owner write, a recorded split or a calendar read can send first orders to an unmarked run that an earlier pass that day skipped or whose split hold of that day was released; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- While the answer is closed an unmarked run gets no pass at all: a cancel message of its that reached no chat is not sent again; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).

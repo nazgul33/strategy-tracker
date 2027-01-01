@@ -30,7 +30,7 @@ Two paths store, each knowing the split state:
 
 The candle job stores no reference; a stored candle is read by these two paths when the provider has no price.
 
-A reading never stores: the run page (`loadIbDetail`) and `orderDayPlan` (every send after a settle or a gained day) read it through `readForPlan` with `ibRefPriceRepo.get` only.
+A reading never stores: the run page (`loadIbDetail`) and `orderDayPlan` (the check after a write, a gained day or a split) read it through `readForPlan` with `ibRefPriceRepo.get` only.
 - Code: `apps/server/src/wire/ib-price-today.ts` (`storePassPrices`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`, `loadIbDetail`), `apps/server/src/domain/ib/day-change.ts` (`orderDayPlan`), `apps/server/src/wire/ib-after-split.ts` (`makeIbAfterSplit`), `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`)
 - Tests: `apps/server/test/ib-price-today-pass.test.ts`, `apps/server/test/ib-after-split-reference.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 3)
@@ -52,4 +52,4 @@ Whichever path stores the row by its own insert (`storedNow`) calls `serveStored
 
 ## Known limits
 All in the [followups](../../../superpowers/followups/2026-12-05-ib-reference-price-followups.md):
-- A ticker of paused runs only has no reference stored by itself.
+- A ticker of paused runs only has no reference stored by itself; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).

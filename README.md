@@ -438,8 +438,9 @@ rows already booked that leave the list.
   that move to the next cycle) or an early take-profit that would stop counting ("Save anyway").
   Accepting presses that run again; cancelling sends nothing more (days already written stay
   written) and keeps your ticks.
-- After a press that wrote, the changed orders are sent to you once, and a line says whether they
-  reached Telegram.
+- After a press that wrote, a day that still waited for its orders gets them ("Today's orders are
+  fixed now and went out to Telegram. ..."); orders already out stay as sent, and a line says so when
+  the books changed under them (see "The orders of a day are final" below).
 - A confirmed fill is a fill like a typed one: it must stand on its own (a sell that only an earlier
   assumed buy can carry is refused until you settle that day), and it settles its day while it is
   there, so the day's other assumed fills stop counting, except a fill matched to the take-profit
@@ -457,18 +458,16 @@ The Pending pages of mean reversion (`#/mr/pending`) and VR (`#/vr/pending`) use
 The "normal" take-profit is a limit sell that works in the pre-market, the regular session and
 after hours. The app judges it from the 30-minute candles it stores (see "Price candles"), by the
 orders it sent that day: the first candle (any session) whose high reached the take-profit price
-while that order was out says when it filled, at its own price and for its own shares. When you
-send the orders again during the day (a settle, **Resend to Telegram**, or the app itself, see below) the
-order that was out when the price was reached is the one that counts, and a later order's
-take-profit is not judged. The app looks in this order, and the first that holds decides: (1) a
+while that order was out says when it filled, at its own price and for its own shares. A day has one
+set of orders and so one take-profit, and **Resend to Telegram**, which repeats the orders, does not
+move the time it counts from. The app looks in this order, and the first that holds decides: (1) a
 pre-market or regular-session candle reached the price (counted before the close fills); (2) once
 the day's close is stored, the daily high reached it, in the two cases where the high can be put to
-one order: only one take-profit (one price and share count) was out that day, first sent before
-09:30, or the day has no stored regular-session candle at all (as a day before collecting began):
-counted before the close fills too, so on a day with one such take-profit where the daily high
-reached the price but no stored pre-market or regular-session candle did, the sale counts before the
-close, even if an after-hours candle reached it; (3) an after-hours candle (from 16:00) reached the
-price of the last orders: counted after the day's close fills; (4) otherwise the take-profit is
+that order: the orders went out before 09:30, or the day has no stored regular-session candle at all
+(as a day before collecting began): counted before the close fills too, so on such a day where the
+daily high reached the price but no stored pre-market or regular-session candle did, the sale counts
+before the close, even if an after-hours candle reached it; (3) an after-hours candle (from 16:00)
+reached that price: counted after the day's close fills; (4) otherwise the take-profit is
 *uncertain*: counted as not filled, and the app does not say that it did not fill. A day with no
 stored candles is judged as it always was.
 
@@ -507,10 +506,20 @@ shows it, the line says "was reached in the regular session (the day's high was 
 is not repeated by the next run or after a restart, and a send that Telegram fails is not tried
 again.
 
-Orders sent again later the same day (a settle, **Resend to Telegram**, or the app itself) are made on the
-position before today's fills, so they still list a take-profit. When the day's take-profit is
-already assumed or booked, such a message says so in a line right after its first line (and the line
-"These replace the orders sent earlier today."):
+**The orders of a day are final.** They are made once, from 04:30 New York on (later when something
+held the day back), and no second version is sent: what you placed stands, and **Resend to
+Telegram** repeats those same orders. When the books change afterwards (a settle, a typed fill, a
+settings save, corrected prices or candles) you get one message a day for the run: "The orders sent
+today (2026-12-10) no longer match the books. They stay as sent, nothing is sent again; changes apply
+from the next trading morning. Check them at your broker." When a stock split (or a price that moved
+like one) voids orders already out, or you pause the run before the close, the message says "Cancel
+at your broker the orders sent today (2026-12-10):" and lists them: cancel them there. Nothing more
+is sent for that day, even if you resume the run. Closing a run sends no such message: its page says
+to cancel them.
+
+The orders are made on the position before today's fills, so they list a take-profit even when it has
+already filled. A message that shows them after that (orders that went out late in the day, or
+`/orders`) says so in a line right after its first line:
 
 > Today's take-profit (74 @ $11.50) is already assumed filled: the price was reached in the half hour
 > from 10:00 New York (regular session). Place the take-profit below only if that order did not fill.
@@ -569,25 +578,17 @@ back with one line.
 
 **When a past day's candles arrive late.** A candle of an earlier day is stored only when it is
 missing, so a day's judgement changes only when missing candles arrive: a gap that heals, a
-backfill, the first runs after you update. If such a run stores candles of earlier days and orders
-were already sent for today, the app works today's orders out again; when they are not the same as
-the ones sent, they are sent again once, with the line "These replace the orders sent earlier
-today." Orders that are the same are not sent, nor is anything sent for a day with no orders sent, a
-run that waits on a split or has no price of the day. If the new judgement shows the cycle may be finished
-(an assumed take-profit sold the last shares) while today's orders are out, you get one message
-instead: "... New price data for an earlier day shows the cycle may be finished: an assumed
-take-profit sold the last shares. The orders sent for 2026-12-10 were made before that and belong to
-the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the
-assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and
-book" there." The app does not remember which days gained candles, so after a restart of the server
-on a trading day, from 04:30 until the close, it sends each active run its orders again when they
-differ from those sent today (not for a blocked plan). Every orders message records
-whether it reached Telegram. When one did not, the Orders tab says "The last orders message for this
-day did not reach Telegram", and the 04:30 job's later passes (05:00, 06:00, then every half hour
-from 07:00 to 15:00) send it again until one hour before the close; after that, press **Resend to
-Telegram**. The first read after you update can move figures: an open assumed day with stored
-candles (60 trading days at most) is judged by the new rule, so a take-profit that was "uncertain"
-can become "assumed filled".
+backfill, the first runs after you update. Orders already out for today stay as sent: when the new
+judgement no longer gives them, you get the "no longer match the books" message above, once a day.
+If it shows the cycle may be finished (an assumed take-profit sold the last shares), the message adds
+"The cycle now looks finished: the orders sent today belong to a finished cycle.", with the days to
+settle when the next cycle waits for them. Nothing is told for a day with no orders sent. Every
+orders message records whether it reached Telegram. When one did not, the Orders tab says "The orders
+message for this day did not reach Telegram", and the 04:30 job's later passes (05:00, 06:00, then
+every half hour from 07:00 to 15:00) send it again until one hour before the close; after that, press
+**Resend to Telegram**. The first read after you update can move figures: an open assumed day with
+stored candles (60 trading days at most) is judged by the new rule, so a take-profit that was
+"uncertain" can become "assumed filled".
 
 **Before and after an update that changes how days are judged.** Settle every open assumed day
 before the deploy (**Confirm checked** on the Pending tab, **Edit and book**, or Telegram's "Filled
@@ -604,11 +605,11 @@ today for this ticker."), the day is held and the run waits. The first pass of t
 finds a price (05:00, 06:00, then every half hour from 07:00 to 15:00) sends the orders; so does the
 send that follows when a held-back day is freed (a split recorded or answered, a calendar entry gone
 or dismissed), when a price is stored or can be fetched then. A day that never gets one does not
-count toward reverse mode. The run page shows "No orders for this day yet" and **Resend to Telegram**
-sends nothing until a price is stored; in the evening this is how the next trading day looks. A price
-that looks like a stock split pauses the runs that hold shares. The run page and every send after a
-settle only read the stored price, they never store one. A ticker whose candles are stopped has no
-candle of the day: it waits for the provider's price.
+count toward reverse mode. The run page shows "No orders for this day yet", with no **Resend to
+Telegram** until orders went out; in the evening this is how the next trading day looks. A price that
+looks like a stock split pauses the runs that hold shares. The run page and the check after a settle
+only read the stored price, they never store one. A ticker whose candles are stopped has no candle of
+the day: it waits for the provider's price.
 The Telegram line says "pre-market price" for a price of the pre-market.
 
 What does not change: the 04:30 request, limit-on-close and market-on-close orders (they fill at the
@@ -1021,8 +1022,9 @@ reads them yet. Nothing is fetched at start-up: the first scheduled run of a tra
     about three years of 1-hour candles (a next run after 08:00 does that at once; at most two tickers
     are filled in a run). What comes back is only what the provider still serves, so 30-minute candles
     older than 60 trading days are lost. Until the candles are fetched again, Infinite Buying
-    judges the open days of that ticker by the day's high, and orders that change then are sent
-    again; the dialog says so. (The next run fetches them: within half an hour during a trading
+    judges the open days of that ticker by the day's high; no orders are sent again (a run whose
+    orders then no longer match is told, whatever the dialog says about sending them again).
+    (The next run fetches them: within half an hour during a trading
     day's runs; a run before 08:00 New York brings only the last 5 days, and the rest follows from
     08:00.) Use it when the provider never reports the split. If the
     provider reports the split later, the candles fetched from then on are left as they are: they were
@@ -1196,9 +1198,10 @@ A run is *blocked by an expected split* while its ticker has a calendar entry th
 earlier and on or after the day the run started, that no recorded split (the provider's or yours, within
 three trading days) answers, and that the run has no correction of its own to cover (a split or a "fix
 shares and price" correction dated on or after the entry's day). An entry whose ratio cannot be read
-blocks too, and there is no time limit. While a run is blocked nothing sends orders for it: not the
-04:30 job, not "Resend to Telegram" (the run's page does not offer the button then), not the orders that
-go out after "Filled as assumed", "Edit and book", **Confirm checked** or a typed fill. The first pass
+blocks too, and there is no time limit. While a run is blocked nothing makes orders for it: not the
+04:30 job, not the orders that go out after "Filled as assumed", "Edit and book", **Confirm checked**
+or a typed fill. Orders that went out before the entry appeared stay, and "Resend to Telegram" still
+repeats them; with none out, the run's page does not offer the button. The first pass
 of the job that finds it blocked (normally 04:30) records a skipped, held day for the run (it does not
 count toward reverse mode; the run is not paused) and sends one message: "X (TICKER): the split calendar
 lists 2-for-1 for 2026-12-15 and the price provider has not reported it, so no orders were sent yet.
@@ -1350,7 +1353,7 @@ Mon–Fri only; the split calendar read, the candle removal check and the split 
 | 16:05 Mon–Fri | Fill-capture reminder (skipped on market holidays). |
 | 16:20 and 20:10 Mon–Fri | Broker account reads (see [Broker accounts](#broker-accounts)): skipped on market holidays. |
 | 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker and for the ticker of an Infinite Buying run closed that day (skipped on market holidays). The 19:00 run sends one line naming the tickers whose close of the day is still missing (one missing for more than five trading days is left out). The only other messages are those that follow a stock split recorded with it — see the bar-cache caveat below. |
-| 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays). Its messages: the once-a-day notice described under "Price candles", new decisions described under "Split calendar", what follows a stock split it records and, for Infinite Buying runs, the take-profit line, the orders sent again for a past day that gained candles (both under "The take-profit during the day"). |
+| 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays). Its messages: the once-a-day notice described under "Price candles", new decisions described under "Split calendar", what follows a stock split it records and, for Infinite Buying runs, the take-profit line and the notice that the day's orders no longer match the books (both under "The take-profit during the day"). |
 | 04:15, 12:15, 20:15 every day, weekends too | Split calendar read: Nasdaq.com's list of announced splits (see "Split calendar"). Its messages: the advance and "no longer on the list" messages, the decision messages, the question about a refused list and what follows it, and the Infinite Buying orders that a vanished entry had held back. |
 | Dec 1, 08:00 | Calendar-maintenance nudge (see caveat below). |
 
@@ -1391,8 +1394,10 @@ remote API cannot be reached, or its answer cannot be read, the run proceeds wit
 When the remote calendar says "closed" at 04:30 on a day the table calls open, the Infinite Buying
 passes send no orders and one message says the market is closed. Its text differs when orders already
 went out earlier that day for some runs: it then also tells you to cancel their orders at your broker if
-the market is closed. For an unscheduled closure, add the day to `packages/calendar/src/nyse-data.ts`
-and redeploy before the next 04:30.
+the market is closed. The message has a button "The market is open: {name}" for each run still waiting
+(the run's page has "The market is open"): if the market is open after all, press it and that run's
+orders go out (until the close). For an unscheduled closure, add the day to
+`packages/calendar/src/nyse-data.ts` and redeploy before the next 04:30.
 
 ## Bar-cache caveat (corporate actions)
 

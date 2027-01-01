@@ -109,5 +109,5 @@ On a day with orders and no stored close, the fills are tied to the day's orders
 - Tests: `apps/server/test/ib-pending-loose.test.ts`, `apps/server/test/ib-pending-confirm-marks.test.ts`
 
 ## Known limits
-- A day with no orders makes every booked fill that is not a screenshot fill loose, so each new row of that side is marked: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
+- A day with no orders makes every booked fill that is not a screenshot fill loose, so each new row of that side is marked: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
 - Screenshot dates are read as New York dates; a broker that dates fills in Korean time can show a fill a day late: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.

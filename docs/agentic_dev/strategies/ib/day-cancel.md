@@ -59,11 +59,11 @@ A ticker's splits and pending rows are read once a pass. Per run it reads the ma
 - Tests: `apps/server/test/ib-due-cancels.test.ts`
 
 ## Known limits
-- A take-profit told before its day was cancelled keeps its `take-profit` mark and no line takes it back: the day has no orders to judge.
-- After the day's last pass a cancel message that reached no chat is not repeated; the run page's plan says the orders are void.
-- A cancel message that reached no chat is not repeated once the run is closed: the passes list only active and paused runs.
-- A calendar entry or a pending split that appears after the orders went out tells the owner nothing until the split is recorded, entered or removed.
-- A cancel or jump hold that fails, or is cut off, after the day's last pass is not repeated that day.
-- A removed split that the run had answered when the day was fixed is not derived (the state never listed it as assumed): if the removal's cancel fails, no pass makes up for it.
-- A repeated cancel message of a run held for a suspected split says that the price moved like a split, whatever raised the hold.
-- A run resumed on the day its pause cancelled, whose stored price of the day is in a split band, is held: the hold message lists the cancelled orders to cancel once more.
+- A take-profit told before its day was cancelled keeps its `take-profit` mark and no line takes it back: the day has no orders to judge; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- After the day's last pass a cancel message that reached no chat is not repeated; the run page's plan says the orders are void; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- A cancel message that reached no chat is not repeated once the run is closed: the passes list only active and paused runs; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- A calendar entry or a pending split that appears after the orders went out tells the owner nothing until the split is recorded, entered or removed; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- A cancel or jump hold that fails, or is cut off, after the day's last pass is not repeated that day; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- A removed split that the run had answered when the day was fixed is not derived (the state never listed it as assumed): if the removal's cancel fails, no pass makes up for it; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- A repeated cancel message of a run held for a suspected split says that the price moved like a split, whatever raised the hold; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- A run resumed on the day its pause cancelled, whose stored price of the day is in a split band, is held: the hold message lists the cancelled orders to cancel once more; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).

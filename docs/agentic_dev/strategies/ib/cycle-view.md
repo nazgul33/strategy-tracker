@@ -121,7 +121,7 @@ The Filled cell (`runFilledText`), in this order of precedence:
 - The Daily log tab, `IbLogPanel` and `IbCyclesPanel` are gone: the Cycles tab is the cycle view. What became of the paged log route is in [IB: Day log](day-log.md#removed-or-legacy).
 
 ## Known limits
-- A day sent before the stored plan whose `morning` row names one cycle and whose re-sent row names the next gets its parts for the next cycle at start-up, so the first cycle's list shows the row's kind and "—" for it, with no send time.
+- A day sent before the stored plan whose `morning` row names one cycle and whose re-sent row names the next gets its parts for the next cycle at start-up, so the first cycle's list shows the row's kind and "—" for it, with no send time; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
 - The cycle list and every page of a cycle's days read all of the run's light log rows and build all of the cycle's days before slicing: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
 - The Close of the last day of a cycle that has a next one is empty when the next trading day has no log row in the run: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
 - After the day's close (`sessionCloseOf`: 16:00, 13:00 early) the order day is the next trading day, so the day that has just closed reads "not counted yet" until its close is stored: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.

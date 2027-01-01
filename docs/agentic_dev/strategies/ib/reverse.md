@@ -91,6 +91,6 @@ The settings check and the cycle view routes run with no speed-up: on a run whos
 
 ## Known limits
 - With a "next trading day" change pending, saving the same value again cannot bring it to today (the run already reads the new value, so the modal sends no key): take the change back or save another value first: `docs/superpowers/followups/2026-12-03-ib-reverse-threshold-followups.md`.
-- After a "now" save the save's lock is released before `afterWrite` takes its own, so another write can land between them: `docs/superpowers/followups/2026-12-03-ib-reverse-threshold-followups.md`.
+- After a "now" save the save's lock is released before `afterWrite` takes its own, so another write can land between them: `docs/superpowers/followups/2026-12-03-ib-reverse-threshold-followups.md`; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
 - The summary line shows one pending change; a database edited by hand with two would show the first: `docs/superpowers/followups/2026-12-03-ib-reverse-followups-followups.md`.
 - The timing numbers are for one shape of run (one cycle, 730 days, one `morning` row a day) and one request at a time: `docs/superpowers/followups/2026-12-03-ib-reverse-followups-followups.md`.
