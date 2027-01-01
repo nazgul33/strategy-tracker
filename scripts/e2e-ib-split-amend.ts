@@ -139,6 +139,9 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
       `day 3: the 04:30 pass sends the day's orders only, and day 2 has no row more: ${JSON.stringify(day3.counts)}`)
     await checkOrders(k, A(3), day3.msgs[0]!, DAY_3)
     await checkVoidDay(k, A(2), { shares: 300, cashCents: cash }, 'reached')
+    await k.evening(A(3))
+    await k.settle(A(3))
+    await checkVoidDay(k, A(2), { shares: 300, cashCents: cash }, 'reached')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'closed' })).status === 200, `the run of ${SA} is closed`)
   } finally {
     k.restore()

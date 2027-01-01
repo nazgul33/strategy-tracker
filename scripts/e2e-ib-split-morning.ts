@@ -61,7 +61,7 @@ function clock(http: HttpDeps, day: ISODate, hhmm: string): void {
 }
 
 export async function checkIbSplitMorning(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[]): Promise<void> {
-  const closes = { [prevTradingDay(M(1))]: '10.00', [M(1)]: '10.00', [M(2)]: '5.00' }
+  const closes = { [prevTradingDay(M(1))]: '10.00', [M(1)]: '10.00', [M(2)]: '5.00', [M(3)]: '4.00' }
   const pre: Record<string, string> = { [M(1)]: '10.00', [M(3)]: '4.00' }
   const k = makeIbKit(c, dayDeps, http, sent, { ticker: SM, name: SM_NAME, closes, highs: {}, pre, splits: {} })
   k.install()
@@ -204,8 +204,9 @@ async function fractionNotice(k: IbKit, http: HttpDeps, books: { shares: number;
   const again = await morning(k, http, M(3), false, '05:00')
   const detail = await k.detail()
   c.ok(again.msgs.length === 0 && again.counts.sent === 0 && detail.run.status === 'active' && detail.run.holdReason === null, 'the 05:00 pass sends no second notice')
-  clock(http, M(3), '10:00')
+  await k.evening(M(3))
   await k.settle(M(3))
+  await checkVoidDay(k, M(2), books, 'above-range')
   const closed = await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })
   c.ok(closed.status === 200 && (await k.detail()).run.status === 'closed', 'the run is closed')
 }
