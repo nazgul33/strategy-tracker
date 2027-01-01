@@ -7,6 +7,7 @@ import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPassKind } from '../domain/ib/session-close'
 import { noticeChangedRuns } from '../wire/ib-books-notices'
+import { cancelAgain } from '../wire/ib-day-cancel'
 import { cancelDueDays } from '../wire/ib-due-cancels'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { storePassPrices } from '../wire/ib-price-today'
@@ -26,7 +27,8 @@ export type { IbPassKind }
 type Counts = { sent: number; paused: number; skipped: number; waiting: number; failed: number }
 /**
  * `idle`: a `retry` or `final` pass with every run served; `over`: a slot after the cutoff (`runIbSlot` answers it, no pass runs);
- * `market-closed`: the outside calendar says the market is closed today, no run is marked "The market is open", and the pass served nothing.
+ * `market-closed`: the outside calendar says the market is closed today, no run is marked "The market is open", and the pass served nothing
+ * (a cancelled day's cancel message that reached no chat is still repeated).
  */
 export type IbMorningResult = 'closed' | 'idle' | 'over' | 'market-closed' | Counts
 /**
@@ -84,7 +86,10 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind; only?: num
   // A pass for one run is the owner's own word that the market is open, so it asks nothing.
   if (only === undefined && (runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, () => closedTell(deps, listed, today)))) {
     const marked: IbRunRow[] = []
-    for (const run of listed) if (await markedOrUnknown(deps, run, today)) marked.push(run)
+    for (const run of listed) {
+      if (await markedOrUnknown(deps, run, today)) marked.push(run)
+      else await repeatCancel(deps, run, today)
+    }
     if (marked.length === 0) return 'market-closed'
     listed = marked
     runs = runs.filter((r) => marked.includes(r))
@@ -125,6 +130,15 @@ async function startable(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<
   } catch (e) {
     console.error('ib morning waiting check failed:', { runId: run.id }, String(e))
     return true
+  }
+}
+
+/** A closed answer holds a run's orders, not the word that those already out are void: a cancelled day's untold message is sent again. */
+async function repeatCancel(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<void> {
+  try {
+    if ((await dayStateOf(deps.repos, run.id, today)).cancelled) await cancelAgain(cancelDepsOf(deps), run, today)
+  } catch (e) {
+    console.error('ib morning cancel repeat failed:', { runId: run.id }, String(e))
   }
 }
 

@@ -141,7 +141,7 @@ describe('a marked run that is paused later', () => {
     expect(d.sent).toEqual([])
   })
 
-  test('an unmarked paused run gets nothing on a closed answer, its undelivered cancel message included', async () => {
+  test('an unmarked paused run gets nothing on a closed answer but its undelivered cancel message', async () => {
     let answer = { agree: true, remoteOpen: true }
     const d = await holdingDay({ crossCheck: async () => answer })
     await runIbMorning(d.deps, { kind: 'early' })
@@ -152,11 +152,13 @@ describe('a marked run that is paused later', () => {
     const partsOf = () => d.f.ib.plans.filter((p) => p.runId === d.runId)
     const before = structuredClone({ logs: logsOf(d, d.runId), told: ofRun(d), parts: partsOf() })
     expect(await runIbMorning(d.deps, { kind: 'retry' })).toBe('market-closed')
+    expect({ logs: logsOf(d, d.runId), told: ofRun(d), parts: partsOf() }).toEqual({ ...before, told: before.told + 1 })
+    expect(d.sent.at(-1)).toContain('You paused this run')
     // with a marked run beside it the pass goes on, for that run alone
     const other = await addIbRun(d.f, 'SOXL', 'So')
     await mark(d, other)
     expect(await runIbMorning(d.deps, { kind: 'retry' })).toMatchObject({ sent: 1 })
-    expect({ logs: logsOf(d, d.runId), told: ofRun(d), parts: partsOf() }).toEqual(before)
+    expect({ logs: logsOf(d, d.runId), told: ofRun(d), parts: partsOf() }).toEqual({ ...before, told: before.told + 1 })
   })
 })
 

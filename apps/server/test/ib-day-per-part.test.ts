@@ -61,6 +61,8 @@ let restore = () => {}
 beforeEach(() => { restore = silence() })
 afterEach(() => restore())
 
+const closed = (k: 'ib-market-closed' | 'ib-market-closed-some') => `${t(k, 'en', { date: IB_TODAY })} ${t('ib-market-closed-press', 'en')}`
+
 describe('what each pass reader asks about a day', () => {
   test('servedToday, an active run: both parts yes, only the limit part no, none no, cancelled once told', async () => {
     expect(await perDay(served)).toEqual(byDay(true, false, false, true, false))
@@ -122,8 +124,9 @@ describe('what each pass reader asks about a day', () => {
       const before = s.sent.length
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       return s.sent.slice(before)
-    })).toEqual(byDay(...(['ib-market-closed-some', 'ib-market-closed-some', 'ib-market-closed', 'ib-market-closed-some', 'ib-market-closed-some'] as const)
-      .map((k) => [`${t(k, 'en', { date: IB_TODAY })} ${t('ib-market-closed-press', 'en')}`]) as [string[], string[], string[], string[], string[]]))
+    })).toEqual(byDay<string[]>([closed('ib-market-closed-some')], [closed('ib-market-closed-some')], [closed('ib-market-closed')], [closed('ib-market-closed-some')],
+      // the untold cancel message is repeated beside it
+      [closed('ib-market-closed-some'), expect.stringContaining(t('ib-day-cancelled-pause', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY })) as unknown as string]))
   })
 
   test('dayDelivery reads the orders message only when a part is fixed, and never of a cancelled day', async () => {

@@ -6,7 +6,7 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - "Resend" and the retry word the state stored when the day was fixed, in the language set now: a take-profit reached or booked since is not mentioned, and a booked share count named in the first message is not repeated: `apps/server/src/wire/ib-stored-send.ts`.
 - "The market is open": a closed answer is in memory only, so after a restart and until a pass asks again (never from the cutoff on) a write, a recorded split or a calendar read can send first orders to an unmarked run: `apps/server/src/domain/ib/closed-answer.ts`.
 - After a restart on a day answered "closed", a failed ask of the outside calendar counts as open and the pass serves every run: `apps/server/src/pipeline/ib-market-closed.ts`.
-- While the answer is closed an unmarked run gets no pass, so a cancel message of its that reached no chat is not sent again: `apps/server/src/pipeline/ib-day.ts`.
+- A start-up pass from 07:00 on that finds every run served answers `idle` without asking the outside calendar, so a closed answer is not noted again after that restart: `apps/server/src/pipeline/ib-day.ts`.
 - A cancel message that reached no chat is repeated by the passes only: not after the day's last pass (the run page says the orders are void): `apps/server/src/wire/ib-day-cancel.ts`.
 - Nor is it repeated once the run is closed: the passes list only active and paused runs: `apps/server/src/pipeline/ib-day.ts`.
 - Closing a run after its orders went out sends no cancel message; only a split and the owner's pause do: `apps/server/src/domain/ib/runs.ts`.
