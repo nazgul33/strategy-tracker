@@ -135,12 +135,12 @@ describe('renderSplitRecorded: refreshed or not, a corrected ratio', () => {
     const v = view({ amendedFrom: AMEND, ib: IB, held: OTHER })
     expect(renderSplitRecorded(v, 'en')).toBe([
       AMENDED_EN,
-      'IB runs that assumed the split now assume it as 2-for-1, and their books change. An active run whose orders were sent today gets them again, with the replace line, when they changed: #200001 Tq, #200003 Tq two.',
+      'IB runs that assumed the split now assume it as 2-for-1, and their books change. An active run whose orders of today no longer match gets a message to cancel them; its next orders come on the next trading morning: #200001 Tq, #200003 Tq two.',
       HELD_EN,
     ].join('\n'))
     expect(renderSplitRecorded(v, 'ko')).toBe([
       AMENDED_KO,
-      '분할을 가정하던 IB 런은 이제 2대 1(으)로 가정하며 장부가 바뀝니다. 오늘 주문을 보낸 활성 런은 주문이 바뀌었으면 대체 안내와 함께 다시 받습니다: #200001 Tq, #200003 Tq two.',
+      '분할을 가정하던 IB 런은 이제 2대 1(으)로 가정하며 장부가 바뀝니다. 오늘 보낸 주문이 더 이상 맞지 않는 활성 런은 주문을 취소하라는 메시지를 받으며, 다음 주문은 다음 거래일 아침에 나갑니다: #200001 Tq, #200003 Tq two.',
       HELD_KO,
     ].join('\n'))
   })

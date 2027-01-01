@@ -54,7 +54,7 @@ const cancelRow = (f: Fakes) => f.ib.logs.find((l) => l.kind === 'cancelled')
 async function cancelLines(): Promise<string[]> {
   const { sent, afterSplit } = await splitDay()
   await afterSplit(SPLIT)
-  const lines = sent.at(-1)!.split('\n').slice(1, -1)
+  const lines = sent.at(-1)!.split('\n').slice(1, -2)
   expect(lines).toHaveLength(8)
   return lines
 }
@@ -100,8 +100,8 @@ describe('a split cancels the day', () => {
     expect(f.ib.logs.at(-1)).toMatchObject({ kind: 'cancelled', ordersJson: '[]', delivery: 'telegram' })
     const lines = sent.at(-1)!.split('\n')
     expect(lines[0]).toBe(t('ib-day-cancelled-split', 'en', { name: 'Tq', ticker: 'TQQQ', splitOn: IB_TODAY, date: IB_TODAY }))
-    expect(lines.at(-1)).toBe(t('ib-day-cancelled-end', 'en'))
-    expect(lines).toHaveLength(10) // every sent order, 8 lines
+    expect(lines.slice(-2)).toEqual([t('ib-day-cancelled-filled', 'en'), t('ib-day-cancelled-end', 'en')])
+    expect(lines).toHaveLength(11) // every sent order, 8 lines
   })
 
   test('a second record, and an amended ratio, cancel nothing twice', async () => {
@@ -253,6 +253,9 @@ describe('a split cancels the day', () => {
     expect(sent).toHaveLength(2)
     expect(sent[1]!.split('\n')[0]).toBe(t('ib-day-cancelled-jump', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY }))
     expect(sent[1]).toContain('11.50')
+    // The run stays held until the owner answers, so the message promises no next orders.
+    expect(sent[1]!.split('\n').slice(-2)).toEqual([t('ib-day-cancelled-filled', 'en'), t('ib-split-answer', 'en')])
+    expect(sent[1]).not.toContain(t('ib-day-cancelled-end', 'en'))
   })
 
   test('a hold message that cannot be built lets the turn go and leaves the cancel to the passes', async () => {
@@ -328,7 +331,7 @@ describe('a split cancels the day', () => {
     await cancelForSplit(d.after, SPLIT, 'a recorded split')
     expect(d.sent.at(-1)!.split('\n')).toEqual([
       t('ib-day-cancelled-split', 'en', { name: 'Tq', ticker: 'TQQQ', splitOn: IB_TODAY, date: IB_TODAY }),
-      t('ib-day-cancelled-unreadable', 'en'), t('ib-day-cancelled-end', 'en'),
+      t('ib-day-cancelled-unreadable', 'en'), t('ib-day-cancelled-filled', 'en'), t('ib-day-cancelled-end', 'en'),
     ])
   })
 

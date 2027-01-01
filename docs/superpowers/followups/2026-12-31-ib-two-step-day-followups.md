@@ -13,7 +13,7 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - After the last pass (15:00, or 12:00 before a 13:00 close) nothing sends first orders by itself to a run with no part: one resumed then has no way to them until the close, one skipped for no price only through a later write or split event. PR 2 adds a retry: `apps/server/src/wire/ib-waiting-send.ts`.
 - An orders send slower than the 120-second send-turn limit can arrive after the cancel message of a pause made meanwhile: `apps/server/src/domain/send-turns.ts`.
 - The settle dialog is not available for a cancelled day: a fill made before the cancel is booked by "Add fill" or a confirmed screenshot row; "Filled as assumed" books nothing for it, and a settle by hand is refused `ib-day-not-assumed`: `apps/server/src/domain/ib/settle.ts`.
-- A take-profit told before its day was cancelled keeps its mark and no line takes it back: `apps/server/src/wire/ib-take-profit-notice.ts`.
+- A take-profit told before its day was cancelled keeps its mark and no line takes it back (the cancel message tells him to add a fill made already): `apps/server/src/wire/ib-take-profit-notice.ts`.
 - A calendar entry or a pending split that appears after the orders went out tells the owner nothing until the split is recorded, entered or removed: `apps/server/src/wire/ib-day-cancel.ts`.
 - A cancel or jump hold that fails, or is cut off, after the day's last pass is not repeated that day: `apps/server/src/wire/ib-due-cancels.ts`.
 - A removed split that the run had answered when the day was fixed is not derived: if the removal's cancel fails, no pass makes up for it: `apps/server/src/wire/ib-due-cancels.ts`.

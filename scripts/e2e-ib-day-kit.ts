@@ -25,7 +25,7 @@ export const booksChanged = (k: Pick<IbKit, 'name' | 'ticker'>, day: ISODate): s
 export function cancelText(k: IbKit, day: ISODate, orders: readonly OrderWire[], by: { cause: 'split'; splitOn: ISODate } | { cause: 'pause' }): string {
   const v = { name: k.name, ticker: k.ticker, date: day }
   const head = by.cause === 'split' ? t('ib-day-cancelled-split', 'en', { ...v, splitOn: by.splitOn }) : t('ib-day-cancelled-pause', 'en', v)
-  return [head, ...orders.map(orderLine), t(by.cause === 'split' ? 'ib-day-cancelled-end' : 'ib-day-cancelled-end-pause', 'en')].join('\n')
+  return [head, ...orders.map(orderLine), t('ib-day-cancelled-filled', 'en'), t(by.cause === 'split' ? 'ib-day-cancelled-end' : 'ib-day-cancelled-end-pause', 'en')].join('\n')
 }
 
 /**

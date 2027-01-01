@@ -19,8 +19,8 @@ export const SPLITS_CATALOG = {
     ko: '{ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록되어 있던 비율: {oldNum}대 {oldDen}. 기록을 바로잡았습니다. 그 이전 날짜의 저장된 가격은 없습니다.',
   },
   'split-amended-ib': {
-    en: 'IB runs that assumed the split now assume it as {num}-for-{den}, and their books change. An active run whose orders were sent today gets them again, with the replace line, when they changed: {list}.',
-    ko: '분할을 가정하던 IB 런은 이제 {num}대 {den}(으)로 가정하며 장부가 바뀝니다. 오늘 주문을 보낸 활성 런은 주문이 바뀌었으면 대체 안내와 함께 다시 받습니다: {list}.',
+    en: 'IB runs that assumed the split now assume it as {num}-for-{den}, and their books change. An active run whose orders of today no longer match gets a message to cancel them; its next orders come on the next trading morning: {list}.',
+    ko: '분할을 가정하던 IB 런은 이제 {num}대 {den}(으)로 가정하며 장부가 바뀝니다. 오늘 보낸 주문이 더 이상 맞지 않는 활성 런은 주문을 취소하라는 메시지를 받으며, 다음 주문은 다음 거래일 아침에 나갑니다: {list}.',
   },
   'split-recorded-older': {
     en: 'Also recorded {count} older split(s) without a notice: {list}.',

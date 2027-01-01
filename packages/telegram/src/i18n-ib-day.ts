@@ -38,6 +38,10 @@ export const IB_DAY_CATALOG = {
     en: 'The orders cannot be read back; cancel every open order of this run sent today.',
     ko: '주문 내용을 다시 읽을 수 없습니다. 이 런이 오늘 보낸 미체결 주문을 모두 취소하세요.',
   },
+  'ib-day-cancelled-filled': {
+    en: 'If one of them filled already, add the fill on the run\'s page.',
+    ko: '이미 체결된 주문이 있으면 런 페이지에서 체결을 추가하세요.',
+  },
   'ib-day-cancelled-end': {
     en: 'Nothing more is sent for this day. The next orders come on the next trading morning.',
     ko: '이 날에는 더 이상 주문을 보내지 않습니다. 다음 주문은 다음 거래일 아침에 나갑니다.',

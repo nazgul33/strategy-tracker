@@ -30,7 +30,7 @@ export interface IbDayCancelledView {
   orders: IbOrderLine[] | null
 }
 
-/** The orders sent for `date` are void: cancel them at the broker. */
+/** The orders sent for `date` are void: cancel them at the broker. A jump ends with the question it waits on, as the run stays held until then. */
 export function renderIbDayCancelled(v: IbDayCancelledView, lang: Lang): string {
   const { name, ticker, date } = v
   const paused = v.by.cause === 'pause'
@@ -38,5 +38,6 @@ export function renderIbDayCancelled(v: IbDayCancelledView, lang: Lang): string 
     ? t('ib-day-cancelled-split', lang, { name, ticker, date, splitOn: v.by.splitOn })
     : t(paused ? 'ib-day-cancelled-pause' : 'ib-day-cancelled-jump', lang, { name, ticker, date })
   const list = v.orders === null ? [t('ib-day-cancelled-unreadable', lang)] : v.orders.map((o) => orderLine(o, lang))
-  return [head, ...list, t(paused ? 'ib-day-cancelled-end-pause' : 'ib-day-cancelled-end', lang)].join('\n')
+  const end = paused ? 'ib-day-cancelled-end-pause' : v.by.cause === 'jump' ? 'ib-split-answer' : 'ib-day-cancelled-end'
+  return [head, ...list, t('ib-day-cancelled-filled', lang), t(end, lang)].join('\n')
 }

@@ -42,7 +42,7 @@ describe("the pause's cancel message", () => {
     expect(pauses(sent)).toHaveLength(1)
     expect(sent.at(-1)).toContain('11.34')
     expect(sent.at(-1)).toContain('11.50')
-    expect(sent.at(-1)!.split('\n').at(-1)).toBe(t('ib-day-cancelled-end-pause', 'en'))
+    expect(sent.at(-1)!.split('\n').slice(-2)).toEqual([t('ib-day-cancelled-filled', 'en'), t('ib-day-cancelled-end-pause', 'en')])
     expect(cancelRows(f).map((l) => l.delivery)).toEqual(['telegram'])
   })
 
@@ -105,8 +105,8 @@ describe("the pause's cancel message", () => {
     expect(sent[0]).not.toContain(PAUSED)
     const lines = sent[1]!.split('\n')
     expect(lines[0]).toBe(t('ib-day-cancelled-pause', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY }))
-    expect(lines).toHaveLength(10) // every order of the message before it
-    for (const line of lines.slice(1, -1)) expect(sent[0]).toContain(line)
+    expect(lines).toHaveLength(11) // every order of the message before it
+    for (const line of lines.slice(1, -2)) expect(sent[0]).toContain(line)
     expect(f.ib.cancels).toEqual([{ runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
     expect((await runOf(d)).status).toBe('paused')
     await runIbMorning(deps, { kind: 'retry' })

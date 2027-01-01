@@ -59,7 +59,7 @@ A ticker's splits and pending rows are read once a pass. Per run it reads the ma
 - Tests: `apps/server/test/ib-due-cancels.test.ts`
 
 ## Known limits
-- A take-profit told before its day was cancelled keeps its `take-profit` mark and no line takes it back: the day has no orders to judge; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
+- A take-profit told before its day was cancelled keeps its `take-profit` mark and no line takes it back, as the day has no orders to judge; [the cancel message](telegram.md#the-cancel-message) tells him to add a fill made already; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
 - After the day's last pass a cancel message that reached no chat is not repeated; the run page's plan says the orders are void; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
 - A cancel message that reached no chat is not repeated once the run is closed: the passes list only active and paused runs; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).
 - A calendar entry or a pending split that appears after the orders went out tells the owner nothing until the split is recorded, entered or removed; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).

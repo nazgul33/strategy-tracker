@@ -36,9 +36,9 @@ describe("the owner's pause cancels the day", () => {
     expect(sent.at(-1)).toContain('11.34') // the main buy: every order is named
     const lines = sent.at(-1)!.split('\n')
     expect(lines[0]).toBe(t('ib-day-cancelled-pause', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY }))
-    expect(lines.at(-1)).toBe(t('ib-day-cancelled-end-pause', 'en'))
-    expect(lines).toHaveLength(10) // every sent order, 8 lines
-    for (const line of lines.slice(1, -1)) expect(sent[0]).toContain(line)
+    expect(lines.slice(-2)).toEqual([t('ib-day-cancelled-filled', 'en'), t('ib-day-cancelled-end-pause', 'en')])
+    expect(lines).toHaveLength(11) // every sent order, 8 lines
+    for (const line of lines.slice(1, -2)) expect(sent[0]).toContain(line)
     expect(f.ib.cancels).toEqual([{ runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
     expect(await holdsOf(d)).toEqual([['no-data', IB_TODAY, NEXT], ['owner', IB_TODAY, null]])
     expect(await runOf(d)).toMatchObject({ status: 'paused', holdReason: null })
@@ -151,7 +151,7 @@ describe("the owner's pause cancels the day", () => {
     await pause(d)
     expect(d.sent.at(-1)!.split('\n')).toEqual([
       t('ib-day-cancelled-pause', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY }),
-      t('ib-day-cancelled-unreadable', 'en'), t('ib-day-cancelled-end-pause', 'en'),
+      t('ib-day-cancelled-unreadable', 'en'), t('ib-day-cancelled-filled', 'en'), t('ib-day-cancelled-end-pause', 'en'),
     ])
   })
 })
