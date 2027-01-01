@@ -9,15 +9,15 @@ Read `docs/superpowers/plans/2027-01-01-platforms-pr4-p1a-split-pause.md` first:
 **Waits for:** nothing. **Effort:** `#high`.
 
 **Files:**
-- Modify: `apps/server/src/db/schema.ts` (`strategyRuns`), `apps/server/src/db/schema-run-splits.ts`, `apps/server/src/db/schema-ib.ts` (`ibDayPlans`), `apps/server/db/migrations/` (generated), `apps/server/src/domain/run-split-types.ts`, `apps/server/src/domain/repo-types.ts`, `apps/server/src/domain/vr/repo-types.ts`, `apps/server/src/domain/ib/repo-types-plan.ts`, `apps/server/src/db/repos-run-splits.ts`, `apps/server/src/db/repos-mr-runs.ts`, `apps/server/src/db/repos-ib.ts`, `apps/server/src/db/repos-ib-plan.ts`, the VR run repository and `apps/server/src/db/repos.ts`, `apps/server/src/http/app.ts` (`HttpRepoSurface` only)
+- Modify: `apps/server/src/db/schema.ts` (`strategyRuns`), `apps/server/src/db/schema-run-splits.ts`, `apps/server/src/db/schema-ib.ts` (`ibDayPlans`), `apps/server/db/migrations/` (generated), `apps/server/src/domain/run-split-types.ts`, `apps/server/src/domain/repo-types.ts`, `apps/server/src/domain/vr/repo-types.ts`, `apps/server/src/domain/ib/repo-types-plan.ts`, `apps/server/src/db/repos-run-splits.ts`, `apps/server/src/db/repos-mr-runs.ts`, `apps/server/src/db/repos-ib.ts`, `apps/server/src/db/repos-ib-plan.ts`, the VR run repository and `apps/server/src/db/repos.ts` (with `orderRepo.setStatus`), `apps/server/src/sim/ib-sim-parts.ts` (it builds an `IbRunRow`: `pauseCause: null`), `apps/server/src/http/app.ts` (`HttpRepoSurface` only)
 - Create: `apps/server/src/db/repos-split-events.ts`, `apps/server/test/split-pause-fakes.ts`
-- Modify fakes: `apps/server/test/run-split-fakes.ts`, `ib-fakes.ts`, `ib-fakes-plan.ts`, `vr-fakes.ts`, `http-fakes.ts`, `day-fakes.ts`, `booking-fakes.ts`, `wire-capture-fakes.ts`, `repo-surface-types.ts`, and every fixture that builds a `RunRow`, `VrRunRow` or `IbRunRow` literal (typecheck finds them)
-- Test: `apps/server/test/db-split-events.test.ts`, `split-events-repo-cases.ts` (run against the real and the fake repository, as `ib-day-plan-repo-cases.ts` is), `split-events-repo-fake.test.ts`, `db-split-events-migration.test.ts`, `migration-sql.test.ts`, `ib-day-plan-repo-cases.ts`
+- Modify fakes: `apps/server/test/run-split-fakes.ts`, `ib-fakes.ts`, `ib-fakes-plan.ts`, `vr-fakes.ts`, `http-fakes.ts`, `http-fakes-books.ts`, `day-fakes.ts`, `booking-fakes.ts`, `wire-capture-fakes.ts`, `repo-surface-types.ts`, and every fixture that builds a `RunRow`, `VrRunRow` or `IbRunRow` literal (typecheck finds them)
+- Test: `apps/server/test/db-split-events.test.ts`, `split-events-repo-cases.ts` (run against the real and the fake repository, as `ib-day-plan-repo-cases.ts` is), `split-events-repo-fake.test.ts`, `db-split-events-migration.test.ts`, `migration-sql.test.ts`, `ib-day-plan-repo-cases.ts`, `db-price-orders-fills.test.ts` (the reason)
 - Docs: create `docs/agentic_dev/shared/split-pause.md` with its header and the sections "What is stored", "The pause cause"; its row in `docs/agentic_dev/shared/README.md` (8,006 of 8,192 bytes: shorten a neighbour's row if needed); `docs/agentic_dev/shared/migrations.md`; `docs/agentic_dev/strategies/ib/day-plan.md` (the number `voided`)
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: everything under "Stored (Task 1)" in the index. Until Task 3 the field `seen` has the type `SplitSeen`, a copy of `JumpSeen` in `run-split-types.ts` (Task 2 writes `JumpSeen` at the same time); Task 3 removes the copy. The fake is `makeSplitEventFake(deps: { statusOf, setRun, orderRepo?, ibHolds? })` in `split-pause-fakes.ts` and answers `{ events: SplitEventRow[]; splitEventRepo; failOpen(runId: number | null): void }`; `failOpen` makes the next `open` for that run throw with nothing written. Every surface fake exposes it as `splitEvents`.
+- Produces: everything under "Stored (Task 1)" in the index. Until Task 3 the field `seen` has the type `SplitSeen`, a copy of `JumpSeen` in `run-split-types.ts` (Task 2 writes `JumpSeen` at the same time); Task 3 removes the copy. The fake is `makeSplitEventFake(deps: { statusOf, setRun, orderRepo?, ibHolds? })` in `split-pause-fakes.ts` and answers `{ events: SplitEventRow[]; splitEventRepo; failOpen(runId: number | null): void }`; `failOpen` makes the next `open` or `put` for that run throw with nothing written. Every surface fake exposes it as `splitEvents`.
 - Also joins `RepoSurface`, and so the booking and capture surfaces and `inTransaction`: `priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'>`, `priceHistoryRepo.listForTicker`, `ibRefPriceRepo: Pick<IbRefPriceRepo, 'get'>`, `ibCorrectionRepo` and `ibCycleRepo` (reads only). `openSplitFor` reads them on every surface.
 
 - [ ] **Step 1: Write the repository cases**, each run against the fake and the database:
@@ -44,15 +44,26 @@ it('the line of a day is claimed once, and can be put back', async () => {
   await repo.restorePauseLine(runId, '2027-02-11', null)
   expect((await repo.claimPauseLine(runId, '2027-02-11')).claimed).toBe(true)
 })
+it('put stores an open event of a paused run and its cause, and nothing else', async () => {     // IB run paused, cause null, an open 'split-suspected' hold, a mark
+  expect(await repo.put(row({ found: 'jump', was: 'active', toldAt: 1000 }), 'split')).toBe(true)
+  expect(await runRow(runId)).toMatchObject({ status: 'paused', pauseCause: 'split' })          // hold and mark as before
+  expect(await repo.put(row({ found: 'jump', was: 'active', toldAt: 2000 }), 'split')).toBe(false)
+  expect((await repo.listForRun(runId))[0]).toMatchObject({ toldAt: 1000 })
+})
+it('put stores a closed event of an active run, which stays active with no cause', ...)   // closedAt, closedBy 'answered'; listOpen is empty
+it('put with a cause leaves a run that is active alone', ...)                             // row stored, cause null
+it('a failing put leaves neither the row nor the cause', ...)                             // database only
 it('two claims at once: one wins', ...)                                           // database only
 it('an answer, the closed event and the active run are one write', ...)           // insert with closes, the event write failing: no answer row
 it('an answer that replaces another keeps one row of the day', ...)               // replaces
 ```
 
-and for the plan repository: `a cancel with an event writes the mark, the cancelled row, the day hold, the run hold, the pause and the event, or nothing`; `fix with again numbers the old parts, drops the mark and the notices books-changed and take-profit, and inserts the new parts and the morning row` (assert: `full` answers the new parts only, `voidedParts` the old ones with `voided` 1 and their `fixedAt`, `ibDayCancelRepo.get` null); `a second again makes voided 2`; `fix with again and no mark writes nothing and answers null`; `listFrom, forDates, full, unplanned and the backfill see live parts only`; `voidedDays names the day and the newest live fixedAt, null while no part is live`.
+For `orderRepo.setStatus`, against the fakes and the database: an omitted reason leaves the stored one (the case of today), `null` clears it, a text replaces it.
+
+And for the plan repository: `a cancel with an event writes the mark, the cancelled row, the day hold, the run hold, the pause and the event, or nothing`; `fix with again numbers the old parts, drops the mark and the notices books-changed and take-profit, and inserts the new parts and the morning row` (assert: `full` answers the new parts only, `voidedParts` the old ones with `voided` 1 and their `fixedAt`, `ibDayCancelRepo.get` null); `a second again makes voided 2`; `fix with again and no mark writes nothing and answers null`; `listFrom, forDates, full, unplanned and the backfill see live parts only`; `voidedDays names the day and the newest live fixedAt, null while no part is live`.
 
 - [ ] **Step 2: Run them** with `bun test apps/server/test/split-events-repo-fake.test.ts`. Expected: FAIL, module not found.
-- [ ] **Step 3: Write schema, types and repositories.** `writeEventWith(tx: DbOrTx, w: SplitEventWrite): Promise<SplitEventRow>` in `repos-split-events.ts` is the one writer; `open`, `remove(..., reopen)` and `ibDayCancelRepo.cancel` call it. `closeEventWith(tx, runId, effectiveOn, c)` likewise for `close` and `AnswerWrites`. While `hold_reason` exists, a pause or a hold of an IB run keeps it in step: `split-suspected` when the event pauses the run, null when it becomes active.
+- [ ] **Step 3: Write schema, types and repositories.** `writeEventWith(tx: DbOrTx, w: SplitEventWrite): Promise<SplitEventRow>` in `repos-split-events.ts` is the one writer; `open`, `remove(..., reopen)` and `ibDayCancelRepo.cancel` call it; `put` inserts by itself. `closeEventWith(tx, runId, effectiveOn, c)` likewise for `close` and `AnswerWrites`. While `hold_reason` exists, a pause or a hold of an IB run keeps it in step: `split-suspected` when the event pauses the run, null when it becomes active.
 - [ ] **Step 4: Generate the migration**, then add by hand the two statements of "What the migrations write". The old unique index must go after the new one exists if MariaDB needs it; `migration-sql.test.ts` pins the order and both inserts.
 - [ ] **Step 5: Test the migration** in `db-split-events-migration.test.ts`, on a scratch database migrated up to `0061`, filled, then migrated on (take the scratch helper of `scratch-db-fixture.ts`): `an asked question becomes an open event with asked_at and no told_at`; `an asked question with an answer two days later is a closed event`; `an asked question of a closed run becomes nothing`; `a recorded split gives the event its ratio, a calendar entry with no readable ratio none`; `old day plans are live parts`. `db-fresh-migrations.test.ts` stays green and lists the new table.
 - [ ] **Step 6: Run everything**, DB suite included. Expected: PASS.
@@ -69,6 +80,8 @@ and for the plan repository: `a cancel with an event writes the mark, the cancel
 - Move: `apps/server/src/domain/ib/reference-price.ts` to `apps/server/src/domain/reference-price.ts`; `apps/server/src/http/mr-close-notice.ts` to `apps/server/src/http/close-notice.ts`
 - Modify: `packages/strategies/src/ib/math.ts`, `packages/strategies/src/ib/replay.ts`, `packages/strategies/src/infinite-buying.ts`, `apps/server/src/pipeline/split-hold-jobs.ts`, the importers of the moved files (`apps/server/src/wire/ib-waiting-send.ts`, `ib-price-today.ts`, `apps/server/src/sim/ib-sim-prices.ts`, `apps/server/src/http/routes/mr-runs-status.ts`, `apps/server/test/ib-reference-candle.test.ts`)
 - Test: `apps/server/test/split-jump.test.ts`, `packages/strategies/test/split-prices.test.ts` (the cases of `splitBand` and `ibCloseAt`, moved)
+- Repair: `apps/server/test/split-hold-jobs.test.ts` (the import of `planMrToday` and of `sendVrLadderAgain`, nothing else), `ib-reference-candle.test.ts`
+- Package exports: `split-prices.ts` needs no line in `packages/strategies/package.json`, because it is only reached through `./infinite-buying`
 - Docs: `shared/splits.md` (new section "The jump test"), `shared/prices-and-closes.md`, `shared/run-split-holds-jobs.md`, `shared/run-split-holds.md` and `shared/runs-and-locks.md` (renamed function), `strategies/ib/reference.md`, `states-plan.md`, `glossary.md`, `sim.md`, `split-after.md`, `split-holds.md` beside it, `strategies/mr/engine-morning.md`, `telegram.md`, `states.md` beside it, `strategies/vr/method.md`, `telegram.md` beside it: only the names and paths that moved
 
 **Interfaces:**
@@ -107,11 +120,12 @@ Take the edges from `splitBand` as it is; if the code's edge is inclusive where 
 - Create: `apps/server/src/domain/split-open.ts`, `apps/server/src/domain/split-pause-types.ts`
 - Modify: `apps/server/src/domain/run-split-types.ts` (drop `SplitSeen`), `run-split-hold.ts` beside it (the `source` union), `run-split-answer.ts`, `run-split-view.ts`, `run-split-prefill.ts`, `run-split-unbooked.ts`, `split-gate.ts`, `apps/server/src/http/split-conflict.ts`, `apps/server/test/repo-surface-types.ts`
 - Test: `apps/server/test/split-open.test.ts`, `split-open-closed.test.ts`, `run-split-answer-open.test.ts`, and the existing `run-split-*`, `mr-split-gate`, `http-mr-split-gate`, `http-vr-split-gate` tests
+- Repair (the new argument `at` of `answerSplit`, `takeBackSplit`, `answerAuto`): `apps/server/test/run-split-answer.test.ts`, `run-split-takeback.test.ts`, `run-split-hold-unread.test.ts`, `run-split-answer-fixture.ts`, `split-hold-step.test.ts`, `split-hold-status.test.ts`, `split-hold-ask.test.ts`, `split-hold-jobs.test.ts`, `split-hold-unread-telegram.test.ts`, `split-hold-actions.test.ts`, `http-mr-split-replay.test.ts` beside it
 - Docs: `shared/split-pause.md` ("The split that stops a run", "When it is closed for a run"), `shared/run-split-holds.md`, `run-split-holds-books.md`, `run-split-holds-answer.md` beside it
 
 **Interfaces:**
 - Consumes: `splitEventRepo`, `jumpOn`.
-- Produces: everything under "The open split (Task 3)". Changed: `answerSplit(repos, run, input, today, at: number)` and `takeBackSplit(repos, run, answerId, today, at, maxAgeDays?)` take the time; `SplitView` gets `question: boolean` and `fillsAfter: { date: ISODate; count: number }[]`. `answerAuto` keeps its signature plus `at`. Callers outside this task pass the time where they have a clock (`apps/server/src/http/routes/run-splits.ts`, `apps/server/src/wire/split-hold-actions.ts`, `apps/server/src/pipeline/split-hold-step.ts`: one argument each).
+- Produces: everything under "The open split (Task 3)". Changed: `answerSplit(repos, run, input, today, at: number)` and `takeBackSplit(repos, run, answerId, today, at, maxAgeDays?)` take the time; `SplitView` gets `question: boolean` and `fillsAfter: { date: ISODate; count: number }[]`. `answerAuto` keeps its signature plus `at`. Callers outside this task pass the time where they have a clock (`apps/server/src/http/routes/run-splits.ts`, `apps/server/src/wire/split-hold-actions.ts`, `apps/server/src/pipeline/split-hold-step.ts`: one argument each). The wider `source` of `HeldSplit` reaches `renderSplitHoldQuestion` in `apps/server/src/wire/split-hold-ask.ts`, which words three sources only: pass `provider` there for `pending` and `prices`; the file goes in Task 14.
 
 - [ ] **Step 1: Write the tests of finding** in `split-open.test.ts`, each run for `mr`, `vr` and `ib` unless named:
 
@@ -169,11 +183,15 @@ it('an edit with a ratio and no count before counts no shares twice', ...)
 
 **Interfaces:**
 - Consumes: `openSplitFor`, `liveRuns`, `splitEventRepo`, `answerAuto`.
-- Produces: everything under "Pausing (Task 4)", and
+- Produces: everything under "Pausing (Task 4)" (`TellWhat` and `TellSplit` are Task 3's, in `split-pause-types.ts`, so that Task 5 can use them at the same time), and
 
 ```ts
 // apps/server/src/domain/run-pause.ts; call under the run lock
-export interface PauseWritten { event: SplitEventRow | null; tell: TellWhat | null; cancelled: IbCancelLogged | null }
+export interface PauseWritten {
+  event: SplitEventRow | null; tell: TellWhat | null; cancelled: IbCancelLogged | null
+  /** The ratio the event had before this write, when it was told with it and has another now. */
+  ratioWas: { numerator: number; denominator: number } | null
+}
 export function pauseForSplitLocked(repos: SplitPauseRepos, run: SplitPauseRun, open: OpenSplit, now: NyNow): Promise<PauseWritten>
 // apps/server/src/wire/split-pause-from.ts
 export const SPLIT_PAUSE_FROM = 'splitPauseFrom'
@@ -208,7 +226,10 @@ it('a run with no shares and a known ratio is answered by itself and stays pause
 it('a run with no shares and a jump is asked', ...)                                               // event open
 it('had_fills is set by a fill of the split\'s day and not by one before it', ...)
 it('an IB event that becomes recorded turns its suspicion into the owner\'s hold and tells', ...) // tell 'recorded'; evidence gone
-it('the ratio of an open event is amended: no second pause, asked again', ...)
+it('the ratio of an open event is amended: no second pause, asked again', ...)                     // told.at(-1) has ratioWas { numerator: 2, denominator: 1 }, its event 3:1
+it('IB: amended after the run resumed: open again and paused, with the old ratio handed on', ...)  // row 25; ratioWas from the closed row
+it('the mark of a voided IB day carries the day of the event, not today', ...)                     // the two closes of PREV2 and PREV jump: event and splitOn PREV, the mark on TODAY; missing closes: the same
+it('an event that moves to another day leaves the mark of the day as it is', ...)                  // jump of TODAY, then a record dated PREV: event PREV, splitOn TODAY
 it('openRunEvent pauses the one run for missing closes', ...)
 it('tells under no run lock', ...)                                                                // tell takes the lock itself and is not blocked
 it('never rejects when the run list cannot be read', ...)
@@ -216,9 +237,9 @@ it('never rejects when the run list cannot be read', ...)
 
 and in `split-events-removed.test.ts`: `a due entry dismissed closes the event as gone, the run stays paused, and it is told`; `a pending row dropped, the same`; `gone is not written while the pending row still stands beside the dropped entry`; `a split he removed opens removed for the IB run that resumed, and for MR and VR that had answered`; `an MR run that had not answered gets gone`; `the IB run whose calendar entry still stands gets due`; `entered again with another ratio: the event follows, before and after the resume`.
 
-- [ ] **Step 2: Write the tests of the first start** in `split-pause-from.test.ts`: `a held IB run gets its event, told, with the two prices, and the cause split`; `"closes" is a jump dated the trading day before the hold, "premarket" one of its own day, "missing" is missing`; `an owner's split is closed for the IB run that counts it and for the MR run that answered it, and not for the MR run that did not`; `the setting is stored last, and a second start writes nothing`; `a failing write throws and leaves the setting out; the next start finishes`. In `db-split-events-pause.test.ts`: one pause of each strategy against the database, and a throw inside the transaction leaves status, rows, mark and event as they were.
+- [ ] **Step 2: Write the tests of the first start** in `split-pause-from.test.ts`: `a held IB run gets its event, told, with the two prices, and the cause split`; `"closes" is a jump dated the trading day before the hold, "premarket" one of its own day, "missing" is missing`; `an owner's split is closed for the IB run that counts it and for the MR run that answered it, and not for the MR run that did not`; `the setting is stored last, and a second start writes nothing`; `a start that fails between its steps 1 and 2 and runs again finishes` (a held IB run, an owner's split that an MR run answered, `failOpen(mr)`: the call throws, the setting is out, the IB run has its event and cause; the second call leaves that event with its first `told_at`, adds the closed one, stores the setting); `a failure inside step 1, with two held runs, the same`. In `db-split-events-pause.test.ts`: one pause of each strategy against the database, and a throw inside the transaction leaves status, rows, mark and event as they were.
 - [ ] **Step 3: Run them.** Expected: FAIL.
-- [ ] **Step 4: Implement.** `openSplitEvents`: list, then per run lock, read, `pauseForSplitLocked` (or close as `gone`, or `answerAuto`), unlock, tell. The voiding window is `sessionCloseOf(today)` on a trading day. For MR, `voidMrDay`; for IB, `markCancelledLocked` with `event`; VR nothing. A row with `toldAt` null is told again on every call, whatever this call wrote.
+- [ ] **Step 4: Implement.** `openSplitEvents`: list, then per run lock, read, `pauseForSplitLocked` (or close as `gone`, or `answerAuto`), unlock, tell. `pauseForSplitLocked` takes the old ratio from the event row it read under the lock, and gives `markCancelledLocked` the mark `{ cause: 'split', splitOn: open.effectiveOn }`. The voiding window is `sessionCloseOf(today)` on a trading day. For MR, `voidMrDay`; for IB, `markCancelledLocked` with `event`; VR nothing. A row with `toldAt` null is told again on every call, whatever this call wrote.
 - [ ] **Step 5: Run everything.** Expected: PASS. Nothing calls `openSplitEvents` yet but the tests.
 - [ ] **Step 6: Commit** `feat: a split opens an event on every run and pauses it`.
 
@@ -230,13 +251,17 @@ and in `split-events-removed.test.ts`: `a due entry dismissed closes the event a
 
 **Files:**
 - Create: `apps/server/src/domain/today-answer.ts`, `orders-out.ts` and `today-fills.ts` beside it, `apps/server/src/wire/run-resume.ts`, `apps/server/src/wire/split-jump.ts` (stub), `apps/server/src/wire/ib-send-today.ts`, `apps/server/src/pipeline/send-today.ts`, `apps/server/src/http/pause-deps.ts`, `packages/telegram/src/split-pause.ts`, `packages/telegram/src/i18n-split-pause.ts`
-- Modify: `packages/telegram/src/i18n.ts` (one catalog more), `apps/server/src/http/app.ts` (`HttpDeps.splitHooks`), `apps/server/src/pipeline/mr-send-today.ts`, `vr-send-today.ts` beside it, `split-hold-step.ts` beside it (the stub `sendPauseLines`), `apps/server/src/wire/ib-price-today.ts` and `ib-split-fraction.ts` beside it (the type `PriceEnv` moves into the second, so that Task 11 can delete the first), and the importers of `PriceEnv`
+- Modify: `packages/telegram/package.json` (the export `./split-pause`; the package names each one by path, and no other new module of `packages/` needs one), `packages/telegram/src/i18n.ts` (one catalog more), `apps/server/src/http/app.ts` (`HttpDeps.splitHooks`), `apps/server/src/pipeline/mr-send-today.ts`, `vr-send-today.ts` beside it, `split-hold-step.ts` beside it (the stub `sendPauseLines`), `split-hold-jobs.ts` beside it (calls the new names), `apps/server/src/wire/ib-price-today.ts` and `ib-split-fraction.ts` beside it (the type `PriceEnv` moves into the second, so that Task 11 can delete the first), and the importers of `PriceEnv`
 - Test: `apps/server/test/run-resume.test.ts`, `run-resume-ib.test.ts`, `today-answer.test.ts`, `orders-out.test.ts`, `today-fills.test.ts`, `send-today.test.ts`, `packages/telegram/test/split-pause.test.ts`
-- Docs: `shared/runs-and-locks.md` ("The one way to resume", the lock order; drop its mention of `pauseForJump`), `strategies/mr/telegram.md` and `testing/e2e-mr-vr.md` (drop `splitHoldStatusLines`, which Task 7 deletes), `shared/run-split-holds-jobs.md` (drop `SplitHeld`, which Task 9 deletes)
+- Split three test files, because Tasks 8 and 9 each break a half of them and run at once:
+  - `apps/server/test/split-hold-jobs.test.ts`: "the day's orders after an answer" goes to the new `mr-send-today.test.ts` and calls `sendMrToday`; "the VR ladder after an answer" goes to the new `vr-send-today.test.ts` and calls `sendVrToday`; the expected words follow the mapping below. Its last case (`makeAfterSplitAnswer` dispatches) is covered by `send-today.test.ts` and goes. What stays is the recorder's step; its second case keeps the automatic answer and drops what it says about the planned rows
+  - `split-hold-auto-unbooked.test.ts` beside it: its cases call `holdStep` for the run in place of `runMorningPipeline`, with the same expectations
+  - `http-run-split-badge.test.ts` beside it becomes `http-mr-split-badge.test.ts` and `http-vr-split-badge.test.ts`
+- Docs: `shared/runs-and-locks.md` ("The one way to resume", the lock order; drop its mentions of `pauseForJump` and of the code `ib-split-hold`), `strategies/mr/telegram.md` and `testing/e2e-mr-vr.md` (drop `splitHoldStatusLines`, which Task 7 deletes), `shared/run-split-holds-jobs.md` (drop `SplitHeld`, which Task 9 deletes)
 
 **Interfaces:**
 - Consumes: `openSplitFor`, `openSplitDto`, `pauseRunOf`, `splitEventRepo`, `removeIbSplitAnswer` (as it is).
-- Produces: everything under "Going on (Task 5)". The stubs have their final signatures. `planMrToday` and `sendVrLadderAgain` become private to their files; `sendMrToday` and `sendVrToday` map their old results: `planned` to `{ kind: 'sent', same: false }`, `held` and `inactive` to `inactive`, `unchanged` to `already-out`, `false` of VR to `nothing-due`. `makeAfterSplitAnswer` calls the new names.
+- Produces: everything under "Going on (Task 5)". The stubs have their final signatures, with `TellSplit` from `split-pause-types.ts`. `planMrToday` and `sendVrLadderAgain` become private to their files; `sendMrToday` and `sendVrToday` map their old results: `planned` to `{ kind: 'sent', same: false }`, `held` and `inactive` to `inactive`, `unchanged` to `already-out`, `false` of VR to `nothing-due`. `makeAfterSplitAnswer` calls the new names.
 
 - [ ] **Step 1: Write the tests of resuming:**
 

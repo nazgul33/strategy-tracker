@@ -54,14 +54,17 @@
 - Strategy code says its strategy in its path (`AGENTS.md`, "Conventions").
 - A migration is made with `bun run --cwd apps/server db:generate`, has a note in `docs/agentic_dev/shared/migrations.md`, and each statement edited by hand is pinned in `apps/server/test/migration-sql.test.ts`.
 - Commit style `feat|fix|docs|test|refactor|chore:`. Match the comment density of the file you edit.
-- Every task ends green from the repo root: `bun test`, `bun run typecheck`, and `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`. `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/e2e.ts` must pass after Task 15; between Task 8 and Task 15 it may be red when run as a program, while `scripts/` still typechecks.
+- **Every task is reviewed and merged into `feat/split-pause` alone, so every task ends green** from the repo root: `bun test`, `bun run typecheck`, and `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`. `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/e2e.ts` must pass after Task 15; between Task 8 and Task 15 it may be red when run as a program, while `scripts/` still typechecks.
+- **No test asserts what a stub does.** A case that needs the real thing of a task running beside yours takes it as a parameter (`tell`, `steps`, `send`, `splitHooks`) and asserts the call, or it is in the task that owns the real thing, or in Task 14.
+- **A test your change breaks is yours to repair in the same commit.** Each task lists the ones found by a search of `apps/server/test`, `packages/telegram/test` and `scripts` for what it renames, makes private or deletes. Search again before you commit: `grep -rlw <name> apps packages scripts`. The same holds for dead code: a renderer, catalog key, type or export that your deletion leaves without a caller goes with it.
 - `bun test` runs the docs checker. A symbol or file you remove that a `Code:` line names must go from that line in the same commit: `grep -rlw <name> docs/agentic_dev`. Caps: an index 8,192 bytes, a topic file 25,600.
 
 **Rules for tasks that run at once (6 to 10 and 13):**
 
 - Edit only the files your task lists. If you need a change in another file, stop and report it.
-- **Shared test fixtures are frozen** after Task 5: `apps/server/test/http-fakes.ts`, `day-fakes.ts`, `booking-fakes.ts`, `wire-capture-fakes.ts`, `run-split-fakes.ts`, `split-pause-fakes.ts`, `repo-surface-types.ts`, and `ib-fakes*.ts` (the last one frozen for everybody but Tasks 10 to 12). Need more? Make a fixture of your own, named for your hand.
-- Existing tests in `apps/server/test/` belong by name: `split-*`, `http-split-*`, `wire-split-*` to Task 6, except `split-hold-*`, which with `run-split-*`, `http-run-split*` and `wire-capture-split-hold` belong to Task 7; `day*`, `mr-*`, `http-mr*`, `wire-mr*` to Task 8; `vr-*`, `http-vr*`, `wire-vr*` to Task 9; `ib-*`, `http-ib*`, `wire-ib*`, `db-ib*`, `cross-check-once` and `live-lang-one-read` to Tasks 10 to 12; `dashboard*`, `http-dashboard` to Task 13. A red test that is not yours: report it, do not edit it.
+- **Shared test fixtures are frozen** after Task 5: `apps/server/test/http-fakes.ts`, `day-fakes.ts`, `booking-fakes.ts`, `wire-capture-fakes.ts`, `http-fakes-books.ts`, `vr-fakes.ts`, `run-split-fakes.ts`, `run-split-answer-fixture.ts`, `split-hold-jobs-fixture.ts`, `split-pause-fakes.ts`, `repo-surface-types.ts`, and `ib-fakes*.ts` (the last one frozen for everybody but Tasks 10 to 12). Need more? Make a fixture of your own, named for your hand.
+- Existing tests in `apps/server/test/` belong by name: `split-*`, `http-split-*`, `wire-split-*` to Task 6, except `split-hold-*`, which with `run-split-*`, `http-run-split*` and `wire-capture-split-hold` belong to Task 7 together with `wire-capture-status` and `live-lang-wire`; `day*`, `mr-*`, `http-mr*`, `wire-mr*` to Task 8; `vr-*`, `http-vr*`, `wire-vr*` to Task 9; `ib-*`, `http-ib*`, `wire-ib*`, `db-ib*`, `cross-check-once` and `live-lang-one-read` to Tasks 10 to 12; `dashboard*`, `http-dashboard` to Task 13. In `packages/telegram/test/`: `splits` to Task 6; `split-pause`, `split-holds`, `bot*` to Task 7; `digest` to Task 8; `vr` to Task 9; `ib*` to Tasks 10 to 12. `i18n.test.ts` compares the catalogs and needs no edit. A red test that is not yours: report it, do not edit it.
+- **When two of these tasks meet:** the one merged second first takes `feat/split-pause` in and runs the whole suite again. What turns red only by the meeting (a stub that is real now, one notice more) it repairs, in whichever test file, and names it in the report.
 - Old functions that "What goes" gives to Task 14 stay as they are and keep their tests until then.
 
 **How tests are written here.** A comment in a test body is its setup. `TODAY` is `2027-02-10` (a Wednesday), `PREV` `2027-02-09`, ticker `TQQQ`, clock 10:45 New York unless the test says otherwise. "The 2:1 split" is a `price_splits` row of `TODAY`, 2 for 1, source `provider`. "The jump" is a close of `PREV` of `1_201_000n` and a stored price of today of `604_000n` at 04:31. "The due entry" is an open calendar entry of `TODAY`. "The pending split" is a pending row of `TODAY`. Assertions are given; they stand.
@@ -88,13 +91,15 @@
 | 8 | B | Mean reversion | 4, 5 | `#high` |
 | 9 | C | Value Rebalancing | 4, 5 | `#high` |
 | 10 | D | IB: status, answers, removal, close notice | 4, 5 | `#high` |
-| 11 | D | IB: the passes, the jump, `sendIbToday` | 10 | `#high` |
+| 11 | D | IB: the passes, the jump, `sendIbToday` | 6, 7, 10 | `#high` |
 | 12 | D | IB: the second list of a day | 11 | `#high` |
 | 13 | E | Web and Dashboard | 4, 5 | `#high` |
 | 14 | Last | Wiring, deletions, second migration, tests across strategies | 6 to 13 | `#high` |
 | 15 | Last | e2e stories, `AGENTS.md`, indexes, sweep | 14 | `#high` |
 
-**At once:** 1 and 2; then 3; then 4 and 5; then 6, 7, 8, 9, 10 and 13 (six, the most allowed); 11 and 12 follow 10 while the others finish; then 14; then 15. The longest chain is 1, 3, 4, 10, 11, 12, 14, 15.
+**At once:** 1 and 2; then 3; then 4 and 5; then 6, 7, 8, 9, 10 and 13 (six, the most allowed); 11 starts when 6, 7 and 10 are merged, beside what is left of 8, 9 and 13; 12 after 11; then 14; then 15. The longest chain has eight tasks: 1, 3, 4 (or 5), one of 6, 7 and 10, then 11, 12, 14, 15.
+
+Task 11 needs 6 because it deletes `storePassPrices` and `serveStoredPrice`, whose work the real `lookForJumps` and `testJumpNow` take over, and 7 because its tests read the lines of the real `sendPauseLines`.
 
 **15 tasks, where the design guesses 11 to 13.** The first hand has five instead of three or four: it holds every shared function for real, so the six tasks after it test against working code, and its parts 1/2 and 4/5 run side by side. A is two tasks with no file in common instead of two in a row.
 
@@ -108,12 +113,14 @@ Checked against the code at `336256a1`: no file is listed by two tasks that can 
 | --- | --- | --- |
 | 6 | `apps/server/src/wire/split-jump.ts`, `apps/server/src/pipeline/split-recorded.ts` (new), `apps/server/src/pipeline/split-calendar.ts`, `apps/server/src/http/routes/split-calendar.ts`, `apps/server/src/wire/split-calendar-notice.ts`, `apps/server/src/wire/split-notice.ts`, `apps/server/src/wire/split-notice-holds.ts`, `packages/telegram/src/splits.ts`, `packages/telegram/src/i18n-split-recorded.ts` | `shared/splits.md`, `shared/split-calendar.md`, `shared/split-calendar-notice.md`, `shared/split-notice.md`, `shared/prices-and-closes.md` |
 | 7 | `apps/server/src/wire/split-tell.ts`, `apps/server/src/wire/split-hold-actions.ts`, `apps/server/src/wire/split-hold-ask.ts`, `apps/server/src/wire/split-hold-text.ts`, `apps/server/src/wire/split-hold-status.ts`, `apps/server/src/pipeline/split-hold-step.ts`, `apps/server/src/wire/capture-status.ts`, `apps/server/src/http/routes/run-splits.ts`, `packages/telegram/src/bot.ts`, `packages/telegram/src/split-holds.ts`, `packages/telegram/src/i18n-split-holds.ts`, `packages/telegram/src/split-pause.ts`, `packages/telegram/src/i18n-split-pause.ts` | `shared/run-split-holds.md`, `shared/run-split-holds-answer.md`, `shared/run-split-holds-jobs.md`, `shared/notices.md` |
-| 8 | `apps/server/src/pipeline/day.ts`, `apps/server/src/pipeline/mr-day-plan.ts`, `apps/server/src/pipeline/mr-send-today.ts`, `apps/server/src/http/routes/mr-runs.ts`, `apps/server/src/http/routes/mr-runs-status.ts`, `packages/telegram/src/digest.ts`, `packages/telegram/src/i18n-digest.ts`, `packages/telegram/src/i18n-mr.ts` | `strategies/mr/` except `web*.md` |
-| 9 | `apps/server/src/pipeline/vr-day*.ts`, `apps/server/src/pipeline/vr-send-today.ts`, `apps/server/src/domain/vr/`, `apps/server/src/wire/vr-status.ts`, `apps/server/src/http/routes/vr.ts`, `packages/telegram/src/vr.ts`, `packages/telegram/src/i18n-vr.ts` | `strategies/vr/` except `web*.md` |
+| 8 | `apps/server/src/pipeline/day.ts` (with `MorningSteps`), `apps/server/src/pipeline/mr-day-plan.ts`, `apps/server/src/pipeline/mr-send-today.ts`, `apps/server/src/http/routes/mr-runs.ts`, `apps/server/src/http/routes/mr-runs-status.ts`, `packages/telegram/src/digest.ts`, `packages/telegram/src/i18n-digest.ts`, `packages/telegram/src/i18n-mr.ts` | `strategies/mr/` except `web*.md` |
+| 9 | `apps/server/src/pipeline/vr-day*.ts`, `apps/server/src/pipeline/vr-send-today.ts`, `apps/server/src/domain/vr/` (not `repo-types.ts`), `apps/server/src/wire/vr-status.ts`, `apps/server/src/http/routes/vr.ts`, `packages/telegram/src/vr.ts`, `packages/telegram/src/i18n-vr.ts` | `strategies/vr/` except `web*.md` |
 | 10 to 12 | `apps/server/src/domain/ib/`, `apps/server/src/wire/ib-*.ts`, `apps/server/src/pipeline/ib-*.ts`, `apps/server/src/http/routes/ib*.ts`, `apps/server/src/sim/ib-sim-*.ts`, `packages/telegram/src/ib*.ts`, `packages/telegram/src/i18n-ib*.ts` | `strategies/ib/` except `web*.md` |
 | 13 | `apps/web/`, `apps/server/src/domain/dashboard.ts` | `shared/dashboard.md`, `shared/run-split-holds-web.md`, `web*.md` of the three strategies |
 
-Files several hands read and nobody edits between Task 5 and Task 14: `apps/server/src/http/app.ts`, `apps/server/src/main.ts`, `apps/server/src/domain/run-split-*.ts`, `apps/server/src/domain/split-*.ts`, `apps/server/src/domain/repo-types*.ts`, `apps/server/src/db/`, `packages/telegram/src/i18n.ts`, `apps/server/src/wire/run-resume.ts`, `apps/server/src/wire/split-events.ts`, `apps/server/src/pipeline/send-today.ts`, `apps/server/src/pipeline/close*.ts`, `docs/agentic_dev/shared/split-pause.md`, `docs/agentic_dev/shared/runs-and-locks.md`, every index `README.md` but that of `strategies/ib/`, which names a file Task 11 deletes.
+Before them: Task 4 alone edits `apps/server/src/domain/ib/cancel-day.ts`, `apps/server/src/domain/run-pause.ts` and its three `wire/` files; Task 5 alone `packages/telegram/package.json`, `packages/telegram/src/i18n.ts` and `apps/server/src/http/app.ts`. After them: Task 14 alone `apps/server/src/db/`, `apps/server/src/domain/vr/repo-types.ts` and the two IB files with `holdReason`; Task 15 alone the last renderers of `packages/telegram/src/split-holds.ts`.
+
+Files several hands read and nobody edits between Task 5 and Task 14: `apps/server/src/domain/vr/repo-types.ts`, `packages/telegram/package.json`, `apps/server/src/http/app.ts`, `apps/server/src/main.ts`, `apps/server/src/domain/run-split-*.ts`, `apps/server/src/domain/split-*.ts`, `apps/server/src/domain/repo-types*.ts`, `apps/server/src/db/`, `packages/telegram/src/i18n.ts`, `apps/server/src/wire/run-resume.ts`, `apps/server/src/wire/split-events.ts`, `apps/server/src/pipeline/send-today.ts`, `apps/server/src/pipeline/close*.ts`, `docs/agentic_dev/shared/split-pause.md`, `docs/agentic_dev/shared/runs-and-locks.md`, every index `README.md` but that of `strategies/ib/`, which names a file Task 11 deletes.
 
 Of `scripts/`, Task 7 may edit `scripts/e2e-split-holds-mr-ratio.ts` and Tasks 10 to 12 `scripts/e2e-ib-*.ts` and `scripts/demo-seed-splits.ts`, each only to keep them compiling.
 
@@ -179,13 +186,21 @@ export interface SplitEventRepo {
   setTold(runId: number, effectiveOn: ISODate, at: number | null): Promise<void>
   setAsked(runId: number, effectiveOn: ISODate, at: number | null): Promise<void>
   setOrdersWait(runId: number, effectiveOn: ISODate, wait: boolean): Promise<void>
+  /** Stores a whole row as given and touches nothing else, in one transaction; for the first start, and for a split answered on a run that was not stopped. With `cause`, a run that is paused gets it; its status, holds and marks stay. False, and nothing written, when the run has a row of that day: so it can be repeated. */
+  put(row: SplitEventRow, cause?: RunPauseCause): Promise<boolean>
   /** Sets `pause_line_on` to `day` when it is another day or null. `before` is the old value. */
   claimPauseLine(runId: number, day: ISODate): Promise<{ claimed: boolean; before: ISODate | null }>
   restorePauseLine(runId: number, day: ISODate, before: ISODate | null): Promise<void>
 }
 ```
 
-`splitEventRepo: SplitEventRepo` is on every repository surface. `RunRow` and `SharedRunRow` get `pauseCause: RunPauseCause | null`. Every `updateStatus` and `updateStatusMany` writes `pause_cause = null`: a status he sets himself has no cause.
+`splitEventRepo: SplitEventRepo` is on every repository surface. `open` is for what was found now and pauses; `close` is for a row that is there; `put` is for the two cases neither can write.
+
+```ts
+// OrderRepo, changed: an omitted reason leaves the stored one, as today; null clears it
+setStatus(id: number, status: OrderStatus, cancelReason?: string | null): Promise<void>
+```
+ `RunRow` and `SharedRunRow` get `pauseCause: RunPauseCause | null`. Every `updateStatus` and `updateStatusMany` writes `pause_cause = null`: a status he sets himself has no cause.
 
 ```ts
 // RunSplitRepo: two changed methods, both one transaction with the answer
@@ -256,6 +271,9 @@ export interface SplitPauseDeps {
   fetchPriceOfToday?: (ticker: string, date: ISODate) => Promise<PriceOfToday | null>
 }
 export const pauseDepsOf = (deps: DayDeps): SplitPauseDeps
+export type TellWhat = 'pause' | 'gone' | 'recorded'
+/** `ratioWas`: the ratio he was told before, when the event has another one now. */
+export type TellSplit = (deps: SplitPauseDeps, run: SplitPauseRun, event: SplitEventRow, what: TellWhat, cancelled: IbCancelLogged | null, ratioWas?: { numerator: number; denominator: number } | null) => Promise<void>
 ```
 
 Error kinds a route answers with 409 (`SPLIT_CONFLICTS`): the six of today and `split-unanswered` (new).
@@ -265,13 +283,12 @@ Error kinds a route answers with 409 (`SPLIT_CONFLICTS`): the six of today and `
 ```ts
 // apps/server/src/wire/split-events.ts
 /** Section 3. Never rejects; a run that fails is logged and the others go on. Takes run locks: never call it under one. */
-export function openSplitEvents(deps: SplitPauseDeps, ticker?: string, tell?: typeof tellSplitEvent): Promise<void>
+export function openSplitEvents(deps: SplitPauseDeps, ticker?: string, tell?: TellSplit): Promise<void>   // default tellSplitEvent
 /** For one run and a split only the caller can see (IB's missing closes). */
-export function openRunEvent(deps: SplitPauseDeps, run: SplitPauseRun, open: OpenSplit): Promise<void>
+export function openRunEvent(deps: SplitPauseDeps, run: SplitPauseRun, open: OpenSplit, tell?: TellSplit): Promise<void>
 
 // apps/server/src/wire/split-tell.ts  (stub; Task 7)
-export type TellWhat = 'pause' | 'gone' | 'recorded'
-export function tellSplitEvent(deps: SplitPauseDeps, run: SplitPauseRun, event: SplitEventRow, what: TellWhat, cancelled: IbCancelLogged | null): Promise<void>
+export const tellSplitEvent: TellSplit
 ```
 
 ### Going on (Task 5)
@@ -324,8 +341,9 @@ export function sendVrToday(deps: DayDeps, runId: number): Promise<TodayAnswer>
 export function sendIbToday(deps: SplitPauseDeps, runId: number): Promise<TodayAnswer>
 
 // apps/server/src/wire/split-jump.ts  (stub; Task 6)
-export function testJumpNow(deps: SplitPauseDeps, ticker: string): Promise<void>
-export function lookForJumps(deps: DayDeps, tickers?: readonly string[]): Promise<void>
+// `tell` goes to openSplitEvents; default tellSplitEvent
+export function testJumpNow(deps: SplitPauseDeps, ticker: string, tell?: TellSplit): Promise<void>
+export function lookForJumps(deps: DayDeps, tickers?: readonly string[], tell?: TellSplit): Promise<void>
 // apps/server/src/pipeline/split-hold-step.ts  (stub; Task 7)
 export function sendPauseLines(deps: DayDeps): Promise<void>
 
@@ -335,6 +353,8 @@ export function splitPauseLine(s: { found: string; numerator: number | null; den
 /** `a` is TodayAnswer as JSON-like data; packages cannot import it, so its shape is declared there and pinned by a type test. */
 export function renderTodayAnswer(a: TodayAnswerView, lang: Lang): string
 ```
+
+**How a cancel mark finds its event.** The mark of an IB day has a day of its own, `splitOn`. `pauseForSplitLocked` (Task 4) writes the event's `effectiveOn` there, not today's date as `pauseForSplit` does now: a jump between two closes, and missing closes, are dated the trading day before. An event can still move to another day afterwards (`movesFrom`), and the mark stays. So a mark and an event belong together when `near(mark.splitOn, event.effectiveOn)` holds (`apps/server/src/domain/split-calendar.ts`, three trading days). `mayFixAgain` (Task 12) asks that, and never for equal days.
 
 **Lock order:** a ticker's jump turn first, a run lock second, a send turn last. `openSplitEvents`, `testJumpNow`, `lookForJumps`, `resumeRun`, `sendToday` are never called under a run lock.
 
@@ -372,6 +392,8 @@ An open event on an active MR or VR run is the "cut off" case of section 1: the 
 2. Each `price_splits` row of source `owner`: a closed event (`found` `recorded`, `answered`) for every live run that counts it: IB when `cycleAssumes` its day, MR and VR when an answer near the day has figures or was automatic.
 3. Last, `splitPauseFrom` = today.
 
+Steps 1 and 2 write with `splitEventRepo.put`, step 1 with the cause `split`. `put` leaves a day that has a row alone, and a row and its cause are one transaction. So a start that failed halfway is simply run again.
+
 **Second migration (Task 14, `0063`).** Drops `ib_runs.hold_reason` and `run_split_asks`. Both run at the same first start, so step 1 of the first start reads holds, never `hold_reason`.
 
 ## What goes
@@ -386,21 +408,26 @@ An open event on an active MR or VR run is the "cut off" case of section 1: the 
 | `releaseExplainedHolds` | `apps/server/src/wire/ib-after-split.ts` | 10 |
 | The `active` branch and the answer `split-hold` of `setIbStatus`; the code `ib-split-hold` | `apps/server/src/domain/ib/runs.ts`, `apps/server/src/http/routes/ib.ts`, `apps/web/src/` | 10, 13 |
 | Every reader of `holdReason` | `apps/server/src/domain/ib/`, `apps/server/src/wire/ib-*.ts`, `apps/web/src/` | 10, 13 |
+| `splitHoldView` and its type `IbSplitHoldView` of the server | `apps/server/src/domain/ib/view.ts`, `apps/server/src/domain/ib/view-types.ts` | 10 |
+| `renderIbSplitHold`, `IbSplitHoldView`, `IbSplitHoldSent`, the keys `ib-split-head*`, `ib-split-closes`, `ib-split-nobars*`, `ib-split-premarket`, `ib-split-sent-cancel`, `ib-split-cancel-list` (`ib-split-answer` stays: `packages/telegram/src/ib-day.ts` uses it) | `packages/telegram/src/ib.ts`, `packages/telegram/src/ib-skipped.ts`, `packages/telegram/src/ib-views.ts`, `packages/telegram/src/i18n-ib.ts` | 11 |
 | `holdSplitJumps` and its file, `storePassPrices`, `serveStoredPrice`, `PriceEnv`'s old home, `holdForJump`, `sendHoldMessage` | `apps/server/src/wire/ib-split-jump.ts`, `apps/server/src/wire/ib-price-today.ts`, `apps/server/src/pipeline/ib-day-paused.ts`, `apps/server/src/wire/ib-day-cancel.ts` | 11 |
 | The case "a recorded split the part does not assume" of `cancelDueDays` | `apps/server/src/wire/ib-due-cancels.ts` | 11 |
 | `held`, the calls of `holdStep` and `holdStepOfPaused`, the second `loadSplitHold` | `apps/server/src/pipeline/day.ts` | 8 |
 | `SplitHeld`, `heldText`'s split case, the same calls | `apps/server/src/pipeline/vr-day.ts` | 9 |
 | The branch `unchanged`; the early return after "No split" | `apps/server/src/pipeline/mr-send-today.ts`, `apps/server/src/pipeline/vr-send-today.ts` | 8, 9 |
 | `holdOf` | `apps/server/src/wire/vr-status.ts` | 9 |
-| `splitHoldStatusLines` | `apps/server/src/wire/split-hold-status.ts` | 7 |
+| `splitHoldStatusLines`; `renderSplitHoldStatusLine` with the key `split-hold-status-line` | `apps/server/src/wire/split-hold-status.ts`; `packages/telegram/src/split-holds.ts`, `packages/telegram/src/i18n-split-holds.ts` | 7 |
+| The notice kind `vr-split-held` (a varchar: no migration) | `apps/server/src/db/schema-vr.ts`, `apps/server/src/domain/vr/repo-types.ts` | 14 |
+| `renderSplitHoldAutoLine`, `renderSplitHoldNoRatioQuestion`, their keys `split-hold-auto-line` and `split-hold-question-no-ratio`; the notice kind `split-hold-auto` | `packages/telegram/src/split-holds.ts`, `packages/telegram/src/i18n-split-holds.ts`; `apps/server/src/pipeline/split-hold-step.ts` | 14 |
+| `renderSplitHoldQuestion`, `renderSplitHoldDigestLine`, `SplitHoldQuestionView`, their keys `split-hold-question`, `split-hold-digest-line`, `split-hold-source-*` (two e2e scripts use them until their repair) | `packages/telegram/src/split-holds.ts`, `packages/telegram/src/i18n-split-holds.ts` | 15 |
 | `askSplitHold` and its file | `apps/server/src/wire/split-hold-ask.ts` | 7 (its use), 14 (the file, with `holdStep`) |
 | `holdStep`, `holdStepOfPaused`, `sendHeldLine`, `HoldStep` (`closeThrough` stays) | `apps/server/src/pipeline/split-hold-step.ts` | 14 |
 | `makeSplitHoldStart`, `makeAfterSplitAnswer` and their file | `apps/server/src/pipeline/split-hold-jobs.ts` | 14 |
 | `lateAfterSplitAnswer`, `HttpDeps.afterSplitAnswer`, `httpPriceEnv` | `apps/server/src/wire/split-hold-actions.ts`, `apps/server/src/http/app.ts` | 14 |
-| `loadSplitHold`, `splitHoldOf`, `applyingSplits` | `apps/server/src/domain/run-split-hold.ts` | 14 |
+| `loadSplitHold`, `splitHoldOf`, `applyingSplits`, and a type of the file that nothing names then | `apps/server/src/domain/run-split-hold.ts` | 14 |
 | `splitHoldBadge`, `withSplitHold` and their file | `apps/server/src/domain/run-split-badge.ts` | 14 |
 | `asked`, `markAsked`, `runSplitAsks` | `apps/server/src/db/repos-run-splits.ts`, `apps/server/src/db/schema-run-splits.ts`, `apps/server/src/domain/run-split-types.ts` | 14 |
-| `hold_reason`, `IbRunRow.holdReason`, the parameter `holdReason` of `ibRunRepo.updateStatus`, `IbCancelWrite.pause` with evidence | `apps/server/src/db/schema-ib.ts`, `apps/server/src/db/repos-ib.ts`, `apps/server/src/db/repos-ib-plan.ts`, `apps/server/src/domain/ib/repo-types*.ts` | 14 |
+| `hold_reason`, `IbRunRow.holdReason`, the parameter `holdReason` of `ibRunRepo.updateStatus`, `IbCancelWrite.pause` with evidence | `apps/server/src/db/schema-ib.ts`, `apps/server/src/db/repos-ib.ts`, `apps/server/src/db/repos-ib-plan.ts`, `apps/server/src/domain/ib/repo-types*.ts`, `apps/server/src/domain/ib/runs.ts`, `apps/server/src/sim/ib-sim-parts.ts` | 14 |
 | Tables `run_split_asks`, column `ib_runs.hold_reason` | migration `0063` | 14 |
 
 ## Coverage
@@ -418,13 +445,14 @@ Test files are in `apps/server/test/` unless a path is given. Row tests are name
 | "New list" of rows 17 to 26 | 12 | `ib-second-list.test.ts` |
 | Column "Message" of rows 1 to 44 | 7 | `split-tell-rows.test.ts` |
 | Parts B and C against a recorded split and a jump | 8, 9, 10, 11 | the same files, each row run for both |
-| The three rules below the table | 4 (found, ratio), 7 (repeat, question again), 8 (fills after the close) | `split-events.test.ts`, `split-tell.test.ts`, `mr-split-rows.test.ts` |
+| The three rules below the table | 4 (found, ratio), 7 (repeat, question again), 8 and 9 (a fill after the close is refused until he answers, MR and VR) | `split-events.test.ts`, `split-tell.test.ts`, `mr-split-rows.test.ts`, `vr-split-rows.test.ts` |
+| Row 21's own text and daily line; row 25's old and new ratio | 7; the old ratio is handed on by 4 | `split-tell-rows.test.ts`, `split-pause-lines.test.ts`; `split-events.test.ts` |
 | N1, N2 | 4 | `split-events.test.ts` |
 | N3 | 4 (MR, VR), 10 (IB) | `split-events.test.ts`, `ib-split-rows.test.ts` |
 | N4 | 8, 9, 11 | `mr-split-lock.test.ts`, `vr-split-lock.test.ts`, `ib-split-lock.test.ts` |
 | N5 | 7 | `split-tell.test.ts` |
 | N6 | 7, 14 | `split-pause-lines.test.ts`, `split-pause-all.test.ts` |
-| N7 | 6 | `split-jump-step.test.ts` |
+| N7 | 6 (found and told once, through `tell`), 14 (the real message) | `split-jump-step.test.ts`, `split-pause-all.test.ts` |
 | N8 | 8, 9, 12 | `mr-send-today.test.ts`, `vr-send-today.test.ts`, `ib-second-list.test.ts` |
 | Two findings in one pass; one pause of two fails | 4 | `split-events.test.ts` |
 | "No split" with fills of yesterday and today; figures refused with the steps | 3, 8, 9 | `run-split-answer-open.test.ts`, `mr-send-today.test.ts`, `vr-send-today.test.ts` |
@@ -436,15 +464,18 @@ Test files are in `apps/server/test/` unless a path is given. Row tests are name
 | An IB run with shares: as today | 11 | `ib-split-block.test.ts` |
 | The notice of a fractional move | 6 | `split-jump-step.test.ts` |
 | Event write of an MR run fails on a jump; record after a ladder went out | 8, 9 | `mr-split-lock.test.ts`, `vr-send-today.test.ts` |
+| The second list after a jump dated the trading day before, and after an event that moved | 4 (the mark), 12 | `split-events.test.ts`; `ib-may-fix-again.test.ts`, `ib-second-list.test.ts` |
 | A second IB list, all sentences | 12 | `ib-second-list.test.ts`, `ib-second-list-more.test.ts` |
 | An old take-profit filled before the cancel | 12 | `ib-second-list-fills.test.ts` |
 | His own pause, no second list | 12 | `ib-second-list-more.test.ts` |
 | No hang; two callers, one finding | 14; 6 | `split-pause-all.test.ts`; `split-jump-step.test.ts` |
 | A removed split | 4, 10, 14 | `split-events-removed.test.ts`, `ib-split-rows.test.ts`, `split-pause-all.test.ts` |
 | Deleted fills | 8, 9 | `mr-send-today.test.ts`, `vr-send-today.test.ts` |
-| The daily line | 7; `ib-paused` beside it 11; holiday and trigger 8; 08:00 pass 11 | `split-pause-lines.test.ts`; `ib-day-pause-lines.test.ts`; `day-pause-lines.test.ts` |
+| The daily line | 7 (the lines); 8 (the job calls for them, on a holiday too); 11 (the 08:00 pass, `ib-paused` beside it); 14 (the trigger pressed twice: one line) | `split-pause-lines.test.ts`; `day-pause-lines.test.ts`; `ib-day-pause-lines.test.ts`; `split-pause-all.test.ts` |
 | A failing send, each strategy; no second cancel message | 7, 11 | `split-tell.test.ts`, `ib-split-day-rows.test.ts` |
 | The Telegram button | 7 | `split-hold-actions-resume.test.ts` |
+| A first start that fails between its steps 1 and 2 and is run again | 4 | `split-pause-from.test.ts` |
+| Every list served and the outside calendar says closed: the changed books are still told | 11 | `ib-day-market-closed.test.ts` |
 | Migration; first start | 1, 4 | `db-split-events-migration.test.ts`, `split-pause-from.test.ts` |
 | End to end | 15 | `scripts/e2e-split-pause.ts` and the changed stories |
 
@@ -456,7 +487,7 @@ Test files are in `apps/server/test/` unless a path is given. Row tests are name
 4. **`pause_cause` is a varchar**, so piece 1b adds a cause without a migration of an enum. Rows 39 to 41 are tested with a made-up cause in the fakes; the sentence that names such a cause is 1b's, as no other cause exists here.
 5. **Moments are epoch seconds from the app's clock**, like `fixed_at`, so "closed today" can be tested with an injected time.
 6. **The event joins IB's cancel transaction** as `IbCancelWrite.event`; `splitEventRepo.open` and `ibDayCancelRepo.cancel` share one helper, `writeEventWith(tx, w)`.
-7. **Order of the 07:30 job:** trading day, outside calendar, `lookForJumps`, `openSplitEvents`, plan; `sendPauseLines` in the `finally`. **Order of an IB pass:** trading day, `sendPauseLines` (not for a pass of one run), run list, outside calendar, `lookForJumps`, `openSplitEvents`, `cancelDueDays`, run list again, the rest. The question to the outside calendar moves before the filter of served runs; it is answered once a day, so it costs at most the same one request.
+7. **Order of the 07:30 job:** trading day, outside calendar, `lookForJumps`, `openSplitEvents`, plan; `sendPauseLines` in the `finally`. **Order of an IB pass:** trading day, `sendPauseLines` (not for a pass of one run), run list, outside calendar, `lookForJumps`, `openSplitEvents`, `cancelDueDays`, run list again, the rest. The question to the outside calendar moves before the filter of served runs; it is answered once a day, so it costs at most the same one request. A pass that finds every run served and the answer "closed" now ends as `market-closed` and not as `idle`; it still does what the `idle` end does, `unsentAtFinal` in the last pass and `noticeChangedRuns`, so he hears of changed books.
 8. **"MR with no row of today"** (section 5) is read as "no row of today but those cancelled for `split`". A run that answered a pending split has such rows, and it is the one that waits (row 2).
 9. **The log check** knows the first list of a day by `voidedDays`: a sent row written before the live parts of its day is the send of a voided list.
 10. **The reply goes where he pressed**, the web page or the chat. The orders themselves always go to Telegram.
@@ -465,6 +496,10 @@ Test files are in `apps/server/test/` unless a path is given. Row tests are name
 13. **`http/mr-close-notice.ts` becomes `http/close-notice.ts`**, since all three strategies use it. For VR the count is the open rungs, for IB the live orders of today.
 14. **A failing first-start step stops the start.** Going on would leave a held IB run looking like one he paused himself, and Resume would then plan it in the old terms.
 15. **`sendPauseLines` stays in `apps/server/src/pipeline/split-hold-step.ts`**, as the design says, although little else is left there.
+
+16. **`put` is one method for two needs:** the event of a run already paused (first start, step 1) and a closed event on a run that was not stopped (first start, step 2; row 22). Two methods would differ by one column.
+17. **The old ratio is read from the event row under the run lock, before the write,** and handed to `tellSplitEvent`. It is not stored: when that message fails, its repeat names the new ratio only.
+18. **The steps of the 07:30 job are a last parameter of `runMorningPipeline`** with the real ones as default, so that its order is tested while two of them are stubs.
 
 **Points only the owner can decide:** none. Everything above follows from the design or can be changed later without touching stored data.
 
