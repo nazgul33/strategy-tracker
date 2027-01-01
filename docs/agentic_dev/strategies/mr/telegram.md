@@ -4,7 +4,7 @@ Read with: [engine.md](engine.md), [engine-morning.md](engine-morning.md), [book
 Main code: `packages/telegram/src/digest.ts`, `packages/telegram/src/i18n.ts`, `packages/telegram/src/bot.ts`, `apps/server/src/pipeline/day.ts`, `apps/server/src/wire/mr-booking-notifier.ts`, `apps/server/src/wire/capture.ts`, `apps/server/src/wire/mr-capture-confirm.ts`, `apps/server/src/wire/capture-status.ts`, `apps/server/src/wire/mr-capture-pending-message.ts`
 
 ## How the messages go out
-Every message the app sends on its own goes through `broadcastNotice` ([notices.md](../../shared/notices.md)): to every allowed chat, recorded in `notifications` against the run, or with no run for the pipeline error. Each send names a log kind (`digest`, `already-planned`, `data-error`, `run-error`, `pipeline-error`, `order-cancelled`, `run-closed-orders-cancelled`, `sell-attributed`, `sibling-cancelled`, `buy-removed`), a label of the server log only: `notifications` has no kind column. The answers to the owner's own messages and presses (the capture reply, the answer to Yes or No, `/status`, `/orders`) go out as [`broadcastNotice`](../../shared/notices.md#broadcastnotice-record-first-then-send-never-throw) says of such answers. Texts are in the catalog in English and Korean, in the digest language ([the Telegram catalog](../../shared/web-shell.md#the-telegram-catalog-and-the-digest-language)). A price is `formatUsd` of its myriadths (at least two decimals, up to four, no thousands separator): the digest and `order-cancelled` print it bare, the other texts put `$` before it. Buckets are numbered from 1 (`bucketNo`). The morning's global lines (market closed, calendar conflict), the 16:05 reminder and the December nudge are in [jobs.md](../../shared/jobs.md).
+Every message the app sends on its own goes through `broadcastNotice` ([notices.md](../../shared/notices.md)): to every allowed chat, recorded in `notifications` against the run, or with no run for the pipeline error. Each send names a log kind (`digest`, `already-planned`, `data-error`, `run-error`, `deleted-fills`, `pipeline-error`, `order-cancelled`, `run-closed-orders-cancelled`, `sell-attributed`, `sibling-cancelled`, `buy-removed`), a label of the server log only: `notifications` has no kind column. The answers to the owner's own messages and presses (the capture reply, the answer to Yes or No, `/status`, `/orders`) go out as [`broadcastNotice`](../../shared/notices.md#broadcastnotice-record-first-then-send-never-throw) says of such answers. Texts are in the catalog in English and Korean, in the digest language ([the Telegram catalog](../../shared/web-shell.md#the-telegram-catalog-and-the-digest-language)). A price is `formatUsd` of its myriadths (at least two decimals, up to four, no thousands separator): the digest and `order-cancelled` print it bare, the other texts put `$` before it. Buckets are numbered from 1 (`bucketNo`). The morning's global lines (market closed, calendar conflict), the 16:05 reminder and the December nudge are in [jobs.md](../../shared/jobs.md).
 - Code: `apps/server/src/wire/broadcast.ts` (`broadcastNotice`), `apps/server/src/pipeline/notify.ts` (`notifyDay`), `packages/telegram/src/i18n.ts` (`t`, `bucketNo`), `packages/core/src/money.ts` (`formatUsd`)
 - Tests: `packages/telegram/test/i18n.test.ts`
 
@@ -17,9 +17,11 @@ One digest per planned run (log kind `digest`, [the morning pipeline](engine-mor
 5. The market sells by bucket: "Market  SELL  {shares} sh  bucket {n}  (age {age} — forced exit)".
 6. The notice lines (next section), in the plan's order.
 
+A digest of [rows that "no split" opened again](engine-morning.md#todays-orders-again) starts with `today-same` ("Nothing changed. Place again only what you cancelled."), lists the rows as they stand with no notices, and has no `trade-date` line when no close of the previous trading day is stored.
+
 The age is the order's own `ageDays` (else the state's age of the bucket); with neither the clause is left out. The lines are packed into parts of at most 4000 characters, cut between lines; each part is its own message and the recorded text is the parts joined by a blank line.
-- Code: `packages/telegram/src/digest.ts` (`renderDigest`), `apps/server/src/pipeline/mr-day-plan.ts` (`sendDigest`)
-- Tests: `packages/telegram/test/digest.test.ts`, `apps/server/test/day.test.ts`
+- Code: `packages/telegram/src/digest.ts` (`renderDigest`), `apps/server/src/pipeline/mr-day-plan.ts` (`sendDigest`), `apps/server/src/pipeline/mr-send-today.ts` (`sendMrToday`), `packages/telegram/src/i18n-split-pause.ts` (`today-same`)
+- Tests: `packages/telegram/test/digest.test.ts`, `apps/server/test/day.test.ts`, `apps/server/test/mr-split-rows.test.ts`
 
 ## The digest's notice lines
 - `no-bucket-available`: "no bucket available" (no empty bucket for the buy, [the daily buy](engine.md#the-daily-buy)).
@@ -33,10 +35,11 @@ The age is the order's own `ageDays` (else the state's age of the bucket); with 
 When each is sent: [the morning pipeline](engine-morning.md#the-morning-pipeline).
 - `warn-data-error` (log kind `data-error`): "Market data error — run #{id} {ticker}: last close unavailable or stale. Today's orders for this run could not be computed."
 - `warn-run-error` (log kind `run-error`): "Morning pipeline error — run #{id} {ticker}: today's orders could not be planned. Check this run's Orders tab in the web app; if today's orders are missing, run the morning pipeline again."
+- `deleted-fills` (log kind `deleted-fills`): `status-run-line` "Run #{id} {ticker}", then the text of the answer `deleted-fills` (`renderTodayAnswer`, [the pause's texts](../../shared/split-resume.md#the-pauses-line-and-texts)).
 - `run-already-planned` (log kind `already-planned`): "ℹ️ Run #{id} {ticker}: today's orders were already planned, so this run was not planned again."
 - `warn-pipeline-error` (log kind `pipeline-error`, no run): "Morning pipeline error — the pipeline stopped before any run was planned. Check the server log, then run the morning pipeline again."
-- Code: `apps/server/src/pipeline/day.ts` (`runMorningPipeline`, `processRun`, `skipPlanned`), `apps/server/src/pipeline/close.ts` (`fetchCheckedClose`)
-- Tests: `apps/server/test/day-failures.test.ts`, `apps/server/test/day-data-error.test.ts`
+- Code: `apps/server/src/pipeline/day.ts` (`runMorningPipeline`, `processRun`, `skipPlanned`, `planRun`), `apps/server/src/pipeline/close.ts` (`fetchCheckedClose`), `packages/telegram/src/split-pause.ts` (`renderTodayAnswer`)
+- Tests: `apps/server/test/day-failures.test.ts`, `apps/server/test/day-data-error.test.ts`, `apps/server/test/day-pause-lines.test.ts`
 
 ## Order and booking notices
 - `order-cancelled` (log kind `order-cancelled`, after a cancel on the web, [cancelling an order](engine-morning.md#cancelling-an-order)): "🚫 Cancelled: {kind} bucket {bucket} — {reason} ({price})", the kind as stored (`sell_loc`) and the reason `reason-broker-filled` "filled elsewhere at broker", `reason-strategy-change` "strategy change", `reason-stale-price` "price no longer valid" or `reason-other` "other".
@@ -73,5 +76,5 @@ The codes only an override raises (`invalid-side`, `invalid-fee`, and a chosen b
 - Tests: `apps/server/test/wire-capture-status.test.ts`, `apps/server/test/wire-mr-close-orders.test.ts`, `apps/server/test/db.test.ts`
 
 ## Removed or legacy
-- The skip line ("SKIP  {kind}  bucket {n}  {reason}", the reason being the first unused notice of that bucket): `renderDigest` still prints it, but the digest is rendered only from a fresh plan, whose skips are always empty.
+- The skip line ("SKIP  {kind}  bucket {n}  {reason}", the reason being the first unused notice of that bucket): `renderDigest` still prints it, but the digest is rendered only from a fresh plan, whose skips are always empty, or from stored rows, with none.
 - `sell-capped` ("sell capped (price {price})"): no plan makes it, and the Telegram catalog no longer has it; a notice code the catalog lacks reads as itself ([the Telegram catalog](../../shared/web-shell.md#the-telegram-catalog-and-the-digest-language)). The web keeps `digest.sell-capped` for stored simulations ([sim.md](sim.md#removed-or-legacy)).

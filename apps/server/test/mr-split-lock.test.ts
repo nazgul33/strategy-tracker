@@ -1,0 +1,55 @@
+import { describe, expect, test } from 'bun:test'
+import { t } from '@st/telegram/i18n'
+import { runMorningPipeline } from '../src/pipeline/day'
+import { NEW, TODAY, mrSplit, type MrSplit } from './mr-split-fixture'
+import { quietConsole } from './split-events-fixture'
+
+quietConsole()
+
+const INACTIVE = { kind: 'none', why: 'inactive' } as const
+
+/** The provider records the split while the plan asks it for the close: after every pass, before the read under the run lock. */
+function recordInsideFetch(m: MrSplit) {
+  const fetch = m.deps.fetchLastClose
+  m.deps.fetchLastClose = async (ticker) => {
+    if (m.w.f.priceSplits.length === 0) m.w.recorded()
+    return fetch(ticker)
+  }
+}
+
+describe('a plan never crosses a split the run was not paused for', () => {
+  test.each([
+    ['a recorded split', (m: MrSplit) => { m.w.recorded() }],
+    ['a jump', (m: MrSplit) => { m.w.price(TODAY, NEW) }],
+  ])('N4: the pause write fails, for %s: the 07:30 job and sendMrToday plan nothing', async (_name, split) => {
+    const m = await mrSplit({ rows: 'none' })
+    split(m)
+    m.w.repos.splitEventRepo.open = async () => { throw new Error('db down') }
+    await runMorningPipeline(m.deps)
+    expect(m.run().status).toBe('active')
+    expect(m.orders()).toEqual([])
+    expect(m.sent).toContain(t('warn-run-error', 'en', { id: m.id, ticker: 'TQQQ' }))
+    expect(await m.send()).toEqual(INACTIVE)
+    expect(m.orders()).toEqual([])
+  })
+
+  test('a split recorded inside the close fetch of the job stops the plan under the lock, and the next job pauses the run', async () => {
+    const m = await mrSplit({ rows: 'none' })
+    recordInsideFetch(m)
+    await runMorningPipeline(m.deps)
+    expect(m.orders()).toEqual([])
+    expect(m.run().status).toBe('active')
+    await runMorningPipeline(m.deps)
+    expect(m.run()).toMatchObject({ status: 'paused', pauseCause: 'split' })
+    expect(m.orders()).toEqual([])
+  })
+
+  test('a split recorded inside the close fetch of sendMrToday stops the plan under the lock, and the next pass pauses the run', async () => {
+    const m = await mrSplit({ rows: 'none' })
+    recordInsideFetch(m)
+    expect(await m.send()).toEqual(INACTIVE)
+    expect(m.orders()).toEqual([])
+    await m.pass()
+    expect(m.run()).toMatchObject({ status: 'paused', pauseCause: 'split' })
+  })
+})

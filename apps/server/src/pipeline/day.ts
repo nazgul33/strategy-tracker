@@ -3,9 +3,11 @@ import type { MrParams } from '@st/strategies'
 import { rollStaleMr, type BookingDeps } from '../domain/mr/booking'
 import type { DayRepoSurface, RunRow } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
-import type { SplitRunRef } from '../domain/run-split-answer'
-import { loadSplitHold, type HeldSplit } from '../domain/run-split-hold'
+import { openSplitFor } from '../domain/split-open'
+import { pauseDepsOf } from '../domain/split-pause-types'
+import { stopForFills } from '../domain/today-fills'
 import { renderClosed, renderReminder } from '@st/telegram/digest'
+import { renderTodayAnswer } from '@st/telegram/split-pause'
 import { langOf, t } from '@st/telegram/i18n'
 import type { LangSource } from '@st/telegram/i18n'
 import type { CloseBar, PriceOfToday, SplitEvent } from '@st/market-data'
@@ -15,9 +17,11 @@ import { anyLiveRun, catchUpCloses } from './close-catchup'
 import { computeAndSave, sendDigest } from './mr-day-plan'
 import { notifyDay } from './notify'
 import type { CaptureInflight } from '../wire/capture-inflight'
+import { openSplitEvents } from '../wire/split-events'
+import { lookForJumps } from '../wire/split-jump'
 import type { PriceBarsDeps } from './price-bars'
 import type { SplitCalendarDeps } from './split-calendar'
-import { closeThrough, holdStep, holdStepOfPaused, sendHeldLine } from './split-hold-step'
+import { closeThrough, sendPauseLines } from './split-hold-step'
 import type { SplitSweepDeps } from './split-sweep'
 import { processVrRuns } from './vr-day'
 
@@ -79,9 +83,14 @@ function weekday(t: ISODate): number {
 // 'skipped': the run stopped being active while the morning waited for its lock; it is neither planned nor counted.
 type RunOutcome = 'completed' | 'failed' | 'skipped'
 
-export async function runMorningPipeline(deps: DayDeps): Promise<MorningResult> {
+/** The split pause's part of the morning: before anything is planned, and the lines of the paused runs at its end. */
+export interface MorningSteps { lookForJumps: typeof lookForJumps; openSplitEvents: typeof openSplitEvents; sendPauseLines: typeof sendPauseLines }
+
+export async function runMorningPipeline(
+  deps: DayDeps, steps: MorningSteps = { lookForJumps, openSplitEvents, sendPauseLines },
+): Promise<MorningResult> {
   try {
-    return await morningPipeline(deps)
+    return await morningPipeline(deps, steps)
   } catch (e) {
     console.error('morning pipeline failed:', String(e))
     await notifyDay(deps, null, t('warn-pipeline-error', langOf(deps.digestLang)), 'pipeline-error')
@@ -89,10 +98,11 @@ export async function runMorningPipeline(deps: DayDeps): Promise<MorningResult> 
   } finally {
     // The end of every run, whatever it answered or threw (a weekend, a closed day, a conflict): a question whose send failed is asked again.
     await askUnaskedQuestions(deps)
+    await steps.sendPauseLines(deps)
   }
 }
 
-async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
+async function morningPipeline(deps: DayDeps, steps: MorningSteps): Promise<MorningResult> {
   const today = deps.today()
 
   // weekend guard (today() injectable)
@@ -119,6 +129,10 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
     }
   }
 
+  // A split stops its runs before anything is planned for them.
+  await steps.lookForJumps(deps)
+  await steps.openSplitEvents(pauseDepsOf(deps))
+
   // stale roll from last trading day: orders dated before today roll up. A failure is
   // logged and the morning carries on: orders the roll could not flip stay open and are
   // named on the morning a later roll flips them.
@@ -133,14 +147,10 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
   let numFailed = 0
   let numCompleted = 0
   for (const run of runs) {
-    // A paused run is only asked its split question (or answered by itself); it plans nothing and does not count.
-    if (run.status === 'paused') await holdStepOfPaused(deps, refOf(run), today)
-    else if (run.status !== 'active') continue
-    else {
-      const outcome = await processRun(deps, run, today)
-      if (outcome === 'completed') numCompleted++
-      else if (outcome === 'failed') numFailed++
-    }
+    if (run.status !== 'active') continue
+    const outcome = await processRun(deps, run, today)
+    if (outcome === 'completed') numCompleted++
+    else if (outcome === 'failed') numFailed++
   }
 
   const vr = await processVrRuns(deps, today)
@@ -168,9 +178,13 @@ async function processRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<R
     return await planRun(deps, run, today)
   } catch (e) {
     console.error('morning run failed:', { runId: run.id, ticker: run.ticker }, String(e))
-    await notifyDay(deps, run.id, t('warn-run-error', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'run-error')
-    return 'failed'
+    return runFailed(deps, run)
   }
+}
+
+async function runFailed(deps: DayDeps, run: RunRow): Promise<RunOutcome> {
+  await notifyDay(deps, run.id, t('warn-run-error', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'run-error')
+  return 'failed'
 }
 
 // A run with orders dated today is already planned: skip it and say so. It has its
@@ -181,15 +195,8 @@ async function skipPlanned(deps: DayDeps, run: RunRow): Promise<RunOutcome> {
   return 'completed'
 }
 
-const refOf = (run: RunRow): SplitRunRef => ({ id: run.id, strategy: 'mr', ticker: run.ticker, status: run.status, createdAt: run.createdAt })
-
 async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunOutcome> {
   const hasOrdersToday = async () => (await deps.repos.orderRepo.listForRun(run.id, today)).length > 0
-
-  // A split of the ticker no answer covers holds the run: it is asked (or, with no shares, answered by itself and planned as usual), and a held
-  // run plans nothing and says so in one line. The hold is read again under the lock, after the close fetch, which may record a split.
-  const first = await holdStep(deps, refOf(run), today)
-  if (first.hold !== null) return held(deps, run, first.hold)
 
   // The ages are derived from the buy dates and today (ageState), so planning a run again cannot age it twice.
   if (await hasOrdersToday()) return skipPlanned(deps, run)
@@ -203,30 +210,36 @@ async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunO
   // locked function (the lock is not reentrant).
   // The run is read again first inside the lock: its pool, gaps and cut-loss may have been edited, and it may have been paused or closed, while
   // the lock was waited for (or during the close fetch). It is sized from that row; a run no longer active is not planned, so a closed run is
-  // never given orders nothing can cancel.
+  // never given orders nothing can cancel. A split is asked for here too: the close fetch may have recorded one, and a pause may have failed.
   let current = run
   const planned = await withRunLock(run.id, async () => {
     const fresh = await deps.repos.runRepo.get(run.id)
     if (fresh === null || fresh.status !== 'active') return 'not-active' as const
     current = fresh
+    const ref = { ...fresh, strategy: 'mr' as const }
+    if ((await stopForFills(deps.repos, ref, today)).stop === 'deleted-fills') return 'deleted-fills' as const
     if (await hasOrdersToday()) return null
-    const step = await loadSplitHold(deps.repos, refOf(run), today)
-    if (step.hold !== null) return step.hold
-    return computeAndSave(deps, current, today, closeThrough(checked, step, today).close)
+    const read = await openSplitFor(deps.repos, ref, today)
+    if (read.open !== null) return 'split-open' as const
+    return computeAndSave(deps, current, today, closeThrough(checked, read, today).close)
   })
   if (planned === 'not-active') {
     console.log('morning run skipped, no longer active:', { runId: run.id, ticker: run.ticker })
     return 'skipped'
   }
   if (planned === null) return skipPlanned(deps, run)
-  if ('effectiveOn' in planned) return held(deps, run, planned)
+  if (planned === 'split-open') {
+    console.error('morning run stopped, a split is open and the run is not paused:', { runId: run.id, ticker: run.ticker })
+    return runFailed(deps, run)
+  }
+  if (planned === 'deleted-fills') {
+    const lang = langOf(deps.digestLang)
+    const text = `${t('status-run-line', lang, { id: run.id, ticker: run.ticker })}\n${renderTodayAnswer({ kind: 'none', why: planned }, lang)}`
+    await notifyDay(deps, run.id, text, planned)
+    return 'completed'
+  }
 
   await sendDigest(deps, current, today, planned, checked.closeDate)
-  return 'completed'
-}
-
-async function held(deps: DayDeps, run: RunRow, hold: HeldSplit): Promise<RunOutcome> {
-  await sendHeldLine(deps, refOf(run), hold, 'split-held')
   return 'completed'
 }
 
