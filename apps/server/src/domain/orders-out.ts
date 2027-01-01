@@ -50,8 +50,8 @@ async function ibOut(repos: SplitPauseRepos, runId: number, today: ISODate): Pro
 
 /**
  * What he may have at the broker for the run today: MR the open rows of today, or those the event voided; VR the open rungs; IB the day's
- * newest parts, live or voided. `followedAnswerId` (VR): the split answer a reply follows, just stored; the ladder is read as it was before
- * it, as he placed it. `sendVrToday` passes it for its `fill` answer.
+ * newest parts, live or voided. `followedAnswerId` (VR): pass it ONLY for the split answer just stored by the act that calls; the ladder is
+ * then read as it was before that answer, as he placed it. A later plain Resume passes none: the ladder already reflects older answers.
  */
 export function ordersOutOf(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate, followedAnswerId?: number): Promise<OutOrder[]> {
   if (run.strategy === 'mr') return mrOut(repos, run.id, today)

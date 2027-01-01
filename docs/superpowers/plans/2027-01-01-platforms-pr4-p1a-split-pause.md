@@ -312,8 +312,9 @@ export function scaleOrders(orders: readonly OutOrder[], ratio: { numerator: num
 
 // apps/server/src/domain/orders-out.ts
 /** What he may have at the broker for the run today: MR the open rows of today, or those the event voided (of two voidings, the newer one's); VR the open rungs; IB the day's newest parts, live or voided. */
-// `followedAnswerId` (VR): the split answer the reply follows, just stored; the ladder is read without it, in the terms he placed it.
-// Task 9's `sendVrToday` passes the last answer's id for its `fill` answer, and then `scaleOrders` adds the new terms.
+// `followedAnswerId` (VR) is passed ONLY for the answer just stored by the act that calls: the ladder is then read without it, in the terms
+// he placed it, and `scaleOrders` adds the new ones (Task 9's `fill` answer). A later plain Resume passes none: the ladder already reflects
+// older answers.
 export function ordersOutOf(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate, followedAnswerId?: number): Promise<OutOrder[]>
 
 // apps/server/src/domain/today-fills.ts
@@ -330,7 +331,8 @@ export type ResumeAnswer =
   | { kind: 'refused'; code: 'split-counted'; shares: number }
   | { kind: 'not-found' } | { kind: 'closed' }
 export function resumeRun(deps: ResumeDeps, runId: number): Promise<ResumeAnswer>
-/** IB, a record after his "no split": [No split, I am sure]. */
+/** IB, a record after his "no split": [No split, I am sure]. A `split-unanswered` refusal whose split is `recorded` is another denied record:
+ * the confirmed one is closed and this one waits for the next press. Text: `split-pause-one-more` ({ticker}, {num}, {den}, {day}). */
 export function confirmNoSplit(deps: ResumeDeps, runId: number): Promise<ResumeAnswer>
 /** IB, the same: [Count the split]. Other `DomainError`s of `removeIbSplitAnswer` are thrown; the caller answers them as the corrections route does. */
 export function countSplit(deps: ResumeDeps, runId: number): Promise<{ kind: 'counted'; shares: number } | { kind: 'refused'; code: 'ib-cycle-closed' | 'split-not-held' } | { kind: 'not-found' }>

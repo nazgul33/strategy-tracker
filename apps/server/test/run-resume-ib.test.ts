@@ -103,6 +103,43 @@ describe('confirmNoSplit', () => {
     expect(w.calls).toEqual(['look TQQQ'])
   })
 
+  /** Records of 1 February and of today, each after a "no split" of its day; the run was stopped for the first. */
+  async function deniedTwice(w: World) {
+    w.recorded('2027-02-01')
+    w.recorded()
+    const r = await w.stopped('ib', 'recorded', { effectiveOn: '2027-02-01' })
+    w.correction(r.id, 'none', '2027-02-01')
+    w.correction(r.id, 'none', TODAY)
+    return r
+  }
+
+  test('two denied records are confirmed one after the other, and the run is active only after the second', async () => {
+    const w = resumeWorld()
+    const r = await deniedTwice(w)
+    const state = async () => ({
+      run: await w.statusOf(r.id), reason: w.f.ib.runs[0]!.holdReason, holds: w.f.ib.holds.map((h) => h.toDate),
+      events: w.f.splitEvents.events.map((e) => [e.effectiveOn, e.found, e.closedBy]),
+    })
+    expect(await confirmNoSplit(w.deps, r.id)).toMatchObject({ kind: 'refused', code: 'split-unanswered', split: { found: 'recorded', effectiveOn: TODAY } })
+    expect(await state()).toEqual({
+      run: ['paused', 'split'], reason: 'split-suspected', holds: [null], events: [['2027-02-01', 'recorded', 'resumed'], [TODAY, 'recorded', null]],
+    })
+    expect(await confirmNoSplit(w.deps, r.id)).toEqual({ kind: 'resumed', today: SENT })
+    expect(await state()).toEqual({
+      run: ['active', null], reason: null, holds: [TODAY], events: [['2027-02-01', 'recorded', 'resumed'], [TODAY, 'recorded', 'resumed']],
+    })
+    expect(w.f.ib.corrections.map((c) => c.kind)).toEqual(['none', 'none'])
+  })
+
+  test('with the second counted after the first press, a stale press changes nothing', async () => {
+    const w = resumeWorld()
+    const r = await deniedTwice(w)
+    await confirmNoSplit(w.deps, r.id)
+    expect((await countSplit(w.deps, r.id)).kind).toBe('counted')
+    expect(await confirmNoSplit(w.deps, r.id)).toMatchObject({ kind: 'refused', code: 'split-counted' })
+    expect(await w.statusOf(r.id)).toEqual(['paused', 'split'])
+  })
+
   test('pressed after "Count the split" it changes nothing and says how many shares the run counts', async () => {
     const w = resumeWorld()
     const r = await denied(w)

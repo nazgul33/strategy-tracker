@@ -20,6 +20,12 @@ describe('splitPauseLine', () => {
     expect(t('split-pause-already-counted', 'ko', { shares: 60 })).toBe('이 런은 이미 이 분할을 반영합니다: 60주. 수량을 확인하고 재개하세요.')
   })
 
+  test('the words for a second split that waits after "No split, I am sure"', () => {
+    const p = { ticker: 'TQQQ', num: 2, den: 1, day: '2027-02-10' }
+    expect(t('split-pause-one-more', 'en', p)).toBe('Your "no split" stands. One more split waits for your answer: TQQQ 2 for 1 on 2027-02-10. The run stays paused.')
+    expect(t('split-pause-one-more', 'ko', p)).toBe('"분할 없음"은 그대로입니다. 답할 분할이 하나 더 있습니다: TQQQ 2대 1, 2027-02-10. 런은 일시정지 상태입니다.')
+  })
+
   test('the words for the same orders sent again', () => {
     expect(t('today-same', 'en')).toBe('Nothing changed. Place again only what you cancelled.')
     expect(t('today-same', 'ko')).toBe('바뀐 것이 없습니다. 취소한 주문만 다시 넣으세요.')

@@ -1,5 +1,4 @@
 import { DomainError, type ISODate } from '@st/core'
-import { normTicker } from '../db/repos-bars'
 import { removeIbSplitAnswer } from '../domain/ib/corrections'
 import { IbNotFoundError } from '../domain/ib/entry'
 import { nyNowOf, orderDay, type NyNow } from '../domain/ib/order-day'
@@ -56,7 +55,8 @@ async function stillDenied(repos: SplitPauseRepos, runId: number): Promise<boole
 
 /**
  * Closes every open split of the run and makes the run active, unless one of them has a question: then it answers the refusal, with nothing
- * written. `sure`: he said "No split, I am sure", which answers the question of an IB run's recorded split. Inside the run lock.
+ * written. `sure`: he said "No split, I am sure", which answers the question of an IB run's recorded split. With another denied record left
+ * it closes the confirmed one only, and the refusal names that other; the run stays paused. Inside the run lock.
  */
 async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean): Promise<ResumeAnswer | null> {
   const { repos } = deps
@@ -65,36 +65,53 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
   const { hold } = await askedSplit(repos, run, today)
   const confirming = sure && run.strategy === 'ib'
   const confirmed = confirming && hold?.found === 'recorded' ? hold.effectiveOn : null
+  const was = run.status === 'paused' ? 'paused' : 'active'
+  const close = (effectiveOn: ISODate, closedBy: 'resumed' | 'answered' | 'gone', split: Pick<SplitEventRow, 'found' | 'numerator' | 'denominator'>) =>
+    repos.splitEventRepo.close(run.id, effectiveOn, {
+      closedBy, at: now.at, found: split.found, numerator: split.numerator, denominator: split.denominator, activate: false,
+    })
+  const closeAsResumed = async (split: OpenSplit, events: readonly SplitEventRow[]) => {
+    const own = events.filter((e) => near(e.effectiveOn, split.effectiveOn))
+    const left = own.filter((e) => e.closedAt === null)
+    const targets = left.length > 0 ? left : own.slice(0, 1)
+    // A split found with no event of the run gets one: without it the next check would stop the run for it again.
+    if (targets.length === 0) {
+      const { effectiveOn, found, numerator, denominator, seen } = split
+      await repos.splitEventRepo.put({
+        runId: run.id, effectiveOn, found, numerator, denominator, seen, was, openedAt: now.at,
+        toldAt: null, askedAt: null, voidedIds: [], ordersWait: false, hadFills: false, closedAt: now.at, closedBy: 'resumed',
+      })
+    }
+    for (const e of targets) await close(e.effectiveOn, 'resumed', split)
+  }
+
   if (hold !== null) {
     const asked = confirmed === null ? hold : await otherQuestion(repos, run, today, confirmed)
-    if (asked !== null) return refusal(asked)
+    if (asked !== null) {
+      // Another denied record: this one is closed now, so that the next press confirms that one.
+      if (confirmed !== null && asked.found === 'recorded') {
+        const events = await repos.splitEventRepo.listForRun(run.id)
+        // It gets its event at once: `stillDenied` reads the newest, so a stale press after "Count the split" stays refused.
+        if (!events.some((e) => e.closedAt === null && near(e.effectiveOn, asked.effectiveOn))) {
+          const { effectiveOn, found, numerator, denominator, seen } = asked
+          await repos.splitEventRepo.open({ runId: run.id, effectiveOn, found, numerator, denominator, seen, was, hadFills: false, at: now.at })
+        }
+        await closeAsResumed(hold, events)
+      }
+      return refusal(asked)
+    }
   } else if (confirming && !(await stillDenied(repos, run.id))) {
     const ib = (await repos.ibRunRepo.get(run.id))!
     return { kind: 'refused', code: 'split-counted', shares: await ibShares(ib, repos, now) }
   }
 
-  const close = (effectiveOn: ISODate, closedBy: 'resumed' | 'answered' | 'gone', split: Pick<SplitEventRow, 'found' | 'numerator' | 'denominator'>) =>
-    repos.splitEventRepo.close(run.id, effectiveOn, {
-      closedBy, at: now.at, found: split.found, numerator: split.numerator, denominator: split.denominator, activate: false,
-    })
   for (;;) {
     const { open, events, answers } = await openSplitFor(repos, run, today)
     if (open === null) break
     const corrections = run.strategy === 'ib' ? await repos.ibCorrectionRepo.listForRun(run.id) : []
     // A split recorded since the first look.
     if (hasQuestion(run.strategy, open, answers, corrections) && open.effectiveOn !== confirmed) return refusal(open)
-    const own = events.filter((e) => near(e.effectiveOn, open.effectiveOn))
-    const left = own.filter((e) => e.closedAt === null)
-    const targets = left.length > 0 ? left : own.slice(0, 1)
-    // A split found with no event of the run gets one: without it the next check would stop the run for it again.
-    if (targets.length === 0) {
-      const { effectiveOn, found, numerator, denominator, seen } = open
-      await repos.splitEventRepo.put({
-        runId: run.id, effectiveOn, found, numerator, denominator, seen, was: run.status === 'paused' ? 'paused' : 'active', openedAt: now.at,
-        toldAt: null, askedAt: null, voidedIds: [], ordersWait: false, hadFills: false, closedAt: now.at, closedBy: 'resumed',
-      })
-    }
-    for (const e of targets) await close(e.effectiveOn, 'resumed', open)
+    await closeAsResumed(open, events)
   }
   // Open events that nothing is found for any more. Not `resumed`, which would hide a record that comes later.
   const answers = await repos.runSplitRepo.listForRun(run.id)
@@ -150,7 +167,10 @@ export function resumeRun(deps: ResumeDeps, runId: number): Promise<ResumeAnswer
   return resume(deps, runId, false)
 }
 
-/** IB, a record after his "no split": [No split, I am sure]. */
+/**
+ * IB, a record after his "no split": [No split, I am sure]. A `split-unanswered` refusal whose split is `recorded` is another denied record:
+ * the one he confirmed is closed, and this one waits for the next press (`split-pause-one-more`).
+ */
 export function confirmNoSplit(deps: ResumeDeps, runId: number): Promise<ResumeAnswer> {
   return resume(deps, runId, true)
 }
