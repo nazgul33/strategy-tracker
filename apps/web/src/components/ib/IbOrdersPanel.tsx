@@ -139,7 +139,7 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
           {apart}
         </p>
       )}
-      {detail.sent === 'differs' && warningLine('ibOrdersDiffer', t('ib.ordersDiffer'))}
+      {listed !== null && detail.sent === 'differs' && warningLine('ibOrdersDiffer', t('ib.ordersDiffer'))}
       {/* The server sends a day's orders again for an active run only. */}
       {sentDay !== null && run.status === 'active' && detail.undelivered && warningLine('ibOrdersUndelivered', t('ib.ordersUndelivered'))}
       {sentDay === null && listed !== null && detail.sent === 'none' && warningLine('ibOrdersNotSent', t('ib.ordersNotSent'))}

@@ -56,7 +56,7 @@ The order day's early take-profit (`earlyOnPlanDay`, the early entry dated the p
 While the detail's `marketClosed` is true ([the press](market-closed.md#the-market-is-open)), the panel's top says "The outside calendar says the market is closed today, so no orders were sent." (`ib.marketClosed`) with the button "The market is open" (`ib.marketOpen`, `ibApi.openMarket`), whose note is "The orders were sent." (`ib.marketOpen.sent`), "No orders could be sent; ..." (`ib.marketOpen.noOrders`) or "Nothing was sent. This no longer applies: ..." (`ib.marketOpen.notNeeded`).
 
 Under the orders' place, each with `role="status"` in the warning tone:
-- `ib.ordersDiffer` ("The books changed after these orders were sent. They stay as sent; ...") when [`sent`](day-plan.md#when-the-sent-orders-no-longer-match) is `differs`;
+- `ib.ordersDiffer` ("The books changed after these orders were sent. They stay as sent; ...") when [`sent`](day-plan.md#when-the-sent-orders-no-longer-match) is `differs` and orders are listed (an unreadable part counts as differing, and only its own line shows);
 - `ib.ordersUndelivered` ("... did not reach Telegram; press "Resend to Telegram".") when `undelivered` is true, a part is fixed and the run is active (the server sends a paused or closed run nothing again);
 - `ib.ordersNotSent` ("These orders were not sent.") when `sent` is `none` and `plan.orders` is what is listed;
 - `ib.closedOrdersOut` ("This run was closed after the orders of {date} went out: cancel them at your broker if they still stand.") for a closed run with a part fixed and no cancel mark.

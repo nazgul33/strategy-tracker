@@ -158,6 +158,8 @@ describe('IbOrdersPanel with the day fixed', () => {
     const fixed = ibFixed({ parts: [ibPart('limit', [SENT[1]!]), ibPart('close', null)], differs: ['close'] });
     await render({ fixed, sent: 'differs' });
     expect(text('ibOrdersUnreadable')).toBe('The stored orders of this day cannot be read.');
+    // The server counts such a part as differing; the books need not have changed.
+    expect(byId('ibOrdersDiffer')).toBeNull();
     expect(container.querySelector('table')).toBeNull();
     expect(byId('ibNoOrders')).toBeNull();
     expect(byId('ibBlocked')).toBeNull();
