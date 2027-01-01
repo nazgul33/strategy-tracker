@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { DAY, type splitEventSetup } from './split-events-repo-setup'
+import { DAY, evidence, type splitEventSetup } from './split-events-repo-setup'
 
 /** The cases of what a later finding does to a stored event, part of `splitEventRepoCases`. */
 export function splitFindingCases(setup: () => ReturnType<typeof splitEventSetup>) {
@@ -63,5 +63,30 @@ export function splitFindingCases(setup: () => ReturnType<typeof splitEventSetup
       expect(moved).toMatchObject({ effectiveOn: DAY, numerator: 2, denominator: 1, askedAt: askedThere })
       expect(await repo.listForRun(runId)).toEqual([moved])
     }
+  })
+
+  test('a write that pauses an active run clears what was told and asked of the event, and no other write does', async () => {
+    const { repos, repo, mrRun, w } = await setup()
+    const runId = await mrRun()
+    const marks = (e: { toldAt: number | null; askedAt: number | null }) => [e.toldAt, e.askedAt]
+    await repo.open(w(runId))
+    await repo.setTold(runId, DAY, 1500)
+    await repo.setAsked(runId, DAY, 1600)
+    expect(marks(await repo.open(w(runId)))).toEqual([1500, 1600])
+    await repos.runRepo.updateStatus(runId, 'active')
+    const again = await repo.open(w(runId))
+    expect(marks(again)).toEqual([null, null])
+    expect(await repo.listForRun(runId)).toEqual([again])
+  })
+
+  test('a suspicion that becomes the record ends beside a hold of his own, and no second one opens', async () => {
+    const { repos, repo, ibRun, w, holds } = await setup()
+    const runId = await ibRun()
+    await repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await repos.ibHoldRepo.insert({ runId, fromDate: '2027-02-09', toDate: null, reason: 'owner' })
+    await repo.open(w(runId, { found: 'jump', was: 'paused', ibHold: { from: DAY, as: evidence } }))
+    await repo.open(w(runId, { was: 'paused', ibHold: 'to-owner' }))
+    expect((await holds(runId)).map((h) => h.slice(0, 3))).toEqual([['owner', '2027-02-09', null], ['split-suspected', DAY, DAY]])
+    expect((await repos.ibRunRepo.get(runId))!.holdReason).toBeNull()
   })
 }

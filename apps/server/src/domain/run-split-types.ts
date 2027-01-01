@@ -31,7 +31,10 @@ export interface SplitEventWrite {
   movesFrom?: ISODate
   /** MR: the day whose `open` rows become `cancelled` with the reason `split`; their ids join `voidedIds`. */
   voidMrDay?: ISODate
-  /** IB: a new open hold, or the open `split-suspected` hold turned into the owner's. */
+  /**
+   * IB: a new open hold, or `to-owner`: the open `split-suspected` hold turns into the owner's, or, beside an open `owner` hold, ends covering
+   * no day.
+   */
   ibHold?: { from: ISODate; as: 'owner' | IbHoldEvidence } | 'to-owner'
 }
 export interface SplitEventClose {
@@ -50,7 +53,7 @@ export interface SplitEventRepo {
   /**
    * One transaction. An active run becomes paused with the cause `split`. A closed row opens again: `closed_*`, `told_at`, `asked_at` and the
    * voided ids are cleared. An open row keeps them, but `asked_at` is cleared when a ratio is known that is not the stored one. A write without a
-   * ratio leaves the stored ratio, also on a closed row that opens again.
+   * ratio leaves the stored ratio, also on a closed row that opens again. A write that pauses an active run clears `told_at` and `asked_at`.
    * Inside a caller's transaction that has already read, the caller must hold the run lock; otherwise this can fail: with a duplicate key, or, with
    * `innodb_snapshot_isolation` on, with an error that rolls the whole transaction back.
    */

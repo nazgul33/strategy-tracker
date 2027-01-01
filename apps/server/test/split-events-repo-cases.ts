@@ -60,7 +60,7 @@ export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
     // A write that was cut off left the run active: the next finding pauses it again.
     await repos.runRepo.updateStatus(runId, 'active')
     const again = await repo.open(w(runId, { found: 'recorded', seen, was: 'paused', hadFills: true, at: 2000, voidMrDay: DAY }))
-    expect(again).toEqual({ ...first, found: 'recorded', seen, toldAt: 1500, ordersWait: true })
+    expect(again).toEqual({ ...first, found: 'recorded', seen, ordersWait: true })
     expect(await repo.listForRun(runId)).toEqual([again])
     expect(await runRow(runId)).toEqual({ status: 'paused', pauseCause: 'split' })
   })

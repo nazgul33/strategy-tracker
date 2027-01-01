@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { ISODate } from '@st/core'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
@@ -71,7 +71,9 @@ async function voidMrRows(tx: DbOrTx, runId: number, day: ISODate): Promise<numb
 
 async function writeIbHold(tx: DbOrTx, runId: number, hold: NonNullable<SplitEventWrite['ibHold']>): Promise<void> {
   if (hold === 'to-owner') {
-    await tx.update(holds).set({ reason: 'owner', splitTrigger: null, priceBefore: null, priceAfter: null })
+    const own = await tx.select({ id: holds.id }).from(holds).where(and(openHoldsOf(runId), eq(holds.reason, 'owner'))).limit(1)
+    // His own hold already has these days: the suspicion ends, covering none, and no second hold of his opens.
+    await tx.update(holds).set(own.length > 0 ? { toDate: sql`${holds.fromDate}` } : { reason: 'owner', splitTrigger: null, priceBefore: null, priceAfter: null })
       .where(and(openHoldsOf(runId), eq(holds.reason, 'split-suspected')))
     return
   }
@@ -103,6 +105,11 @@ export async function writeEventWith(tx: DbOrTx, w: SplitEventWrite): Promise<Sp
   if (stored === null) await tx.insert(e).values(valuesOf(row))
   else await tx.update(e).set(valuesOf(row)).where(ofDay(runId, effectiveOn))
   const [res] = await tx.update(runs).set({ status: 'paused', pauseCause: 'split' }).where(and(eq(runs.id, runId), eq(runs.status, 'active')))
+  // Paused now: what he was told or asked of the event no longer says it, and the pause and that mark must never disagree.
+  if (res.affectedRows > 0 && row.toldAt !== null) {
+    Object.assign(row, { toldAt: null, askedAt: null })
+    await tx.update(e).set({ toldAt: null, askedAt: null }).where(ofDay(runId, effectiveOn))
+  }
   if (w.ibHold !== undefined) await writeIbHold(tx, runId, w.ibHold)
   // Only an IB run has the row: its hold reason stays in step with the pause and the hold.
   if (w.ibHold === 'to-owner' || res.affectedRows > 0) {
