@@ -70,10 +70,15 @@ export async function lockedCycle(k: IbKit): Promise<void> {
     && ((await k.get(`${runs}/fills`)) as any[]).length === fillsBefore + 1 && (await k.detail()).cycle.seq === 2 && same(await changes(k, 2), [[R(6), 180]]),
   'DELETE and PUT of the sale -> 422 ib-cycle-closed: cycle 1 stays ended, the run stays in cycle 2 and its change row stays')
 
+  const taken = await mark(k)
   const back = await takeBack(k, R(6))
+  const answer = await back.text()
+  const gone = await taken()
   const after = await k.detail()
-  c.ok(back.status === 204 && same(await changes(k, 2), []) && same(await changes(k, 1), [[R(3), 174], [R(5), 185]]) && after.run.settings.reverseAboveTenths === 185 && after.reverse.pending === null,
+  c.ok(back.status === 204 && answer === '' && same(await changes(k, 2), []) && same(await changes(k, 1), [[R(3), 174], [R(5), 185]]) && after.run.settings.reverseAboveTenths === 185 && after.reverse.pending === null,
     "the change is taken back in cycle 2 (204): cycle 1's rows are as they were and the run's value reads 185")
+  c.ok(gone.msgs.length === 0 && gone.rows === 0 && (await partsText(k, R(5))) === parts,
+    `with day 5's orders out, that take-back sends nothing, writes no log row and leaves the stored parts unchanged: ${JSON.stringify(gone.msgs)}`)
 }
 
 /** After the close: a closed run's settings cannot be changed, a take-back included. */

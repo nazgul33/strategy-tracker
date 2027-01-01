@@ -122,6 +122,7 @@ async function noPriceMorning(k: CandlesKit, books: Books): Promise<void> {
   const found = await k.pass(day, '05:00')
   const text = found.msgs[0] ?? ''
   const ref = await repos.ibRefPriceRepo.get(CN, day)
+  const fixed = await partsOf(k, day)
   c.ok(found.counts.sent === 1 && found.msgs.length === 1 && text.startsWith(t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: day, cycle: 1 }) + '\n')
     && text.includes(t('ib-ref-premarket', 'en', { price: px(price) })) && !/provisional/i.test(text),
   `the 05:00 pass finds the ended candle and sends the orders on ${px(price)}`)
@@ -129,8 +130,9 @@ async function noPriceMorning(k: CandlesKit, books: Books): Promise<void> {
   c.ok(same((await sentOf(k, day)).find((o) => o.kind === 'take-profit')?.remarks, ['above-range']), "the take-profit's price is above the range of that reference, and the stored order says so")
   const stamps = (await repos.ibDayLogRepo.listForDate(id, day)).filter((r) => r.kind === 'morning' || r.kind === 'resend').map((r) => r.at)
   c.ok(ref?.price === price && ref.source === 'premarket' && ref.pricedAt === slot(day, '04:30') && same((await k.sentRows(day)).map((r) => r.kind), ['morning'])
-    && same(stamps, [slot(day, '05:00')]) && (await partsOf(k, day)).every((p) => p.fixedAt === slot(day, '05:00')) && (await repos.ibHoldRepo.listForRun(id)).length === 0,
-  "the reference is stored as premarket, priced at the candle's end; the day has one morning row and its parts stamped 05:00 New York, and the day hold is gone")
+    && same(stamps, [slot(day, '05:00')]) && (await repos.ibHoldRepo.listForRun(id)).length === 0
+    && fixed.length === 2 && fixed.every((p) => p.fixedAt === slot(day, '05:00') && p.price?.price === price && p.price.source === 'premarket' && p.price.at === slot(day, '04:30')),
+  "the reference is stored as premarket, priced at the candle's end; the day has one morning row and both parts stamped 05:00 New York with that price, source and moment, and the day hold is gone")
   const again = await k.pass(day, '06:00')
   c.ok(again.counts.sent === 0 && again.msgs.length === 0 && (await k.sentRows(day)).length === 1, 'the 06:00 pass sends nothing: the day was served and the reference is stored')
   const log = (await k.log()).filter((e) => e.tradeDate === day && (e.kind === 'skipped' || e.kind === 'morning'))
