@@ -25,9 +25,11 @@ export const AQ_VOLATILITY_PPM = 150_000
 export const AQ_COST_PPM = 1_000
 
 const days: ISODate[] = ['2027-01-04']
-while (days.length < 20) days.push(nextTradingDay(days.at(-1)!))
-/** The n-th trading day of the story (Monday 2027-01-04 is day 1; the Monday after the holiday of 2027-01-18 is skipped by the calendar). */
-export const A = (n: number): ISODate => days[n - 1]!
+while (days.length < 21) days.push(nextTradingDay(days.at(-1)!))
+/** The day between day 2 and day 3: day 2 is corrected on it after its orders went out, so they stand on books that no longer are. */
+export const A2B = days[2]!
+/** The n-th trading day of the story (Monday 2027-01-04 is day 1; from day 3 on one later, for `A2B`; the holiday of 2027-01-18 is skipped by the calendar). */
+export const A = (n: number): ISODate => days[n <= 2 ? n - 1 : n]!
 
 export const usd = parseUsd
 export const px = (p: bigint): string => '$' + formatUsd(p)
@@ -42,6 +44,7 @@ export const cycleA: IbCycleParams = { startDate: A(1), poolCents: AQ_POOL_CENTS
 //   A1  40.00 / 40.60  first buy, 2 sh at 44.00: it fills at the close. The ladder rows (33.30 and lower) are under the close and do not.
 //   A2  40.00 / 40.40  main row (about 45.5) and average row (40.00) fill at the close, the one-share ladder rows below do not; the take-profit
 //                      (46.00) needs a high of 46.00 and the high is 40.40: uncertain.
+//   A2B 45.30 / 45.50  the orders were fixed on four shares before day 2 was corrected to three: their quarter sell (about 45.04) is under the close.
 //   A3  45.30 / 45.50  above the main row (about 45.1) and every buy under it, below the take-profit (about 45.8) in close and in high: nothing
 //                      fills, and the take-profit is uncertain. There is no quarter sell: it needs four shares and the position has three.
 //   A4  45.00 / 46.00  the main row fills at 45.00. The high reaches the take-profit, which the owner booked himself before the close: it reads
@@ -59,11 +62,11 @@ export const cycleA: IbCycleParams = { startDate: A(1), poolCents: AQ_POOL_CENTS
 //                      sell-out, which the web settles.
 //   A13 47.00 / 47.50  cycle 3, first buy at a pre-market price of 48.00 (the close before): the main row and the ladder rows above the close fill at the close.
 export const CLOSES: Record<string, string> = {
-  [prevTradingDay(A(1))]: '40.00', [A(1)]: '40.00', [A(2)]: '40.00', [A(3)]: '45.30', [A(4)]: '45.00', [A(5)]: '44.00', [A(6)]: '43.00',
+  [prevTradingDay(A(1))]: '40.00', [A(1)]: '40.00', [A(2)]: '40.00', [A2B]: '45.30', [A(3)]: '45.30', [A(4)]: '45.00', [A(5)]: '44.00', [A(6)]: '43.00',
   [A(7)]: '44.50', [A(8)]: '42.00', [A(9)]: '49.50', [A(10)]: '40.00', [A(11)]: '45.80', [A(12)]: '48.00', [A(13)]: '47.00',
 }
 export const HIGHS: Record<string, string> = {
-  [A(1)]: '40.60', [A(2)]: '40.40', [A(3)]: '45.50', [A(4)]: '46.00', [A(5)]: '44.20', [A(6)]: '43.20', [A(7)]: '44.60', [A(8)]: '42.30', [A(9)]: '50.00', [A(10)]: '40.60', [A(11)]: '46.20', [A(12)]: '49.00', [A(13)]: '47.50',
+  [A(1)]: '40.60', [A(2)]: '40.40', [A2B]: '45.50', [A(3)]: '45.50', [A(4)]: '46.00', [A(5)]: '44.20', [A(6)]: '43.20', [A(7)]: '44.60', [A(8)]: '42.30', [A(9)]: '50.00', [A(10)]: '40.60', [A(11)]: '46.20', [A(12)]: '49.00', [A(13)]: '47.50',
 }
 
 /** The kit of the story: ticker IBAQ and its own fake provider; every morning's pre-market price is the day before's close, but on day 10. */
