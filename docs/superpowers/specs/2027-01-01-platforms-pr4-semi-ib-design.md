@@ -232,11 +232,12 @@ retry (`logStoredDay` with `undeliveredOnly`) is then silent.
 | Cancels of a close order worked until 15:40; the one at 15:50 was accepted, then refused | Q1's 15:40 |
 | Every refusal is HTTP 500 with its reason in `rsp_cd` | The status code alone says nothing |
 | An open sell lowers the sellable shares at once. A sell beyond them is refused with `1566` and leaves no order | Meritz is the last guard against selling twice |
-| An open buy holds its cash | The lowest ladder rows can be refused on a lean account |
-| At 20:00 today's list is empty. History and order detail keep the orders with their fees | The settle reads the history |
+| An open buy lowers the orderable cash within seconds; an order that ends unfilled frees it again. The deposit does not move before settlement | The ask shows the orderable amount, never the deposit (C14). The lowest ladder rows can be refused on a lean account |
+| At 20:00 today's list is empty. History and order detail keep the orders with their fees, unchanged 14 hours later. The transactions read has no row for the trades by then | The settle reads the history, and a try on the next morning still finds the fees |
+| Overnight and on a holiday the session read says "no session" (`000`), at 04:00 and 09:30 too. Today's list stays empty, history and detail still answer | An empty list is no order's end (C30). A day that waits can be settled on a holiday too |
 | An ended order keeps state code `0`; its text and its open count show the end | Never read the end from the code |
 | Times are Korean, `oder_date` is the New York trading day | The day comes from `oder_date` only |
-| The notice stream needed a renewal after 45 quiet minutes, and sends nothing for a refused order | The stream is a help, never the only way |
+| The notice stream is silent when nothing happens, and sends nothing for a refused order. Overnight, renewed after every 45 quiet minutes, it was acknowledged within 4 seconds each time; one connection in 13 hours dropped unasked | A quiet connection proves nothing. The stream is a help, never the only way: an order's end comes from a read |
 | No field of an order carries an id of ours | A lost answer is resolved by comparing (section 5) |
 
 ## What the owner sees
@@ -425,7 +426,8 @@ read is still a GET; only the gate reaches the desk.
 **The reads.** `historyOrderOf` maps `oder_cfee` and `acpl_oder_cexpn` into `fee`. `MERITZ_INFO` gets `cutoffBeforeCloseMin` 20 (Q1) and the
 types the app may place, `placeable: ['limit', 'loc']` (new). Adding `moc` there, with the measurement in the agent docs, lifts C15.
 
-**The stream.** `openNoticeStream` renews its connection after 45 minutes without a frame.
+**The stream.** `openNoticeStream` renews its connection after 45 minutes without a frame, as the probe did all night (issue #344). It
+reopens a dropped connection already. No order's end depends on it: the timed reads (section 3) run whether it is up or not.
 
 ### 2. The data
 
@@ -993,7 +995,6 @@ every order.
 | Order warnings | C13 | The first one seen; the agent docs then name its shape |
 | An early-close day, and summer time | The cutoff and the 19:50 end | The first of each, with the owner watching |
 | Order dates on Friday and Sunday evenings | Only orders after 20:00, which Semi never sends | Low priority |
-| The stream overnight, and reads on a holiday | Section 3's timed reads do not depend on it | The check of 2027-01-01 09:50, not yet in issue #344 when this was written |
 
 **With the owner from the pull request before** (`docs/superpowers/followups/2026-12-31-ib-two-step-day-followups.md`, "Questions for the
 owner"): a calendar entry or a pending split that appears after the orders went out tells him nothing until the split is recorded. Should
