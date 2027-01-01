@@ -511,15 +511,19 @@ held the day back), and no second version is sent: what you placed stands, and *
 Telegram** repeats those same orders. When the books change afterwards (a settle, a typed fill, a
 settings save, corrected prices or candles) you get one message a day for the run: "The orders sent
 today (2026-12-10) no longer match the books. They stay as sent, nothing is sent again; changes apply
-from the next trading morning. Check them at your broker." When a stock split (or a price that moved
-like one) voids orders already out, or you pause the run before the close, the message says "Cancel
-at your broker the orders sent today (2026-12-10):" and lists them: cancel them there. Nothing more
-is sent for that day, even if you resume the run. Closing a run sends no such message: its page says
-to cancel them.
+from the next trading morning. Check them at your broker." When a stock split voids orders already
+out, or you pause the run before the close, the message says "Cancel at your broker the orders sent
+today (2026-12-10):" and lists them: cancel them there. A price that moved like a split, with none
+reported, pauses the run until you answer, and that message lists the orders under "Cancel these
+orders at your broker:". Either way nothing more is sent for that day, even if you resume the run. If
+an order filled before you cancelled it, add it on the Fills tab (**Add fill**) or confirm its
+screenshot row: nothing is assumed for a cancelled day. Closing a run sends no cancel message: its
+page says to cancel the orders.
 
 The orders are made on the position before today's fills, so they list a take-profit even when it has
 already filled. A message that shows them after that (orders that went out late in the day, or
-`/orders`) says so in a line right after its first line:
+`/orders`) says so in a line right after its first line. **Resend to Telegram** repeats the message
+as first made, so it does not mention a take-profit reached or booked since:
 
 > Today's take-profit (74 @ $11.50) is already assumed filled: the price was reached in the half hour
 > from 10:00 New York (regular session). Place the take-profit below only if that order did not fill.
@@ -1201,7 +1205,9 @@ shares and price" correction dated on or after the entry's day). An entry whose 
 blocks too, and there is no time limit. While a run is blocked nothing makes orders for it: not the
 04:30 job, not the orders that go out after "Filled as assumed", "Edit and book", **Confirm checked**
 or a typed fill. Orders that went out before the entry appeared stay, and "Resend to Telegram" still
-repeats them; with none out, the run's page does not offer the button. The first pass
+repeats them; with none out, the run's page does not offer the button. If the split is then recorded,
+or you enter it, before the close and that changes the books, the day is cancelled and you are told to
+cancel those orders. The first pass
 of the job that finds it blocked (normally 04:30) records a skipped, held day for the run (it does not
 count toward reverse mode; the run is not paused) and sends one message: "X (TICKER): the split calendar
 lists 2-for-1 for 2026-12-15 and the price provider has not reported it, so no orders were sent yet.
@@ -1210,9 +1216,9 @@ entry on the run's page (if it is wrong), enter the split or fix shares and pric
 say until when the app keeps trying, and that a day on which the orders never go out is held). The later
 passes (05:00, 06:00, then every half hour) ask the price provider again, which records a split it
 reports, and say nothing while the run stays blocked; the last pass of the day says once that the orders
-never went out. The same happens every later morning while the run is blocked. The day's pre-market
-price (or the close of the day's newest finished candle) is stored as the day's reference
-price when one is available, so that the orders that follow are final.
+never went out. The same happens every later morning while the run is blocked. The day's price (from
+the pre-market or the regular session, else the close of the day's newest finished candle) is stored
+as its reference price when one is available, and the orders that follow are made on it.
 
 The run's page shows a banner saying the same and three ways out: **Enter the split** (the dialog opens
 with the calendar's day and ratio filled in), **Fix shares and price**, and **The calendar is wrong:
@@ -1394,7 +1400,7 @@ remote API cannot be reached, or its answer cannot be read, the run proceeds wit
 When the remote calendar says "closed" at 04:30 on a day the table calls open, the Infinite Buying
 passes send no orders and one message says the market is closed. Its text differs when orders already
 went out earlier that day for some runs: it then also tells you to cancel their orders at your broker if
-the market is closed. The message has a button "The market is open: {name}" for each run still waiting
+the market is closed. The message has a button "The market is open: Main" for each run still waiting
 (the run's page has "The market is open"): if the market is open after all, press it and that run's
 orders go out (until the close). For an unscheduled closure, add the day to
 `packages/calendar/src/nyse-data.ts` and redeploy before the next 04:30.

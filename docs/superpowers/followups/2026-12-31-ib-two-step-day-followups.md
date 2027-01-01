@@ -3,7 +3,7 @@
 Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/superpowers/plans/2026-12-31-ib-two-step-day-cut.md`, plan `docs/superpowers/plans/2026-12-31-ib-two-step-day-pr1.md`. The as-built rules are in [the day plan](../../agentic_dev/strategies/ib/day-plan.md), [a cancelled day](../../agentic_dev/strategies/ib/day-cancel.md), [the market-closed day](../../agentic_dev/strategies/ib/market-closed.md) and [the 04:30 job](../../agentic_dev/strategies/ib/morning.md).
 
 ## Known limits
-- "Resend" and the retry build the text in the language set now, and a booked take-profit share count named in the first message is not repeated: `apps/server/src/wire/ib-stored-send.ts`.
+- "Resend" and the retry word the state stored when the day was fixed, in the language set now: a take-profit reached or booked since is not mentioned, and a booked share count named in the first message is not repeated: `apps/server/src/wire/ib-stored-send.ts`.
 - "The market is open": a closed answer is in memory only, so after a restart and until a pass asks again (never from the cutoff on) a write, a recorded split or a calendar read can send first orders to an unmarked run: `apps/server/src/domain/ib/closed-answer.ts`.
 - After a restart on a day answered "closed", a failed ask of the outside calendar counts as open and the pass serves every run: `apps/server/src/pipeline/ib-market-closed.ts`.
 - While the answer is closed an unmarked run gets no pass, so a cancel message of its that reached no chat is not sent again: `apps/server/src/pipeline/ib-day.ts`.
@@ -12,6 +12,7 @@ Spec: `docs/superpowers/specs/2026-12-31-ib-two-step-day-design.md`, cut `docs/s
 - Closing a run after its orders went out sends no cancel message; only a split and the owner's pause do: `apps/server/src/domain/ib/runs.ts`.
 - After the last pass (15:00, or 12:00 before a 13:00 close) nothing sends first orders by itself to a run with no part: one resumed then has no way to them until the close, one skipped for no price only through a later write or split event. PR 2 adds a retry: `apps/server/src/wire/ib-waiting-send.ts`.
 - An orders send slower than the 120-second send-turn limit can arrive after the cancel message of a pause made meanwhile: `apps/server/src/domain/send-turns.ts`.
+- The settle dialog is not available for a cancelled day: a fill made before the cancel is booked by "Add fill" or a confirmed screenshot row; "Filled as assumed" books nothing for it, and a settle by hand is refused `ib-day-not-assumed`: `apps/server/src/domain/ib/settle.ts`.
 - A take-profit told before its day was cancelled keeps its mark and no line takes it back: `apps/server/src/wire/ib-take-profit-notice.ts`.
 - A calendar entry or a pending split that appears after the orders went out tells the owner nothing until the split is recorded, entered or removed: `apps/server/src/wire/ib-day-cancel.ts`.
 - A cancel or jump hold that fails, or is cut off, after the day's last pass is not repeated that day: `apps/server/src/wire/ib-due-cancels.ts`.
@@ -79,10 +80,11 @@ Planner's calls of the cut, his to overrule (`docs/superpowers/plans/2026-12-31-
 - Call 35: closing a run after its orders went out sends no cancel message. Keep?
 
 Open from the build:
-- A calendar entry or a pending split that appears after the send tells nothing until it is recorded, entered or suspected: should the orders be cancelled earlier (`apps/server/src/wire/ib-day-cancel.ts`)?
-- The outside calendar's "closed" answer is kept in memory only: store the closed day in a `settings` key (`apps/server/src/domain/ib/closed-answer.ts`)?
-- A day sent by the old version whose start-up backfill fails could be sent twice after a first start between 04:30 and the close. Accepted with the deploy check below, no guard (`apps/server/src/domain/ib/fix-day.ts`).
+- A calendar entry or a pending split that appears after the send tells nothing until the split is recorded, entered or removed: should the orders be cancelled earlier (`apps/server/src/wire/ib-day-cancel.ts`)?
+- The outside calendar's "closed" answer is kept in memory only, so after a restart first orders can go out on a day already told as closed: a failed ask counts as open and the pass serves every run, and until a pass has asked again (never from the cutoff on) a write, a recorded split or a calendar read can send them to an unmarked run that an earlier pass that day skipped or whose split hold of that day was released. Store the closed day in a `settings` key (`apps/server/src/domain/ib/closed-answer.ts`)?
+- A day sent by the old version whose start-up backfill fails could be sent twice after a first start between 04:30 and the close. This was accepted with the deploy check below, no guard. Keep it so, or add a guard in the fix path (`apps/server/src/domain/ib/fix-day.ts`)?
 
 ## Deploy
+- Before the deploy, look (read-only) at production's `ib_day_logs` rows of kinds `morning` and `resend` per trade date (a day with two differing sends keeps only the newest one's orders after the backfill) and at `ib_settled_days` for the one closed run: production has only two IB days, of one closed run.
 - Make the first start outside 04:30 to the close (New York) of a trading day.
-- Then check the log for `[main] ib day plans: {n} parts written` and for no `[main] ib day plan not written: …` or `[main] IB day plan backfill failed` line: [migration 0061](../../agentic_dev/shared/migrations.md).
+- Then check the log for `[main] ib day plans: {n} parts written` and for no `[main] ib day plan not written: run {id}, {date}: …` or `[main] IB day plan backfill failed (continuing): …` line: [migration 0061](../../agentic_dev/shared/migrations.md).
