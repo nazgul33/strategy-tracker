@@ -37,6 +37,7 @@ Scope: what every strategy uses.
 | [run-split-holds-answer.md](run-split-holds-answer.md) | Answering a split hold: its refusals, the automatic answer, the take-back, the split routes. | `apps/server/src/domain/run-split-answer.ts` |
 | [run-split-holds-web.md](run-split-holds-web.md) | The split hold on the web: the routes' client, run-page banner, "Split hold" badge. | `apps/web/src/components/SplitHoldBanner.tsx` |
 | [run-split-holds-jobs.md](run-split-holds-jobs.md) | The split hold's Telegram question, buttons, `/status` lines, jobs around an answer. | `apps/server/src/pipeline/split-hold-jobs.ts` |
+| [split-pause.md](split-pause.md) | `run_split_events`, `splitEventRepo`, the pause cause. | `apps/server/src/db/repos-split-events.ts` |
 | [pending-review.md](pending-review.md) | The review view of MR, VR and IB (groups, lines, pairing, greyed and hand-only boxes, version); the press. | `apps/server/src/domain/pending-view.ts`, `apps/server/src/domain/pending-press.ts` |
 | [pending-review-web.md](pending-review-web.md) | The review view on the web: ticks, buttons, outcomes, footer, confirm step, press, asks. | `apps/web/src/components/pending/PendingReview.tsx` |
 | [pending-review-web-result.md](pending-review-web-result.md) | A press's result and popup. | `apps/web/src/components/pending/ConfirmCheckedAlert.tsx` |

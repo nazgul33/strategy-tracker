@@ -42,7 +42,11 @@ describeIf('db integration: ib day plan', () => {
     return async () => { await db.execute(sql.raw(`DROP TRIGGER ${trigger}`)) }
   }
 
-  dayPlanRepoCases(async () => ({ repos, runId: newRunId(), breakWrite }))
+  const voidLive = async (runId: number, tradeDate: string) => {
+    await db.execute(sql`UPDATE ib_day_plans SET voided = 99 WHERE run_id = ${runId} AND trade_date = ${tradeDate} AND voided = 0`)
+  }
+
+  dayPlanRepoCases(async () => ({ repos, runId: newRunId(), breakWrite, voidLive }))
 
   test('two fixes at once write one day', async () => {
     const runId = newRunId()

@@ -40,7 +40,7 @@ export interface IbRunRepo {
   /** One transaction: strategy_runs, ib_runs (assume_from is the start date) and cycle 1. IbNameTakenError on a duplicate name. */
   create(input: NewIbRun): Promise<number>
   /**
-   * Only a run that has an ib_runs row; the status and the hold reason are written together. For `closed` with `closedOn` given, closed_on
+   * Only a run that has an ib_runs row; the status and the hold reason are written together, and the pause cause is cleared. For `closed` with `closedOn` given, closed_on
    * becomes COALESCE(closed_on, closedOn) in the same transaction; any other call leaves it.
    */
   updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null, closedOn?: ISODate): Promise<void>

@@ -7,7 +7,7 @@ import type { IbParts } from '../src/domain/ib/load'
 import { NO_ASSUMED } from './ib-assumed-fixture'
 
 const run: IbRunRow = {
-  id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
+  id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', pauseCause: null, createdAt: 'x',
   ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null,
 }
 const cycle: IbCycleRow = {

@@ -47,7 +47,7 @@ describeIf('db integration: value rebalancing repositories', () => {
       id, strategyKey: 'value-rebalancing', ticker: input.ticker, name: input.name, costPpm: 25, status: 'active',
       g: 10, formula: 'skill', bandPpm: 150_000, spendLimitPpm: 500_000, cycleDepositCents: 12_300, initialVCents: 1_000_000,
     })
-    expect(Object.keys(row).sort()).toEqual(['bandPpm', 'costPpm', 'createdAt', 'cycleDepositCents', 'formula', 'g', 'id', 'initialVCents', 'name', 'spendLimitPpm', 'status', 'strategyKey', 'ticker'])
+    expect(Object.keys(row).sort()).toEqual(['bandPpm', 'costPpm', 'createdAt', 'cycleDepositCents', 'formula', 'g', 'id', 'initialVCents', 'name', 'pauseCause', 'spendLimitPpm', 'status', 'strategyKey', 'ticker'])
     const moves = await repos.vrCashRepo.listForRun(id)
     expect(moves).toHaveLength(1)
     expect(moves[0]).toMatchObject({ runId: id, kind: 'open', amountCents: 250_000, movedOn: '2026-11-02', note: null, cycleId: null })
@@ -83,7 +83,7 @@ describeIf('db integration: value rebalancing repositories', () => {
     expect((await repos.runRepo.list()).some((r) => r.id === vrId)).toBe(false)
     const both = (await repos.sharedRunRepo.getMany([vrId, mrId])).sort((a, b) => a.id - b.id)
     expect(both.map((r) => [r.id, r.strategyKey])).toEqual([[mrId, 'mean-reversion'], [vrId, 'value-rebalancing']])
-    expect(Object.keys(both[0]!).sort()).toEqual(['costPpm', 'createdAt', 'id', 'name', 'status', 'strategyKey', 'ticker'])
+    expect(Object.keys(both[0]!).sort()).toEqual(['costPpm', 'createdAt', 'id', 'name', 'pauseCause', 'status', 'strategyKey', 'ticker'])
     expect(await repos.sharedRunRepo.getMany([])).toEqual([])
     const ids = (await repos.vrRunRepo.list()).map((r) => r.id)
     expect(ids).toEqual([...ids].sort((a, b) => a - b))

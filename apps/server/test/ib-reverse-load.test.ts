@@ -83,7 +83,7 @@ describe('the orders message', () => {
 
 describe('nextCycle and the closed cycle', () => {
   const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
-    id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
+    id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', pauseCause: null, createdAt: 'x',
     ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null, ...over,
   })
   const prev: IbCycleRow = {
@@ -116,7 +116,7 @@ describe('nextCycle and the closed cycle', () => {
 
 describe('the price trigger box', () => {
   const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
-    id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
+    id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', pauseCause: null, createdAt: 'x',
     ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null, ...over,
   })
   const prev: IbCycleRow = {

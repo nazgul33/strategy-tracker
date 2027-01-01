@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { mysqlTable, bigint, char, boolean, int, varchar, text, longtext, date, timestamp, json, mysqlEnum, primaryKey, index, check, foreignKey, customType } from 'drizzle-orm/mysql-core'
 import { brokerFills } from './schema-broker-orders'
+import type { RunPauseCause } from '../domain/run-split-types'
 
 // drizzle-orm/mysql-core has no blob helper; LONGBLOB needs a custom type.
 const longblob = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'longblob' })
@@ -13,6 +14,10 @@ export const strategyRuns = mysqlTable('strategy_runs', {
   costPpm: int('cost_ppm').notNull(),
   status: mysqlEnum('status', ['active', 'paused', 'closed']).notNull().default('active'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+  // Why the app paused the run; null on a paused run: the owner paused it.
+  pauseCause: varchar('pause_cause', { length: 16 }).$type<RunPauseCause>(),
+  // The New York day of the last daily line about the pause.
+  pauseLineOn: date('pause_line_on', { mode: 'string' }),
 })
 
 export const mrRuns = mysqlTable('mr_runs', {

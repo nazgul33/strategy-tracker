@@ -1,10 +1,10 @@
 import type { ISODate } from '@st/core'
 import type { VrCashKind, VrFormula, VrSettings } from '@st/strategies/value-rebalancing'
-import type { RunStatus } from '../repo-types'
+import type { RunPauseCause, RunStatus } from '../repo-types'
 import type { DecisionRecord, IntakeReads } from '../vision-records-types'
 import type { VrMarkKind } from './capture-match'
 
-export interface SharedRunRow { id: number; strategyKey: string; ticker: string; name: string; costPpm: number; status: RunStatus; createdAt: string }
+export interface SharedRunRow { id: number; strategyKey: string; ticker: string; name: string; costPpm: number; status: RunStatus; pauseCause: RunPauseCause | null; createdAt: string }
 /** Reads strategy_runs for every strategy; an empty list runs no query. */
 export interface SharedRunRepo { getMany(ids: number[]): Promise<SharedRunRow[]> }
 
@@ -25,7 +25,7 @@ export interface VrRunRepo {
   get(id: number): Promise<VrRunRow | null>
   /** One transaction: strategy_runs, vr_runs and the 'open' cash move. VrNameTakenError on a duplicate name. */
   create(input: NewVrRun): Promise<number>
-  /** Only a run that has a vr_runs row. */
+  /** Only a run that has a vr_runs row; the pause cause is cleared. */
   updateStatus(id: number, status: RunStatus): Promise<void>
   updateSettings(id: number, s: VrSettings): Promise<void>
 }

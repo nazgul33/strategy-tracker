@@ -7,7 +7,7 @@ import { buildVrDetail, ladderOf } from '../src/domain/vr/view'
 import { FAKE_CREATED_AT } from './booking-fakes'
 
 const run: VrRunRow = {
-  id: 1, strategyKey: 'value-rebalancing', ticker: 'TQQQ', name: 'vr', costPpm: 0, status: 'active', createdAt: FAKE_CREATED_AT,
+  id: 1, strategyKey: 'value-rebalancing', ticker: 'TQQQ', name: 'vr', costPpm: 0, status: 'active', pauseCause: null, createdAt: FAKE_CREATED_AT,
   ...DEFAULT_VR_SETTINGS, initialVCents: 500_000,
 }
 const cycle = (o: Partial<VrCycleRow> = {}): VrCycleRow => ({

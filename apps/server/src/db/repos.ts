@@ -8,6 +8,7 @@ import { getPriceSplitRepos } from './repos-price-splits'
 import { getPriceBarRepos } from './repos-price-bars'
 import { getSplitCalendarRepos } from './repos-split-calendar'
 import { getRunSplitRepos } from './repos-run-splits'
+import { getSplitEventRepos } from './repos-split-events'
 import { getVisionRepos } from './repos-vision'
 import { withoutNullBrokerFillId } from './pending-broker-key'
 import { getVisionRecordRepos } from './repos-vision-records'
@@ -216,5 +217,5 @@ export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {
   }
   const simRepo = getMrSimRepo(db)
   const { priceHistoryRepo, barCoverageRepo } = getBarRepos(db, { onDailyChanged: opts.onDailyChanged })
-  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVisionRecordRepos(db), ...getVisionSampleRepos(db), ...getVisionSummaryRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db), ...getBrokerEvidenceRepos(db), ...getBrokerRepos(db), ...getRunBrokerRepos(db), ...getBrokerOrderRepos(db), ...getBrokerReadRepos(db) }
+  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), ...getSplitEventRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVisionRecordRepos(db), ...getVisionSampleRepos(db), ...getVisionSummaryRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db), ...getBrokerEvidenceRepos(db), ...getBrokerRepos(db), ...getRunBrokerRepos(db), ...getBrokerOrderRepos(db), ...getBrokerReadRepos(db) }
 }

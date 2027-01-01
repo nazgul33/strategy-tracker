@@ -1,6 +1,7 @@
 import { describe } from 'bun:test'
 import { dayPlanRepoCases, type CancelWrite, type DayPlanSetup } from './ib-day-plan-repo-cases'
 import { makeIbFakes } from './ib-fakes'
+import { fakeRunHooks, makeSplitEventFake } from './split-pause-fakes'
 
 /** The repository method each write of a cancel goes through in the fake, which refuses it for the arguments `when` takes. */
 function breakWriteOf(repos: DayPlanSetup['repos']): DayPlanSetup['breakWrite'] {
@@ -25,7 +26,12 @@ function breakWriteOf(repos: DayPlanSetup['repos']): DayPlanSetup['breakWrite'] 
 
 describe('ib day plan (fake repos)', () => {
   dayPlanRepoCases(async () => {
-    const { repos } = makeIbFakes()
-    return { repos, runId: 1, breakWrite: breakWriteOf(repos) }
+    const fakes = makeIbFakes({ splitEvents: () => events })
+    const events = makeSplitEventFake({ ...fakeRunHooks(() => fakes.runs), ibHolds: fakes.holds })
+    const repos = { ...fakes.repos, splitEventRepo: events.splitEventRepo }
+    const voidLive = async (runId: number, day: string) => {
+      for (const p of fakes.plans) if (p.runId === runId && p.tradeDate === day && !p.voided) p.voided = 99
+    }
+    return { repos, runId: 1, breakWrite: breakWriteOf(repos), voidLive }
   })
 })
