@@ -1,7 +1,7 @@
 # Trading platforms, PR 4 revised: Semi-automatic order placement for Infinite Buying at Meritz — Design
 
 > **Superseded 2027-01-01** by `docs/superpowers/specs/2027-01-01-platforms-pr4-pieces.md` and
-> `docs/superpowers/specs/2027-01-01-platforms-pr4-p1-hooks-design.md`. Do not build from this file. It stays on this branch only as the source
+> `docs/superpowers/specs/2027-01-01-platforms-pr4-p1b-hooks-design.md`. Do not build from this file. It stays on this branch only as the source
 > for the Infinite Buying parts of pieces 2 and 4, and is deleted when those designs are written.
 
 Written 2027-01-01 against `main` at `336256a1` (#346, the stored IB day plan). It revises PR 4 "Automation" of

@@ -689,7 +689,8 @@ Five PRs, each in its own worktree, built by subagents. Each lands only on the o
 | 5. The app-side stop | The price subscription, the delayed check, the stop watcher and the Manual alert. | 4 |
 
 **PR 4 and PR 5 are replaced** by the six pieces of `docs/superpowers/specs/2027-01-01-platforms-pr4-pieces.md`. Each piece has its own design; the
-first is `docs/superpowers/specs/2027-01-01-platforms-pr4-p1-hooks-design.md`.
+first piece has two: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` and
+`docs/superpowers/specs/2027-01-01-platforms-pr4-p1b-hooks-design.md`.
 
 PRs 1 and 2 can be built in parallel.
 

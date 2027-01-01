@@ -1,8 +1,9 @@
 # Trading platforms, PR 4 in six pieces
 
 Written 2027-01-01 against `main` at `336256a1` (#346). This file cuts the work that lets the app place orders at a broker into six pieces.
-Each piece gets its own design and plan. The design of the first is
-`docs/superpowers/specs/2027-01-01-platforms-pr4-p1-hooks-design.md`.
+Each piece gets its own design and plan. The first has two of each:
+`docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (**P1a**) and
+`docs/superpowers/specs/2027-01-01-platforms-pr4-p1b-hooks-design.md` (**P1b**).
 
 It replaces:
 - PR 4 and PR 5 in "Delivery" of `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (the **old design**; "D15" is its decision
@@ -91,19 +92,28 @@ His words, with one line each for the planner and the reviewer (*the lines are c
 
 ## The six pieces
 
-Order: P1, P2, P3, P4, the 10:00 step of the two-step IB day, P5, P6. Sizes are task counts next to the 27 tasks of #346 and are guesses.
+Order: P1a, P1b, P2, P3, P4, the 10:00 step of the two-step IB day, P5, P6. Sizes are task counts next to the 27 tasks of #346 and are guesses.
 
-### P1. Hooks
-- The split pause for all strategies, as a small pull request of its own before the rest (reasons in the design).
+P1 is two pieces of work with a design, a plan and a pull request each. Where this file says "P1" without a letter, it means P1b.
+
+### P1a. The split pause
+- One stored event per run and split. It pauses the run, asks, and lets the run go on, the same way for all three strategies. Manual runs too.
+- He can answer at once, before the provider records the split. His answer or Resume also sends today's orders again, when the day allows it.
+  While a split is pending, MR, VR and IB orders still wait for a price in known terms.
+- **The owner sees:** a split pauses his runs, with one message that says what to cancel and what to answer, and a Resume button where a press is
+  all that is needed.
+- **Waits for:** nothing. **Size:** 10 to 12 tasks. Five at once: detection and messages; MR; VR; IB; web.
+
+### P1b. The hooks
 - Platform side: place and cancel at Meritz and in the fake, which order types may be placed and when, the broker's trading day, the fees in
   the order history.
 - Strategy side: one "broker port" per strategy that gives the day's list, each order with a reference that never changes. VR's stored list.
-- One gate that sends a list, cancels a run's orders and reads back. Nobody but tests can reach it. `BROKER_PLACING` is off by default.
+- One gate that sends a list, cancels a run's orders and reads back. Nobody but tests can reach it.
+- `BROKER_PLACING` is the switch for placing. It is off everywhere until P4; production sets it at the deploy of P4 (*call*).
 - The sync learns to recognise the app's own orders. The platform pause exists and is used by the gate.
-- **The owner sees:** a split pauses his runs, with a Resume button. A Manual account run shows "What the app would place today" next to what
-  he placed himself.
-- **Waits for:** nothing. Order types that are not measured are left out.
-- **Size:** 8 to 10 tasks for the split pause, 18 to 22 for the hooks. Two pull requests. Six tasks at once.
+- **The owner sees:** a Manual account run shows "What the app would place today" next to what he placed himself.
+- **Needs:** P1a. **Waits for:** nothing. Order types that are not measured are left out.
+- **Size:** 18 to 22 tasks. Six at once.
 
 ### P2. Books from the broker
 - For a day whose orders the app places, fills are booked and the day is settled by the app, for all three strategies, in one write per day.
@@ -161,8 +171,8 @@ has two lists a day. It must not be built beside P2 or P4, which change the same
 
 ## Building in parallel
 
-- One plan, one branch and one pull request per piece; P1 and P6 have two. At most six implementer tasks at once, each in its own worktree
-  off the piece's branch.
+- One plan, one branch and one pull request per piece, with P1a and P1b as two pieces; P6 has two. At most six implementer tasks at
+  once, each in its own worktree off the piece's branch.
 - **First hand.** One person writes the migration and the shared types, and merges them before anyone else starts. The migration number is
   the next free one at merge (`0062` today).
 - **Last hand.** One person does the wiring (`apps/server/src/main.ts`, `apps/server/src/wire/broker/wiring.ts`,
