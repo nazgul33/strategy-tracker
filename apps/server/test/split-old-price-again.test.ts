@@ -148,7 +148,8 @@ describe('beside a run that answered "No split" and has its day', () => {
     x.provider.price = then
     await pass(x, '12:00')
     await pass(x, '12:30')
-    expect([parts(x, denier.id), cancels(x), noMatch(x), (await detail(x, denier.id)).sent]).toEqual([rows, cancelled, 0, 'same'])
+    const page = await detail(x, denier.id)
+    expect([parts(x, denier.id), cancels(x), noMatch(x), page.sent, page.plan.blocked]).toEqual([rows, cancelled, 0, 'same', null])
     expect(late(x)).toHaveLength(then === null ? 0 : 1)
   })
 

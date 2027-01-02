@@ -61,8 +61,10 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 - A price in the old terms with no record is caught only when its ratio is in the jump test's table, and a wrong price that has nothing to do with a split is not caught at all.
 - With no stored close of the trading day before, nothing is judged.
 - A crash between the record and the drop, or a drop that fails, leaves the old price stored: the run is blocked rather than sent on it until a later look asks again, except between close ratios (above). The same holds for a merge message, which goes out before the drop: a merge, an amendment between close ratios, an already paused run and a press within that one send.
-- He takes back "No split" after its list went out, with an old price stored: the run page shows the block's "No orders yet today" while orders are out, and no "no longer match" notice is sent. The next pass pauses the run and lists the orders to cancel; after the 15:00 pass no later pass corrects it that day.
-- After a record or an amendment drops the price, a run that had answered "No split" reads `no-price` on its page until a pass asks again; its sent day stands.
+- He takes back "No split" after its list went out on a price from before the split: the run page shows the block's "No orders yet today" while orders are out, and no "no longer match" notice is sent. The next pass pauses the run and lists the orders to cancel; after the 15:00 pass no later pass corrects it that day.
+- With the price source down, the drop of a price leaves none: a "No split" pressed then sends nothing at once, and a later pass sends when a price is there (after the last pass, only a Resume or an answer asks).
+- A price request already running when a record drops the price can store the old one again; a later look drops it if it then blocks a run.
+- In one pass a ticker's price can be asked for twice while a run that answered "No split" has its day (`lookForJumps`, then `cancelDueDays`). Harmless.
 - The reason goes to Telegram once a day: a run blocked again the same day (the split entered again after a removal) hears of the cancel, and the run page says why.
 
 ### Which split a press acts on, and events

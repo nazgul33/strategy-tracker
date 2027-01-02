@@ -1368,7 +1368,7 @@ them by hand. If the split is wrong, answer "No split" on the run page (if you a
 split, first take that answer back under Corrections)." Told at or after the last pass (15:00, or 12:00
 before an early close), it says instead that no later pass asks, and that you place the orders by hand if
 the split is right. The run's page says the same, and shows no price-jump note for that day. "No split"
-sends the list at once.
+sends the list at once, or, while no price can be fetched, at a later pass.
 
 The price is asked for again at each later pass of the 04:30 job, and when you press **Resume** or
 answer. A list that then goes out starts by saying why it is late: "No new orders went out
