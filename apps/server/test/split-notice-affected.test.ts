@@ -20,7 +20,7 @@ describe('makeSplitNotice: the runs a split does not touch are left out', () => 
     expect(s.sent).toEqual([['c1', [
       HEAD,
       `IB runs assume it until you answer: #200002 Ib old cycle, #200003 Ib on the day, #200004 Ib no cycle.${HINT}`,
-      'MR and VR runs on it are held until you answer: #3 Mr unknown, #100002 Vr old. Answer on Telegram or on the run\'s page.',
+      'Paused until you answer: #3 Mr unknown, #100002 Vr old. Answer in the split message or on the run\'s page.',
     ].join('\n')]])
   })
 

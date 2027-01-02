@@ -32,6 +32,9 @@ const notice = (head: Head): string =>
 
 export async function checkSplitRecorder(s: Story): Promise<void> {
   const { c, k, repos } = s
+  // The notice without its optional reads: no calendar line and no run that waits for the owner.
+  const { runRepo, vrRunRepo, ibRunRepo, ibCorrectionRepo, ibCycleRepo, priceSplitRepo, notificationRepo } = repos
+  const runRepos = { runRepo, vrRunRepo, ibRunRepo, ibCorrectionRepo, ibCycleRepo, priceSplitRepo, notificationRepo }
   const saved = k.provider.clock.at
   const failing = new Set<string>()
   const told: string[] = []
@@ -45,7 +48,7 @@ export async function checkSplitRecorder(s: Story): Promise<void> {
     repos, today: k.deps.today, now, cycleStarts: cycleStartsOf(repos),
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
       makeSplitNotice({
-        repos: { ...repos, splitCalendarRepo: undefined, settingsRepo: undefined }, allowedChatIds: k.deps.allowedChatIds, lang: 'en', now,
+        repos: runRepos, allowedChatIds: k.deps.allowedChatIds, lang: 'en', now,
         send: async (_chat, text) => { told.push(text) },
       }),
     ]),

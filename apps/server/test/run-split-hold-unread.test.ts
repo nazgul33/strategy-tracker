@@ -256,7 +256,7 @@ describe('the Telegram texts do not break on a null ratio', () => {
 
 describe('the recorded-split notice with a hold that has no ratio', () => {
   const run = (id: number, name: string) => ({ id, name, ticker: 'TQQQ', status: 'active', createdAt: '2026-11-01 10:00:00' })
-  const HELD = (list: string) => `MR and VR runs on it are held until you answer: ${list}. Answer on Telegram or on the run's page.`
+  const HELD = (list: string) => `Paused until you answer: ${list}. Answer in the split message or on the run's page.`
   const SPLIT = { ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }
 
   test('a run held through an entry with no ratio is listed as held', async () => {
@@ -265,14 +265,14 @@ describe('the recorded-split notice with a hold that has no ratio', () => {
     expect(s.sent).toEqual([['c1', [HEAD, HELD('#7 soxl-mr, #100001 soxl-vr')].join('\n')]])
   })
 
-  test('a none answer without a ratio is named as no split; an auto answer without one stands as answered', async () => {
+  test('a "no split" given before the record is asked again; an auto answer without a ratio stands as answered', async () => {
     const s = setup({
       hold: { answers: { 1: [{ effectiveOn: '2026-12-08', ...NO_RATIO, kind: 'none' }], 2: [{ effectiveOn: '2026-12-08', ...NO_RATIO, kind: 'auto' }], 3: [{ effectiveOn: '2026-12-09', ...NO_RATIO, kind: 'auto' }] } },
       mr: [run(1, 'None'), run(2, 'Auto'), run(3, 'Auto later')],
     })
     await s.notice(SPLIT, ctxOf(false))
     const text = s.sent[0]![1]
-    expect(text).toContain('#1 None answered')
+    expect(text).toContain('Paused until you answer: #1 None.')
     expect(text).toContain('#2 Auto, #3 Auto later')
     expect(text).not.toMatch(/null|NaN|undefined/)
   })

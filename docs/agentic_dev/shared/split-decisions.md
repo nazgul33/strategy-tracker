@@ -69,11 +69,11 @@ It takes `{ action }` and answers, in the order the code decides:
    - `ack` to an open `ratios-differ` item of that entry; it writes `acknowledged_at`.
 4. 200 `{ ok: true }`.
 
-A `dismiss` that applied then awaits `sendWaitingOrders(deps, entry.ticker, [], 'a dismissal')` ([the waiting orders' sender](../strategies/ib/split-after.md#the-waiting-orders-sender)) before it answers: the IB runs on the ticker that a morning skipped and that no other entry blocks get their orders now. The dismissal is stored first, the route holds no lock while the sender takes each run's own, and the answer is `{ ok: true }` whatever the sender did (it never rejects; a failure is its own log line, and a belt `catch` in the route logs `[split-calendar] the orders after a dismissal failed:`). `restore`, `watch` and `ack` send nothing.
+A `dismiss` or a `restore` that applied first awaits [`openSplitEvents`](split-pause.md#pausing) for the entry's ticker, which pauses the runs a split still stops, closes the events of one that is gone and tells the owner. A `dismiss` then awaits `sendWaitingOrders(deps, entry.ticker, [], 'a dismissal')` ([the waiting orders' sender](../strategies/ib/split-after.md#the-waiting-orders-sender)) before it answers: the IB runs on the ticker that a morning skipped and that no other entry blocks get their orders now. The dismissal is stored first, the route holds no lock while the sender takes each run's own, and the answer is `{ ok: true }` whatever the sender did (it never rejects; a failure is its own log line, and a belt `catch` in the route logs `[split-calendar] the orders after a dismissal failed:`). `restore`, `watch` and `ack` send no orders.
 
 "Start again" stays `POST /api/price-bars/:ticker/restart` (`docs/agentic_dev/shared/candles-ui.md`).
-- Code: `apps/server/src/http/routes/split-calendar.ts` (`splitCalendarRouter`, `ACTIONS`, `WATCH_TRADING_DAYS`), `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`)
-- Tests: `apps/server/test/http-split-calendar.test.ts`, `apps/server/test/http-split-calendar-dismiss.test.ts`
+- Code: `apps/server/src/http/routes/split-calendar.ts` (`splitCalendarRouter`, `ACTIONS`, `WATCH_TRADING_DAYS`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`), `apps/server/src/http/pause-deps.ts` (`httpPauseDeps`), `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`)
+- Tests: `apps/server/test/http-split-calendar.test.ts`, `apps/server/test/http-split-calendar-dismiss.test.ts`, `apps/server/test/split-calendar-pause.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Decisions), `docs/superpowers/specs/2026-12-06-ib-split-mornings-design.md` (decision 4)
 
 ## The decision messages
