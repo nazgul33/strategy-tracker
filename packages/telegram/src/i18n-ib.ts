@@ -152,6 +152,7 @@ export const IB_CATALOG = {
     en: '{name}  {ticker} — The {num}-for-{den} split of {date} is booked as assumed. No figure changes.',
     ko: '{name}  {ticker} — {date}의 {num}대 {den} 분할을 가정대로 기록했습니다. 수치는 바뀌지 않습니다.',
   },
+  'ib-split-goes-on': { en: 'The run goes on.', ko: '런은 계속 진행합니다.' },
   'ib-split-already': { en: 'That split is already answered.', ko: '이미 답한 분할입니다.' },
   'ib-split-answer-first': {
     en: "{name}  {ticker} — Not booked: the assumed {num}-for-{den} split of {date} leaves the run's books below zero. Answer it on the run's page: fix shares and price, or no split.",

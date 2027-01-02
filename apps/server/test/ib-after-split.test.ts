@@ -39,11 +39,11 @@ describe('after a split is recorded', () => {
     const restore = silence()
     try {
       const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n })
-      // The day goes out between the cancel's look and the sender's: the third list of the runs is the sender's.
+      // The day goes out between the cancel's look and the sender's: the second list of the runs is the sender's.
       const list = s.f.repos.ibRunRepo.list.bind(s.f.repos.ibRunRepo)
       let lists = 0
       s.f.repos.ibRunRepo.list = async () => {
-        if (++lists === 3) await insertResend(s.f.repos, s.runId)
+        if (++lists === 2) await insertResend(s.f.repos, s.runId)
         return list()
       }
       await record()

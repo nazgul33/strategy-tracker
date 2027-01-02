@@ -3,9 +3,11 @@ import type {
   IbDayKind, IbExplainStep, IbMode, IbOrder, IbRef, IbSettings, IbWarning,
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
+import type { RunPauseCause } from '../run-split-types'
+import type { OpenSplitDto } from '../split-open'
 import type { IbAssumedDayView, IbEarlyView } from './assumed-views'
 import type { IbExpectedSplit } from './expected-split'
-import type { IbCancelBy, IbPlanPartName, IbPlanPrice, IbSplitTrigger } from './repo-types'
+import type { IbCancelBy, IbPlanPartName, IbPlanPrice } from './repo-types'
 import type { IbReverseView } from './reverse-view'
 import type { IbLastSettleView } from './settle-undo'
 import type { IbSplitBlock } from './split-block'
@@ -14,7 +16,8 @@ import type { IbCycleView } from './view-cycles'
 
 export interface IbRunView {
   id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
-  holdReason: 'split-suspected' | null; settings: IbSettings
+  /** `split` for a run the app paused; null for his own pause and an active run. */
+  pauseCause: RunPauseCause | null; settings: IbSettings
   /** The first day the run assumes fills for; null: it assumes none. */
   assumeFrom: ISODate | null
   /** The New York date the run was closed; null for a run that is not closed. */
@@ -61,14 +64,6 @@ export interface IbBooksView {
   /** The fees of the booked fills of every cycle and of the assumed fills that count (the early take-profits included). */
   runFeesCents: number
 }
-export interface IbSplitHoldView {
-  prevDate: ISODate | null; prevClose: bigint | null; lastDate: ISODate | null; lastClose: bigint | null
-  suggested: { ratioNum: number; ratioDen: number } | null
-  /** What raised the hold; null for a hold stored before the evidence was kept (and for none). */
-  trigger: IbSplitTrigger | null
-  /** The day a split would take effect for the hold (`holdSplitOn`); null for none. */
-  splitOn: ISODate | null
-}
 export interface IbFixedPart {
   part: IbPlanPartName
   /** null: the stored orders cannot be read. */
@@ -81,7 +76,9 @@ export interface IbFixedPart {
 export interface IbFixedDay { date: ISODate; parts: IbFixedPart[]; differs: IbPlanPartName[]; cancelled: IbCancelBy | null }
 export interface IbRunDetail {
   run: IbRunView; today: ISODate; /** The New York time of the read, 'HH:MM'. */ nowTime: string; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
-  cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
+  cycle: IbCycleView; books: IbBooksView; plan: IbPlanView
+  /** The split that stops the run, or would; also for a run he paused himself. */
+  splitHold: OpenSplitDto | null
   /** The open assumed days of the latest cycle, flagged ones included. */
   pendingCount: number
   /** The run's waiting screenshot rows. */
@@ -110,4 +107,6 @@ export interface IbRunSummary extends IbRunView {
   pendingCount: number
   /** The run's waiting screenshot rows. */
   waitingCount: number
+  /** As the detail's. */
+  splitHold: OpenSplitDto | null
 }

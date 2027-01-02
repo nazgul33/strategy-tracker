@@ -59,8 +59,14 @@ describe('expectedSplitOf', () => {
     }
   })
 
-  test('a none or cash correction does not cover it, nor does a correction of another run', () => {
-    expect(expected({ entries: [entry()], corrections: [correction('none', TODAY)] })).not.toBeNull()
+  test('a "no split" within three trading days of its day answers it, one four days away does not', () => {
+    expect(expected({ entries: [entry()], corrections: [correction('none', '2026-12-03')] })).toBeNull()
+    expect(expected({ entries: [entry()], corrections: [correction('none', '2026-12-11')] })).toBeNull()
+    expect(expected({ entries: [entry()], corrections: [correction('none', '2026-12-02')] })).not.toBeNull()
+    expect(expected({ entries: [entry()], corrections: [correction('none', '2026-12-14')] })).not.toBeNull()
+  })
+
+  test('a cash correction does not cover it, nor does a correction of another run', () => {
     expect(expected({ entries: [entry()], corrections: [correction('cash', TODAY)] })).not.toBeNull()
     expect(expected({ entries: [entry()], corrections: [correction('split', TODAY, 8)] })).not.toBeNull()
   })

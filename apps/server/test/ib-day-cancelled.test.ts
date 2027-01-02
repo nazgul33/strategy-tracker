@@ -72,7 +72,7 @@ describe('a cancelled day', () => {
     expect(await d.req('POST', `/api/ib/runs/${d.runId}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
   })
 
-  test('a recorded split that releases a premarket hold raised today cancels and sends no orders', async () => {
+  test('a recorded split on a premarket hold raised today leaves the run paused, cancels once and sends no orders', async () => {
     const d = await fixedDay()
     const { f, run, runId, after, deps, sent } = d
     f.ib.refs[0]!.price = 50_000n
@@ -80,7 +80,7 @@ describe('a cancelled day', () => {
     await holdSplitJumps(env, 'TQQQ', [run])
     await f.repos.priceSplitRepo.recordGroup('TQQQ', [{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }], [], '2026-12-04')
     await makeIbAfterSplit(after)({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
-    expect((await f.repos.ibRunRepo.get(runId))!.status).toBe('active')
+    expect((await f.repos.ibRunRepo.get(runId))!.status).toBe('paused')
     expect(f.ib.logs.filter((l) => l.kind === 'morning')).toHaveLength(1)
     expect(f.ib.logs.filter((l) => l.kind === 'cancelled')).toHaveLength(1)
     expect(f.ib.cancels).toHaveLength(1)

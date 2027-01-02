@@ -1,5 +1,6 @@
 import { expect } from 'bun:test'
 import { enterIbSplit } from '../src/domain/ib/owner-split'
+import { openHeld } from './ib-held-fixture'
 import { ibSetup, newIbRun, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 import { nyNow } from './ny-now-fixture'
 
@@ -41,10 +42,7 @@ export async function position(shares = 10) {
   return { s, id: await addRun(s, shares) }
 }
 
-export async function hold(s: IbSetup, id: number) {
-  await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-  await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: DAY, toDate: null, reason: 'split-suspected' })
-}
+export const hold = (s: IbSetup, id: number) => openHeld(s.f.repos, id, DAY)
 
 /** The run's answer to the split it entered is taken back, so the split is only assumed. */
 export async function enteredAndTakenBack(s: IbSetup, id: number) {
