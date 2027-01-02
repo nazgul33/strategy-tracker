@@ -69,13 +69,13 @@ describe('the split calendar notice', () => {
     expect(t.sent).toEqual(['Split calendar: AAA lists a split on 2026-12-20 whose ratio could not be read ("reverse 1 for 10"). Runs on this ticker: #1 A.'])
   })
 
-  test('the text follows the digest language, the line of the held runs too', async () => {
+  test('the text follows the digest language, the line of the runs to pause too', async () => {
     const t = await setup({ mr: 'AAA' })
     t.deps.digestLang = 'ko'
     t.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
     t.script.answer = [listed('AAA', '2026-12-21')]
     await t.run()
-    expect(t.sent).toEqual(['분할 일정: AAA 2026-12-21에 2대 1 분할. 이 종목의 런: #1 A. 2026-12-21에 #1 A 런은 분할 질문에 답할 때까지 보류됩니다.'])
+    expect(t.sent).toEqual(['분할 일정: AAA 2026-12-21에 2대 1 분할. 이 종목의 런: #1 A. 2026-12-21에 #1 A 런은 일시정지되며, 답하거나 재개를 누를 때까지 유지됩니다.'])
   })
 
   test('a gone entry that was announced is told gone once; one that was never announced is not', async () => {

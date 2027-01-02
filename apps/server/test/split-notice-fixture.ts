@@ -2,13 +2,13 @@ import { spyOn } from 'bun:test'
 import type { ISODate } from '@st/calendar'
 import type { LangSource } from '@st/telegram/i18n'
 import type { IbCycleRepo } from '../src/domain/ib/repo-types'
-import { SPLIT_HOLD_FROM, type RunSplitAnswerRow, type SplitAnswerKind } from '../src/domain/run-split-types'
+import { SPLIT_HOLD_FROM, SPLIT_PAUSE_FROM, type RunSplitAnswerRow, type SplitAnswerKind, type SplitEventRow } from '../src/domain/run-split-types'
 import { SPLIT_CALENDAR_READ_AT } from '../src/domain/split-calendar-read'
 import { makeSplitNotice } from '../src/wire/split-notice'
 import { makeSplitCalendarFake, type SeedRow } from './split-calendar-fakes'
 
 // Shared by the split-notice*.test.ts files.
-export interface Run { id: number; name: string; ticker: string; status: string; createdAt?: string }
+export interface Run { id: number; name: string; ticker: string; status: string; pauseCause?: 'split' | null; createdAt?: string }
 
 export const SPLIT = { ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }
 export const HEAD = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
@@ -33,7 +33,9 @@ export interface Opts {
    * The split hold of the MR and VR runs: `splitHoldFrom` is stored (`from`, 2026-11-20 by default), the announced split is a provider row of
    * the ticker, and `answers` are the answers of each run by id; `failAnswers` names the run whose answers cannot be read.
    */
-  hold?: { from?: string; answers?: Record<number, { effectiveOn: string; numerator: number | null; denominator: number | null; kind: SplitAnswerKind }[]>; failAnswers?: number }
+  hold?: { from?: string; answers?: Record<number, { effectiveOn: string; numerator: number | null; denominator: number | null; kind: SplitAnswerKind }[]>; failAnswers?: number
+    /** `splitPauseFrom`, without which no IB run has an open split; `events` are the split events of each run by id. */
+    pauseFrom?: string; events?: Record<number, SplitEventRow[]> }
   /**
    * The split calendar the notice reads: the entries of TQQQ (the day of each is a `SeedRow`), the instant of the last complete read
    * (`readAt`: an ISO instant, none by default) and the clock (2026-12-08 at 15:00 UTC); `failRead` makes the entries' read throw.
@@ -53,7 +55,10 @@ export function setup(o: Opts = {}) {
   cal.seed((o.calendar?.entries ?? []).map((e) => ({ ticker: 'TQQQ', ...e, effectiveOn: e.effectiveOn as ISODate })))
   const settings: Record<string, string> = o.calendar?.readAt === undefined ? {} : { [SPLIT_CALENDAR_READ_AT]: o.calendar.readAt }
   if (o.hold) settings[SPLIT_HOLD_FROM] = o.hold.from ?? '2026-11-20'
-  const holdRepos = o.hold === undefined ? {} : {
+  if (o.hold?.pauseFrom) settings[SPLIT_PAUSE_FROM] = o.hold.pauseFrom
+  const holdRepos = {
+    splitEventRepo: { listForRun: async (runId: number) => o.hold?.events?.[runId] ?? [] },
+    priceSplitPendingRepo: { list: async () => [] }, priceHistoryRepo: { listForTicker: async () => [] }, ibRefPriceRepo: { get: async () => null },
     runSplitRepo: {
       listForRun: async (runId: number): Promise<RunSplitAnswerRow[]> => {
         if (o.hold?.failAnswers === runId) throw new Error('db-down')
@@ -64,14 +69,15 @@ export function setup(o: Opts = {}) {
     },
   }
   const recorded = [...(o.recorded ?? []), ...(o.hold === undefined ? [] : [{ effectiveOn: SPLIT.effectiveOn, source: 'provider' as const, numerator: SPLIT.numerator, denominator: SPLIT.denominator }])]
-  const calendarRepos = o.calendar === undefined && o.hold === undefined ? {} : {
+  const calendarRepos = {
     splitCalendarRepo: { listForTicker: async (ticker: string) => { if (o.calendar?.failRead) throw new Error('db-down'); return cal.splitCalendarRepo.listForTicker(ticker) } },
     settingsRepo: { getAll: async () => ({ ...settings }) },
   }
+  const reads = o.hold !== undefined ? { ...calendarRepos, ...holdRepos } : o.calendar !== undefined ? calendarRepos : {}
   const notice = makeSplitNotice({
     now: () => new Date('2026-12-08T15:00:00Z'),
     repos: {
-      ...calendarRepos, ...holdRepos,
+      ...reads,
       runRepo: { list: list('mr') },
       vrRunRepo: { list: list('vr') },
       ibRunRepo: { list: list('ib') },

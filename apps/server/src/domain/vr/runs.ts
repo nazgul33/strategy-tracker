@@ -1,14 +1,14 @@
 import type { ISODate } from '@st/core'
 import { DEFAULT_VR_SETTINGS, type VrFormula, type VrSettings } from '@st/strategies/value-rebalancing'
-import type { PriceSplitRepo, RunStatus, SplitCalendarRepo } from '../repo-types'
+import type { RunStatus } from '../repo-types'
 import { INT32_MAX } from '../int32'
 import { isValidCostPpm } from '../ppm'
-import { withSplitHold, type SplitHoldBadge } from '../run-split-badge'
 import { closeThroughAnswers } from '../run-split-prefill'
-import type { RunSplitRepo } from '../run-split-types'
 import { withRunLock } from '../run-lock'
+import { openSplitDto, type OpenSplitDto, type OpenSplitRepos } from '../split-open'
 import type { NewVrRun, VrRepos, VrRunRepo, VrRunRow } from './repo-types'
 import { requireOpenVrRun } from './closed'
+import { vrPauseRun } from './split-read'
 import { buildVrDetail, buildVrSummary, type VrRunDetail, type VrRunSummary } from './view'
 
 export class VrBadInput extends Error {
@@ -93,11 +93,7 @@ export function patchVrSettings(repo: Pick<VrRunRepo, 'get' | 'updateSettings'>,
 }
 
 export interface VrReadDeps {
-  repos: Pick<VrRepos, 'vrRunRepo' | 'vrCycleRepo' | 'vrFillRepo' | 'vrCashRepo' | 'vrPendingRepo'> & {
-    runSplitRepo: Pick<RunSplitRepo, 'listForRun'>
-    priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
-    splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
-    settingsRepo: { getAll(): Promise<Record<string, string>> }
+  repos: Pick<VrRepos, 'vrRunRepo' | 'vrCycleRepo' | 'vrFillRepo' | 'vrCashRepo' | 'vrPendingRepo'> & OpenSplitRepos & {
     priceHistoryRepo: { latestClose(ticker: string): Promise<{ tradeDate: ISODate; close: bigint } | null> }
   }
   today: ISODate
@@ -114,21 +110,34 @@ async function loadParts(run: VrRunRow, deps: VrReadDeps) {
   return { run, fills, moves, cycle, lastClose, pendingCount, answers }
 }
 
-export async function loadVrDetail(run: VrRunRow, deps: VrReadDeps): Promise<VrRunDetail> {
-  return buildVrDetail({ ...(await loadParts(run, deps)), today: deps.today })
+/** `read` once per first argument; the others are the same on every call of one list. */
+function oncePer<A extends unknown[], R>(read: (key: string, ...rest: A) => R): (key: string, ...rest: A) => R {
+  const reads = new Map<string, R>()
+  return (key, ...rest) => {
+    let found = reads.get(key)
+    if (found === undefined) reads.set(key, (found = read(key, ...rest)))
+    return found
+  }
 }
 
-/** Each summary names the split its run is held for (`splitHold`), or null. */
-export async function loadVrSummaries(deps: VrReadDeps): Promise<(VrRunSummary & { splitHold: SplitHoldBadge | null })[]> {
+/** The split the run is stopped for, also when he paused the run himself; null for a closed run. */
+const splitOf = (run: VrRunRow, deps: VrReadDeps): Promise<OpenSplitDto | null> => (
+  run.status === 'closed' ? Promise.resolve(null) : openSplitDto(deps.repos, vrPauseRun(run), deps.today)
+)
+
+export async function loadVrDetail(run: VrRunRow, deps: VrReadDeps): Promise<VrRunDetail & { splitHold: OpenSplitDto | null }> {
+  return { ...buildVrDetail({ ...(await loadParts(run, deps)), today: deps.today }), splitHold: await splitOf(run, deps) }
+}
+
+/** Each summary names the run's open split (`splitHold`), or null. */
+export async function loadVrSummaries(deps: VrReadDeps): Promise<(VrRunSummary & { splitHold: OpenSplitDto | null })[]> {
   const runs = await deps.repos.vrRunRepo.list()
-  // The newest close is read once per ticker however many runs share it.
-  const closes = new Map<string, ReturnType<VrReadDeps['repos']['priceHistoryRepo']['latestClose']>>()
-  const latestClose = (t: string) => {
-    let read = closes.get(t)
-    if (read === undefined) closes.set(t, (read = deps.repos.priceHistoryRepo.latestClose(t)))
-    return read
+  // The closes are read once per ticker however many runs share it: the newest one, and the days the open split's price check reads.
+  const history = deps.repos.priceHistoryRepo
+  const priceHistoryRepo = {
+    latestClose: oncePer((t: string) => history.latestClose(t)),
+    listForTicker: oncePer((t: string, from?: string) => history.listForTicker(t, from)),
   }
-  const once: VrReadDeps = { ...deps, repos: { ...deps.repos, priceHistoryRepo: { latestClose } } }
-  const summaries = await Promise.all(runs.map(async (run) => buildVrSummary(await loadParts(run, once))))
-  return withSplitHold(deps.repos, summaries, deps.today)
+  const once: VrReadDeps = { ...deps, repos: { ...deps.repos, priceHistoryRepo } }
+  return Promise.all(runs.map(async (run) => ({ ...buildVrSummary(await loadParts(run, once)), splitHold: await splitOf(run, once) })))
 }

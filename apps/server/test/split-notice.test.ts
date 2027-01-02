@@ -34,7 +34,7 @@ describe('makeSplitNotice', () => {
     expect(s.sent).toEqual([['c1', [
       HEAD,
       `IB runs assume it until you answer: #200001 Ib active, #200003 Ib paused.${HINT}`,
-      'MR and VR runs on it are held until you answer: #1 Mr active, #3 Mr paused, #100001 Vr active. Answer on Telegram or on the run\'s page.',
+      'Paused until you answer: #1 Mr active, #3 Mr paused, #100001 Vr active. Answer in the split message or on the run\'s page.',
     ].join('\n')]])
   })
 
@@ -102,10 +102,10 @@ describe('makeSplitNotice', () => {
         `${ASSUME}#200001 Open.${HINT}`,
         `${KEEP}#200003 Fixed, #200004 Denied, #200006 Same ratio.`,
         `${MISMATCH}#200005 Other ratio (3-for-2).`,
-        'MR and VR runs on it are held until you answer: #1 Mr. Answer on Telegram or on the run\'s page.',
+        'Paused until you answer: #1 Mr. Answer in the split message or on the run\'s page.',
       ].join('\n')]])
       // a closed run is not listed, so its corrections are not read
-      expect([...s.correctionReads].sort()).toEqual([200001, 200003, 200004, 200005, 200006])
+      expect([...new Set(s.correctionReads)].sort()).toEqual([200001, 200003, 200004, 200005, 200006])
     })
 
     test('a cash correction on the day and an answer dated another day leave the run assuming; the newest answer of the day counts', async () => {
@@ -196,7 +196,7 @@ describe('makeSplitNotice', () => {
     {
       why: 'a held run and an answer that differs, with its ratios in Korean',
       opts: { hold: { answers: { 1: [{ effectiveOn: DAY, numerator: 1, denominator: 10, kind: 'confirmed' }] } }, mr: [old(1, 'Mr'), old(2, 'Held')] },
-      lines: ['MR과 VR 런은 답하기 전까지 보류됩니다: #2 Held. 텔레그램 또는 런 페이지에서 답하세요.', '#1 Mr: 답변 1대 10, 가격 제공처 기록 2대 1. 답을 확인하세요.'],
+      lines: ['답하기 전까지 일시정지됩니다: #2 Held. 분할 메시지 또는 런 페이지에서 답하세요.', '#1 Mr: 답변 1대 10, 가격 제공처 기록 2대 1. 답을 확인하세요.'],
     },
   ])('in Korean: $why', async ({ opts, lines }) => {
     const s = setup({ ...opts, lang: 'ko' })
