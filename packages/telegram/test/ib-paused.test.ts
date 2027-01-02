@@ -6,10 +6,10 @@ const v: IbStatusView = { runId: 7, ticker: 'TQQQ', shares: 10, cashCents: 190_0
 describe('renderIbPausedDay', () => {
   test('renderIbPausedDay: one day and many, en and ko, whole', () => {
     const run = { name: 'Tq', ticker: 'TQQQ' }
-    expect(renderIbPausedDay({ ...run, days: 2 }, 'en')).toBe('⏸ Tq  TQQQ — paused, so no orders go out today. 2 days wait to be settled on the run page.')
-    expect(renderIbPausedDay({ ...run, days: 1 }, 'en')).toBe('⏸ Tq  TQQQ — paused, so no orders go out today. 1 day waits to be settled on the run page.')
-    expect(renderIbPausedDay({ ...run, days: 2 }, 'ko')).toBe('⏸ Tq  TQQQ — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 2일 있습니다.')
-    expect(renderIbPausedDay({ ...run, days: 1 }, 'ko')).toBe('⏸ Tq  TQQQ — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 1일 있습니다.')
+    expect(renderIbPausedDay({ ...run, days: 2 }, 'en')).toBe('⏸ Tq  TQQQ — paused, so no orders go out while it is paused. 2 days wait to be settled on the run page.')
+    expect(renderIbPausedDay({ ...run, days: 1 }, 'en')).toBe('⏸ Tq  TQQQ — paused, so no orders go out while it is paused. 1 day waits to be settled on the run page.')
+    expect(renderIbPausedDay({ ...run, days: 2 }, 'ko')).toBe('⏸ Tq  TQQQ — 일시정지 중에는 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 2일 있습니다.')
+    expect(renderIbPausedDay({ ...run, days: 1 }, 'ko')).toBe('⏸ Tq  TQQQ — 일시정지 중에는 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 1일 있습니다.')
   })
 })
 

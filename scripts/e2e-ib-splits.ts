@@ -267,8 +267,8 @@ export async function checkSplitHolds(k: IbKit, cycle2: IbCycleParams): Promise<
   c.ok(back.status === 204 && removed.status === 200 && stopped.effectiveOn === last && stopped.found === 'jump' && same(await splitRows(k), recorded) && (await k.detail()).books.shares === held.shares,
     `the answer taken back and DELETE /splits/${last} -> 200 paused: the owner's split is gone, ${held.shares} sh again, and the jump pauses the run at once`)
   const [cancel, asked] = k.httpSent.slice(webRemove)
-  c.ok(cancel === cancelText(k, today, sent14, { cause: 'split', splitOn: last }) && asked!.startsWith(holdText[0]!) && asked!.endsWith(holdText[1]!),
-    'the removal cancels the orders sent today and asks about the jump again')
+  c.ok(cancel === cancelText(k, today, sent14, { cause: 'split', splitOn: last }) && asked === holdText.join('\n'),
+    `the removal cancels the orders sent today, naming each once, and asks about the jump again with no second list: ${JSON.stringify(asked)}`)
   c.ok(k.httpSent.length === webRemove + 2, `the removal stops the run for the jump only: the answered split of ${D(8)} stays closed`)
   const second = await pass(k, today, '05:00')
   c.ok(second.counts.sent === 0 && second.msgs.length === 0 && (await k.detail()).run.status === 'paused', 'the 05:00 pass sends nothing for the run, which is still paused')

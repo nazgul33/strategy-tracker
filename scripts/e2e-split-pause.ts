@@ -148,12 +148,17 @@ export async function checkSplitPause(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     const mrList = about(mark)
     c.ok(replies.length === 1 && mrList.length === 1 && mrList[0]!.text.includes('Sell  LOC') && mrList[0]!.text.includes(`Last close: 20.00 (${MON})`),
       `MR, [100 shares] on Telegram: one reply and one new list on the close in the new terms: ${JSON.stringify([replies, mrList.map((s) => s.text)])}`)
+    c.ok(['bucket 1', 'bucket 2'].every((bucket) => mrList[0]!.text.includes(`Sell  LOC  50 sh  @ 20.05  → ${bucket}`)),
+      `the new MR list sells the 100 shares, 50 a bucket, at the halved 20.05: ${JSON.stringify(mrList[0]!.text)}`)
     // stored times have whole seconds and a cycle is read through the answers created after it: the cycle is made an hour older
     await pool.query('UPDATE vr_cycles SET created_at = created_at - INTERVAL 1 HOUR WHERE run_id = ?', [vr])
     mark = sends.length
     const answered = await post(`/runs/${vr}/split-answers`, { effectiveOn: TUE, kind: 'confirmed', sharesBefore: 100, sharesAfter: 200, cashInLieuCents: 0 })
     const vrList = about(mark)
     c.ok(answered.status === 201 && vrList.length === 1 && vrList[0]!.text.includes('VR cycle 1'), `VR, answered on the web -> 201 and its cycle message is sent again: ${answered.status} ${JSON.stringify(vrList.map((s) => s.text.slice(0, 60)))}`)
+    // The upper band of 4600.00 over 200 shares: over the old 100 the first sell rung would be 46.00.
+    c.ok(vrList[0]!.text.includes('Shares: 200 ') && /Sell \d+ rungs, \d+ sh each:\n\$23\.00 /.test(vrList[0]!.text),
+      `the new VR ladder counts 200 shares and starts selling at the halved 23.00: ${JSON.stringify(vrList[0]!.text)}`)
     mark = sends.length
     await actions.onSplitHold('chat-1', `sp:r:${ib}:${TUE}`)
     const ibList = about(mark)
