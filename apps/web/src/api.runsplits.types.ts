@@ -49,8 +49,8 @@ export interface RunSplitViewDto {
   fillsAfter: FillDayDto[];
   prefill: SplitPrefillDto | null;
   answers: RunSplitAnswerDto[];
-  /** The orders to cancel at the broker; null or absent: there are none to name. */
-  cancel?: CancelListDto | null;
+  /** The orders to cancel at the broker, of a paused run a split stopped; null: there is none to name. */
+  cancel: CancelListDto | null;
 }
 
 /** Every kind sends `sharesBefore` from the pre-fill; `edited` also sends both figures and the ratio (`numerator` after, `denominator` before). */

@@ -10,7 +10,7 @@ Main code: `apps/web/src/components/SplitPauseParts.tsx`
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`
 
 ## The cancel list
-`CancelOrders({ list })` takes a `CancelListDto`: "Cancel at your broker, if they are still there:" (`splitPause.cancel.lead`), the orders, then "If one of them has filled already, book that fill first." (`.filled`), in `data-testid` `cancelOrders`. With `unreadable`, "The orders cannot be read back; cancel every open order of this run sent today." (`.unreadable`) and the filled line, in `cancelOrdersUnreadable`. A null or absent list, or one with no order that is not unreadable, renders nothing.
+`CancelOrders({ list })` takes a `CancelListDto`: "Cancel at your broker, if they are still there:" (`splitPause.cancel.lead`), the orders, then "If one of them has filled already, book that fill first." (`.filled`), in `data-testid` `cancelOrders`. With `unreadable`, "The orders cannot be read back; cancel every open order of this run sent today." (`.unreadable`) and the filled line, in `cancelOrdersUnreadable`. A null list, or one with no order that is not unreadable, renders nothing.
 - Code: `apps/web/src/components/SplitPauseParts.tsx` (`CancelOrders`), `apps/web/src/api.splitpause.types.ts` (`CancelListDto`), `scripts/split-pause-texts.test.ts`
 - Tests: `apps/web/src/components/SplitPauseParts.test.tsx`, `apps/web/src/components/SplitHoldBannerCancel.test.tsx`
 

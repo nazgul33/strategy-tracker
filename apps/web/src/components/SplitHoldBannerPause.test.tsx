@@ -27,12 +27,14 @@ const jumpView = (sharesBefore: number): RunSplitViewDto => ({
   fillsAfter: [],
   prefill: { sharesBefore, close: { price: '604000', terms: 'new' }, sharesAfter: null, cashInLieuCents: null },
   answers: [],
+  cancel: null,
 });
 const removedView = (answers = [splitAnswer({ runId: 7, kind: 'edited', sharesBefore: 30, sharesAfter: 60, cashInLieuCents: 0 })]): RunSplitViewDto => ({
   hold: hold({ found: 'removed', question: false, source: 'owner' }),
   fillsAfter: [],
   prefill: null,
   answers,
+  cancel: null,
 });
 
 describe('SplitHoldBanner on a split pause', () => {

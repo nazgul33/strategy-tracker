@@ -10,6 +10,7 @@ export const SPLIT_HELD: RunSplitViewDto = {
   fillsAfter: [],
   prefill: { sharesBefore: 45, close: { price: '50000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 2500 },
   answers: [],
+  cancel: null,
 };
 
 /** A run of 50 shares held for a calendar entry whose ratio could not be read (close $10.00 in the old terms): no ratio, no figures. */
@@ -18,9 +19,10 @@ export const SPLIT_UNREAD: RunSplitViewDto = {
   fillsAfter: [],
   prefill: { sharesBefore: 50, close: { price: '100000', terms: 'old' }, sharesAfter: null, cashInLieuCents: null },
   answers: [],
+  cancel: null,
 };
 
-export const SPLIT_NOTHING: RunSplitViewDto = { hold: null, fillsAfter: [], prefill: null, answers: [] };
+export const SPLIT_NOTHING: RunSplitViewDto = { hold: null, fillsAfter: [], prefill: null, answers: [], cancel: null };
 
 export const splitAnswer = (over: Partial<RunSplitAnswerDto> = {}): RunSplitAnswerDto => ({
   id: 3,

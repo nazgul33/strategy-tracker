@@ -92,7 +92,7 @@ describe('the parts of a split pause', () => {
     expect(lines()).toEqual([]);
   });
 
-  it.each([['null', null], ['an absent list', undefined], ['no order', { orders: [], unreadable: false }]])(
+  it.each([['null', null], ['no order', { orders: [], unreadable: false }]])(
     'CancelOrders renders nothing for %s',
     async (_name, list) => {
       await mount(d(CancelOrders, { list }));

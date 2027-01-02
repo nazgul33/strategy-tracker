@@ -186,13 +186,9 @@ describe('VrRunPage split hold', () => {
     expect(byId('vrSellLadder')).toBeNull();
   });
 
-  const NO_LIST: [string, RunSplitViewDto][] = [
-    ['with no list', SPLIT_HELD],
-    ['with an empty one', { ...SPLIT_HELD, cancel: { orders: [], unreadable: false } }],
-  ];
-  it.each(NO_LIST)('the ladder card does not say "listed above" under a banner %s', async (_name, view) => {
+  it('the ladder card does not say "listed above" under a banner with no list', async () => {
     detail = pausedBy('split', openSplit());
-    await mount(splitRoute(5, view));
+    await mount(splitRoute(5, SPLIT_HELD));
     expect(ladder()).toBe(NOT_ANSWERED);
   });
 

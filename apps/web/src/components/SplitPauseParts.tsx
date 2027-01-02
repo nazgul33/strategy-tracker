@@ -36,7 +36,7 @@ export function OrderLines({ orders }: { orders: readonly SplitOrder[] }) {
 }
 
 /** What to cancel at the broker, as the pause message says it; nothing when there is no order to name. */
-export function CancelOrders({ list }: { list: CancelListDto | null | undefined }) {
+export function CancelOrders({ list }: { list: CancelListDto | null }) {
   const t = useT();
   if (!list || (!list.unreadable && list.orders.length === 0)) return null;
   const filled = <p className="text-sm">{t('splitPause.cancel.filled')}</p>;

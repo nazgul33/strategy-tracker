@@ -13,6 +13,7 @@ const LANGS: Lang[] = ['en', 'ko'];
 
 const SAME: [web: string, telegram: keyof typeof telegram][] = [
   ['splitHold.none', 'split-pause-btn-none'],
+  ['splitHold.noShares', 'split-pause-ask-no-shares-ratio'],
   ['splitPause.btn.count', 'split-pause-btn-count'],
   ['splitPause.btn.resume', 'split-pause-btn-resume'],
   ['splitPause.btn.sure', 'split-pause-btn-sure'],
