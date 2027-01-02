@@ -10,38 +10,18 @@ import { t } from '../packages/telegram/src/i18n'
 import type { IntradayBar } from '../packages/market-data/src/intraday'
 import { addTradingDays } from '../apps/server/src/domain/split-calendar'
 import { SPLIT_CALENDAR_REFUSAL, judgeRead, readRefusal, type RefusalState } from '../apps/server/src/domain/split-calendar-refusal'
-import { etTime } from '../apps/server/src/wire/deps'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
 import {
-  bookAssumed, check, closeOf, closeStory, createRun, find, firstBuy, mainOnly, morningOf, openStory, playDay, price, prices, sentOn, TICK, usdS, type Made, type Shared,
+  bookAssumed, check, closeOf, closeStory, createRun, find, firstBuy, mainOnly, morningOf, nyInstant, openStory, playDay, price, prices, sentOn, threeDays, TICK, usdS, type Made, type Shared,
 } from './demo-seed-kit'
 import { ibRunLog } from './ib-run-log'
 
 const HALF_HOUR = 1800
 
-/** New York wall time `hhmm` of `date` as an instant, in either offset (the seed's `--at` may be in winter or summer time). */
-function nyInstant(date: ISODate, hhmm: string): Date {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number]
-  const [h, min] = hhmm.split(':').map(Number) as [number, number]
-  for (const offset of [4, 5]) {
-    const at = new Date(Date.UTC(y, m - 1, d, h + offset, min))
-    if (etTime(at) === hhmm) return at
-  }
-  throw new Error(`no ${hhmm} New York on ${date}`)
-}
-
 /** A 30-minute candle that starts at New York time `hhmm` of `date`: open, low and close `at`, the high as given. */
 function candle(date: ISODate, hhmm: string, session: IntradayBar['session'], at: bigint, high: bigint): IntradayBar {
   const startAt = nyInstant(date, hhmm).getTime() / 1000
   return { startAt, endAt: startAt + HALF_HOUR, tradeDate: date, session, open: at, high, low: at, close: at, volume: 1_000n }
-}
-
-/** The three days every story of this module plays: a first buy, then two days of the main row only. */
-async function threeDays(s: Shared, st: ReturnType<typeof openStory>): Promise<void> {
-  await createRun(st, s.P(3))
-  await playDay(st, s.P(3), firstBuy)
-  await playDay(st, s.P(2), mainOnly)
-  await playDay(st, s.P(1), mainOnly)
 }
 
 // ---- H: a run blocked by a listed split -----------------------------------------------------------------------------------------------

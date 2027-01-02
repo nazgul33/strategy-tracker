@@ -1,11 +1,11 @@
 /**
- * Demo seed: a database of ten Infinite Buying runs to look at in a browser, built with the real jobs and routes, so that every page of the
- * assumed-fills, screenshot-intake and candle-health features has something to show. Not part of the tests; the operator smoke (scripts/e2e.ts) is the check.
+ * Demo seed: a database of twelve Infinite Buying runs, a mean reversion and a VR run to look at in a browser, built with the real jobs and
+ * routes, so that every page of the assumed-fills, screenshot-intake, candle-health and split-pause features has something to show. Not part of the tests; the operator smoke (scripts/e2e.ts) is the check.
  *
  *   bun scripts/demo-seed.ts [database] [--at <ISO instant>]      (from the repository root; MariaDB container st-mariadb-test on 127.0.0.1:3307)
  *
  * `database` defaults to st_demo_ib and must start with st_demo_: the script drops and recreates that database (no other one is touched),
- * applies the migrations, seeds the runs on fake tickers DEMOA..DEMOJ over the trading days that end "today" (New York), verifies them through
+ * applies the migrations, seeds the runs on fake tickers DEMOA..DEMON over the trading days that end "today" (New York), verifies them through
  * the in-process HTTP app and prints a table. The database stays for a server to be started against it.
  *   A  take-profit and a buy on one day, assumed     B  three kinds of days, one flagged     C  the cycle looks finished (assumed sell-out)
  *   D  many unsettled days, sent orders differ       E  closed with a day to settle           F  assumes from a later day
@@ -14,6 +14,10 @@
  *   H  blocked by a split the calendar lists for today (1 : 10), with a second entry five trading days ahead
  *   I  an early take-profit seen by a pre-market candle of today
  *   J  a take-profit filled after the close (seen by a post-market candle) and booked; today's orders cancelled by a pause and a resume
+ *   K  an MR run a split of today paused: this morning's orders to cancel and a question
+ *   L  a VR run the same, with its ladder to cancel
+ *   M  an IB run a split paused after today's list went out: the list is voided
+ *   N  an IB run whose price of today is still on the share count before a split: no list, and why
  *   and the states: DEMOX held for changed prices, DEMOY failing, and a refused split calendar read (twelve keys, unanswered)
  *
  * Without `--at` the real clock is used and the script refuses after 16:00 New York and on a day the market is closed, because then the real
@@ -38,6 +42,7 @@ import type { VisionFill } from './e2e-ctx'
 import { check, checkCount, type Made, type Shared } from './demo-seed-kit'
 import { storyG } from './demo-seed-capture'
 import { storyA, storyB, storyC, storyD, storyE, storyF } from './demo-seed-runs'
+import { startSplitPause, storyK, storyL, storyM, storyN, verifyPause } from './demo-seed-pause'
 import { seedStates, storyH, storyI, storyJ, verifySplits } from './demo-seed-splits'
 import { describe, verify } from './demo-seed-verify'
 import { noHooks } from '../apps/server/test/no-hooks'
@@ -183,7 +188,17 @@ async function main(): Promise<void> {
       await describe(s, made, app, token, dbName) // what the pages hold, to see why a check failed
       throw e
     }
-    await describe(s, made, app, token, dbName)
+    // The split pause stories come after those checks: they store the settings a split pause reads, and add two IB runs to the lists checked above.
+    await startSplitPause(s)
+    const paused: Made[] = []
+    // IB first: its morning job re-checks the closes of every paused run, with that story's fake prices.
+    for (const story of [storyM, storyN, storyK, storyL]) {
+      const m = await story(s)
+      paused.push(m)
+      console.log(`  seeded ${m.label}: #${m.id} ${m.name}`)
+    }
+    await verifyPause(s, paused)
+    await describe(s, [...made, ...paused], app, token, dbName)
     console.log(`\n${checkCount()} checks passed; database ${dbName} is left in place`)
   } finally {
     vision.stop(true)

@@ -139,6 +139,7 @@ export async function describe(s: Shared, made: Made[], app: ReturnType<typeof c
   for (const m of made) console.log(`${String(m.id).padEnd(3)} ${m.name.padEnd(34)} ${m.ticker.padEnd(7)} ${m.look}`)
   console.log('\n=== figures the run pages show ===')
   for (const m of made) {
+    if (m.label === 'K' || m.label === 'L') continue // MR and VR: the figures below are IB's
     const d = await get(`/ib/runs/${m.id}`)
     const b = d.books
     console.log(`\n[${m.label}] #${m.id} ${m.name} (${m.ticker}) status ${d.run.status}, cycle ${d.cycle.seq} from ${d.cycle.startDate}, assumeFrom ${d.run.assumeFrom}, fee ${d.run.costPpm} ppm`)
