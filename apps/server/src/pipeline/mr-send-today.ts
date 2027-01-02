@@ -5,14 +5,12 @@ import { renderDigest } from '@st/telegram/digest'
 import { langOf } from '@st/telegram/i18n'
 import { outsideMorningWindow } from '../domain/day-window'
 import { todayEt } from '../domain/ny-time'
-import { ordersOutOf } from '../domain/orders-out'
 import type { OrderRecord, RunRow } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { RunSplitAnswerRow } from '../domain/run-split-types'
-import { near } from '../domain/split-calendar'
 import { openSplitFor, type OpenSplit, type OpenSplitRead } from '../domain/split-open'
-import { scaleOrders, type NoOrdersWhy, type TodayAnswer } from '../domain/today-answer'
-import { stopForFills } from '../domain/today-fills'
+import type { NoOrdersWhy, TodayAnswer } from '../domain/today-answer'
+import { fillRuleAnswer, splitClosedToday } from '../domain/today-fills'
 import { fetchCheckedClose, fetchClose } from './close'
 import type { DayDeps } from './day'
 import { computeAndSave, sendDigest, type PlannedDay } from './mr-day-plan'
@@ -25,14 +23,6 @@ export const voidedForSplit = (o: OrderRecord): boolean => o.status === 'cancell
 
 /** `sendMrToday`'s answer, and the one case `TodayAnswer` has no word for: a split open on a run that is still active. */
 export type MrTodayAnswer = TodayAnswer | { kind: 'split-open'; split: OpenSplit }
-
-/** The answer that closed the split event closed last, when an answer closed it on `today` (New York). */
-async function answeredToday(deps: DayDeps, runId: number, today: ISODate): Promise<RunSplitAnswerRow | null> {
-  const [events, answers] = await Promise.all([deps.repos.splitEventRepo.listForRun(runId), deps.repos.runSplitRepo.listForRun(runId)])
-  const event = events.filter((e) => e.closedAt !== null).sort((a, b) => a.closedAt! - b.closedAt!).at(-1)
-  if (event?.closedBy !== 'answered' || todayEt(new Date(event.closedAt! * 1000)) !== today) return null
-  return answers.find((a) => near(a.effectiveOn, event.effectiveOn)) ?? null
-}
 
 /**
  * After "no split": today's rows cancelled for `split` are `open` again and listed, with no price asked for, when they are one list in the terms of
@@ -80,21 +70,13 @@ async function listAgain(
 }
 
 /** Why no new list may be made for the day: it has one already, or the books miss a fill. `answer`: the split answered today. */
-async function refusal(deps: DayDeps, run: RunRow, today: ISODate, answer: RunSplitAnswerRow | null): Promise<TodayAnswer | null> {
+async function refusal(deps: DayDeps, run: RunRow, today: ISODate, answer: RunSplitAnswerRow | undefined): Promise<TodayAnswer | null> {
   const denied = answer?.kind === 'none'
   const todays = await deps.repos.orderRepo.listForRun(run.id, today)
   if (todays.some((o) => !voidedForSplit(o))) return none('already-out')
   // "No split" leaves what he had placed in the terms of the books: only with no row today is there nothing a fill could have taken from it.
   if (denied && todays.length === 0) return null
-  const { stop, fills } = await stopForFills(deps.repos, mrRun(run), today)
-  if (stop === null) return null
-  if (stop === 'deleted-fills') return none(stop)
-  const ratio = denied || answer === null || answer.numerator === null || answer.denominator === null ? null
-    : { numerator: answer.numerator, denominator: answer.denominator }
-  return {
-    kind: 'fill', fills, voided: scaleOrders(await ordersOutOf(deps.repos, mrRun(run), today), ratio),
-    numerator: ratio?.numerator ?? null, denominator: ratio?.denominator ?? null,
-  }
+  return fillRuleAnswer(deps.repos, mrRun(run), today, denied ? undefined : answer)
 }
 
 /**
@@ -111,7 +93,7 @@ export async function sendMrTodayOrSplit(deps: DayDeps, runId: number, warn = fa
   const closed = outsideMorningWindow((deps.now ?? (() => new Date()))(), today)
   if (closed !== null) return none(closed)
 
-  const answer = await answeredToday(deps, runId, today)
+  const answer = (await splitClosedToday(deps.repos, runId, today))?.answer
   if (answer?.kind === 'none') {
     const again = await reopenVoided(deps, runId, today)
     if (again !== null) return again

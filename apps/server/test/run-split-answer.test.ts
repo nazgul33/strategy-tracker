@@ -64,9 +64,11 @@ describe('answerSplit, mean reversion', () => {
     expect((await openSplitFor(m.f.repos, m.ref, TODAY)).open).toBeNull()
   })
 
-  test("a confirm ignores the shares it is sent: the pre-fill of the moment is stored", async () => {
+  test('a confirm that sends the shares it showed is stored; a different count is split-stale and stores nothing', async () => {
     const m = await mrWorld()
-    const row = await answerSplit(m.f.repos, m.ref, { ...confirm, sharesAfter: 9 }, TODAY, AT)
+    expect(await kindOf(answerSplit(m.f.repos, m.ref, { ...confirm, sharesAfter: 9 }, TODAY, AT))).toBe('split-stale')
+    expect(m.f.runSplits.answers).toEqual([])
+    const row = await answerSplit(m.f.repos, m.ref, { ...confirm, sharesAfter: 4 }, TODAY, AT)
     expect([row.sharesAfter, row.cashInLieuCents]).toEqual([4, 2500])
   })
 

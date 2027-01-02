@@ -10,7 +10,7 @@ import { withRunLock } from '../domain/run-lock'
 import type { SplitEventRow } from '../domain/run-split-types'
 import { near } from '../domain/split-calendar'
 import { askedSplit, hasQuestion, openSplitFor, pauseRunOf, type OpenSplit, type OpenSplitDto, type SplitPauseRun } from '../domain/split-open'
-import { figuresAnswer } from '../domain/split-open-find'
+import { answeredWithFigures } from '../domain/split-open-find'
 import type { SplitPauseDeps, SplitPauseRepos } from '../domain/split-pause-types'
 import type { TodayAnswer } from '../domain/today-answer'
 
@@ -36,7 +36,7 @@ async function setActive(deps: ResumeDeps, run: SplitPauseRun, now: NyNow): Prom
 }
 
 /** The shares an IB run counts now. Inside the run lock. */
-async function ibShares(ib: IbRunRow, repos: SplitPauseRepos, now: NyNow): Promise<number> {
+export async function ibShares(ib: IbRunRow, repos: SplitPauseRepos, now: NyNow): Promise<number> {
   const read = await readLocked(ib, { repos, now })
   return buildIbSummary({ ...read, waitingCount: 0 }).shares
 }
@@ -116,11 +116,8 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
   // Open events that nothing is found for any more. Not `resumed`, which would hide a record that comes later.
   const answers = await repos.runSplitRepo.listForRun(run.id)
   const corrections = run.strategy === 'ib' ? await repos.ibCorrectionRepo.listForRun(run.id) : []
-  const answered = (day: ISODate) => run.strategy === 'ib'
-    ? corrections.some((c) => (c.kind === 'split' || c.kind === 'manual') && c.effectiveOn >= day)
-    : figuresAnswer(answers, day) !== undefined
   for (const e of await repos.splitEventRepo.listForRun(run.id)) {
-    if (e.closedAt === null) await close(e.effectiveOn, answered(e.effectiveOn) ? 'answered' : 'gone', e)
+    if (e.closedAt === null) await close(e.effectiveOn, answeredWithFigures(run.strategy, e.effectiveOn, answers, corrections) ? 'answered' : 'gone', e)
   }
   await setActive(deps, run, now)
   return null

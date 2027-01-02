@@ -6,6 +6,9 @@ import type { PriceSplitRow } from './repo-types'
 
 export interface JumpSeen { before: bigint; beforeOn: ISODate; after: bigint; afterOn: ISODate; afterAt: number | null; ratioNum: number; ratioDen: number }
 
+/** The earliest close a jump is looked for in: that of two trading days before `today`. */
+export const jumpClosesFrom = (today: ISODate): ISODate => prevTradingDay(prevTradingDay(today))
+
 /**
  * A move of one ticker's stored prices that fits a split (`splitBand`): the close of the trading day before the last one against the last close,
  * dated the later, or the last close against today's stored price, dated today; the older is answered first. The closes are read through the
@@ -16,7 +19,7 @@ export function jumpOn(i: {
   price: { price: bigint; pricedAt: number | null } | null; splits: readonly PriceSplitRow[]
 }): { effectiveOn: ISODate; seen: JumpSeen } | null {
   const prev = prevTradingDay(i.today)
-  const prev2 = prevTradingDay(prev)
+  const prev2 = jumpClosesFrom(i.today)
   const priceSplits = priceSplitsOf(i.splits, [], null)
   const closeOf = (date: ISODate): bigint | null => {
     const row = i.closes.find((c) => c.tradeDate === date)

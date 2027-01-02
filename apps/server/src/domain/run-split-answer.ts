@@ -19,7 +19,7 @@ export type { FillDay, SplitAnswerRepos, SplitPrefill, SplitRunRef, SplitView } 
 
 /**
  * What the owner (or a button) answers: `sharesBefore` is the balance the figures were worked out from. `confirmed` stores the pre-fill of the
- * moment (a `sharesAfter` sent is ignored; a `cashInLieuCents` sent is the cash the owner was shown, and a pre-fill that differs is `split-stale`);
+ * moment (a `sharesAfter` and a `cashInLieuCents` sent are what the owner was shown, and a pre-fill that differs is `split-stale`);
  * `edited` needs `sharesAfter >= 1` and `cashInLieuCents >= 0` (both 0 for a run with no shares before the split), and stores the ratio entered in lowest terms (`numerator` after, `denominator` before: both or
  * neither; a hold with a ratio keeps its own when none is entered, a hold with none is refused `split-ratio-needed` without one); `none` stores
  * no figures.
@@ -62,7 +62,8 @@ function lieuEntry(runId: number, answerId: number, effectiveOn: ISODate, cents:
  * A run that was not stopped has no event: one is stored first, so that a later read knows the answer came after what was found.
  */
 async function answerWrites(
-  repos: SplitAnswerRepos, run: SplitRunRef, read: OpenSplitRead, open: OpenSplit, at: number, activate: boolean,
+  repos: SplitAnswerRepos, run: SplitRunRef, read: OpenSplitRead, open: OpenSplit, at: number,
+  { activate, ordersWait = false }: { activate: boolean; ordersWait?: boolean },
 ): Promise<AnswerWrites> {
   const events = read.events.filter((e) => near(e.effectiveOn, open.effectiveOn))
   const event = events.find((e) => e.closedAt === null) ?? events[0]
@@ -77,7 +78,7 @@ async function answerWrites(
     replaces: read.answers.find((a) => a.kind === 'none' && near(a.effectiveOn, open.effectiveOn))?.id,
     closes: {
       effectiveOn: event?.effectiveOn ?? open.effectiveOn, closedBy: 'answered', at, found: open.found,
-      numerator: open.numerator, denominator: open.denominator, activate,
+      numerator: open.numerator, denominator: open.denominator, activate, ordersWait,
     },
   }
 }
@@ -124,6 +125,9 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
       if (input.cashInLieuCents !== undefined && input.cashInLieuCents !== p.cashInLieuCents) {
         throw new DomainError('split-stale', `the cash in lieu is ${p.cashInLieuCents} cents now, not the ${input.cashInLieuCents} shown`)
       }
+      if (input.sharesAfter !== undefined && input.sharesAfter !== p.sharesAfter) {
+        throw new DomainError('split-stale', `the split leaves ${p.sharesAfter} shares now, not the ${input.sharesAfter} shown`)
+      }
       sharesAfter = p.sharesAfter
       cash = p.cashInLieuCents
     }
@@ -133,7 +137,8 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
       runId: run.id, ticker: run.ticker, effectiveOn: open.effectiveOn, ...ratio, kind: input.kind,
       sharesAfter, cashInLieuCents: cash, sharesBefore: before, stateBefore: state === null ? null : serializeState(state),
     }
-    const and = await answerWrites(repos, run, read, open, at, true)
+    // A VR ladder in the new terms is owed from this write on, so that it still goes out when the send after the answer never runs.
+    const and = await answerWrites(repos, run, read, open, at, { activate: true, ordersWait: run.strategy === 'vr' && input.kind !== 'none' })
     const id = state === null
       ? await repos.runSplitRepo.insert(row, and)
       : await repos.runSplitRepo.insertWithState(
@@ -225,7 +230,7 @@ export function answerAuto(repos: SplitAnswerRepos, run: SplitRunRef, hold: Held
     const id = await repos.runSplitRepo.insert({
       runId: run.id, ticker: run.ticker, effectiveOn: open.effectiveOn, numerator: open.numerator, denominator: open.denominator, kind: 'auto',
       sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0, stateBefore: null,
-    }, await answerWrites(repos, run, read, open, Math.floor(now.getTime() / 1000), false))
+    }, await answerWrites(repos, run, read, open, Math.floor(now.getTime() / 1000), { activate: false }))
     return answerOf(repos, run, id)
   })
 }

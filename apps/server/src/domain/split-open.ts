@@ -1,4 +1,3 @@
-import { prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { normTicker } from '../db/repos-bars'
 import type { IbCorrectionRepo, IbCycleRepo, IbRefPriceRepo, IbRunRepo } from './ib/repo-types'
@@ -6,7 +5,7 @@ import type { PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, RunRepo, Run
 import type { RunPauseCause, RunSplitAnswerRow, RunSplitRepo, SplitEventRepo, SplitEventRow, SplitFound } from './run-split-types'
 import { SPLIT_HOLD_FROM, SPLIT_PAUSE_FROM } from './run-split-types'
 import { findOpenSplit, hasQuestion, type FindSplit, type OpenSplit, type PauseStrategy } from './split-open-find'
-import { jumpOn, type JumpSeen } from './split-jump'
+import { jumpClosesFrom, jumpOn, type JumpSeen } from './split-jump'
 import type { VrRunRepo } from './vr/repo-types'
 
 export { findOpenSplit, hasQuestion, type FindSplit, type OpenSplit, type PauseStrategy }
@@ -44,7 +43,7 @@ async function readSplits(repos: OpenSplitRepos, run: SplitRunKey, today: ISODat
   const [events, answers, splits, pending, entries, settings, closes, price, corrections, cycle] = await Promise.all([
     repos.splitEventRepo.listForRun(run.id), repos.runSplitRepo.listForRun(run.id), repos.priceSplitRepo.listForTicker(ticker),
     repos.priceSplitPendingRepo.list(ticker), repos.splitCalendarRepo.listForTicker(ticker), repos.settingsRepo.getAll(),
-    repos.priceHistoryRepo.listForTicker(ticker, prevTradingDay(prevTradingDay(today))), repos.ibRefPriceRepo.get(ticker, today),
+    repos.priceHistoryRepo.listForTicker(ticker, jumpClosesFrom(today)), repos.ibRefPriceRepo.get(ticker, today),
     ib ? repos.ibCorrectionRepo.listForRun(run.id) : [], ib ? repos.ibCycleRepo.latest(run.id) : null,
   ])
   const day = (key: string): ISODate | null => (settings[key] ? (settings[key] as ISODate) : null)

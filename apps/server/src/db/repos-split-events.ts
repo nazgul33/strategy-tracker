@@ -121,6 +121,7 @@ export async function closeEventWith(tx: DbOrTx, runId: number, effectiveOn: ISO
   await tx.update(e).set({
     closedAt: c.at, closedBy: c.closedBy, ...(c.found === undefined ? {} : { found: c.found }),
     ...(c.numerator == null ? {} : { numerator: c.numerator, denominator: c.denominator }),
+    ...(c.ordersWait ? { ordersWait: true } : {}),
   }).where(ofDay(runId, effectiveOn))
   if (c.activate) {
     await tx.update(runs).set({ status: 'active', pauseCause: null })

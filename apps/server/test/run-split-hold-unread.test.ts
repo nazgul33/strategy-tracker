@@ -22,7 +22,7 @@ const OLD_CLOSE = { price: '50000', terms: 'old' }
 const PREFILL_UNREAD = { sharesBefore: 45, close: OLD_CLOSE, sharesAfter: null, cashInLieuCents: null }
 const VIEW_UNREAD = {
   hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar', found: 'due', seen: null, question: true },
-  question: true, fillsAfter: [], prefill: PREFILL_UNREAD, answers: [],
+  fillsAfter: [], prefill: PREFILL_UNREAD, answers: [],
 }
 const edited = { effectiveOn: DAY, kind: 'edited', sharesBefore: 45, sharesAfter: 31, cashInLieuCents: 0 }
 

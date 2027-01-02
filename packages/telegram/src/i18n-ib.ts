@@ -152,7 +152,7 @@ export const IB_CATALOG = {
   },
   'ib-assumed-split-how': {
     en: 'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
-    ko: '버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 수량과 가격 수정, 분할 아님.',
+    ko: '버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 수량과 가격 수정, 분할 없음.',
   },
   'ib-split-ratio-mismatch': {
     en: 'Your answer to the split of {date} is {num}-for-{den}; the recorded split is {rnum}-for-{rden}. Take the answer back on the run\'s page and answer again.',
@@ -168,7 +168,7 @@ export const IB_CATALOG = {
   'ib-split-already': { en: 'That split is already answered.', ko: '이미 답한 분할입니다.' },
   'ib-split-answer-first': {
     en: "{name}  {ticker} — Not booked: the assumed {num}-for-{den} split of {date} leaves the run's books below zero. Answer it on the run's page: fix shares and price, or no split.",
-    ko: '{name}  {ticker} — 기록하지 않았습니다: {date}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님.',
+    ko: '{name}  {ticker} — 기록하지 않았습니다: {date}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 없음.',
   },
   'ib-split-gone': { en: 'There is no such split to answer any more.', ko: '답할 분할이 더 이상 없습니다.' },
   'ib-action-failed': { en: 'That did not work. Answer on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 답하세요.' },
@@ -190,11 +190,11 @@ export const IB_CATALOG = {
   },
   'ib-skipped-split-books': {
     en: '{name}  {ticker} — No orders yet today ({date}): the assumed {num}-for-{den} split of {effectiveOn} leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split; the orders go out as soon as you do.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: {effectiveOn}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. 답하면 주문이 바로 나갑니다.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: {effectiveOn}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 없음. 답하면 주문이 바로 나갑니다.',
   },
   'ib-split-answer': {
     en: 'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split by hand, fix shares and price, or say there was no split.',
-    ko: '오늘 주문은 없습니다. 웹 앱의 런 페이지에서 답하기 전까지 런은 일시정지 상태입니다: 분할 비율 입력, 수량과 가격 수정, 분할 아님.',
+    ko: '오늘 주문은 없습니다. 웹 앱의 런 페이지에서 답하기 전까지 런은 일시정지 상태입니다: 분할 비율 입력, 수량과 가격 수정, 분할 없음.',
   },
   'ib-holdings': { en: 'Shares: {shares}  Cash: {cash}', ko: '보유: {shares}주  현금: {cash}' },
   'ib-today': { en: 'Today: {mode}  T: {t}', ko: '오늘: {mode}  T: {t}' },

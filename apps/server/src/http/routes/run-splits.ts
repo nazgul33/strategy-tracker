@@ -35,8 +35,10 @@ function parseInput(body: any): { input: SplitAnswerInput } | { bad: string } {
   }
   // a confirm names the cash the owner was shown, so that a pre-fill that moved since is split-stale, never stored silently
   if (body.kind !== 'none' && !isInt(body.cashInLieuCents, 0)) return { bad: 'cashInLieuCents' }
+  // a confirm may name the count it showed too, checked the same way
+  if (body.kind === 'confirmed' && body.sharesAfter !== undefined && !isInt(body.sharesAfter, 0)) return { bad: 'sharesAfter' }
   const input: SplitAnswerInput = { effectiveOn: body.effectiveOn, kind: body.kind, sharesBefore: body.sharesBefore }
-  if (body.kind === 'edited') input.sharesAfter = body.sharesAfter
+  if (body.kind !== 'none' && body.sharesAfter !== undefined) input.sharesAfter = body.sharesAfter
   if (body.kind === 'edited' && body.numerator !== undefined) Object.assign(input, { numerator: body.numerator, denominator: body.denominator })
   if (body.kind !== 'none') input.cashInLieuCents = body.cashInLieuCents
   return { input }
@@ -59,8 +61,8 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
   r.get('/runs/:id/split', async (c) => {
     const run = await runOf(c.req.param('id'))
     if (!run) return c.json({ error: 'not found' }, 404)
-    const view = await splitView(deps.repos, run, deps.today())
-    const hold = view.hold === null ? null : { ...view.hold, question: view.question }
+    const { question, ...view } = await splitView(deps.repos, run, deps.today())
+    const hold = view.hold === null ? null : { ...view.hold, question }
     return c.json(jsonBig({ ...view, hold, answers: view.answers.map(answerDto) }))
   })
 

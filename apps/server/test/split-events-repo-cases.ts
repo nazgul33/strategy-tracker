@@ -215,6 +215,16 @@ export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
     expect(await runRow(runId)).toEqual({ status: 'active', pauseCause: null })
   })
 
+  test('the close of an answer marks a waiting ladder when it says so, and leaves the mark alone when it does not', async () => {
+    const { repos, repo, mrRun, w } = await setup()
+    const [marked, unmarked] = [await mrRun(), await mrRun()]
+    await repo.open(w(marked))
+    await repo.open(w(unmarked))
+    await repos.runSplitRepo.insert(answer(marked), { closes: { ...closes, ordersWait: true } })
+    await repos.runSplitRepo.insert(answer(unmarked), { closes })
+    expect([(await repo.listForRun(marked))[0]!.ordersWait, (await repo.listForRun(unmarked))[0]!.ordersWait]).toEqual([true, false])
+  })
+
   test('an answer with a new state closes the event in the same write', async () => {
     const { repos, repo, mrRun, runRow, w } = await setup()
     const runId = await mrRun()

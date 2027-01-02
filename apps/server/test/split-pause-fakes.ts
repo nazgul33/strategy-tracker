@@ -123,6 +123,7 @@ export function makeSplitEventFake(deps: SplitEventFakeDeps) {
       if (row === undefined) return false
       Object.assign(row, { closedAt: c.at, closedBy: c.closedBy }, c.found === undefined ? {} : { found: c.found })
       if (c.numerator != null) Object.assign(row, { numerator: c.numerator, denominator: c.denominator })
+      if (c.ordersWait) row.ordersWait = true
       const run = deps.statusOf(runId)
       if (c.activate && run?.status === 'paused' && run.pauseCause === 'split') deps.setRun(runId, { status: 'active', pauseCause: null })
       if (c.ibHoldEndsOn !== undefined) {

@@ -10,7 +10,7 @@ describe('GET /api/runs/:id/split', () => {
     expect(res.status).toBe(200)
     expect(res.body).toEqual({
       hold: { effectiveOn: DAY, numerator: 1, denominator: 10, recorded: false, source: 'calendar', found: 'due', seen: null, question: true },
-      question: true, fillsAfter: [], prefill: PREFILL, answers: [],
+      fillsAfter: [], prefill: PREFILL, answers: [],
     })
   })
 
@@ -45,6 +45,14 @@ describe('POST /api/runs/:id/split-answers', () => {
     expect(res.status).toBe(201)
     expect(res.body.answer).toMatchObject({ kind: 'confirmed', sharesAfter: 4, cashInLieuCents: 2500 })
     expect(m.f.states.get(m.runId)!.cashCents).toBe(102_500)
+  })
+
+  test('a confirm with another count of shares than the pre-fill is 409 split-stale; one that is no whole number is 400', async () => {
+    const m = await mrWorld()
+    expect(await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesAfter: 9 })).toMatchObject({ status: 409, body: { error: 'split-stale' } })
+    expect(await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesAfter: 'four' })).toMatchObject({ status: 400, body: { error: 'invalid sharesAfter' } })
+    expect(m.f.runSplits.answers).toEqual([])
+    expect((await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesAfter: 4 })).status).toBe(201)
   })
 
   test('edit and none on a VR run', async () => {

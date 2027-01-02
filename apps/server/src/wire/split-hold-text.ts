@@ -9,11 +9,9 @@ import { renderSplitHoldAnswer } from '@st/telegram/split-holds'
 import { splitOrderText } from '@st/telegram/split-pause'
 import { loadIbParts } from '../domain/ib/load'
 import { orderDay, type NyNow } from '../domain/ib/order-day'
-import { readLocked } from '../domain/ib/runs'
 import { ordersOf } from '../domain/ib/sent-orders'
 import { sliceOf } from '../domain/ib/slice'
 import { splitAnswerOn } from '../domain/ib/splits'
-import { buildIbSummary } from '../domain/ib/view'
 import { etTime } from '../domain/ny-time'
 import { ibOrdersUnreadable, ordersOutOf } from '../domain/orders-out'
 import { withRunLock } from '../domain/run-lock'
@@ -24,6 +22,7 @@ import { near } from '../domain/split-calendar'
 import { hasQuestion, type OpenSplit, type SplitPauseRun } from '../domain/split-open'
 import { figuresAnswer } from '../domain/split-open-find'
 import type { SplitPauseRepos, TellWhat } from '../domain/split-pause-types'
+import { ibShares } from './run-resume'
 
 type NamedRepos = Pick<SplitAnswerRepos, 'runRepo' | 'vrRunRepo'>
 
@@ -55,13 +54,9 @@ export const pauseFillsText = (days: readonly FillDay[], lang: Lang): string => 
 export const sharesNow = (repos: SplitAnswerRepos, run: SplitRunRef, answers: readonly RunSplitAnswerRow[]): Promise<number> =>
   sharesBefore(repos, run, '9999-12-31', answers)
 
-/** The shares an IB run counts now. Takes the run lock. */
-export function ibSharesNow(repos: SplitPauseRepos, runId: number, now: NyNow): Promise<number> {
-  return withRunLock(runId, async () => {
-    const read = await readLocked((await repos.ibRunRepo.get(runId))!, { repos, now })
-    return buildIbSummary({ ...read, waitingCount: 0 }).shares
-  })
-}
+/** `ibShares` of the run as it is stored now. Takes the run lock. */
+const ibSharesLocked = (repos: SplitPauseRepos, runId: number, now: NyNow): Promise<number> =>
+  withRunLock(runId, async () => ibShares((await repos.ibRunRepo.get(runId))!, repos, now))
 
 /** The shares an IB run counted with the removed split of the event still recorded. Writes nothing. */
 async function ibSharesWith(repos: SplitPauseRepos, runId: number, event: SplitEventRow, today: ISODate): Promise<number> {
@@ -144,11 +139,11 @@ async function ibBody(i: PauseMessageInput): Promise<Body> {
   const { repos, run, event, lang, now } = i
   if (event.found === 'removed') {
     const before = await ibSharesWith(repos, run.id, event, now.today)
-    const shares = await ibSharesNow(repos, run.id, now)
+    const shares = await ibSharesLocked(repos, run.id, now)
     return { lines: [t('split-pause-removed-ib', lang, { day: event.effectiveOn, before, shares })], buttons: resumeButton(run, event, lang) }
   }
   if (event.found !== 'recorded') return { lines: [t('split-pause-ib-enter', lang)] }
-  const shares = await ibSharesNow(repos, run.id, now)
+  const shares = await ibSharesLocked(repos, run.id, now)
   if (splitAnswerOn(await repos.ibCorrectionRepo.listForRun(run.id), event.effectiveOn)?.kind === 'none') {
     return {
       lines: [t('split-pause-after-none', lang, { ticker: run.ticker, ratio: pauseRatio(event, lang), day: event.effectiveOn, shares })],
