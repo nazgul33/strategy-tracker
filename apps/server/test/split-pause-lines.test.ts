@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { sendPauseLines } from '../src/pipeline/split-hold-step'
 import type { DayDeps } from '../src/pipeline/day'
 import type { PauseStrategy } from '../src/domain/split-open'
-import { TODAY, tellWorld, type TellWorld } from './split-tell-fixture'
+import { NOW, TODAY, epoch, tellWorld, type TellWorld } from './split-tell-fixture'
 
 let quiet: { mockRestore(): void }[] = []
 beforeEach(() => { quiet = [spyOn(console, 'error').mockImplementation(() => {})] })
@@ -176,5 +176,90 @@ describe('sendPauseLines', () => {
     // 20:00 New York of 2027-02-08
     await x.open(run.id, { found: 'due', at: Date.parse('2027-02-09T01:00:00Z') / 1000 })
     expect(await lines()).toEqual([line(run.id, 'mr', ASK, '2027-02-08')])
+  })
+})
+
+describe('the message of a pause is that day\'s line', () => {
+  const nextDay = (x: TellWorld) => { x.clock.at = new Date('2027-02-11T12:30:00Z') }
+  const yesterday = Date.parse('2027-02-09T15:00:00Z') / 1000
+
+  test.each(KINDS)('a %s pause message: no line that day, one the next morning', async (kind) => {
+    const { x, lines } = world()
+    const run = await x.run(kind)
+    await x.open(run.id, { found: 'due' })
+    await x.tell(run.id)
+    expect(x.sent).toHaveLength(1)
+    expect(await lines()).toEqual([])
+    nextDay(x)
+    expect(await lines()).toEqual([line(run.id, kind, ask(kind))])
+  })
+
+  test('also one sent before 07:30', async () => {
+    const { x, lines } = world('2027-02-10T09:30:00Z')
+    const run = await x.run('mr')
+    await x.open(run.id, { found: 'due' })
+    await x.tell(run.id)
+    x.clock.at = new Date(MORNING)
+    expect(await lines()).toEqual([])
+  })
+
+  test('a run told yesterday gets today\'s line', async () => {
+    const { x, lines } = world('2027-02-09T15:00:00Z')
+    const run = await x.run('mr')
+    await x.open(run.id, { found: 'due', at: yesterday })
+    await x.tell(run.id)
+    x.clock.at = new Date(MORNING)
+    expect(await lines()).toEqual([line(run.id, 'mr', ASK, '2027-02-09')])
+  })
+
+  test.each(KINDS)('a %s pause message that no chat got leaves the line to be sent', async (kind) => {
+    const { x, lines } = world()
+    const run = await x.run(kind)
+    await x.open(run.id, { found: 'due' })
+    x.failing.send = 1
+    await x.tell(run.id)
+    expect((await x.eventOf(run.id)).toldAt).toBeNull()
+    expect(await lines()).toEqual([line(run.id, kind, ask(kind))])
+  })
+
+  test.each(['mr', 'vr'] as const)('the question alone, sent to a %s run later, is that day\'s line', async (kind) => {
+    const { x, lines } = world()
+    const run = await x.run(kind)
+    x.w.due()
+    await x.open(run.id, { found: 'due', at: yesterday })
+    await x.w.repos.splitEventRepo.setTold(run.id, TODAY, yesterday)
+    await x.tell(run.id)
+    expect(x.sent).toHaveLength(1)
+    expect(await lines()).toEqual([])
+  })
+
+  test('a new ratio that is told is that day\'s line', async () => {
+    const { x, lines } = world()
+    const run = await x.run('mr')
+    await x.open(run.id, { found: 'due', numerator: 3, at: yesterday })
+    await x.w.repos.splitEventRepo.setTold(run.id, TODAY, yesterday)
+    await x.tell(run.id, 'pause', { numerator: 2, denominator: 1 })
+    expect(x.sent).toHaveLength(1)
+    expect(await lines()).toEqual([])
+  })
+
+  test('the message that the split is gone is that day\'s line', async () => {
+    const { x, lines } = world()
+    const run = await x.run('mr')
+    await x.open(run.id, { found: 'due', at: yesterday })
+    await x.w.repos.splitEventRepo.close(run.id, TODAY, { closedBy: 'gone', at: epoch(NOW) })
+    await x.tell(run.id, 'gone')
+    expect(x.sent).toHaveLength(1)
+    expect(await lines()).toEqual([])
+  })
+
+  test('the message that the split is recorded is that day\'s line', async () => {
+    const { x, lines } = world()
+    const run = await x.run('vr')
+    x.w.recorded()
+    await x.open(run.id, { at: yesterday })
+    await x.tell(run.id, 'recorded')
+    expect(x.sent).toHaveLength(1)
+    expect(await lines()).toEqual([])
   })
 })

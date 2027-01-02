@@ -24,12 +24,21 @@ describe('Resume', () => {
   })
 
   test.each([
-    [{ kind: 'sent', same: false }, ''], [{ kind: 'sent', same: true }, '\nNothing changed. Place again only what you cancelled.'],
+    [{ kind: 'sent', same: false }, ''], [{ kind: 'sent', same: true }, ''],
     [{ kind: 'none', why: 'inactive' }, ''], [{ kind: 'none', why: 'prices-pending' }, '\nAnswered. The orders follow when the prices of TQQQ are corrected.'],
   ] as const)('after %o the reply adds %p', async (today, added) => {
     const w = world(today)
     const run = await w.stopped('ib')
     expect(await w.reply(r(run.id))).toEqual([`Run ${run.id} goes on.${added}`])
+  })
+
+  // The list is in the same chat and begins with "Nothing changed. Place again only what you cancelled."
+  test.each(['mr', 'vr'] as const)('No split on a %s run: the reply does not repeat the head of a list sent again', async (kind) => {
+    const w = world({ kind: 'sent', same: true })
+    const run = await w.stopped(kind)
+    const [text] = await w.reply(`sp:n:${run.id}:${TODAY}`)
+    expect(text).toEndWith('answered: no split. The run goes on as it was.')
+    expect(w.calls).toEqual([`sendToday ${run.id}`])
   })
 
   test.each(['mr', 'vr'] as const)('is refused on a %s run while the question is open', async (kind) => {

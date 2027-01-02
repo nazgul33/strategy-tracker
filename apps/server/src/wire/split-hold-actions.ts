@@ -72,6 +72,9 @@ export function lateAfterSplitAnswer(): { run: (runId: number) => Promise<void>;
 const OLD_CONFIRM = /^sp:c:([1-9]\d*):\d{4}-\d{2}-\d{2}(?::\d{1,15})?$/
 const PRESS = /^sp:(?:(c):(\d+):(\d{4}-\d{2}-\d{2}):(\d{1,15}):(\d{1,15})|(n|r|k|s):(\d+):(\d{4}-\d{2}-\d{2}))$/
 
+/** What a Telegram reply appends. A list sent again says so at its own head, in the same chat, so the reply does not. */
+const todayReply = (a: TodayAnswer, lang: Lang, ticker: string): string => (a.kind === 'sent' ? '' : renderTodayAnswer(a, lang, ticker))
+
 interface Reply { text: string; extra?: Record<string, unknown>; stored?: boolean }
 
 const isRunId = (id: number): boolean => Number.isSafeInteger(id) && id >= 1
@@ -141,7 +144,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
       const run = await pauseRunOf(repos, runId)
       if (run?.status === 'paused' && run.pauseCause === null) return join(reply, t('split-pause-stays', lang))
       if (run === null || run.status !== 'active' || deps.splitHooks === undefined) return reply
-      return join(reply, renderTodayAnswer(await todayAfterAnswer(repos, deps.splitHooks, runId), lang, run.ticker))
+      return join(reply, todayReply(await todayAfterAnswer(repos, deps.splitHooks, runId), lang, run.ticker))
     } catch (e) {
       console.error('split hold: what follows the answer failed:', runId, String(e))
       return reply
@@ -178,7 +181,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
     if (result.kind === 'not-found') return { text: t('split-hold-stale', lang) }
     if (result.kind === 'active' || result.kind === 'closed') return { text: t(`split-pause-${result.kind}`, lang, { id: runId }) }
     const ticker = (await pauseRunOf(repos, runId))?.ticker ?? ''
-    if (result.kind === 'resumed') return { text: join(t('split-pause-resumed', lang, { id: runId }), renderTodayAnswer(result.today, lang, ticker)) }
+    if (result.kind === 'resumed') return { text: join(t('split-pause-resumed', lang, { id: runId }), todayReply(result.today, lang, ticker)) }
     if (result.code === 'split-counted') {
       const extra = buttonsOf(runId, day, [{ press: 'r', label: t('split-pause-btn-resume', lang) }])
       return { text: t('split-pause-already-counted', lang, { shares: result.shares }), extra }

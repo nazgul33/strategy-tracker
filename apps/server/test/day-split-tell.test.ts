@@ -26,7 +26,7 @@ function capture(deps: { send(chatId: string, text: string, extra?: Record<strin
 }
 
 describe('the 07:30 job on a ticker with a recorded split', () => {
-  test('each MR and VR run gets one pause message with its question and the day\'s line; nothing is planned, and a second run adds nothing', async () => {
+  test('each MR and VR run gets one pause message with its question and no line that day; nothing is planned; the next morning one line', async () => {
     const w = await setup({ mr: [10, 20], vr: true, calendar: false, now: mondayAt('12:30') })
     await buy(w.f, w.vrId, 100, 500_000n, '2026-12-01')
     w.f.priceSplits.push({ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider', recordedAt: '' })
@@ -37,17 +37,22 @@ describe('the 07:30 job on a ticker with a recorded split', () => {
       expect(of(id).pause).toHaveLength(1)
       expect(of(id).pause[0]!.text).toContain('How many do you hold now?')
       expect(buttons(of(id).pause[0]!).map((b) => b.split(':').slice(0, 2).join(':'))).toEqual(['sp:c', 'sp:n'])
-      // Design section 6: every run a split paused gets one line a day, also on the day it was paused.
-      expect(of(id).line.map((s) => s.text)).toEqual([expect.stringContaining(`is paused since ${SPLIT_DAY}: SOXL split 2 for 1.`)])
     }
-    expect(sent).toHaveLength(ids.length * 2)
+    expect(sent).toHaveLength(ids.length)
     expect(w.f.orders).toEqual([])
     expect(w.f.vr.cycles).toEqual([])
     await runMorningPipeline(w.deps)
+    expect(sent).toHaveLength(ids.length)
+    w.deps.today = () => '2026-12-08'
+    w.deps.now = () => new Date('2026-12-08T12:30:00Z')
+    await runMorningPipeline(w.deps)
+    for (const id of ids) {
+      expect(of(id).line.map((s) => s.text)).toEqual([expect.stringContaining(`is paused since ${SPLIT_DAY}: SOXL split 2 for 1.`)])
+    }
     expect(sent).toHaveLength(ids.length * 2)
   })
 
-  test('a jump found by that job: one message per run, with No split, and the day\'s line', async () => {
+  test('a jump found by that job: one message per run, with No split; the line from the next morning on', async () => {
     const x = jumpFixture()
     x.clock.at = new Date('2027-02-10T12:30:00Z')
     x.provider.price = JUMPED
@@ -60,10 +65,14 @@ describe('the 07:30 job on a ticker with a recorded split', () => {
       expect(of(id).pause).toHaveLength(1)
       expect(of(id).pause[0]!.text).toStartWith('A price check compared TQQQ ')
       expect(buttons(of(id).pause[0]!)).toEqual([`sp:n:${id}:2027-02-10`])
+    }
+    expect(sent).toHaveLength(2)
+    expect(x.w.f.vr.cycles).toHaveLength(1)
+    x.clock.at = new Date('2027-02-11T12:30:00Z')
+    await runMorningPipeline(x.deps)
+    for (const { id } of [mr, vr]) {
       expect(of(id).line.map((s) => s.text)).toEqual([expect.stringContaining('TQQQ moved like a split.')])
     }
-    expect(sent).toHaveLength(4)
-    expect(x.w.f.vr.cycles).toHaveLength(1)
   })
 })
 

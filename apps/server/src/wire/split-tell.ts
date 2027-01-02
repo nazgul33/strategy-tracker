@@ -81,11 +81,15 @@ async function tellInTurn(
   const message = await pauseMessage({ repos, run, event, what, ratioWas, questionOnly, lang: langOf(deps.lang), now })
   if (message === null) return
   const result = await send(deps, run, message, cancelled)
-  // `gone` and `recorded` have no mark of their own: they are sent once and not repeated.
-  if (result === null || what !== 'pause') return
+  if (result === null) return
   if ((deps.allowedChatIds.length === 0 ? result.recorded : result.delivered) === 0) return
-  if (!questionOnly) await repos.splitEventRepo.setTold(run.id, day, now.at)
-  if (asks && message.asked) await repos.splitEventRepo.setAsked(run.id, day, now.at)
+  // `gone` and `recorded` have no mark of their own: they are sent once and not repeated.
+  if (what === 'pause') {
+    if (!questionOnly) await repos.splitEventRepo.setTold(run.id, day, now.at)
+    if (asks && message.asked) await repos.splitEventRepo.setAsked(run.id, day, now.at)
+  }
+  // Any message about the pause that reached him is the day's line of the run.
+  await repos.splitEventRepo.claimPauseLine(run.id, now.today)
 }
 
 /** One message of a run at a time, each judged by the run and its event as they are when its turn comes. */
