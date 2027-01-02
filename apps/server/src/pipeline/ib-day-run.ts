@@ -71,6 +71,13 @@ async function tellNoOrders(deps: DayDeps, run: IbRunRow, today: ISODate, block:
     notificationRepo: record ? deps.repos.notificationRepo : { insert: async () => {} },
   }, run.id, text, { kind: 'ib-split-open' })
   if (recorded === 0) forgetNotice(deps.repos, rowKey)
+  // The figure he was just told, for the list that comes later to name.
+  if (block?.kind === 'price-old-terms' && (recorded > 0 || delivered > 0)) {
+    await withRunLock(run.id, async () => {
+      await deps.repos.ibDayNoticeRepo.remove(run.id, today, 'old-price')
+      await deps.repos.ibDayNoticeRepo.put(run.id, today, 'old-price', block.price)
+    })
+  }
   // With no chat allowed the web feed is where he reads it.
   if (delivered === 0 && (deps.allowedChatIds.length > 0 || recorded === 0)) forgetNotice(deps.repos, key)
 }

@@ -2,7 +2,6 @@ import { isTradingDay, type ISODate } from '@st/calendar'
 import { closedForRun } from '../domain/ib/closed-answer'
 import { dayStateOf, storedDaysOf } from '../domain/ib/day-plan'
 import { sameAsListed } from '../domain/ib/fix-day'
-import { noteAnsweredBlocked } from '../domain/ib/late-price'
 import { ibNowOf, MORNING_PASS_AT } from '../domain/ib/order-day'
 import { blockedNow } from '../domain/ib/plan-blocked'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -74,8 +73,13 @@ async function whyUnsent(deps: SplitPauseDeps, run: IbRunRow, today: ISODate): P
   if (await splitIsOpen(deps, run, today)) return 'split-open'
   const { repos } = deps
   // A blocked day stays blocked with a price, so it is said before a missing price.
-  const blocked = (await closedForRun(repos, run.id, today))
-    || (await withRunLock(run.id, async () => blockedNow(await readForPlan(run, { repos, now: ibNowOf(deps).now }))))
+  const blocked = (await closedForRun(repos, run.id, today)) || (await withRunLock(run.id, async () => {
+    const read = await readForPlan(run, { repos, now: ibNowOf(deps).now })
+    if (!blockedNow(read)) return false
+    // For the list that comes later to name. A price he was already told stays.
+    if (read.splitBlock?.kind === 'price-old-terms') await repos.ibDayNoticeRepo.put(run.id, today, 'old-price', read.splitBlock.price)
+    return true
+  }))
   if (blocked) return 'blocked'
   if ((await repos.ibRefPriceRepo.get(run.ticker, today)) !== null) return 'failed'
   return ibNowOf(deps).now.time < retryUntilOf(today) ? 'no-price' : 'no-more-passes'
@@ -106,7 +110,5 @@ export async function sendIbToday(deps: SplitPauseDeps, runId: number): Promise<
   if (ibNowOf(deps).now.time >= sessionCloseOf(now.today)) return none('after-close')
   const meanwhile = await dayDone(deps, run, now.today, now.time)
   if (meanwhile !== null) return meanwhile
-  const why = await whyUnsent(deps, run, now.today)
-  if (why === 'blocked') noteAnsweredBlocked(repos, runId, now.today)
-  return none(why)
+  return none(await whyUnsent(deps, run, now.today))
 }

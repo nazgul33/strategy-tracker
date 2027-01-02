@@ -169,8 +169,8 @@ export const ibPendingFills = mysqlTable('ib_pending_fills', {
 export const ibDayNotices = mysqlTable('ib_day_notices', {
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
-  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting', 'split-fraction', 'books-changed', 'market-open']).notNull(),
-  // The price the told take-profit line named; null for every other kind and for a mark written before it was kept.
+  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting', 'split-fraction', 'books-changed', 'market-open', 'old-price']).notNull(),
+  // The price the told take-profit line named, or the price that did not fit (`old-price`); null for every other kind and for a mark written before it was kept.
   price: bigint('price', { mode: 'bigint' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({

@@ -1,0 +1,1 @@
+ALTER TABLE `ib_day_notices` MODIFY COLUMN `kind` enum('take-profit','settle-waiting','split-fraction','books-changed','market-open','old-price') NOT NULL;

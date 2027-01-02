@@ -1,6 +1,5 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { langOf } from '@st/telegram/i18n'
-import { noteBlockedPrice } from '../domain/ib/late-price'
 import { MORNING_PASS_AT, nyNowOf } from '../domain/ib/order-day'
 import { readLocked } from '../domain/ib/runs'
 import { rowBlockLocked } from '../domain/ib/split-block'
@@ -43,9 +42,7 @@ async function dropBlockingPrice(deps: SplitPauseDeps, ticker: string, today: IS
         const { parts, target } = await readLocked(run, { repos, now })
         return rowBlockLocked(repos, parts, ref, target, today)
       })
-      if (block !== 'price-old-terms') continue
-      noteBlockedPrice(repos, run.id, today, ref.price)
-      blocked = true
+      if (block === 'price-old-terms') blocked = true
     }
     // Whatever it is: `rowBlockLocked` has just found that it does not fit, and the same price asked again changes nothing.
     if (blocked) await dropOldTermsPrice(repos, ticker, today, true)

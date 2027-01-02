@@ -11,8 +11,8 @@ import { bookedTakeProfitShares, logRow, ordersViewOf, wire } from './day-log'
 import { dayStateOf, sameAsDay, splitOrders } from './day-plan'
 import { orderDto } from './order-wire'
 import { readDay } from './plan-input'
-import type { IbCycleRow, IbDayLogRepo, IbDayPartFull, IbHoldRepo, IbRefPriceRow, IbRunRow, NewIbDayPart } from './repo-types'
-import { latePrice, noteListFixed, type LateNotices } from './late-price'
+import type { IbCycleRow, IbDayLogRepo, IbDayPartFull, IbHoldRepo, IbRefPriceRow, IbRepos, IbRunRow, NewIbDayPart } from './repo-types'
+import { latePrice } from './late-price'
 import type { IbPlanDeps } from './runs'
 import { splitBlockFor } from './split-block'
 import { planFor, type IbPlanView } from './view'
@@ -20,7 +20,7 @@ import { planFor, type IbPlanView } from './view'
 /** A day's logged orders message: what its sender takes (`sendIbOrdersFrom`), with the plan and the language of the text. */
 export interface IbLoggedDay { logId: number; chunks: string[]; turn: SendTurn; plan: IbPlanView; lang: Lang }
 /** What fixing a day reads: the plan's reads and the split pause's, which is asked again under the run lock. */
-export interface IbFixDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & OpenSplitRepos & { notificationRepo: LateNotices } }
+export interface IbFixDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibDayNoticeRepo'> }
 export type IbFixAnswer =
   | ({ outcome: 'fixed'; run: IbRunRow } & IbLoggedDay)
   | { outcome: 'blocked'; run: IbRunRow; cycle: IbCycleRow; plan: IbPlanView }
@@ -104,13 +104,12 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
   if ((await openSplitFor(repos, { ...run, strategy: 'ib' }, day)).open !== null) return { outcome: 'split-open' }
   const language = lang()
   const view = ordersViewOf(run, cycle, plan, bookedTakeProfitShares(parts.fills, day))
-  const late = await latePrice(repos, run, day, ref.price, parts.corrections)
+  const late = await latePrice(repos, id, day, ref.price, parts)
   const chunks = renderIbOrders({ ...view, late, ...(again ? { again: againHead(run, await listsToCancel(repos, id, day), plan.orders) } : {}) }, language)
   const at = deps.clock?.() ?? deps.now.at
   const written = partsOfPlan({ runId: id, cycleSeq: cycle.seq, plan, ref, at })
   const logId = await repos.ibDayPlanRepo.fix(written, logRow('morning', id, cycle.seq, plan, at, 'both'), { again })
   if (logId === null) return { outcome: 'already' }
-  noteListFixed(repos, id, late)
   return guardPending(repos, logId, async () => {
     // The hold stands until the day's close orders are fixed.
     if (written.some((p) => p.part === 'close')) await liftDayHold(repos, id, day)

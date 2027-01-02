@@ -250,3 +250,112 @@ describe('a price that blocks as a jump from the last close, asked for again', (
       expect([mine(), cancels()]).toEqual([rows, cancelled])
     })
 })
+
+/** The head whatever price it names. */
+const anyLate = (x: AllWorld) => x.sent.filter((s) => s.text.startsWith('No new orders went out earlier today'))
+/** A process restart: nothing the modules kept by the repositories' object is left; the stored rows are. */
+const restart = (x: AllWorld) => { x.deps.repos = { ...x.w.repos } }
+
+describe('why a list comes late, read from what is stored', () => {
+  it('after a restart between the block and the list, the head is there with the price he was told', async () => {
+    const { x, run } = await toldBlocked()
+    x.provider.price = null
+    await pass(x, '12:00')
+    restart(x)
+    x.provider.price = HALVED
+    await pass(x, '12:30')
+    expect([newLists(x).length, late(x).length]).toEqual([1, 1])
+    expect((await detail(x, run.id)).lateList).toEqual({ before: String(CLOSE), after: String(HALVED) })
+  })
+
+  it('an answer that says blocked, as "Split as assumed" does, and no pass in between: the list says why', async () => {
+    const { x, run } = await sentOnOld()
+    await record(x, SPLIT, CLOSE)
+    x.setClock('11:00')
+    const res = await x.req('POST', `/ib/runs/${run.id}/corrections`, { kind: 'split', effectiveOn: TODAY })
+    expect(res.body.today).toEqual({ kind: 'none', why: 'blocked' })
+    x.provider.price = HALVED
+    await pass(x, '11:30')
+    expect([newLists(x).length, late(x).length]).toEqual([1, 1])
+  })
+
+  it('names the price he was told, not one asked for since', async () => {
+    const { x } = await toldBlocked()
+    x.provider.price = 1_198_000n
+    await pass(x, '12:00')
+    x.provider.price = HALVED
+    await pass(x, '12:30')
+    expect([anyLate(x).length, late(x).length]).toEqual([1, 1])
+  })
+
+  it('the notice names a newer price than the answer saw: the list names the one in the notice', async () => {
+    const { x, run } = await sentOnOld()
+    await record(x, SPLIT, CLOSE)
+    x.setClock('11:00')
+    await x.req('POST', `/ib/runs/${run.id}/corrections`, { kind: 'split', effectiveOn: TODAY })
+    x.provider.price = 1_198_000n
+    await pass(x, '11:30')
+    expect(told(x)[0]!.text).toContain('119.80')
+    x.provider.price = HALVED
+    await pass(x, '12:00')
+    expect(x.sent.filter((s) => s.text.includes('then ($119.80)'))).toHaveLength(1)
+  })
+
+  it('he takes his entry back and removes the split: the list says nothing of a split the run no longer counts', async () => {
+    const { x, run } = await sentOnOld()
+    const entered = await x.req('POST', `/ib/runs/${run.id}/splits`, { effectiveOn: TODAY, ratioNum: 2, ratioDen: 1 })
+    await pass(x, '11:30')
+    expect(told(x)).toHaveLength(1)
+    x.provider.price = 1_199_000n
+    await pass(x, '12:00')
+    x.setClock('12:10')
+    expect((await x.req('DELETE', `/ib/runs/${run.id}/corrections/${entered.body.id}`)).status).toBe(204)
+    expect((await x.req('DELETE', `/ib/runs/${run.id}/splits/${TODAY}`)).status).toBe(204)
+    if ((await x.status(run.id)) === 'paused') await resume(x, run.id, '12:20')
+    expect([newLists(x).length, anyLate(x).length]).toEqual([1, 0])
+    expect((await detail(x, run.id)).lateList).toBeUndefined()
+  })
+
+  it('a first list of the day, with none to cancel, has the head too', async () => {
+    const x = allWorld()
+    const run = await x.run('ib')
+    x.stored()
+    x.setClock('04:00')
+    await record(x, SPLIT, CLOSE)
+    expect((await resume(x, run.id, '04:10')).today.kind).toBe('none')
+    await x.ib('04:31')
+    expect(told(x)).toHaveLength(1)
+    x.provider.price = HALVED
+    await x.ib('05:00')
+    expect([late(x).length, late(x)[0]!.text.includes('Cancel at your broker')]).toEqual([1, false])
+    expect(late(x)[0]!.text).toContain('Infinite Buying orders for')
+  })
+
+  it('an ordinary first list has no head', async () => {
+    const { x, run } = await sentOnOld()
+    expect([anyLate(x).length, (await detail(x, run.id)).lateList]).toEqual([0, undefined])
+  })
+
+  it('yesterday\'s mark does not head today\'s list', async () => {
+    const { x, run } = await sentOnOld()
+    await x.w.repos.ibDayNoticeRepo.put(run.id, PREV, 'old-price', 999_000n)
+    await record(x, SPLIT, CLOSE)
+    x.provider.price = HALVED
+    expect((await resume(x, run.id)).today.kind).toBe('sent')
+    expect([newLists(x).length, anyLate(x).length]).toEqual([1, 0])
+  })
+
+  it('a second run on the ticker is not headed by the first run\'s mark', async () => {
+    const { x, run } = await sentOnOld()
+    const other = await x.run('ib', 'TQQQ', 'other')
+    await pass(x, '10:46')
+    await record(x, SPLIT, CLOSE)
+    await resume(x, run.id)
+    await pass(x, '11:30')
+    x.provider.price = HALVED
+    await pass(x, '12:00')
+    expect((await resume(x, other.id, '12:10')).today.kind).toBe('sent')
+    expect(anyLate(x)).toHaveLength(1)
+    expect((await detail(x, other.id)).lateList).toBeUndefined()
+  })
+})
