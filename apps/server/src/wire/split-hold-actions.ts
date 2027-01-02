@@ -24,11 +24,11 @@ export interface SplitHoldActionDeps {
   splitHooks: SplitHooks
 }
 
-/** What became of today's orders after a stored answer: sent for a run that goes on only. Never throws. */
-export async function todayAfterAnswer(repos: Parameters<typeof pauseRunOf>[0], hooks: SplitHooks, runId: number): Promise<TodayAnswer> {
+/** What became of today's orders after a stored answer (`owed`: one with figures): sent for a run that goes on only. Never throws. */
+export async function todayAfterAnswer(repos: Parameters<typeof pauseRunOf>[0], hooks: SplitHooks, runId: number, owed: boolean): Promise<TodayAnswer> {
   try {
     if ((await pauseRunOf(repos, runId))?.status !== 'active') return { kind: 'none', why: 'inactive' }
-    return await hooks.sendToday(runId)
+    return await hooks.sendToday(runId, owed)
   } catch (e) {
     console.error('sending today\'s orders after the split answer failed:', runId, String(e))
     return { kind: 'none', why: 'failed' }
@@ -127,12 +127,12 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
   }
 
   /** What a stored answer adds to its reply: today's orders, or that a run he paused himself stays so. Never throws. */
-  async function afterStored(runId: number, reply: string, lang: Lang): Promise<string> {
+  async function afterStored(runId: number, reply: string, lang: Lang, owed: boolean): Promise<string> {
     try {
       const run = await pauseRunOf(repos, runId)
       if (run?.status === 'paused' && run.pauseCause === null) return join(reply, t('split-pause-stays', lang))
       if (run === null || run.status !== 'active') return reply
-      return join(reply, todayReply(await todayAfterAnswer(repos, deps.splitHooks, runId), lang, run.ticker))
+      return join(reply, todayReply(await todayAfterAnswer(repos, deps.splitHooks, runId, owed), lang, run.ticker))
     } catch (e) {
       console.error('split hold: what follows the answer failed:', runId, String(e))
       return reply
@@ -230,7 +230,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
     const day = (confirm ? m[3] : m[8]) as ISODate
     const shown = confirm ? { cash: Number(m[4]), shares: Number(m[5]) } : null
     const reply = press === 'c' || press === 'n' ? await answer(runId, day, shown, lang) : await pressed(press, runId, day, lang)
-    const text = reply.stored ? await afterStored(runId, reply.text, lang) : reply.text
+    const text = reply.stored ? await afterStored(runId, reply.text, lang, press === 'c') : reply.text
     if (reply.extra === undefined) await deps.send(chatId, text)
     else await deps.send(chatId, text, reply.extra)
   }

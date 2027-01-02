@@ -13,13 +13,13 @@ const none = (why: NoOrdersWhy): TodayAnswer => ({ kind: 'none', why })
  * The VR run's orders of today again, after a split answer or a Resume: in mid-cycle the ladder of the current cycle (`sendVrLadderAgain`), at any
  * hour. When the cycle's next step is due, the old ladder is not sent: on a trading day between 07:30 and the day's close the morning's step
  * runs instead (`processVrRun`), unless the fill rule keeps it back (`fillStop`), and at any other time the next morning run rolls. Nothing
- * for a run that is not active or has an open split.
+ * for a run that is not active or has an open split. `owed`: the caller's answer or Resume owes a ladder, so one whose mark is gone by now is out.
  */
-export async function sendVrToday(deps: DayDeps, runId: number): Promise<TodayAnswer> {
+export async function sendVrToday(deps: DayDeps, runId: number, owed = false): Promise<TodayAnswer> {
   const { repos } = deps
   const today = deps.today()
   // Read first: a ladder another caller sends from here on is the one.
-  const waited = await ladderWaits(repos, runId)
+  const waited = owed || await ladderWaits(repos, runId)
   const run = await repos.vrRunRepo.get(runId)
   if (!run || run.status !== 'active' || (await openSplitFor(repos, vrPauseRun(run), today)).open !== null) return none('inactive')
   const cycle = await repos.vrCycleRepo.latest(run.id)

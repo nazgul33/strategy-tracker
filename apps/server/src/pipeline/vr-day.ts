@@ -156,7 +156,7 @@ export async function sendVrOrder(deps: DayDeps, run: VrRunRow, d: Decision, o: 
 }
 
 /** Whether a split stop keeps a ladder of the run back: any of its events carries the mark. */
-export const ladderWaits = async (repos: DayRepoSurface, runId: number): Promise<boolean> => (
+export const ladderWaits = async (repos: { splitEventRepo: Pick<DayRepoSurface['splitEventRepo'], 'listForRun'> }, runId: number): Promise<boolean> => (
   (await repos.splitEventRepo.listForRun(runId)).some((e) => e.ordersWait)
 )
 

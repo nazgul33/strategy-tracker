@@ -82,7 +82,7 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     }
     // `cycleKept` (VR): the latest cycle's V, band and Pool stay from the old count, which the web says as the Telegram reply does
     const kept = stored.cycleKept ? { cycleKept: true } : {}
-    return c.json(jsonBig({ answer: answerDto(stored.answer), today: await todayAfterAnswer(deps.repos, deps.splitHooks, run.id), ...kept }), 201)
+    return c.json(jsonBig({ answer: answerDto(stored.answer), today: await todayAfterAnswer(deps.repos, deps.splitHooks, run.id, stored.answer.kind !== 'none'), ...kept }), 201)
   })
 
   r.delete('/runs/:id/split-answers/:answerId', async (c) => {

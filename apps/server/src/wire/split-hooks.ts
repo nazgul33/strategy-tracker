@@ -14,7 +14,7 @@ type AfterRecord = (split: NewPriceSplit, ctx: RecordedContext) => Promise<void>
 
 /** What a Resume, an answer and an IB entry use: the look at the ticker's price and the sender of the run's orders of today. */
 export function splitHooksOf(deps: DayDeps): SplitHooks {
-  return { look: (ticker) => lookForJumps(deps, [ticker]), sendToday: (runId) => sendToday(deps, runId) }
+  return { look: (ticker) => lookForJumps(deps, [ticker]), sendToday: (runId, owed) => sendToday(deps, runId, owed) }
 }
 
 /**
