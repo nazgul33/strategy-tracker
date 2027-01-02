@@ -97,7 +97,7 @@ function HoldBanner({ run, hold, books, today, cancel, assumedSplits = [], stale
   // Cancelled at the warning (`null`): nothing was written.
   const noSplit = () =>
     confirm(async () => {
-      const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(run.id, { kind: 'none' }, { acceptCycleEnd }));
+      const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(run.id, { kind: 'none', effectiveOn: hold.effectiveOn }, { acceptCycleEnd }));
       if (added === null) return false;
       noteToday(added.today);
       return true;

@@ -113,7 +113,7 @@ describe('IbHoldBanner on a split pause', () => {
     await mount(openSplit());
     await h.click('No split');
     await h.click('Confirm');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none' } }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none', effectiveOn: '2026-12-08' } }]);
     expect(notes).toEqual([{ today: TODAY_SENT }]);
     expect(changed).toBe(1);
   });

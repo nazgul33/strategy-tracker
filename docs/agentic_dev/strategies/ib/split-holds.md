@@ -29,7 +29,7 @@ With an event open, refused before anything is written:
 - a `manual` that covers none and answers no split: 422 `ib-manual-not-split` (one that answers a recorded or an expected split stays allowed; see [writes.md](writes.md#fix-shares-and-price-only-answers-a-split));
 - a dated "no split" that covers none and answers no recorded split of the latest cycle: 422 `ib-none-not-hold`.
 
-A dateless "no split" is dated the oldest open event's day; with no open event it is 422 `ib-no-split-hold`.
+A dateless "no split" is dated the oldest open event's day; with no open event it is 422 `ib-no-split-hold`. The run page's "No split" posts the shown split's day, so it is never stored on another.
 
 An active run that [a jump](#the-pre-market-jump) blocks (`openJumpOf`, read with the day's stored price) takes a "no split" within three trading days of the jump's day, with or without an event; a dateless one with no event is dated the jump's day. So a run a jump blocks and nothing pauses (its pause not written, a split closed as `resumed` for it, a jump dated before [the first start](../../shared/split-pause.md#the-first-start), or no first start yet) is answered that way or by entering the split, and the next pass plans it.
 

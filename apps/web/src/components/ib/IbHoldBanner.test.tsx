@@ -202,7 +202,7 @@ describe('IbHoldBanner', () => {
     expect(alertText()).toBe(lookup('en', key));
   });
 
-  it('asks before "No split", then posts a none correction with no date', async () => {
+  it('asks before "No split", then posts a none correction of the shown split\'s day', async () => {
     await click('No split');
     await click('Cancel');
     expect(calls).toHaveLength(0);
@@ -214,7 +214,7 @@ describe('IbHoldBanner', () => {
     );
     expect(calls).toHaveLength(0);
     await click('Confirm');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none' } }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none', effectiveOn: '2026-12-07' } }]);
     expect(changed).toBe(1);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
