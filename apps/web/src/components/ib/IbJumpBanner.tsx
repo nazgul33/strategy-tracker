@@ -1,5 +1,5 @@
 // A run a price jump blocks and nothing paused (`plan.blocked` `split-jump` with no open split): why no orders go out today, and the two
-// answers, "No split" in one press or the split dialog filled in with the jump's day and ratio. In the same place, for a price from before a
+// answers, "No split" in one press or the split dialog filled in with the jump's day and ratio. In the same place, for a price that does not fit a
 // split the run counts (`price-old-terms`): the reason alone, with no button (the split's own card has "No split").
 import { useEffect } from 'react';
 

@@ -131,7 +131,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
       return { outcome: 'paused' as const }
     }
     // The pass's split steps pause a run a jump blocks: one still here is a pause that could not be written, or a jump no event will stand for.
-    // A price from before a split the run counts pauses nothing: he is told, and the day waits for him.
+    // A price that does not fit a split the run counts pauses nothing: he is told, and the day waits for him.
     if (plan.blocked === 'split-jump' || plan.blocked === 'price-old-terms') return { outcome: 'split-open' as const, block: plan.splitBlock }
     // A marked day that may not be fixed again answers `cancelled` before it is planned.
     if (plan.blocked === 'cancelled') return null

@@ -17,7 +17,7 @@ const listsOfX = (x: AllWorld, from = 0) => x.sent.slice(from).filter((s) => s.t
 const openOf = async (x: AllWorld, id: number) => (await x.events(id)).filter((e) => e.closedAt === null)
 
 /**
- * X entered at 10:00 a split the prices never showed, and is sent no list while it counts it (the price of the day is from before it); Y was
+ * X entered at 10:00 a split the prices never showed, and is sent no list while it counts it (the price of the day does not fit it); Y was
  * resumed, MR and VR answered with figures; X's own correction is taken back, so the split can be removed.
  */
 async function answered() {
@@ -32,7 +32,7 @@ async function answered() {
   expect(entered.status).toBe(201)
   await x.ib('10:00', 'retry')
   expect(listsOfX(x)).toEqual([])
-  expect(x.sent.filter((s) => s.text.startsWith('x-TQQQ') && s.text.includes('is from before the split this run counts'))).toHaveLength(1)
+  expect(x.sent.filter((s) => s.text.startsWith('x-TQQQ') && s.text.includes('does not fit the split this run counts'))).toHaveLength(1)
   await x.press(`sp:r:${other.id}:${TODAY}`)
   for (const run of [mr, vr]) expect((await x.req('POST', `/runs/${run.id}/split-answers`, answer)).status).toBe(201)
   for (const run of [own, other, mr, vr]) expect(await x.status(run.id)).toBe('active')
@@ -128,7 +128,7 @@ describe('a removed split, through the real route', () => {
     const before = x.sent.length
     expect((await x.req('POST', `/ib/runs/${own.id}/splits`, { ...twoForOne, ratioNum: 3 })).status).toBe(201)
     for (const run of rest) expect(await x.status(run.id)).toBe('paused')
-    // the price of the day is from before the split X counts again: its list is cancelled and no other goes out
+    // the price of the day does not fit the split X counts again: its list is cancelled and no other goes out
     expect(x.sent.slice(before).filter((s) => s.text.startsWith('⚠️ x-TQQQ') && s.text.includes('Cancel at your broker'))).toHaveLength(1)
     expect(listsOfX(x, before)).toEqual([])
     expect((await x.req('GET', `/ib/runs/${own.id}`)).body.plan).toMatchObject({ blocked: 'price-old-terms', orders: [] })

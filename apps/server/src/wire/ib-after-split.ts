@@ -11,10 +11,10 @@ export type IbAfterSplitDeps = IbWaitingSendDeps
 /**
  * After a split is recorded: the runs whose orders for today the books no longer give have their day cancelled (`cancelForSplit`), an amended
  * ratio included. Then the split day's stored price is dropped when it is from before the split (`dropOldTermsPrice`), and whatever it is when
- * the record amended a ratio (`ctx.amendedFrom`): it was stored or kept under the other ratio. Only after the cancels: a day with no stored
- * price reads `no-price`, which would cancel the sent day of a run the record changes nothing for. Then `sendWaitingOrders` sends every active run on the ticker that a morning skipped today (any reason) and that the record
- * leaves unblocked, the plan showing the recorded split as assumed; a second record sends nothing. No paused run is resumed: only the owner
- * does that. Never rejects. It runs for every record (`onRecorded`), quiet records included, whether or not the notice is sent. A split
+ * the record amended a ratio (`ctx.amendedFrom`): it was stored or kept under the other ratio. A later cancel does not take the drop for a change
+ * (`cancelForSplit` judges such a day on the price its orders were made on). Then `sendWaitingOrders` sends every active run on the ticker that a
+ * morning skipped today (any reason) and that the record leaves unblocked, the plan showing the recorded split as assumed; a second record
+ * sends nothing. No paused run is resumed: only the owner does that. Never rejects. It runs for every record (`onRecorded`), quiet records included, whether or not the notice is sent. A split
  * recorded alone (no stored price before it, nothing replaced or amended) runs it too, with no notice, so that a run a morning skipped for
  * its split is sent at once.
  */

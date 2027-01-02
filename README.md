@@ -1342,14 +1342,15 @@ the same): the reply names the fill and the orders you may have, with their figu
 A run a split paused is listed in `/status` and `/orders` ("Run 7 "soxl-mr" (SOXL): Paused: split 2 for
 1, not answered"), and the run lists and the Dashboard show that line under its status.
 
-**A price from before the split.** The day's price can still be the old one, for example when a split
-is reported, or you enter one, before the price source follows it. A stored price like that is dropped
-when the split is recorded or entered, and asked for again. If the new one is from before the split
-too, the run gets no list, and you are told once: "No orders yet today (2027-02-10): the price of
-today (120.10) is from before the split this run counts (last close 60.05). If the split is right,
-place today's orders by hand. If it is wrong, answer "No split" on the run page (if you already
-answered the split, first take that answer back under Corrections)." The run's page says the same. The
-app does not ask for that day's price a third time. "No split" sends the list at once.
+**A price that does not fit the split.** The day's price can still be the old one, for example when a
+split is reported, or you enter one, before the price source follows it. A stored price from before the
+split is dropped when the split is recorded or entered, and asked for again. While the run counts a split
+of today and the price still does not fit it (it is from before the split, or it has moved like a split
+from the last close), the run gets no list, and you are told once: "No orders yet today (2027-02-10):
+the price of today (120.10) does not fit the split this run counts (last close 60.05). If the split is
+right, place today's orders by hand. If it is wrong, answer "No split" on the run page (if you already
+answered the split, first take that answer back under Corrections)." The run's page says the same, and
+shows no price-jump note for that day. "No split" sends the list at once.
 
 ### What the Telegram messages say
 

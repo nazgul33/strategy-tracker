@@ -1,4 +1,4 @@
-// A price of the split's day from before a split the run counts, fetched or kept after the record: the run is blocked, told, and sent nothing.
+// A price of the split's day that does not fit a split the run counts, fetched or kept after the record: the run is blocked, told, and sent nothing.
 import { describe, expect, it } from 'bun:test'
 import { roundDiv } from '@st/core/money'
 import { quietConsole } from './split-events-fixture'
@@ -9,8 +9,9 @@ import { CLOSE, SPLIT, TODAY, allWorld, type AllWorld } from './split-pause-all-
 
 quietConsole()
 
-const OLD_PRICE = 'is from before the split this run counts'
-const told = (x: AllWorld) => x.sent.filter((s) => s.text.includes(OLD_PRICE)).map((s) => s.text)
+const MISFIT = 'does not fit the split this run counts'
+const DAY_MESSAGES = ['Cancel at your broker', 'Infinite Buying orders', 'waits for a price', NOT_SENT]
+const told = (x: AllWorld) => x.sent.filter((s) => s.text.includes(MISFIT)).map((s) => s.text)
 const noSplit = (x: AllWorld, id: number) => x.req('POST', `/ib/runs/${id}/corrections`, { kind: 'none', effectiveOn: TODAY })
 const passes = async (x: AllWorld) => {
   for (const hm of ['11:30', '12:00', '13:00', '14:00']) await x.ib(hm, 'retry')
@@ -38,7 +39,7 @@ describe('a price from before a split the run counts', () => {
       kind: 'price-old-terms', effectiveOn: TODAY, ratioNum: split.numerator, ratioDen: split.denominator,
       lastClose: String(newClose(split)), price: String(CLOSE),
     })
-    expect(told(x)).toEqual([expect.stringContaining(`No orders yet today (${TODAY}): the price of today (120.10) ${OLD_PRICE} (last close ${shown}).`)])
+    expect(told(x)).toEqual([expect.stringContaining(`No orders yet today (${TODAY}): the price of today (120.10) ${MISFIT} (last close ${shown}).`)])
     expect(x.sent.at(-1)!.text).toContain(NOT_SENT)
     expect(jumps(x)).toEqual([])
     expect(await found(x, run.id)).toEqual(['recorded'])
@@ -160,12 +161,40 @@ describe('an amended ratio', () => {
   })
 
   // A price source still on the first ratio. Between 2-for-1 and 3-for-1 neither test can tell, which is a known limit.
-  it.each([
-    ['above the middle', 'price-old-terms', roundDiv(CLOSE, 2n) + 100n], ['at the middle', 'split-jump', roundDiv(CLOSE, 2n)],
-  ])('2-for-1 to 4-for-1 with a price on the first ratio, %s: blocked %s, nothing sent', async (_where, why, stale) => {
-    const { x, run, res, sentNow } = await answer(2, 4, stale)
-    expect([res, sentNow]).toEqual([none('blocked'), 0])
-    expect((await detail(x, run.id)).plan.blocked).toBe(why)
+  const middle = roundDiv(CLOSE, 2n)
+  it.each([['above the middle', middle + 100n], ['at the middle', middle], ['just below it', middle - 100n]])(
+    '2-for-1 to 4-for-1 with a price on the first ratio, %s: blocked with the reason, no jump note, no buttons', async (_where, stale) => {
+      const { x, run, res, sentNow } = await answer(2, 4, stale)
+      const before = newLists(x).length
+      await passes(x)
+      expect([res, sentNow, newLists(x).length - before]).toEqual([none('blocked'), 0, 0])
+      expect((await detail(x, run.id)).plan.blocked).toBe('price-old-terms')
+      expect(x.sent.filter((s) => s.text.includes(MISFIT)).map((s) => s.buttons)).toEqual([[]])
+      expect(jumps(x)).toEqual([])
+    })
+
+  // Its answer closes every jump near the day, so no jump note stands for it: it keeps the day it was sent.
+  it('beside such a run, one that answered "No split" gets no note and keeps its sent day', async () => {
+    const x = allWorld()
+    const counting = await x.run('ib', 'TQQQ', 'x-TQQQ')
+    const denying = await x.run('ib', 'TQQQ', 'y-TQQQ')
+    x.stored()
+    x.provider.price = CLOSE
+    await x.ib('04:31')
+    x.setClock('10:45')
+    await record(x, SPLIT, middle)
+    await resume(x, counting.id)
+    await noSplit(x, denying.id)
+    x.setClock('11:15')
+    await record(x, ratio(4, 1), middle)
+    const from = x.sent.length
+    await resume(x, counting.id, '11:20')
+    await passes(x)
+    expect((await detail(x, counting.id)).plan.blocked).toBe('price-old-terms')
+    const theirs = await detail(x, denying.id)
+    expect([theirs.plan.blocked, theirs.sent, theirs.books.shares]).toEqual([null, 'same', 30])
+    expect(x.sent.slice(from).filter((s) => s.text.includes(denying.name))).toEqual([])
+    expect(jumps(x)).toEqual([])
   })
 
   it('a run that answered "No split" keeps its sent day: nothing is cancelled or sent again', async () => {
@@ -182,4 +211,22 @@ describe('an amended ratio', () => {
     expect(x.sent.slice(sent).filter((s) => s.text.includes('Cancel at your broker') || s.text.includes('Infinite Buying orders'))).toEqual([])
     expect([x.w.f.ib.cancels.length, price(x)]).toEqual([cancels, CLOSE + 30_000n])
   })
+
+  it.each([['answering', CLOSE + 30_000n], ['down', null]])(
+    'two amendments before a price is stored again, the price source %s: the run that answered "No split" keeps its day', async (_source, later) => {
+      const { x, run } = await sentOnOld()
+      await record(x, SPLIT, CLOSE)
+      x.setClock('11:00')
+      await noSplit(x, run.id)
+      const sent = x.sent.length
+      const cancels = x.w.f.ib.cancels.length
+      x.setClock('11:15')
+      await record(x, ratio(3, 1), later)
+      expect(price(x)).toBeNull()
+      x.setClock('11:20')
+      await record(x, ratio(4, 1), later)
+      await passes(x)
+      expect(x.sent.slice(sent).filter((s) => [...DAY_MESSAGES, MISFIT].some((words) => s.text.includes(words)))).toEqual([])
+      expect(x.w.f.ib.cancels.length).toBe(cancels)
+    })
 })

@@ -15,7 +15,8 @@ async function setup(ratio: [number, number]) {
   const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq'))
   f.ib.cycles[0]!.startDate = FRI
   await ibFill(f, runId, 'buy', 10, 500_000n, FRI)
-  await seedCloses(f, 'TQQQ', [[FRI, 500_000n], [IB_PREV, 500_000n]])
+  // the closes as a provider's record of a 2-for-1 leaves them: rewritten in its terms
+  await seedCloses(f, 'TQQQ', [[FRI, 250_000n], [IB_PREV, 250_000n]])
   await seedRef(f, IB_TODAY, 250_000n)
   await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: ratio[0], denominator: ratio[1] }, [])
   const sent: [string, string][] = []
