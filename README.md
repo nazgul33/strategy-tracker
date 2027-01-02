@@ -1410,14 +1410,16 @@ A message that asks for a decision has buttons for it, or says where to make it 
 
   > TQQQ split 2 for 1 on 2027-02-10. Run 12 "TQQQ base" is paused.
   > Cancel at the broker, if they are still there: BUY LOC 14 @ 61.20, SELL LOC 30 @ 66.00.
-  > If one of them has filled already, send that fill's screenshot before you answer. It waits in Pending.
+  > If one of them has filled already, do this before you answer: book a fill from before the split's day; for a fill of that day or later, send its screenshot, which waits in Pending.
   > You held 30 shares. How many do you hold now? Other numbers: on the run page.
 
   with the buttons **60 shares** and **No split**. It asks you to cancel the listed orders, then to
-  answer. If one has filled: a mean-reversion or Value Rebalancing run refuses a fill of the split's
-  day until you answer, so send its screenshot first, which waits in **Pending** (on a run you had
-  paused yourself, which takes no screenshot, book the fill after you answer); on an Infinite Buying
-  run, and where the message asks nothing, book the fill first. Mean reversion's orders are listed
+  answer. If one has filled, on a mean-reversion or Value Rebalancing run: book a fill from before the
+  split's day before you answer, as it is refused afterwards (**Take back** the answer to book one you
+  missed). A fill of the split's day or later is refused until you answer, so send its screenshot
+  first, which waits in **Pending** (on a run you had paused yourself, which takes no screenshot, book
+  it after you answer). On an Infinite Buying run, and where the message asks nothing, book the fill
+  first. Mean reversion's orders are listed
   until the close, Value Rebalancing's ladder at any hour, Infinite Buying's until the close (not
   for a run you had paused yourself, nor when a message has told you to cancel them already, as
   after you remove a split you entered). After the close and before 19:50 an Infinite Buying run's

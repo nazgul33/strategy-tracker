@@ -108,8 +108,8 @@ export const LIST = {
 } as const
 const FILLED = {
   book: 'If one of them has filled already, book that fill first.',
-  shot: 'If one of them has filled already, send that fill\'s screenshot before you answer. It waits in Pending.',
-  after: 'If one of them has filled today, book that fill after you answer.',
+  shot: 'If one of them has filled already, do this before you answer: book a fill from before the split\'s day; for a fill of that day or later, send its screenshot, which waits in Pending.',
+  after: 'If one of them has filled already: book a fill from before the split\'s day before you answer, and a fill of that day or later after you answer.',
 } as const
 /** `when`: how a fill of the list is booked, by whether the split gate holds the run; MR and VR paused by the split unless said. */
 export const cancelLines = (list: string, when: keyof typeof FILLED = list === LIST.ib ? 'book' : 'shot'): string[] => [

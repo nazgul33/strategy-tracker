@@ -41,14 +41,14 @@ export const SPLIT_PAUSE_CATALOG = {
   'split-pause-stays': { en: 'You had paused this run yourself. It stays paused until you resume it.', ko: '직접 일시정지한 런입니다. 재개할 때까지 일시정지 상태로 남습니다.' },
   'split-pause-cancel': { en: 'Cancel at the broker, if they are still there: {orders}.', ko: '증권사에 아직 남아 있으면 취소하세요: {orders}.' },
   'split-pause-filled': { en: 'If one of them has filled already, book that fill first.', ko: '이미 체결된 주문이 있으면 그 체결을 먼저 기록하세요.' },
-  // MR and VR refuse a fill of the split's day until he answers; a run he paused himself takes no screenshot.
+  // MR and VR refuse a fill of the split's day until he answers, and a fill from before it once he has; a run he paused himself takes no screenshot.
   'split-pause-filled-shot': {
-    en: 'If one of them has filled already, send that fill\'s screenshot before you answer. It waits in Pending.',
-    ko: '이미 체결된 주문이 있으면 답하기 전에 그 체결의 스크린샷을 보내세요. 확인 대기에서 기다립니다.',
+    en: 'If one of them has filled already, do this before you answer: book a fill from before the split\'s day; for a fill of that day or later, send its screenshot, which waits in Pending.',
+    ko: '이미 체결된 주문이 있으면 답하기 전에 처리하세요. 분할일 전의 체결은 기록하고, 분할일 당일부터의 체결은 스크린샷을 보내세요. 스크린샷은 확인 대기에서 기다립니다.',
   },
   'split-pause-filled-after': {
-    en: 'If one of them has filled today, book that fill after you answer.',
-    ko: '오늘 체결된 주문이 있으면 답한 뒤에 그 체결을 기록하세요.',
+    en: 'If one of them has filled already: book a fill from before the split\'s day before you answer, and a fill of that day or later after you answer.',
+    ko: '이미 체결된 주문이 있으면, 분할일 전의 체결은 답하기 전에 기록하고 분할일 당일부터의 체결은 답한 뒤에 기록하세요.',
   },
   'split-pause-late-limit': {
     en: 'Your sell limit {order} can be live until 19:50. If it fills, book the fill first.',

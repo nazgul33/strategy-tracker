@@ -125,7 +125,7 @@ describe('SplitHoldBanner: what to cancel and the one Resume', () => {
   });
 
   const filled = () => byId('cancelOrders')!.lastElementChild!.textContent;
-  const SHOT = 'If one of them has filled already, send that fill\'s screenshot before you answer. It waits in Pending.';
+  const SHOT = 'If one of them has filled already, do this before you answer: book a fill from before the split\'s day; for a fill of that day or later, send its screenshot, which waits in Pending.';
 
   it('a question: a fill of the list is sent as a screenshot before the answer', async () => {
     setView({ ...SPLIT_HELD, cancel: CANCEL_LIST });
@@ -137,7 +137,7 @@ describe('SplitHoldBanner: what to cancel and the one Resume', () => {
     h.run = { ticker: 'SOXL', status: 'paused', pauseCause: null };
     setView({ ...SPLIT_HELD, cancel: CANCEL_LIST });
     await mount();
-    expect(filled()).toBe('If one of them has filled today, book that fill after you answer.');
+    expect(filled()).toBe('If one of them has filled already: book a fill from before the split\'s day before you answer, and a fill of that day or later after you answer.');
   });
 
   it('nothing to answer: a fill is booked at once', async () => {
