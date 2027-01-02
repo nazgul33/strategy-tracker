@@ -8,7 +8,6 @@ import { saveStateWith } from './repos-mr-runs'
 import { closeEventWith, writeEventWith } from './repos-split-events'
 
 const a = s.runSplitAnswers
-const k = s.runSplitAsks
 
 async function refuseDuplicate(row: NewRunSplitAnswer, write: () => Promise<number>): Promise<number> {
   try {
@@ -59,13 +58,6 @@ export function getRunSplitRepos(db: DbOrTx) {
         }
         return true
       })
-    },
-    async asked(runId, effectiveOn) {
-      const rows = await db.select({ runId: k.runId }).from(k).where(and(eq(k.runId, runId), eq(k.effectiveOn, effectiveOn)))
-      return rows.length > 0
-    },
-    async markAsked(runId, effectiveOn) {
-      await db.insert(k).values({ runId, effectiveOn }).onDuplicateKeyUpdate({ set: { runId: sql`${k.runId}` } })
     },
   } satisfies RunSplitRepo
 

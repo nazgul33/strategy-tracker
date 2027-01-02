@@ -38,7 +38,7 @@ describe('the IB passes pause a run when the pre-market price moved like a split
     s.price.value = JUMP
     expect(await s.pass('04:30')).toEqual({ ...NONE, paused: 1 })
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
-    expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect(await status(s)).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(s.f.ib.holds).toHaveLength(1)
     expect(s.f.ib.holds[0]).toMatchObject({ runId: s.runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: JUMP })
     expect(s.kinds()).toEqual(['paused'])
@@ -51,7 +51,7 @@ describe('the IB passes pause a run when the pre-market price moved like a split
     s.price.value = JUMP
     // the day is cancelled, so the pass has nothing of its own to count
     expect(await s.pass('05:00')).toEqual(NONE)
-    expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect(await status(s)).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(s.kinds()).toEqual(['morning', 'cancelled'])
     expect(s.f.ib.logs.find((l) => l.kind === 'cancelled')!.delivery).toBe('telegram')
     expect(s.f.ib.cancels).toEqual([{ runId: s.runId, tradeDate: IB_TODAY, by: { cause: 'split', splitOn: IB_TODAY } }])
@@ -70,7 +70,7 @@ describe('the IB passes pause a run when the pre-market price moved like a split
     s.candle(JUMP)
     await testJumpNow(pauseDepsOf(s.deps), 'TQQQ')
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: JUMP, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
-    expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect(await status(s)).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(s.f.ib.holds[0]).toMatchObject({ splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: JUMP })
     expect(s.sent).toHaveLength(1)
     expect(s.sent[0]).toContain(head(s.runId, 'Tq'))
@@ -81,9 +81,9 @@ describe('the IB passes pause a run when the pre-market price moved like a split
     const owner = await addIbRun(s.f, 'TQQQ', 'T2')
     const held = await addIbRun(s.f, 'TQQQ', 'T3')
     for (const id of [owner, held]) await ibFill(s.f, id, 'buy', 10, 100_000n, IB_PREV)
-    await s.f.repos.ibRunRepo.updateStatus(owner, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(owner, 'paused')
     await s.f.repos.ibHoldRepo.insert({ runId: owner, fromDate: IB_PREV, toDate: null, reason: 'owner' })
-    await s.f.repos.ibRunRepo.updateStatus(held, 'paused', 'split-suspected')
+    await s.f.repos.ibRunRepo.updateStatus(held, 'paused')
     await s.f.repos.ibHoldRepo.insert({ runId: held, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'closes', priceBefore: 2_000_000n, priceAfter: 1_000_000n })
     s.price.value = JUMP
     expect(await s.pass('04:30')).toEqual({ ...NONE, paused: 3 })
@@ -99,7 +99,7 @@ describe('the IB passes pause a run when the pre-market price moved like a split
   test('a run created with " tqqq " is paused for a TQQQ reference', async () => {
     const s = await premarketSetup()
     s.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed')
     const spaced = await s.f.repos.ibRunRepo.create(ibRunInput(' tqqq ', 'T2'))
     await ibFill(s.f, spaced, 'buy', 10, 100_000n, IB_PREV)
     s.at('04:30')

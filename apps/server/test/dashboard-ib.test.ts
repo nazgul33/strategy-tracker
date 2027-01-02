@@ -116,7 +116,7 @@ describe('loadDashboard: infinite buying', () => {
     await f.repos.ibSettledDayRepo.mark(id, '2026-11-24', 'manual')
     expect((await load()).groups[2].runs[0]).toMatchObject({ id, waiting: 1 })
     // A paused run is waiting too; a closed one is not listed.
-    await f.repos.ibRunRepo.updateStatus(id, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(id, 'paused')
     expect((await load()).groups[2].runs[0]).toMatchObject({ id, status: 'paused', waiting: 1 })
     await f.repos.ibSettledDayRepo.mark(id, '2026-11-25', 'manual')
     expect((await load()).groups[2].runs[0]).toMatchObject({ id, waiting: 0 })
@@ -143,7 +143,7 @@ describe('loadDashboard: infinite buying', () => {
     await f.repos.ibPendingRepo.reject(id, a!, decideReject(id, a!))
     expect(await load()).toEqual([[id, 2], [other, 1]])
     // A paused run counts them too.
-    await f.repos.ibRunRepo.updateStatus(id, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(id, 'paused')
     expect(await load()).toEqual([[id, 2], [other, 1]])
     await f.repos.ibSettledDayRepo.mark(id, '2026-11-25', 'manual')
     await f.repos.ibPendingRepo.reject(id, b!, decideReject(id, b!))
@@ -167,8 +167,8 @@ describe('loadDashboard: infinite buying', () => {
     const paused = await f.repos.ibRunRepo.create(ibInput('P'))
     const closed = await f.repos.ibRunRepo.create(ibInput('C'))
     const live = await f.repos.ibRunRepo.create(ibInput('L'))
-    await f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
-    await f.repos.ibRunRepo.updateStatus(closed, 'closed', null)
+    await f.repos.ibRunRepo.updateStatus(paused, 'paused')
+    await f.repos.ibRunRepo.updateStatus(closed, 'closed')
     const before = JSON.stringify([f.ib.cycles, f.ib.fills, f.ib.holds, f.ib.logs], (_k, v) => (typeof v === 'bigint' ? String(v) : v))
     const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(d.groups[2].runs.map((r) => [r.id, r.status])).toEqual([[paused, 'paused'], [live, 'active']])

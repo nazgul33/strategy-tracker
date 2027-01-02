@@ -19,7 +19,7 @@ async function setup(o: { shares?: number; reverse?: number; status?: 'paused' }
   const runId = await f.repos.ibRunRepo.create({ ...ibRunInput('TQQQ', 'Tq', '2026-12-07'), ...(o.reverse === undefined ? {} : { reverseAboveTenths: o.reverse }) })
   await ibFill(f, runId, 'buy', o.shares ?? 175, 100_000n, '2026-12-07')
   await seedCloses(f, 'TQQQ', [['2026-12-07', 100_000n]])
-  if (o.status !== undefined) await f.repos.ibRunRepo.updateStatus(runId, o.status, null)
+  if (o.status !== undefined) await f.repos.ibRunRepo.updateStatus(runId, o.status)
   const run = async () => (await f.repos.ibRunRepo.get(runId))!
   const check = async (s: IbSettings, costPpm = 0, now = AM) => checkIbSettings(await run(), s, costPpm, { repos: f.repos, now })
   const snapshot = async () => JSON.stringify([await run(), f.ib.reverseChanges, f.ib.cycles, f.ib.logs])

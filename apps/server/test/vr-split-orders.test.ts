@@ -92,6 +92,17 @@ describe('one ladder after a split, and none twice (N8)', () => {
     expect(voided[0]).toEqual({ side: 'buy', type: 'limit', shares: 2, price: 378_300n, then: null })
   })
 
+  test('a Resume with a fill after the answered ladder went out lists the rungs of that ladder, not those from before his answer', async () => {
+    const x = await answered()
+    expect(await x.send()).toEqual(SENT)
+    x.run().status = 'paused'
+    await waiting(x, TODAY)
+    const out = await x.resume()
+    const voided = out.kind === 'resumed' && out.today.kind === 'fill' ? out.today.voided : []
+    expect(voided[0]).toEqual({ side: 'buy', type: 'limit', shares: 2, price: 378_300n, then: null })
+    expect(out).toMatchObject({ today: { numerator: null, denominator: null } })
+  })
+
   test('after "no split" a fill stops nothing and the message begins with the "nothing changed" line', async () => {
     const x = await vrSplitFixture()
     x.w.jump()

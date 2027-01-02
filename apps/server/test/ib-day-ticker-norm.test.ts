@@ -8,7 +8,7 @@ describe('the pass asks the provider about each normalized ticker of the active 
   test('a paused run alone on its ticker is asked about (#247.1)', async () => {
     const s = await ibDaySetup()
     await seedCloses(s.f, 'TQQQ', [['2026-12-07', 100_000n]])
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', 'split-suspected')
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     await runIbMorning(s.deps, { kind: 'early' })
     expect(s.fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's request and the split check's
   })

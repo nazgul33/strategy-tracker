@@ -42,9 +42,11 @@ export const figuresAnswer = (answers: readonly RunSplitAnswerRow[], day: ISODat
   answers.find((a) => a.kind !== 'none' && near(a.effectiveOn, day))
 
 /** Whether the run has answered with figures: MR and VR by an answer row, IB by a split or manual correction dated on or after the day. */
-const answeredWithFigures = (i: FindSplit, day: ISODate): boolean => i.run.strategy === 'ib'
-  ? i.corrections.some((c) => (c.kind === 'split' || c.kind === 'manual') && c.effectiveOn >= day)
-  : figuresAnswer(i.answers, day) !== undefined
+export const answeredWithFigures = (
+  strategy: PauseStrategy, day: ISODate, answers: readonly RunSplitAnswerRow[], corrections: readonly IbCorrectionRow[],
+): boolean => strategy === 'ib'
+  ? corrections.some((c) => (c.kind === 'split' || c.kind === 'manual') && c.effectiveOn >= day)
+  : figuresAnswer(answers, day) !== undefined
 
 /** Whether there is something to answer; when not, Resume is the action. */
 export function hasQuestion(
@@ -113,7 +115,7 @@ function isClosed(i: FindSplit, split: OpenSplit, events: readonly SplitEventRow
   const resumed = events.some((e) => e.closedBy === 'resumed' && (!removed || e.found === 'removed') && !isRemoval(i, e)
     && !(recorded && (e.found === 'removed' || otherRatio(split, e))))
   if (resumed) return true
-  if (!removed && answeredWithFigures(i, split.effectiveOn)) {
+  if (!removed && answeredWithFigures(i.run.strategy, split.effectiveOn, i.answers, i.corrections)) {
     // A record stands open over an answer while an event of the run is open, and when it was entered again after a removal (MR and VR: only with another ratio).
     const answer = figuresAnswer(i.answers, split.effectiveOn)
     const again = recorded && (events.some((e) => e.closedAt === null)

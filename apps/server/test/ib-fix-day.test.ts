@@ -85,7 +85,7 @@ test('a cancelled day and a paused run are not fixed', async () => {
   const other = await holdingDay()
   await f.repos.ibDayCancelRepo.put(runId, IB_TODAY, { cause: 'split', splitOn: IB_TODAY })
   expect((await fixDay(runId, IB_TODAY, () => 'en', plans)).outcome).toBe('cancelled')
-  await other.f.repos.ibRunRepo.updateStatus(other.runId, 'paused', null)
+  await other.f.repos.ibRunRepo.updateStatus(other.runId, 'paused')
   expect((await fixDay(other.runId, IB_TODAY, () => 'en', other.plans)).outcome).toBe('inactive')
   expect([f.ib.plans, other.f.ib.plans, f.ib.logs]).toEqual([[], [], []])
 })

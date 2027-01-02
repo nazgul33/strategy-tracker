@@ -32,8 +32,8 @@ export interface IbActionDeps {
   fetchPriceOfToday?: IbWaitingSendDeps['fetchPriceOfToday']
   /** "The market is open" (`openMarket` of the wiring); left out, a press of it answers that it did not work. */
   openMarket?: (runId: number) => Promise<IbOpenAnswer>
-  /** Today's orders of a run "Split as assumed" wakes; left out, the reply says that none went out. */
-  splitHooks?: SplitHooks
+  /** Today's orders of a run "Split as assumed" wakes. */
+  splitHooks: SplitHooks
 }
 
 const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/

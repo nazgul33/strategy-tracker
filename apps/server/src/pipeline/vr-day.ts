@@ -4,12 +4,11 @@ import { langOf, t } from '@st/telegram/i18n'
 import type { Lang } from '@st/telegram/i18n'
 import { renderTodayAnswer } from '@st/telegram/split-pause'
 import { renderVrBuyInstruction, renderVrCycle } from '@st/telegram/vr'
-import { ordersOutOf } from '../domain/orders-out'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import { openSplitFor } from '../domain/split-open'
-import { scaleOrders, type TodayAnswer } from '../domain/today-answer'
-import { stopForFills } from '../domain/today-fills'
+import type { TodayAnswer } from '../domain/today-answer'
+import { fillRuleAnswer, splitClosedToday } from '../domain/today-fills'
 import type { VrRunRow } from '../domain/vr/repo-types'
 import { cycleThroughAnswers, vrPauseRun, vrSplitsOf } from '../domain/vr/split-read'
 import { ladderOf, toEngineFill } from '../domain/vr/view'
@@ -17,7 +16,7 @@ import { fetchClose } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
 import { closeThrough } from './split-hold-step'
-import { DELETED_FILLS, NEEDS_CLOSE, decide, heldText, splitClosedToday, type Decision } from './vr-day-decide'
+import { DELETED_FILLS, NEEDS_CLOSE, decide, heldText, type Decision } from './vr-day-decide'
 import { sendVrNoticeOnce, storedScheduleOf } from './vr-day-notices'
 import { waitForReads } from './vr-day-wait'
 
@@ -157,7 +156,7 @@ export async function sendVrOrder(deps: DayDeps, run: VrRunRow, d: Decision, o: 
 }
 
 /** Whether a split stop keeps a ladder of the run back: any of its events carries the mark. */
-export const ladderWaits = async (repos: DayRepoSurface, runId: number): Promise<boolean> => (
+export const ladderWaits = async (repos: { splitEventRepo: Pick<DayRepoSurface['splitEventRepo'], 'listForRun'> }, runId: number): Promise<boolean> => (
   (await repos.splitEventRepo.listForRun(runId)).some((e) => e.ordersWait)
 )
 
@@ -175,18 +174,15 @@ export async function markLadderWaiting(repos: DayRepoSurface, runId: number): P
 }
 
 /**
- * The fill rule for a new list after a split answer or a Resume. `stop` is the reply when the books miss a fill (`stopForFills`), with the
- * orders he may have in the terms after the split. `same`: a "no split" closed the split today, so those orders stand and no fill stops.
+ * The fill rule for a new list after a split answer or a Resume. `stop` is the reply when the books miss a fill (`fillRuleAnswer`). `same`: a
+ * "no split" closed the split today, so the orders he has stand and no fill stops. While a ladder is owed since an answer of today, what he may
+ * have is the ladder from before that answer.
  */
 export async function fillStop(repos: DayRepoSurface, run: VrRunRow, today: ISODate): Promise<{ same: boolean; stop: TodayAnswer | null }> {
   const answer = (await splitClosedToday(repos, run.id, today))?.answer
   if (answer?.kind === 'none') return { same: true, stop: null }
-  const { stop, fills } = await stopForFills(repos, vrPauseRun(run), today)
-  if (stop === null) return { same: false, stop: null }
-  if (stop === 'deleted-fills') return { same: false, stop: { kind: 'none', why: 'deleted-fills' } }
-  const ratio = answer?.numerator && answer.denominator ? { numerator: answer.numerator, denominator: answer.denominator } : null
-  const voided = scaleOrders(await ordersOutOf(repos, vrPauseRun(run), today, answer?.id), ratio)
-  return { same: false, stop: { kind: 'fill', fills, voided, numerator: ratio?.numerator ?? null, denominator: ratio?.denominator ?? null } }
+  const followed = (await ladderWaits(repos, run.id)) ? answer : undefined
+  return { same: false, stop: await fillRuleAnswer(repos, vrPauseRun(run), today, followed) }
 }
 
 const ALREADY_OUT: TodayAnswer = { kind: 'none', why: 'already-out' }

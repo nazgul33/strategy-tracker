@@ -16,7 +16,7 @@ describe('Resume', () => {
   test.each(KINDS)('resumes a %s run and the reply ends with today\'s answer', async (kind) => {
     const w = world()
     const run = await w.x.run(kind)
-    if (kind === 'ib') await w.x.w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    if (kind === 'ib') await w.x.w.repos.ibRunRepo.updateStatus(run.id, 'paused')
     else await (kind === 'mr' ? w.x.w.repos.runRepo : w.x.w.repos.vrRunRepo).updateStatus(run.id, 'paused')
     expect(await w.reply(r(run.id))).toEqual([`Run ${run.id} goes on.\n${LATE_TEXT}`])
     expect(await w.statusOf(run.id)).toEqual(['active', null])
@@ -54,7 +54,7 @@ describe('Resume', () => {
     const run = await w.stopped('ib')
     await w.press(r(run.id))
     expect(await w.reply(r(run.id))).toEqual([`Run ${run.id} is running already.`])
-    await w.x.w.repos.ibRunRepo.updateStatus(run.id, 'closed', null)
+    await w.x.w.repos.ibRunRepo.updateStatus(run.id, 'closed')
     expect(await w.reply(r(run.id))).toEqual([`Run ${run.id} is closed.`])
     expect(await w.reply(r(987654))).toEqual([expect.stringContaining('This question is out of date')])
   })

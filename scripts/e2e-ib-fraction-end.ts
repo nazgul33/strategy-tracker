@@ -19,6 +19,7 @@ import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { makeIbKit, SPLITS, type IbKit } from './e2e-ib-kit'
 import { S } from './e2e-ib-oneshot'
 import { closeOthers } from './e2e-split-calendar-ib'
+import { noHooks } from '../apps/server/test/no-hooks'
 
 const FE = 'IBFE'
 const NAME = 'E2E IB fraction'
@@ -99,7 +100,7 @@ export async function checkFractionEnd(c: E2eCtx, dayDeps: DayDeps, http: HttpDe
     c.ok(again.status === 422 && same(await jsonOf(again), { error: 'ib-end-morning-closed' }) && ((await k.get(`${runs()}/corrections`)) as any[]).length === 1,
       'a second "fix shares and price" with cash dated the end morning -> 422 ib-end-morning-closed; nothing is written')
     const replies: string[] = []
-    await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now }).onIbAction('chat-1', `ib:s:${k.state.id}:${E(2)}`)
+    await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now, splitHooks: noHooks }).onIbAction('chat-1', `ib:s:${k.state.id}:${E(2)}`)
     c.ok(same(replies, [t('ib-split-already', 'en')]) && ((await k.get(`${runs()}/corrections`)) as any[]).length === 1,
       'the "Split as assumed" button of that morning replies "That split is already answered." and writes nothing (on Telegram the answer is what ended the cycle)')
     c.ok((await k.send('PATCH', runs(), { status: 'closed' })).status === 200, `the run of ${FE} is closed`)

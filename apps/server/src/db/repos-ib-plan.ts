@@ -140,10 +140,8 @@ export function getIbPlanRepos(db: DbOrTx) {
         await lockRun(tx, runId)
         if (event !== undefined) await writeEventWith(tx, event)
         if (pause !== undefined) {
-          const held = pause === 'owner' ? null : 'split-suspected'
           await tx.update(s.strategyRuns).set({ status: 'paused', pauseCause: null }).where(eq(s.strategyRuns.id, runId))
-          await tx.update(s.ibRuns).set({ holdReason: held }).where(eq(s.ibRuns.runId, runId))
-          await tx.insert(h).values({ runId, fromDate: day, toDate: null, reason: held ?? 'owner', ...(pause === 'owner' ? {} : pause) })
+          await tx.insert(h).values({ runId, fromDate: day, toDate: null, reason: pause })
         }
         if (row === null) return null
         const marked = await tx.select({ runId: c.runId }).from(c).where(and(eq(c.runId, runId), eq(c.tradeDate, day))).for('update')

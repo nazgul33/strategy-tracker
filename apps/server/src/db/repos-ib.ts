@@ -35,7 +35,7 @@ const ibRunColumns = {
   splits: s.ibRuns.splits, poolCents: s.ibRuns.poolCents, volatilityPpm: s.ibRuns.volatilityPpm, compounding: s.ibRuns.compounding,
   takeProfitPpm: s.ibRuns.takeProfitPpm, takeProfitType: s.ibRuns.takeProfitType, acceptancePpm: s.ibRuns.acceptancePpm,
   firstBigPpm: s.ibRuns.firstBigPpm, midBigPpm: s.ibRuns.midBigPpm, ladderCoverPpm: s.ibRuns.ladderCoverPpm, ladderMaxRows: s.ibRuns.ladderMaxRows,
-  holdReason: s.ibRuns.holdReason, assumeFrom: s.ibRuns.assumeFrom, reverseAboveTenths: s.ibRuns.reverseAboveTenths,
+  assumeFrom: s.ibRuns.assumeFrom, reverseAboveTenths: s.ibRuns.reverseAboveTenths,
   reverseOnPrice: s.ibRuns.reverseOnPrice, closedOn: s.ibRuns.closedOn,
 }
 
@@ -73,15 +73,14 @@ export function getIbRepos(db: DbOrTx): IbRepos {
         throw e
       }
     },
-    async updateStatus(id, status, holdReason, closedOn) {
+    async updateStatus(id, status, closedOn) {
       await db.transaction(async (tx) => {
         const has = await tx.select({ runId: s.ibRuns.runId }).from(s.ibRuns).where(eq(s.ibRuns.runId, id))
         if (has.length === 0) return
         await tx.update(s.strategyRuns).set({ status, pauseCause: null }).where(eq(s.strategyRuns.id, id))
-        await tx.update(s.ibRuns).set({
-          holdReason,
-          ...(status === 'closed' && closedOn !== undefined ? { closedOn: sql`COALESCE(${s.ibRuns.closedOn}, ${closedOn})` } : {}),
-        }).where(eq(s.ibRuns.runId, id))
+        if (status === 'closed' && closedOn !== undefined) {
+          await tx.update(s.ibRuns).set({ closedOn: sql`COALESCE(${s.ibRuns.closedOn}, ${closedOn})` }).where(eq(s.ibRuns.runId, id))
+        }
       })
     },
     async updateSettings(id, v, costPpm, rewrite, latestEnded = false) {

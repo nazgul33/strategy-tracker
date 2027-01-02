@@ -121,7 +121,7 @@ export const vrCaptureShown = mysqlTable('vr_capture_shown', {
 export const vrDayNotices = mysqlTable('vr_day_notices', {
   runId: int('run_id').notNull(),
   day: date('day', { mode: 'string' }).notNull(),
-  kind: varchar('kind', { length: 24 }).$type<'vr-held' | 'vr-split-held' | 'vr-cycle'>().notNull(),
+  kind: varchar('kind', { length: 24 }).$type<'vr-held' | 'vr-cycle'>().notNull(),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.runId, t.day, t.kind] }),

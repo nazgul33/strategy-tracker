@@ -146,7 +146,7 @@ describe('a later finding, and a finding only IB sees', () => {
 
   test('IB he paused: the suspicion of a jump ends when its record comes, and no second hold of his opens', async () => {
     const { x, run } = await oneRun('ib')
-    await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused')
     await x.w.repos.ibHoldRepo.insert({ runId: run.id, fromDate: PREV, toDate: null, reason: 'owner' })
     x.w.jump()
     await x.pass()

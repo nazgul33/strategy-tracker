@@ -15,6 +15,7 @@ import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { makeIbActions } from '../apps/server/src/wire/ib-actions'
 import type { E2eCtx } from './e2e-ctx'
 import { makeIbKit, type IbKit } from './e2e-ib-kit'
+import { noHooks } from '../apps/server/test/no-hooks'
 
 export const AQ = 'IBAQ'
 export const AQ_NAME = 'E2E IB assumed'
@@ -140,7 +141,7 @@ export async function evening(k: IbKit, day: ISODate): Promise<void> {
 export function pressButton(k: IbKit) {
   const sends: { chat: string; text: string; extra?: Record<string, unknown> }[] = []
   const actions = makeIbActions({
-    repos: k.repos, allowedChatIds: ['chat-1'], send: async (chat, text, extra) => { sends.push({ chat, text, extra }) }, lang: 'en', today: k.today, now: k.now,
+    repos: k.repos, allowedChatIds: ['chat-1'], send: async (chat, text, extra) => { sends.push({ chat, text, extra }) }, lang: 'en', today: k.today, now: k.now, splitHooks: noHooks,
   })
   return { sends, press: (chat: string, data: string) => actions.onIbAction(chat, data) }
 }

@@ -5,12 +5,10 @@ import {
 import { t } from '@st/telegram/i18n'
 import type { Lang } from '@st/telegram/i18n'
 import type { VrCycleView } from '@st/telegram/vr'
-import { todayEt } from '../domain/ny-time'
 import type { DayRepoSurface } from '../domain/repo-types'
 import type { RunSplitAnswerRow } from '../domain/run-split-types'
-import { near } from '../domain/split-calendar'
 import { openSplitFor } from '../domain/split-open'
-import { stopForFills } from '../domain/today-fills'
+import { splitClosedToday, stopForFills } from '../domain/today-fills'
 import type { NewVrCashMove, NewVrCycle, VrCycleRow, VrFillRow, VrRunRow } from '../domain/vr/repo-types'
 import { vrPauseRun, vrSplitsOf } from '../domain/vr/split-read'
 import { toEngineFill } from '../domain/vr/view'
@@ -42,19 +40,6 @@ export function heldText(held: Held, run: VrRunRow, lang: Lang): string {
   // A hold of a due step names the due day and the re-anchor day, from the due day on.
   if (held.dueOn === null || held.reanchorOn === null) return base
   return base + '\n' + t('vr-cycle-held-overdue', lang, { due: held.dueOn, reanchor: held.reanchorOn })
-}
-
-/**
- * The split event of the run closed last today, null with none. `answer` is the answer that closed it, undefined when no answer did: the
- * orders at the broker are from before an answer with figures, and after "no split" they stand.
- */
-export async function splitClosedToday(repos: DayRepoSurface, runId: number, today: ISODate): Promise<{ answer: RunSplitAnswerRow | undefined } | null> {
-  const closed = (await repos.splitEventRepo.listForRun(runId))
-    .filter((e) => e.closedAt !== null && todayEt(new Date(e.closedAt * 1000)) === today)
-    .sort((a, b) => a.closedAt! - b.closedAt!).at(-1)
-  if (!closed) return null
-  if (closed.closedBy !== 'answered') return { answer: undefined }
-  return { answer: (await repos.runSplitRepo.listForRun(runId)).find((a) => near(a.effectiveOn, closed.effectiveOn)) }
 }
 
 export async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, checked: CheckedClose | null, now: Date): Promise<Outcome> {

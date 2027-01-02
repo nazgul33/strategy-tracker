@@ -23,7 +23,7 @@ async function inputs(o: { status?: 'paused' } = {}) {
   await ibFill(f, runId, 'buy', 10, 1_000_000n, '2026-12-02')
   await seedCloses(f, 'TQQQ', [[IB_PREV, 1_000_000n]])
   await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 1_000_000n, source: 'premarket' })
-  if (o.status) await f.repos.ibRunRepo.updateStatus(runId, o.status, null)
+  if (o.status) await f.repos.ibRunRepo.updateStatus(runId, o.status)
   const run = (await f.repos.ibRunRepo.get(runId))!
   const read = await ensureCycle(run, f.repos, IB_TODAY)
   return { f, runId, run, read, input: { run, cycle: read.cycle, morning: read.morning, storedRef: await f.repos.ibRefPriceRepo.get('TQQQ', IB_TODAY), date: IB_TODAY, ...NO_ASSUMED } }

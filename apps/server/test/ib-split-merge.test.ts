@@ -51,12 +51,12 @@ describe('the automatic merge', () => {
     const { s, id: active } = await paired()
     const paused = await addRun(s, 10, 'paused')
     await answer(s, paused)
-    await s.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(paused, 'paused')
     // The closed run's books would fail with the merge (a sale of 30 shares against the 20 left): a live run would stop it, a closed run's answer moves unchecked.
     const closed = await addRun(s, 10, 'closed')
     await answer(s, closed)
     await sell(s, closed, 30)
-    await s.f.repos.ibRunRepo.updateStatus(closed, 'closed', null, '2026-12-02')
+    await s.f.repos.ibRunRepo.updateStatus(closed, 'closed', '2026-12-02')
     const spy = spyOn(s.f.repos.priceSplitRepo, 'mergeOwner')
 
     expect(await merged(s)).toEqual({ outcome: 'merged', pair: PAIR })

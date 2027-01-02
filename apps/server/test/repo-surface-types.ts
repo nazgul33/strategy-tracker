@@ -91,9 +91,7 @@ export async function _vrPins(r: HttpRepoSurface) {
 
 export async function _ibPins(r: HttpRepoSurface) {
   // @ts-expect-error 'done' is not a run status
-  await r.ibRunRepo.updateStatus(1, 'done', null)
-  // @ts-expect-error the only hold reason on a run is a suspected split
-  await r.ibRunRepo.updateStatus(1, 'paused', 'owner')
+  await r.ibRunRepo.updateStatus(1, 'done')
   // @ts-expect-error the fee rate is a required second argument
   await r.ibRunRepo.updateSettings(1, {} as Parameters<typeof r.ibRunRepo.updateSettings>[1])
   // @ts-expect-error a cycle's pool is integer cents

@@ -4,7 +4,7 @@ import type {
   RepoSurface, RunPauseCause, RunStatus, SplitClosedBy, SplitEventRepo, SplitEventRow, SplitEventWrite, SplitFound,
 } from '../src/domain/repo-types'
 
-export interface FakeRunState { status: RunStatus; pauseCause: RunPauseCause | null; holdReason?: 'split-suspected' | null }
+export interface FakeRunState { status: RunStatus; pauseCause: RunPauseCause | null }
 export interface SplitEventFakeDeps {
   statusOf(runId: number): FakeRunState | undefined
   setRun(runId: number, patch: Partial<FakeRunState>): void
@@ -14,15 +14,14 @@ export interface SplitEventFakeDeps {
   ibHolds?: IbHoldRow[]
 }
 
-/** `statusOf` and `setRun` over the run rows a fixture holds, read on every call. Only an IB row has a hold reason. */
+/** `statusOf` and `setRun` over the run rows a fixture holds, read on every call. */
 export function fakeRunHooks(runs: () => (FakeRunState & { id: number })[]) {
   const statusOf = (runId: number) => runs().find((r) => r.id === runId)
   return {
     statusOf,
-    setRun(runId: number, { holdReason, ...patch }: Partial<FakeRunState>) {
+    setRun(runId: number, patch: Partial<FakeRunState>) {
       const run = statusOf(runId)
-      if (run === undefined) return
-      Object.assign(run, patch, holdReason === undefined || !('holdReason' in run) ? {} : { holdReason })
+      if (run !== undefined) Object.assign(run, patch)
     },
   }
 }
@@ -116,8 +115,6 @@ export function makeSplitEventFake(deps: SplitEventFakeDeps) {
       if (paused) deps.setRun(runId, { status: 'paused', pauseCause: 'split' })
       if (paused && row.toldAt !== null) Object.assign(row, { toldAt: null, askedAt: null })
       if (w.ibHold !== undefined) writeIbHold(runId, w.ibHold)
-      if (w.ibHold === 'to-owner') deps.setRun(runId, { holdReason: null })
-      else if (paused) deps.setRun(runId, { holdReason: 'split-suspected' })
       return structuredClone(row)
     },
     async close(runId, effectiveOn, c) {
@@ -126,8 +123,9 @@ export function makeSplitEventFake(deps: SplitEventFakeDeps) {
       if (row === undefined) return false
       Object.assign(row, { closedAt: c.at, closedBy: c.closedBy }, c.found === undefined ? {} : { found: c.found })
       if (c.numerator != null) Object.assign(row, { numerator: c.numerator, denominator: c.denominator })
+      if (c.ordersWait) row.ordersWait = true
       const run = deps.statusOf(runId)
-      if (c.activate && run?.status === 'paused' && run.pauseCause === 'split') deps.setRun(runId, { status: 'active', pauseCause: null, holdReason: null })
+      if (c.activate && run?.status === 'paused' && run.pauseCause === 'split') deps.setRun(runId, { status: 'active', pauseCause: null })
       if (c.ibHoldEndsOn !== undefined) {
         for (const h of holdsOf()) if (h.runId === runId && h.toDate === null) h.toDate = c.ibHoldEndsOn
       }

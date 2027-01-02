@@ -131,7 +131,7 @@ describe('the IB 04:30 job: the gate comes before the split-suspected and the la
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
       expect(rows(s)).toEqual([['skipped', IB_TODAY]])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'split-expected' })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', pauseCause: null })
       expect(s.f.ib.holds).toEqual([{ id: expect.any(Number), runId: s.runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
       expect(s.sent[0]).toContain('the split calendar lists 2-for-1')
     } finally {

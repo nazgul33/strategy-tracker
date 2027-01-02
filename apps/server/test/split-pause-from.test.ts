@@ -19,7 +19,7 @@ const events = (w: SplitWorld, runId: number) => w.repos.splitEventRepo.listForR
 /** An IB run paused for a suspected split, as it is before the first start: no cause, and the hold of `fromDate`. */
 async function heldIb(w: SplitWorld, trigger: IbSplitTrigger, fromDate = TODAY, ticker = 'TQQQ') {
   const run = await w.run('ib', 0, ticker)
-  await w.repos.ibRunRepo.updateStatus(run.id, 'paused', 'split-suspected')
+  await w.repos.ibRunRepo.updateStatus(run.id, 'paused')
   const prices = trigger === 'missing' ? { priceBefore: null, priceAfter: null } : { priceBefore: 1_201_000n, priceAfter: 604_000n }
   await w.repos.ibHoldRepo.insert({ runId: run.id, fromDate, toDate: null, reason: 'split-suspected', splitTrigger: trigger, ...prices })
   return run
@@ -54,7 +54,7 @@ describe('the first start', () => {
   test('a paused IB run he paused himself and one that is active get no event', async () => {
     const w = before()
     const owner = await w.run('ib', 0, 'AAA')
-    await w.repos.ibRunRepo.updateStatus(owner.id, 'paused', null)
+    await w.repos.ibRunRepo.updateStatus(owner.id, 'paused')
     await w.repos.ibHoldRepo.insert({ runId: owner.id, fromDate: PREV, toDate: null, reason: 'owner' })
     const active = await w.run('ib', 0, 'BBB')
     await start(w)

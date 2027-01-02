@@ -175,7 +175,7 @@ export interface VrCaptureShownRepo {
 }
 
 /** The once-a-day messages a VR run sends: the held day, the split-held day and the cycle message. */
-export type VrDayNoticeKind = 'vr-held' | 'vr-split-held' | 'vr-cycle'
+export type VrDayNoticeKind = 'vr-held' | 'vr-cycle'
 export interface VrDayNoticeRepo {
   has(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<boolean>
   /** A second put of the same (run, day, kind) is ignored. */

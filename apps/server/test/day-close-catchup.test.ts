@@ -28,16 +28,26 @@ describe('the morning close catch-up', () => {
 
   test('an active run skipped as already planned today is caught up', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
+    const err = spyOn(console, 'error').mockImplementation(() => {})
     let logged: unknown[] = []
     const { s } = await morning({
       extra: async (s) => {
         await s.f.repos.orderRepo.insertMany([{ runId: 1, tradeDate: '2026-11-24', kind: 'buy_loc', bucketIdx: 0, limitPrice: 100_000n, shares: 1, status: 'open' }])
         await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TSLA', tradeDate: '2026-11-20', close: 500_000n }])
+        // The jump look, which runs first and would store the close itself, gets none.
+        const fetchOk = s.deps.fetchLastClose
+        let refused = false
+        s.deps.fetchLastClose = async (tk) => {
+          if (tk !== 'TSLA' || refused) return fetchOk(tk)
+          refused = true
+          s.fetched.push(tk)
+          throw new Error('boom')
+        }
       },
-    }).finally(() => { logged = log.mock.calls.map((c) => c[0]); log.mockRestore() })
+    }).finally(() => { logged = log.mock.calls.map((c) => c[0]); log.mockRestore(); err.mockRestore() })
     expect(logged).toEqual(['morning run skipped, already planned today:'])
-    expect(count(s, 'TSLA')).toBe(1)
-    expect(s.persisted).toContainEqual(['TSLA', PREV, 520_000n])
+    expect(count(s, 'TSLA')).toBe(2)
+    expect(stored(s, 'TSLA')).toEqual([['TSLA', PREV, 520_000n]])
   })
 
   test('a failing fetch for a paused ticker changes neither the result nor the messages, and the other ticker is stored', async () => {

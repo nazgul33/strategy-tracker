@@ -23,11 +23,11 @@ export async function jumpBlocks(deps: IbPlanDeps, run: IbRunRow): Promise<boole
  * undefined for any other write. `run` is the row read before the write. Call with no run lock held. Never rejects: the write is stored.
  */
 export async function sendIfWoken(
-  repos: { ibRunRepo: Pick<IbRunRepo, 'get'> }, hooks: SplitHooks | undefined, run: IbRunRow, jumped = false,
+  repos: { ibRunRepo: Pick<IbRunRepo, 'get'> }, hooks: SplitHooks, run: IbRunRow, jumped = false,
 ): Promise<TodayAnswer | undefined> {
   try {
     if ((run.pauseCause !== 'split' && !jumped) || (await repos.ibRunRepo.get(run.id))?.status !== 'active') return undefined
-    return (await hooks?.sendToday(run.id)) ?? { kind: 'none', why: 'off' }
+    return await hooks.sendToday(run.id)
   } catch (e) {
     console.error('ib answer: sending today\'s orders failed:', { runId: run.id }, String(e))
     return { kind: 'none', why: 'failed' }

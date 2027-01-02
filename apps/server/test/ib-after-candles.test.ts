@@ -94,7 +94,7 @@ describe('the notice after a past day gains candles', () => {
       const t = await setup()
       await t.sendMorning()
       t.candle(TUE, '17:30', 'post', REACHED)
-      await t.f.repos.ibRunRepo.updateStatus(t.runId, status, null)
+      await t.f.repos.ibRunRepo.updateStatus(t.runId, status)
       expect(await t.step()).toBe(0)
       expect(t.rows()).toEqual([['morning', TUE], ['morning', WED]])
       expect(t.messages).toEqual([])

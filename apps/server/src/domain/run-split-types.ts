@@ -45,6 +45,8 @@ export interface SplitEventClose {
   activate?: boolean
   /** IB: the open holds end on this day. */
   ibHoldEndsOn?: ISODate
+  /** VR: the ladder is owed (`orders_wait`); absent or false leaves the mark as it is. */
+  ordersWait?: boolean
 }
 export interface SplitEventRepo {
   /** Ascending day. */
@@ -117,8 +119,4 @@ export interface RunSplitRepo {
    * of `restore` are written with it. A failure leaves all of them as they were.
    */
   remove(runId: number, id: number, reopen?: SplitEventWrite, restore?: RunRestore): Promise<boolean>
-  /** Whether the question for this run and split day was sent. */
-  asked(runId: number, effectiveOn: ISODate): Promise<boolean>
-  /** Idempotent. */
-  markAsked(runId: number, effectiveOn: ISODate): Promise<void>
 }

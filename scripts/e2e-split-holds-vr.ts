@@ -14,7 +14,7 @@ import { runList } from '../packages/telegram/src/splits'
 import { renderSplitHoldDigestLine, renderSplitHoldQuestion, type SplitHoldRunView } from '../packages/telegram/src/split-holds'
 import { makeSplitRecorder } from '../apps/server/src/market/splits'
 import { runMorningPipeline } from '../apps/server/src/pipeline/day'
-import { makeSplitHoldStart } from '../apps/server/src/pipeline/split-hold-jobs'
+import { makeSplitPauseStart } from '../apps/server/src/pipeline/split-recorded'
 import { inOrder } from '../apps/server/src/wire/ib-after-split'
 import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import { jsonOf } from './e2e-ctx'
@@ -60,7 +60,7 @@ export async function vrSplitHold(k: HoldKit): Promise<void> {
     }),
     repos, today: deps.today, now: deps.now, cycleStarts: async () => [],
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
-      makeSplitHoldStart(deps),
+      makeSplitPauseStart(deps),
       makeSplitNotice({ repos, allowedChatIds: ['chat-1'], lang: 'en', now: deps.now, send: async (_chat, text) => { sends.push({ text }) } }),
     ]),
   })

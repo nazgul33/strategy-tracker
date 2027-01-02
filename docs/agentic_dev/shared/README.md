@@ -32,11 +32,11 @@ Scope: what every strategy uses.
 | [splits.md](splits.md) | `price_splits`, the split recorder and its refresh, the split notice, the jump test, the owner's rows in the repository | `apps/server/src/market/splits.ts` |
 | [split-notice.md](split-notice.md) | A recorded split's notice: heads, run lines, near-owner and calendar lines. | `apps/server/src/wire/split-notice.ts` |
 | [split-pending.md](split-pending.md) | `price_split_pending` (a provider's split seen, not yet recorded) and its repository. | `apps/server/src/db/repos-price-splits.ts` |
-| [run-split-holds.md](run-split-holds.md) | A MR or VR run's split hold: `run_split_answers`, `run_split_asks`, `runSplitRepo`, the hold rule. | `apps/server/src/db/repos-run-splits.ts` |
+| [run-split-holds.md](run-split-holds.md) | A MR or VR run's split hold: `run_split_answers`, `runSplitRepo`, the hold rule. | `apps/server/src/db/repos-run-splits.ts` |
 | [run-split-holds-books.md](run-split-holds-books.md) | An answer on a MR or VR run's books: MR's state adjustment, the split gate on fills, VR's reading. | `apps/server/src/domain/split-gate.ts` |
 | [run-split-holds-answer.md](run-split-holds-answer.md) | Answering a split hold: its refusals, the automatic answer, the take-back, the split routes. | `apps/server/src/domain/run-split-answer.ts` |
 | [run-split-holds-web.md](run-split-holds-web.md) | Open split on the web: client, banners, status cell. | `apps/web/src/components/SplitHoldBanner.tsx` |
-| [run-split-holds-jobs.md](run-split-holds-jobs.md) | The split hold's question, buttons, `/status` lines, jobs. | `apps/server/src/pipeline/split-hold-jobs.ts` |
+| [run-split-holds-jobs.md](run-split-holds-jobs.md) | A split stop's buttons, `/status` lines, jobs. | `apps/server/src/wire/split-hooks.ts` |
 | [split-pause.md](split-pause.md) | `run_split_events`, `splitEventRepo`, the pause cause. | `apps/server/src/db/repos-split-events.ts` |
 | [split-resume.md](split-resume.md) | Resume and today's orders. | `apps/server/src/wire/run-resume.ts` |
 | [pending-review.md](pending-review.md) | The review view of MR, VR and IB (groups, lines, pairing, greyed and hand-only boxes, version); the press. | `apps/server/src/domain/pending-view.ts`, `apps/server/src/domain/pending-press.ts` |

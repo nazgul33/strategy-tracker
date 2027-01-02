@@ -40,6 +40,7 @@ import { storyG } from './demo-seed-capture'
 import { storyA, storyB, storyC, storyD, storyE, storyF } from './demo-seed-runs'
 import { seedStates, storyH, storyI, storyJ, verifySplits } from './demo-seed-splits'
 import { describe, verify } from './demo-seed-verify'
+import { noHooks } from '../apps/server/test/no-hooks'
 
 const PARENT_URL = 'mysql://root:test@127.0.0.1:3307/'
 const DEFAULT_DB = 'st_demo_ib'
@@ -128,6 +129,7 @@ async function main(): Promise<void> {
       defaultSettings: { defaultCostPpm: parseEnv({ DATABASE_URL: 'x', APP_PASSWORD: 'x', SESSION_SECRET: 'x' }).defaultCostPpm },
       live,
       triggerMorning: async () => 'unused',
+      splitHooks: noHooks,
       fetchDailyBars: async () => [],
       allowedChatIds: [], // as the server runs without a Telegram token: notices are recorded for the web, sends are only logged
       send: async (_chat, text) => { sent.push({ text }) },

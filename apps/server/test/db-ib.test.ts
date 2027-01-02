@@ -41,12 +41,12 @@ describeIf('db integration: infinite buying repositories', () => {
     const id = await repos.ibRunRepo.create(input)
     const row = (await repos.ibRunRepo.get(id))!
     expect(row).toMatchObject({
-      id, strategyKey: 'infinite-buying', ticker: input.ticker, name: input.name, costPpm: 25, status: 'active', holdReason: null,
+      id, strategyKey: 'infinite-buying', ticker: input.ticker, name: input.name, costPpm: 25, status: 'active', pauseCause: null,
       splits: 30, poolCents: 2_000_000, volatilityPpm: 180_000, compounding: true, takeProfitPpm: 120_000, takeProfitType: 'loc',
       acceptancePpm: 250_000, firstBigPpm: 90_000, midBigPpm: 140_000, ladderCoverPpm: 280_000, ladderMaxRows: 25,
     })
     expect(Object.keys(row).sort()).toEqual([
-      'acceptancePpm', 'assumeFrom', 'closedOn', 'compounding', 'costPpm', 'createdAt', 'firstBigPpm', 'holdReason', 'id', 'ladderCoverPpm', 'ladderMaxRows',
+      'acceptancePpm', 'assumeFrom', 'closedOn', 'compounding', 'costPpm', 'createdAt', 'firstBigPpm', 'id', 'ladderCoverPpm', 'ladderMaxRows',
       'midBigPpm', 'name', 'pauseCause', 'poolCents', 'reverseAboveTenths', 'reverseOnPrice', 'splits', 'status', 'strategyKey', 'takeProfitPpm', 'takeProfitType', 'ticker', 'volatilityPpm',
     ])
     expect(await repos.ibCycleRepo.listForRun(id)).toHaveLength(1)
@@ -103,15 +103,15 @@ describeIf('db integration: infinite buying repositories', () => {
     expect(ids).toEqual([...ids].sort((a, b) => a - b))
   })
 
-  test('updateStatus leaves an MR run alone and writes holdReason with the status', async () => {
+  test('updateStatus leaves an MR run alone and clears the pause cause', async () => {
     const mrId = await mrRun()
     const ibId = await repos.ibRunRepo.create(newIb())
-    await repos.ibRunRepo.updateStatus(mrId, 'paused', 'split-suspected')
+    await repos.ibRunRepo.updateStatus(mrId, 'paused')
     expect((await repos.runRepo.get(mrId))!.status).toBe('active')
-    await repos.ibRunRepo.updateStatus(ibId, 'paused', 'split-suspected')
-    expect(await repos.ibRunRepo.get(ibId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    await repos.ibRunRepo.updateStatus(ibId, 'active', null)
-    expect(await repos.ibRunRepo.get(ibId)).toMatchObject({ status: 'active', holdReason: null })
+    await repos.ibRunRepo.updateStatus(ibId, 'paused')
+    expect(await repos.ibRunRepo.get(ibId)).toMatchObject({ status: 'paused', pauseCause: null })
+    await repos.ibRunRepo.updateStatus(ibId, 'active')
+    expect(await repos.ibRunRepo.get(ibId)).toMatchObject({ status: 'active', pauseCause: null })
   })
 
   test('updateSettings round-trips every setting and the cost, and writes only the latest cycle', async () => {

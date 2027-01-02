@@ -4,7 +4,7 @@ Read with: [Expected splits](split-expected.md), [Splits and answers](splits.md)
 Main code: `apps/server/src/wire/ib-after-split.ts`, `apps/server/src/wire/ib-waiting-send.ts`
 
 ## After a split is recorded
-`makeIbAfterSplit` is the last step [after a record](../../shared/splits.md#what-follows-a-record), so it runs for every record the chain runs for, a quiet one too (`ctx.announce` false: only the notice is left out). It never rejects. In order:
+`makeIbAfterSplit` is IB's sending step [after a record](../../shared/splits.md#what-follows-a-record), so it runs for every record the chain runs for, a quiet one too (`ctx.announce` false: only the notice is left out). It never rejects. In order:
 1. `cancelForSplit` [cancels the day](day-cancel.md#a-split-cancels-the-day) of each run whose orders fixed for today the books no longer give, an amended ratio included (`ctx.amendedFrom` needs no step of its own).
 2. `sendWaitingOrders(deps, ticker, 'a recorded split')` sends the runs below ([the sender](#the-waiting-orders-sender)): every active IB run on the ticker with a skipped or paused row dated today, whatever its reason (`no-data`, `split-pending`, `split-expected`, `split-merge`, `split-books`, `unsettled`, `no-funds`), no close part and no cancel mark.
 
@@ -14,7 +14,7 @@ No paused run is resumed: [only the owner does that](split-holds.md#a-recorded-s
 - for each run, [`fixDayLocked`](day-plan.md#a-day-is-fixed-once-fixday) stores the day's parts and one `morning` row (it deletes the run's day hold) and the orders are sent to every allowed chat. With no price of today nothing is sent or logged ([no price, no plan](reference.md#no-price-of-today-no-plan)): the day keeps its hold and waits for a price, which the next pass finds. The recorded split is shown as assumed, as on any morning after a recorded split.
 
 A split recorded after the day's real close sends nothing that evening, by design (the close guard, issue #195.4): the next 04:30 pass plans the run on the recorded split. A run sent since (this one or a resend) gets no orders again, and a day already cancelled is not cancelled twice, so a second record sends nothing. The step runs for every record: a quiet one, one [recorded alone](../../shared/splits.md#what-follows-a-record) (no stored daily price before it, no owner's row replaced and no ratio amended; its notice is sent only when an active or paused IB run's latest cycle began on or before its day, or the cycles cannot be read; the orders are sent either way) and an amendment too.
-- Code: `apps/server/src/wire/ib-after-split.ts` (`makeIbAfterSplit`, `inOrder`, `IbAfterSplitDeps`), `apps/server/src/main.ts` (`makeIbAfterSplit`, `inOrder`)
+- Code: `apps/server/src/wire/ib-after-split.ts` (`makeIbAfterSplit`, `inOrder`, `IbAfterSplitDeps`), `apps/server/src/wire/split-hooks.ts` (`afterRecord`)
 - Tests: `apps/server/test/ib-after-split.test.ts`, `apps/server/test/ib-after-split-reference.test.ts`, `apps/server/test/ib-split-rows.test.ts`
 
 ## The waiting orders' sender

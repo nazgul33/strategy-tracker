@@ -1,6 +1,5 @@
 import type { ISODate } from '@st/core'
 import type { SplitEventWrite } from '../run-split-types'
-import type { IbHoldEvidence } from './repo-types'
 import type { NewIbDayLog } from './repo-types-log'
 
 export type IbPlanPartName = 'limit' | 'close'
@@ -46,8 +45,8 @@ export interface IbCancelWrite {
   row: NewIbDayLog | null
   /** The end of the day hold that starts on `tradeDate`. */
   dayHoldTo: ISODate
-  /** With it the run is also paused, with an open hold from `tradeDate`: the owner's own, or `split-suspected` with this evidence. */
-  pause?: IbHoldEvidence | 'owner'
+  /** With it the run is also paused, with an open hold of the owner's own from `tradeDate`. */
+  pause?: 'owner'
   /** A split event written in the same transaction, which pauses the run itself; `pause` is then absent. */
   event?: SplitEventWrite
 }

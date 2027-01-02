@@ -202,7 +202,7 @@ per member):
 - Send a fill screenshot (mPOP) as a photo. To pick the run explicitly, caption it with the run id
   as the first word: `12 …`, `#12 …`, or `/capture 12 …`. With no run number the bot asks which
   strategy the screenshot is for (see "The bot asks first" below); its fills are then matched by
-  ticker against that strategy's active runs only (account runs left out). Each ticker is handled on
+  ticker against that strategy's active runs and those a split paused (account runs left out). Each ticker is handled on
   its own: one that resolves to exactly one run is taken in; one that resolves to none or to several
   takes nothing in, and the bot says so, naming the strategy.
 - The vision model extracts the fills, and each becomes a pending fill. A mean-reversion one comes
@@ -670,7 +670,7 @@ broker account takes no screenshots (see [Broker accounts](#broker-accounts)).
 - **Upload screenshot** on a run's page pins the fills to that run; fills for other tickers are
   ignored. The same button on a strategy's **Pending** page (`#/mr/pending`, `#/vr/pending`,
   `#/ib/pending`) hands the screenshot in for that strategy: each ticker is matched against that
-  strategy's active runs only, with the same rules as a Telegram photo answered with that
+  strategy's active runs and those a split paused, with the same rules as a Telegram photo answered with that
   strategy. A ticker shared by runs of different strategies is therefore never ambiguous across
   strategies; a screenshot that holds fills for several is uploaded once from each Pending page.
   The API takes a `runId` or a `strategy` (`mr`, `vr` or `ib`) form field, exactly one of them.

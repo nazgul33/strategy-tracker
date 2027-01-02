@@ -97,7 +97,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:${s.runId}:2026-12-03` }]] } }])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
+      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', pauseCause: null })
 
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 })
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 })
@@ -150,7 +150,7 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
       expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:${s.runId}:${IB_PREV}` }]] } }])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
+      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', pauseCause: null })
 
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 })
       expect(s.f.ib.logs).toHaveLength(2)

@@ -179,3 +179,42 @@ test('shutdown lets the lock go after the database closes', async () => {
   expect(at('await closeDb()')).toBeLessThan(at('await claim.lock.release()'))
   expect(at('await claim.lock.release()')).toBeLessThan(at('process.exit(0)'))
 })
+
+const mainSource = () => Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+
+test('main runs the first start of the split pause before the bot and the jobs, and a failure of it stops the start', async () => {
+  const src = await mainSource()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  const first = at('await ensureSplitPause(repos, todayEt(), new Date())')
+  expect(at('await ensureSplitHoldFrom(')).toBeLessThan(first)
+  for (const later of ['createBot({', 'startJobs(dayDeps', 'runIbStartupPass(dayDeps', 'Bun.serve({']) expect(first).toBeLessThan(at(later))
+  // not in a `try`: nothing before it opens one
+  expect(src.slice(at('async function main('), first)).not.toMatch(/\btry\b/)
+})
+
+test('main hands the Telegram buttons and the web routes one set of hooks and makes it ready once the day deps exist', async () => {
+  const src = await mainSource()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  at('const splitHooks = lateSplitHooks()')
+  // a call made before `ready` waits for good, so it must be there
+  const ready = at('splitHooks.ready(splitHooksOf(dayDeps))')
+  expect(ready).toBeGreaterThan(at('const dayDeps: DayDeps = {'))
+  expect(ready).toBeLessThan(at('startJobs(dayDeps'))
+  for (const [maker, end] of [['makeSplitHoldActions({', '})\n'], ['makeIbActions({', '})\n'], ['createApp({', '\n  })\n']] as const) {
+    expect(src.slice(at(maker), src.indexOf(end, at(maker))), maker).toContain('splitHooks: splitHooks.hooks')
+  }
+})
+
+test('main gives the day deps no clock of its own, so that every send reads the time anew', async () => {
+  const src = await mainSource()
+  expect(src.slice(src.indexOf('const dayDeps: DayDeps = {'), src.indexOf('dailyChanged = makeDailyChangedHook'))).not.toMatch(/\bnow:/)
+})
+
+test('main hands the recorder the steps after a record, and they run in order', async () => {
+  expect(await mainSource()).toContain('onRecorded: afterRecord(() => dayDeps),')
+  const src = await Bun.file(new URL('../src/wire/split-hooks.ts', import.meta.url)).text()
+  const steps = ['makeIbSplitMerge(pauseDepsOf(d))', 'late(makeSplitPauseStart)', 'makeSplitNotice(pauseDepsOf(d))', 'makeIbAfterSplit(pauseDepsOf(d))', 'late(makeWaitingAfterSplit)']
+  const found = steps.map((s) => src.indexOf(s))
+  for (const [i, s] of steps.entries()) expect(found[i], s).toBeGreaterThan(-1)
+  expect([...found].sort((a, b) => a - b)).toEqual(found)
+})

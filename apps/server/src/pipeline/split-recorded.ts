@@ -35,7 +35,8 @@ export function makeWaitingAfterSplit(deps: DayDeps, send: typeof sendToday = se
     }
     for (const run of runs.filter((r) => r.status === 'active' && r.strategy !== 'ib')) {
       try {
-        if (await stillWaits(deps, run, deps.today())) await send(deps, run.id)
+        // A list is owed: a VR ladder another job sends from here on is the one.
+        if (await stillWaits(deps, run, deps.today())) await send(deps, run.id, true)
       } catch (e) {
         console.error('[splits] waiting orders failed:', { runId: run.id }, String(e))
       }

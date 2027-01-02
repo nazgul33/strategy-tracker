@@ -11,7 +11,7 @@ describe('routing pinned to a run', () => {
     const r = routing({ fetchImpl: visionOf([TQ(), fill('NVDA'), TQ({ shares: 5 })]) })
     const id = kind === 'vr' ? await r.vrRun() : await r.ibRun()
     if (kind === 'vr') await r.repos.vrRunRepo.updateStatus(id, status)
-    else await r.repos.ibRunRepo.updateStatus(id, status, null)
+    else await r.repos.ibRunRepo.updateStatus(id, status)
     await r.run(id)
     const outcome = { waiting: 2, dropped: 0, possibleDuplicates: 0 }
     expect(r.events).toEqual([

@@ -114,14 +114,6 @@ export function dayPlanRepoCases(make: () => Promise<DayPlanSetup>) {
     expect(await stored()).toEqual({ mark: by, rows: [['cancelled', 'pending']], holds: [DAY_HOLD], run: 'active' })
   })
 
-  test('a cancel with a pause writes the split hold and the status too, also with nothing fixed', async () => {
-    const { repos, write, stored } = await cancelSetup()
-    expect(await repos.ibDayCancelRepo.cancel({ ...write, row: null, pause: evidence })).toBeNull()
-    expect(await stored()).toEqual({ mark: null, rows: [], holds: [['split-suspected', '2026-12-08', null]], run: 'paused' })
-    expect((await repos.ibHoldRepo.listForRun(write.runId))[0]).toMatchObject(evidence)
-    expect((await repos.ibRunRepo.get(write.runId))!.holdReason).toBe('split-suspected')
-  })
-
   test('a cancel that cannot write its row or its day hold writes nothing, the pause included', async () => {
     const { repos, row, write, stored } = await cancelSetup()
     const badRow = { ...row, kind: 'nope' as 'cancelled' }
@@ -129,19 +121,18 @@ export function dayPlanRepoCases(make: () => Promise<DayPlanSetup>) {
     expect(await stored()).toEqual(NOTHING)
     await expect(repos.ibDayCancelRepo.cancel({ ...write, dayHoldTo: 'nope' })).rejects.toThrow()
     expect(await stored()).toEqual(NOTHING)
-    await expect(repos.ibDayCancelRepo.cancel({ ...write, row: badRow, pause: evidence })).rejects.toThrow()
+    await expect(repos.ibDayCancelRepo.cancel({ ...write, row: badRow, pause: 'owner' })).rejects.toThrow()
     expect(await stored()).toEqual(NOTHING)
   })
 
   const byPause = { cause: 'pause' } as const
   const OWNER_HOLD = ['owner', '2026-12-08', null]
 
-  test("a cancel with the owner's pause writes the mark, the row, both holds and the status at once, with no hold reason", async () => {
-    const { repos, runId, write, stored } = await cancelSetup()
+  test("a cancel with the owner's pause writes the mark, the row, both holds and the status at once", async () => {
+    const { repos, write, stored } = await cancelSetup()
     expect(await repos.ibDayCancelRepo.cancel({ ...write, by: byPause, pause: 'owner' })).toBeGreaterThan(0)
     const after = await stored()
     expect({ ...after, holds: [...after.holds].sort() }).toEqual({ mark: byPause, rows: [['cancelled', 'pending']], holds: [DAY_HOLD, OWNER_HOLD], run: 'paused' })
-    expect((await repos.ibRunRepo.get(runId))!.holdReason).toBeNull()
   })
 
   test("the owner's pause of a day that is cancelled already writes the status and the owner hold only", async () => {
@@ -224,7 +215,7 @@ export function dayPlanRepoCases(make: () => Promise<DayPlanSetup>) {
     expect({ ...after, holds: [...after.holds].sort() }).toEqual({
       mark: by, rows: [['cancelled', 'pending']], holds: [DAY_HOLD, ['split-suspected', '2026-12-08', null]], run: 'paused',
     })
-    expect(await repos.ibRunRepo.get(runId)).toMatchObject({ pauseCause: 'split', holdReason: 'split-suspected' })
+    expect(await repos.ibRunRepo.get(runId)).toMatchObject({ pauseCause: 'split' })
     expect(await repos.splitEventRepo.listForRun(runId)).toHaveLength(1)
   })
 

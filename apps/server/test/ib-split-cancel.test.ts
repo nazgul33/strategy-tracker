@@ -238,7 +238,7 @@ describe('a split cancels the day', () => {
     f.ib.refs[0]!.price = 50_000n
     await jump(d)
     expect(f.ib.cancels).toEqual([{ runId, tradeDate: IB_TODAY, by: { cause: 'split', splitOn: IB_TODAY } }])
-    expect((await f.repos.ibRunRepo.get(runId))!.holdReason).toBe('split-suspected')
+    expect((await f.repos.ibRunRepo.get(runId))!.pauseCause).toBe('split')
     expect(sent).toHaveLength(2)
     expect(pauseList(sent)).toHaveLength(1)
     expect(sent[1]).toContain('11.50')
@@ -272,11 +272,11 @@ describe('a split cancels the day', () => {
     f.ib.refs[0]!.price = 50_000n
     BREAK[step](f)
     await jump(d)
-    expect((await f.repos.ibRunRepo.get(runId))!).toMatchObject({ status: 'active', holdReason: null })
+    expect((await f.repos.ibRunRepo.get(runId))!).toMatchObject({ status: 'active', pauseCause: null })
     expect([f.ib.cancels, cancelRow(f), f.ib.holds]).toEqual([[], undefined, []])
     expect(sent).toHaveLength(1)
     await runIbMorning(deps, { kind: 'retry' })
-    expect((await f.repos.ibRunRepo.get(runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect((await f.repos.ibRunRepo.get(runId))!).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(f.ib.cancels).toHaveLength(1)
     expect(sent).toHaveLength(2)
     expect(pauseList(sent)).toHaveLength(1)

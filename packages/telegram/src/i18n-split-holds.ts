@@ -14,10 +14,6 @@ export const SPLIT_HOLD_CATALOG = {
     en: '{ticker} {numerator}-for-{denominator} on {date} ({source})\n{strategy} run #{id} "{name}" is held until you answer.\nShares after: {after} (from {before})   Cash in lieu: {cash}   (estimated)\nTo edit the figures, open the run\'s page.',
     ko: '{ticker} {numerator}대 {denominator} 분할, {date} ({source})\n{strategy} 런 #{id} "{name}"은(는) 답할 때까지 보류됩니다.\n분할 후 수량: {after}주 ({before}주에서)   현금 정산: {cash}   (추정)\n수치를 고치려면 런 페이지를 여세요.',
   },
-  'split-hold-question-no-ratio': {
-    en: 'A split of {ticker} is listed for {date}, ratio unknown. Answer it on the run\'s page, or say there was no split.\n{strategy} run #{id} "{name}" is held until you answer.',
-    ko: '{ticker} 분할이 {date}에 예정되어 있지만 비율을 알 수 없습니다. 런 페이지에서 답하거나, 분할이 없었다고 답하세요.\n{strategy} 런 #{id} "{name}"은(는) 답할 때까지 보류됩니다.',
-  },
   'split-hold-ratio-unknown': { en: 'ratio unknown', ko: '비율을 알 수 없음' },
   'split-hold-ratio-needed': {
     en: 'This split has no ratio yet, so Confirm cannot answer it. Answer on the run\'s page with the ratio, or press No split.',
@@ -61,10 +57,6 @@ export const SPLIT_HOLD_CATALOG = {
   'split-hold-digest-line': {
     en: '{strategy} run #{id} "{name}" ({ticker}) is held for the split of {date} ({ratio}). Answer on Telegram or the run\'s page.',
     ko: '{strategy} 런 #{id} "{name}" ({ticker})은(는) {date} 분할({ratio})로 보류 중입니다. 텔레그램 또는 런 페이지에서 답하세요.',
-  },
-  'split-hold-auto-line': {
-    en: '{strategy} run #{id} "{name}" held no shares on the split of {ticker} on {date} ({ratio}), so it was answered by itself.',
-    ko: '{strategy} 런 #{id} "{name}"은(는) {date} {ticker} 분할({ratio}) 당시 보유 수량이 없어 자동으로 답했습니다.',
   },
   'reason-split': { en: 'the stock split', ko: '주식 분할' },
   'split-recorded-answered': {

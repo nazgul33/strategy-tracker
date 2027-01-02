@@ -111,7 +111,7 @@ describe('IB blocks in /status', () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const a = await seedIb(h, 'A', 'TQQQ')
     const b = await seedIb(h, 'B', 'SOXL')
-    await h.repos.ibRunRepo.updateStatus(a, 'paused', null)
+    await h.repos.ibRunRepo.updateStatus(a, 'paused')
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe(
       `IB run #${a} TQQQ\nPaused: no orders go out.\nShares: 10  Cash: $1900.00\nNo orders were logged today.\n\n`
@@ -218,12 +218,12 @@ describe('IB blocks in /orders', () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
-    await h.repos.ibRunRepo.updateStatus(id, 'paused', null)
+    await h.repos.ibRunRepo.updateStatus(id, 'paused')
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nOrders for 2026-11-10:\nBuy 3 sh @ $11.11 (LOC, main row)')
     const bare = makeCapture({ runs: [], now: MORNING })
     const none = await seedIb(bare)
-    await bare.repos.ibRunRepo.updateStatus(none, 'paused', null)
+    await bare.repos.ibRunRepo.updateStatus(none, 'paused')
     await bare.handlers.onOrders('777')
     expect(bare.sent[0]!.text).toBe('No orders due on 2026-11-10.')
   })

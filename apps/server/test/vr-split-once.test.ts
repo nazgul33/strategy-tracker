@@ -31,13 +31,22 @@ function insideNextFetch(x: VrSplitFixture, step: () => Promise<unknown>, then: 
 }
 
 describe('a ladder is never lost', () => {
+  test('his answer with figures marks the ladder in its own write: with no send after it, the next morning sends it', async () => {
+    const x = await answered()
+    expect(await waits(x)).toBe(true)
+    x.moveTo(NEXT)
+    await x.morning()
+    await x.morning()
+    expect(ladders(x)).toHaveLength(1)
+    expect(await waits(x)).toBe(false)
+  })
+
   test('a send that records nothing right after his answer is marked and said, and the next morning sends it', async () => {
     const x = await answered()
     const insert = x.repos.notificationRepo.insert
     const send = x.deps.send
     x.repos.notificationRepo.insert = async () => { throw new Error('db down') }
     x.deps.send = async () => { throw new Error('telegram down') }
-    expect(await waits(x)).toBe(false)
     expect(await x.send()).toEqual(FAILED)
     expect(await waits(x)).toBe(true)
     x.repos.notificationRepo.insert = insert
@@ -114,12 +123,22 @@ describe('a ladder never goes twice', () => {
     expect(ladders(x)).toHaveLength(1)
   })
 
-  test('a run with a fresh answer and no mark still gets its ladder from the answer', async () => {
+  test('the ladder that follows his answer takes the mark with it', async () => {
     const x = await vrSplitFixture()
     x.w.jump()
     await x.pause()
     await x.edited()
     expect(await x.send()).toEqual({ kind: 'sent', same: false })
+    expect(await waits(x)).toBe(false)
+    await x.morning()
     expect(ladders(x)).toHaveLength(1)
+  })
+
+  test('"no split" marks nothing: his orders stand', async () => {
+    const x = await vrSplitFixture()
+    x.w.jump()
+    await x.pause()
+    await x.noSplit()
+    expect(await waits(x)).toBe(false)
   })
 })

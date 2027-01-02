@@ -154,10 +154,10 @@ Split out: [the advance notice](split-calendar-notice.md#the-advance-notice) (`n
 - A hold's explanation, the owner's decisions, the routes: [Split decisions](split-decisions.md); the Settings lists: [Split decisions on the web](split-decisions-web.md).
 - An Infinite Buying run blocked by an expected split: [split-expected.md](../strategies/ib/split-expected.md#when-a-run-is-blocked-by-an-expected-split) (`expectedSplitOf`).
 - The split announcement's "not on the split calendar" line: `docs/agentic_dev/shared/split-notice.md`.
-- An MR or VR run held by an open entry: [which splits hold a run](run-split-holds.md#which-splits-hold-a-run) (`applyingSplits`).
+- An MR or VR run stopped by an open entry: [which splits hold a run](run-split-holds.md#which-splits-hold-a-run) (`applyingSplits`).
 - The notice of a price move that looks like a fractional split, which an open entry near its day silences: `apps/server/src/wire/ib-split-fraction.ts`.
 - The daily candle notice's decision and stale lines: `docs/agentic_dev/shared/candles-health.md`.
-- Code: `apps/server/src/wire/price-bars.ts` (`calendarFactorsOf`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitOf`), `apps/server/src/wire/split-notice.ts` (`calendarStale`), `apps/server/src/wire/price-bars-notice.ts` (`calendarRead`), `apps/server/src/domain/run-split-hold.ts` (`loadSplitHold`), `apps/server/src/wire/ib-split-fraction.ts`
+- Code: `apps/server/src/wire/price-bars.ts` (`calendarFactorsOf`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitOf`), `apps/server/src/wire/split-notice.ts` (`calendarStale`), `apps/server/src/wire/price-bars-notice.ts` (`calendarRead`), `apps/server/src/domain/run-split-hold.ts` (`applyingSplits`), `apps/server/src/wire/ib-split-fraction.ts`
 
 ## Known limits
 Each is in `docs/superpowers/followups/2026-12-01-split-calendar-followups.md`. The plan, `docs/superpowers/plans/2026-12-01-split-calendar.md`, was written before the build's rulings: where they differ, the code and the followups file are right.

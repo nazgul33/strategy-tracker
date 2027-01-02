@@ -166,7 +166,7 @@ describe('a pass finds the cancels still owed from the stored rows', () => {
     const d = await pausingDay()
     d.f.ib.refs[0]!.price = 50_000n
     await pass(d)
-    expect((await d.f.repos.ibRunRepo.get(d.runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect((await d.f.repos.ibRunRepo.get(d.runId))!).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(d.f.ib.holds.map((h) => h.reason)).toEqual(['split-suspected', 'no-data'])
     expect(d.f.ib.cancels).toHaveLength(1)
     expect(d.sent).toHaveLength(2)

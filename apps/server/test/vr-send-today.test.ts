@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { answerSplit, findSplitRun } from '../src/domain/run-split-answer'
 import { sendVrToday } from '../src/pipeline/vr-send-today'
-import { SPLIT_DAY, mondayAt, setup } from './split-hold-jobs-fixture'
+import { SPLIT_DAY, mondayAt, setup } from './split-morning-fixture'
 import { buy, cycle1, openCycle } from './vr-day-fixture'
 
 const SENT = { kind: 'sent', same: false } as const

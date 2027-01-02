@@ -149,7 +149,7 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
         )}
         <div className="flex flex-wrap gap-2">
           {readable && (
-            <Button variant="primary" data-testid="splitHoldConfirm" disabled={busy || blocked} onClick={() => void give({ kind: 'confirmed', cashInLieuCents: prefill.cashInLieuCents! })}>
+            <Button variant="primary" data-testid="splitHoldConfirm" disabled={busy || blocked} onClick={() => void give({ kind: 'confirmed', sharesAfter: prefill.sharesAfter!, cashInLieuCents: prefill.cashInLieuCents! })}>
               {t('confirm')}
             </Button>
           )}

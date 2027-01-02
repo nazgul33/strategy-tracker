@@ -28,6 +28,7 @@ import type { FakeImage } from './vision-fakes'
 import { makePriceFakes } from './http-fakes-prices'
 import { PASSWORD, SECRET } from './http-fakes-requests'
 import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
+import { noHooks } from './no-hooks'
 
 export { PASSWORD, SECRET, json, loginAs, createRun, postFill } from './http-fakes-requests'
 
@@ -105,7 +106,7 @@ export function makeFakes() {
   // `fn` is handed the very `repos` object above, not a bound copy: a test that replaces a repository method (or spreads `repos` with overrides) is seen by
   // `fn` as it is, so the press tests keep to these repos and patch their methods in place.
   const mrTables: FakeTable[] = [
-    runs, states, poolEdits, fills, ledger, orders, pending, notifications, settings, priceSplits, correctionFake.store, runSplits.answers, runSplits.asks, splitEvents.events, splitEvents.lines,
+    runs, states, poolEdits, fills, ledger, orders, pending, notifications, settings, priceSplits, correctionFake.store, runSplits.answers, splitEvents.events, splitEvents.lines,
     cal.rows, records.calls, records.reads, records.decisions, records.captureRuns, captureImages, sampleMarked,
   ]
   const inTransaction: InTransaction = async (fn) => {
@@ -132,6 +133,7 @@ export function makeDeps(fakes: ReturnType<typeof makeFakes>): HttpDeps {
     defaultSettings: { defaultCostPpm: 700 },
     live: makeLiveSettings({ settingsRepo: fakes.repos.settingsRepo, env: { visionBaseUrl: 'http://x', visionModel: 'm', digestLang: 'en' } }),
     triggerMorning: async () => 'morning-ok',
+    splitHooks: noHooks,
     fetchDailyBars: async () => [],
     allowedChatIds: ['42'],
     send: async (chatId: string, text: string, extra?: Record<string, unknown>) => { fakes.sent.push({ chatId, text, ...(extra === undefined ? {} : { extra }) }) },

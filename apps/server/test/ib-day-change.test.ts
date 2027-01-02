@@ -61,7 +61,7 @@ describe('dayChange', () => {
 
   test('a paused run gets no answer', async () => {
     const { f, runId, plans } = await fixedDay()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     await ibFill(f, runId, 'buy', 5, 90_000n, IB_PREV)
     expect(await dayChange((await f.repos.ibRunRepo.get(runId))!, plans)).toBeNull()
   })
@@ -69,7 +69,7 @@ describe('dayChange', () => {
   // A paused plan is blocked `paused`, but a finished cycle is told whatever the block: only the status check answers null here.
   test('a paused run whose sale ended the cycle gets no answer', async () => {
     const { f, runId, plans } = await fixedDay()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     await ibFill(f, runId, 'sell', 10, 115_000n, IB_PREV)
     expect(await dayChange((await f.repos.ibRunRepo.get(runId))!, plans)).toBeNull()
   })

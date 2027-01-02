@@ -201,7 +201,7 @@ describeIf('db integration: value rebalancing repositories', () => {
     await n.put(runId, '2026-11-09', 'vr-held')
     await n.put(runId, '2026-11-09', 'vr-held')
     expect(await n.has(runId, '2026-11-09', 'vr-held')).toBe(true)
-    expect(await n.has(runId, '2026-11-09', 'vr-split-held')).toBe(false)
+    expect(await n.has(runId, '2026-11-09', 'vr-cycle')).toBe(false)
     expect(await n.has(runId, '2026-11-10', 'vr-held')).toBe(false)
     expect(await n.has(other, '2026-11-09', 'vr-held')).toBe(false)
     const rows = await selectRows(sql`SELECT kind FROM vr_day_notices WHERE run_id = ${runId}`)
@@ -212,11 +212,11 @@ describeIf('db integration: value rebalancing repositories', () => {
     const runId = await repos.vrRunRepo.create(newVr())
     const n = repos.vrDayNoticeRepo
     await n.put(runId, '2026-11-09', 'vr-held')
-    await n.put(runId, '2026-11-09', 'vr-split-held')
+    await n.put(runId, '2026-11-09', 'vr-cycle')
     await n.drop(runId, '2026-11-09', 'vr-held')
     await n.drop(runId, '2026-11-09', 'vr-held')
     expect(await n.has(runId, '2026-11-09', 'vr-held')).toBe(false)
-    expect(await n.has(runId, '2026-11-09', 'vr-split-held')).toBe(true)
+    expect(await n.has(runId, '2026-11-09', 'vr-cycle')).toBe(true)
   })
 
   test('vrIdempotencyRepo sweep deletes rows older than the cutoff only', async () => {

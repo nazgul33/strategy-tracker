@@ -111,7 +111,7 @@ describe('a button under the message of another split (IB)', () => {
   test('an active run is not said to stay paused, also while January\'s "no split" stands', async () => {
     const { w, run, denied } = await twoDenied()
     await w.press(s(run.id, JAN))
-    await w.x.w.repos.ibRunRepo.updateStatus(run.id, 'active', null)
+    await w.x.w.repos.ibRunRepo.updateStatus(run.id, 'active')
     expect(await w.reply(k(run.id, JAN))).toEqual([UNANSWERED])
     expect(denied()).toEqual([JAN, TODAY])
   })

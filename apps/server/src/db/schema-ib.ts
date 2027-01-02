@@ -16,7 +16,6 @@ export const ibRuns = mysqlTable('ib_runs', {
   ladderCoverPpm: int('ladder_cover_ppm').notNull().default(300_000),
   ladderMaxRows: int('ladder_max_rows').notNull().default(30),
   compounding: boolean('compounding').notNull().default(false),
-  holdReason: mysqlEnum('hold_reason', ['split-suspected']),
   assumeFrom: date('assume_from', { mode: 'string' }),
   // The T above which reverse mode starts, in tenths, as the run's cycles open with it; null: N − 1 of the cycle's own N.
   reverseAboveTenths: int('reverse_above_tenths'),

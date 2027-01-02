@@ -73,7 +73,7 @@ describe('logStoredDay', () => {
 
   test('a paused run answers null and writes nothing', async () => {
     const { f, runId, run, plans } = await fixedDay()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     expect(await logStoredDay(run, 'en', plans)).toBeNull()
     expect(f.ib.logs).toHaveLength(1)
   })

@@ -41,10 +41,6 @@ export function renderSplitHoldQuestion(v: SplitHoldQuestionView, lang: Lang): s
   })
 }
 
-/** The question for a hold with no ratio: the split is listed, its ratio is not known, and the answer is on the run's page or "no split". */
-export const renderSplitHoldNoRatioQuestion = (v: SplitHoldRunView, lang: Lang): string =>
-  t('split-hold-question-no-ratio', lang, { ticker: v.ticker, date: v.effectiveOn, strategy: v.strategy, id: v.runId, name: v.name })
-
 /** The figures a Confirm press finds now when its button carried other cash: what the owner answers on the run's page, or on a fresh question. */
 export const renderSplitHoldFigures = (p: { sharesBefore: number; sharesAfter: number; cashInLieuCents: number }, lang: Lang): string =>
   t('split-hold-figures', lang, { before: p.sharesBefore, after: p.sharesAfter, cash: cash(p.cashInLieuCents) })
@@ -62,6 +58,3 @@ export function renderSplitHoldAnswer(v: SplitHoldAnswerView, lang: Lang): strin
 
 /** The one line a held run adds to its digest or cycle message. */
 export const renderSplitHoldDigestLine = (v: SplitHoldRunView, lang: Lang): string => t('split-hold-digest-line', lang, head(v, lang))
-
-/** The one line for a run that held no shares on the split's day and answered by itself. */
-export const renderSplitHoldAutoLine = (v: SplitHoldRunView, lang: Lang): string => t('split-hold-auto-line', lang, head(v, lang))

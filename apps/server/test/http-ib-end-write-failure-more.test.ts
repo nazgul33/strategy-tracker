@@ -59,7 +59,7 @@ describe('a stored write that ends no cycle never answers 500 either', () => {
     expect(res).toEqual({ status: 201, body: { id: null, today: { kind: 'none', why: 'off' } } })
     expect([failing.thrown(), lines]).toEqual([1, 1])
     expect(s.f.ib.corrections).toEqual([])
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
   })
 
   it('the press: the day is booked, counted and logged', async () => {

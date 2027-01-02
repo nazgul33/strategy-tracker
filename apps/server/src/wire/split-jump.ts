@@ -1,6 +1,6 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { langOf } from '@st/telegram/i18n'
-import { nyNowOf } from '../domain/ib/order-day'
+import { MORNING_PASS_AT, nyNowOf } from '../domain/ib/order-day'
 import { storeReference } from '../domain/reference-price'
 import { pauseDepsOf, type SplitPauseDeps, type TellSplit } from '../domain/split-pause-types'
 import { normTicker } from '../domain/ticker'
@@ -23,8 +23,10 @@ function inTurn(ticker: string, step: () => Promise<void>): Promise<void> {
   return mine
 }
 
-/** Stores the day's price of the ticker unless a split of it is pending; true when this call's insert wrote it. */
-async function storePrice(deps: SplitPauseDeps, ticker: string, today: ISODate, at: number): Promise<boolean> {
+/** Stores the day's price of the ticker, from the morning pass on; true when this call's insert wrote it. */
+async function storePrice(deps: SplitPauseDeps, ticker: string, today: ISODate, time: string, at: number): Promise<boolean> {
+  // A price stored earlier, by a Resume, would be the day's IB reference price; the morning pass is to fetch its own.
+  if (time < MORNING_PASS_AT) return false
   try {
     const stored = await storeReference({ repos: deps.repos, fetchPriceOfToday: deps.fetchPriceOfToday, at }, ticker, today)
     return stored?.storedNow === true
@@ -46,9 +48,9 @@ async function noticeFraction(deps: SplitPauseDeps, ticker: string, today: ISODa
 }
 
 /**
- * Stores the price of now for the ticker, unless the day has one, and stops the runs it or anything recorded shows a split for; `tell` gets
- * what `openSplitEvents` owes the owner. IB's notice of a fractional move follows when this call stored the price. With a split of the ticker
- * pending it does nothing. Never rejects; takes run locks: never call it under one.
+ * Stores the price of now for the ticker, unless the day has one or it is before the morning pass (`MORNING_PASS_AT`), and stops the runs it
+ * or anything recorded shows a split for; `tell` gets what `openSplitEvents` owes the owner. IB's notice of a fractional move follows when
+ * this call stored the price. With a split of the ticker pending it does nothing. Never rejects; takes run locks: never call it under one.
  */
 export async function testJumpNow(deps: SplitPauseDeps, ticker: string, tell: TellSplit = tellSplitEvent): Promise<void> {
   const symbol = normTicker(ticker)
@@ -62,8 +64,8 @@ export async function testJumpNow(deps: SplitPauseDeps, ticker: string, tell: Te
   try {
     await inTurn(symbol, async () => {
       if ((await deps.repos.priceSplitPendingRepo.list(symbol)).length > 0) return
-      const { today, at } = nyNowOf(deps)
-      if (await storePrice(deps, symbol, today, at)) priced = today
+      const { today, time, at } = nyNowOf(deps)
+      if (await storePrice(deps, symbol, today, time, at)) priced = today
       await openSplitEvents(deps, symbol, collect)
     })
   } catch (e) {

@@ -19,12 +19,12 @@ Both are IB's, for a record after his "no split" of its day. `confirmNoSplit` is
 - Tests: `apps/server/test/run-resume-ib.test.ts`, `packages/telegram/test/split-pause.test.ts`
 
 ## The hooks
-`SplitHooks` is `look(ticker)`, which stores the price of now so that a split it shows is found, and `sendToday(runId)`. `resumeRun` calls `look` before the run lock and `sendToday` after it; a `look` that fails is logged and the resume goes on, a `sendToday` that throws is logged and answers `failed`, and without hooks `today` is `{ kind: 'none', why: 'off' }`. `lateSplitHooks` makes hooks whose calls wait until `ready` gives the real ones. The routes' deps come from `httpPauseDeps` (`HttpDeps.splitHooks`).
+`SplitHooks` is `look(ticker)`, which stores the price of now so that a split it shows is found, and `sendToday(runId, owed?)` (`owed`: [the VR ladder's claim](../strategies/vr/split-ladder.md#a-split-stops-the-run-and-the-ladder-goes-out-again); a Resume reads the ladder's mark while the run is still paused). `resumeRun` calls `look` before the run lock and `sendToday` after it; a `look` that fails is logged and the resume goes on, a `sendToday` that throws is logged and answers `failed`. `lateSplitHooks` makes hooks whose calls wait until `ready` gives the real ones. The routes' deps come from `httpPauseDeps` (`HttpDeps.splitHooks`).
 - Code: `apps/server/src/wire/run-resume.ts` (`SplitHooks`, `lateSplitHooks`), `apps/server/src/http/pause-deps.ts` (`httpPauseDeps`), `apps/server/src/http/app.ts` (`splitHooks`)
 - Tests: `apps/server/test/run-resume.test.ts`
 
 ## Today's orders again
-`sendToday(deps, runId)` sends the orders of one run by its strategy and answers a `TodayAnswer`: `sent` (`same`: the orders are the ones he had), `none` with why (`NoOrdersWhy`), or `fill` (the fills of the day, the voided orders and the ratio). An unknown run is `inactive` and a throw is `failed`.
+`sendToday(deps, runId, owed?)` sends the orders of one run by its strategy and answers a `TodayAnswer`: `sent` (`same`: the orders are the ones he had), `none` with why (`NoOrdersWhy`), or `fill` (the fills of the day, the voided orders and the ratio). An unknown run is `inactive` and a throw is `failed`.
 - MR, `sendMrToday`: [the re-plan after an answer](run-split-holds-jobs.md#after-an-answer); planned is `sent`, a held or inactive run `inactive`, unchanged orders `already-out`, and the other reasons keep their name.
 - VR, `sendVrToday`: the ladder again; not sent is `nothing-due`.
 - IB, `sendIbToday`: the day is fixed and sent at once (`sendIbDays`), also when no pass has served the run yet: `sent`, `same` true only for [a second list](../strategies/ib/second-list.md#what-a-resume-answers) with the replaced list's orders. A run not active is `inactive`, then `not-trading`, `before-morning` (before 04:30 New York: a day is fixed from the first pass on, so nothing is fixed and no price stored), `after-close`, `own-pause` (the day's cancel mark is his pause's), `fill` or `nothing-due` (a split's mark on a day that may [not be fixed again](../strategies/ib/second-list.md#may-the-day-be-fixed-again); one that may goes on), `already-out` (no mark and a part is fixed: a day that went out is final) and `prices-pending`. A run still not sent is `no-price` without a stored price, and the next pass sends it; else `nothing-due`.
@@ -38,8 +38,8 @@ Both are IB's, for a record after his "no split" of its day. `confirmNoSplit` is
 - Tests: `apps/server/test/orders-out.test.ts`, `apps/server/test/today-answer.test.ts`
 
 ## The fills of the day
-`fillsOfToday` lists a run's fills dated today, the booked ones and then those that wait in Pending (`waiting`). `stopForFills` is the rule that stops a new list: `fill` with any of them; else `deleted-fills` when an event with `hadFills` was closed by an answer today (New York) and the run has an answer with figures near its day; else nothing stops.
-- Code: `apps/server/src/domain/today-fills.ts` (`fillsOfToday`, `stopForFills`)
+`fillsOfToday` lists a run's fills dated today, the booked ones and then those that wait in Pending (`waiting`). `stopForFills` is the rule that stops a new list: `fill` with any of them; else `deleted-fills` when an event with `hadFills` was closed by an answer today (New York) and the run has an answer with figures near its day; else nothing stops. `splitClosedToday` is the run's event closed last today, with the answer that closed it (none for a Resume or a split that is gone). `fillRuleAnswer` is the rule as an MR or VR reply: `fill` names the fills and the orders `ordersOutOf` lists, `deleted-fills` is `none`, null stops nothing. Its `followed` is the split answer those orders are from before: the orders are then listed as they were, with their figures after its ratio.
+- Code: `apps/server/src/domain/today-fills.ts` (`fillsOfToday`, `stopForFills`, `splitClosedToday`, `fillRuleAnswer`)
 - Tests: `apps/server/test/today-fills.test.ts`
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (section 5)
 

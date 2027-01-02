@@ -11,7 +11,7 @@ async function world() {
   const w = splitWorld()
   const pause = async (kind: 'mr' | 'vr' | 'ib') => {
     const run = await runNamed(w, kind)
-    if (kind === 'ib') await w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    if (kind === 'ib') await w.repos.ibRunRepo.updateStatus(run.id, 'paused')
     else await (kind === 'mr' ? w.repos.runRepo : w.repos.vrRunRepo).updateStatus(run.id, 'paused')
     return run
   }

@@ -16,6 +16,7 @@ import { openSplitDto, type OpenSplitDto, type OpenSplitRepos, type SplitRunKey 
 import { vrSplitsOf } from './vr/split-read'
 import type { VrCashRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { lastCloseOf, toEngineFill } from './vr/view'
+import { jumpClosesFrom } from './split-jump'
 
 export type DashboardStrategy = 'mean-reversion' | 'value-rebalancing' | 'infinite-buying'
 export interface DashboardRunInput {
@@ -148,7 +149,7 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   // The MR and VR rows read the newest close of each ticker, and the last closes a price jump is looked for in (a ticker with
   // an IB run has them among all its closes); the IB runs' parts read each ticker's closes once.
   const ibTickers = tickersOf(ibLive)
-  const jumpFrom = prevTradingDay(prevTradingDay(deps.today))
+  const jumpFrom = jumpClosesFrom(deps.today)
   const [latestRows, ibCloseRows, jumpRows, splitList] = await Promise.all([
     Promise.all(tickersOf([...mrLive, ...vrLive]).map(async (t) => [t, await r.priceHistoryRepo.latestClose(t)] as const)),
     Promise.all(ibTickers.map(async (t) => [t, await r.priceHistoryRepo.listForTicker(t)] as const)),

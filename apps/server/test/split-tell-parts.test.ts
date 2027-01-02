@@ -109,7 +109,7 @@ describe('part C: the run\'s state', () => {
     await x.orders(kind, run.id)
     if (found === 'recorded') x.w.recorded()
     else x.w.jump()
-    if (kind === 'ib') await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    if (kind === 'ib') await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused')
     else await (kind === 'mr' ? x.w.repos.runRepo : x.w.repos.vrRunRepo).updateStatus(run.id, 'paused')
     await x.open(run.id, {
       found, numerator: found === 'jump' ? null : 2, denominator: found === 'jump' ? null : 1, seen: found === 'jump' ? JUMP : null, was: 'paused',

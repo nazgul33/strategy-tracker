@@ -222,7 +222,7 @@ describe('the 04:30 IB job and the outside calendar', () => {
         let answer: Answer = { agree: true, error: 'down' }
         const s = await ibDaySetup({ crossCheck: async () => answer })
         if (how === 'paused') {
-          await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+          await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
           expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, paused: 1 })
         } else {
           s.f.ib.cycles[0]!.startDate = '2026-12-02'
@@ -246,7 +246,7 @@ describe('the 04:30 IB job and the outside calendar', () => {
     const restore = silence()
     try {
       const s = await setup(CLOSED)
-      await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+      await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       expect(s.asked).toEqual([IB_TODAY])
       expect(s.sent).toEqual([PLAIN])

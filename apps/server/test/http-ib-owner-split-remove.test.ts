@@ -27,10 +27,10 @@ describe('removing an IB split entered by hand', () => {
     for (const answer of [{ kind: 'none' }, { kind: 'manual', shares: 6, avgPrice: '60' }, { kind: 'split' }]) {
       const answered = (await correct(s, other, { ...answer, effectiveOn: DAY })).body.id
       for (const status of ['active', 'closed'] as const) {
-        await s.f.repos.ibRunRepo.updateStatus(other, status, null)
+        await s.f.repos.ibRunRepo.updateStatus(other, status)
         expect(await remove(s, id, DAY)).toEqual(refused('ib-split-answered'))
       }
-      await s.f.repos.ibRunRepo.updateStatus(other, 'active', null)
+      await s.f.repos.ibRunRepo.updateStatus(other, 'active')
       expect(await take(s, other, answered)).toEqual(gone)
     }
     expect(await remove(s, id, '2026-12-04')).toEqual(refused('ib-split-not-removable'))
@@ -47,12 +47,12 @@ describe('removing an IB split entered by hand', () => {
     s.setNow(THU_AM)
     expect((await sell(s, other, 12)).status).toBe(201)
     for (const status of ['active', 'paused'] as const) {
-      await s.f.repos.ibRunRepo.updateStatus(other, status, null)
+      await s.f.repos.ibRunRepo.updateStatus(other, status)
       expect(await remove(s, id, DAY)).toEqual({ status: 422, body: { error: 'ib-split-in-use', runs: [other] } })
     }
     expect(s.f.priceSplits).toHaveLength(1)
     expect((await books(s, other)).shares).toBe(3)
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-07')
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', '2026-12-07')
     expect(await remove(s, id, DAY)).toEqual(gone)
   })
 

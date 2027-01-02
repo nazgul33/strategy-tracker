@@ -10,13 +10,14 @@ import { withRunLock } from '../domain/run-lock'
 import type { SplitEventRow } from '../domain/run-split-types'
 import { near } from '../domain/split-calendar'
 import { askedSplit, hasQuestion, openSplitFor, pauseRunOf, type OpenSplit, type OpenSplitDto, type SplitPauseRun } from '../domain/split-open'
-import { figuresAnswer } from '../domain/split-open-find'
+import { answeredWithFigures } from '../domain/split-open-find'
 import type { SplitPauseDeps, SplitPauseRepos } from '../domain/split-pause-types'
 import type { TodayAnswer } from '../domain/today-answer'
+import { ladderWaits } from '../pipeline/vr-day'
 
-/** `look`: stores the price of now for the ticker, so that a split it shows is found. `sendToday`: sends the run's orders of today again. */
-export interface SplitHooks { look(ticker: string): Promise<void>; sendToday(runId: number): Promise<TodayAnswer> }
-export interface ResumeDeps extends SplitPauseDeps { splitHooks?: SplitHooks }
+/** `look`: stores the price of now for the ticker, so that a split it shows is found. `sendToday`: sends the run's orders of today again (`owed`: `sendVrToday`). */
+export interface SplitHooks { look(ticker: string): Promise<void>; sendToday(runId: number, owed?: boolean): Promise<TodayAnswer> }
+export interface ResumeDeps extends SplitPauseDeps { splitHooks: SplitHooks }
 export type ResumeAnswer =
   | { kind: 'resumed'; today: TodayAnswer } | { kind: 'active' } | { kind: 'refused'; code: 'split-unanswered'; split: OpenSplitDto }
   /** `confirmNoSplit` only: his "no split" is gone, so the run counts the split. Nothing was changed (`split-pause-already-counted`). */
@@ -32,11 +33,11 @@ async function setActive(deps: ResumeDeps, run: SplitPauseRun, now: NyNow): Prom
   if (run.strategy === 'mr') return repos.runRepo.updateStatus(run.id, 'active')
   if (run.strategy === 'vr') return repos.vrRunRepo.updateStatus(run.id, 'active')
   await repos.ibHoldRepo.closeOpen(run.id, orderDay(now))
-  await repos.ibRunRepo.updateStatus(run.id, 'active', null)
+  await repos.ibRunRepo.updateStatus(run.id, 'active')
 }
 
 /** The shares an IB run counts now. Inside the run lock. */
-async function ibShares(ib: IbRunRow, repos: SplitPauseRepos, now: NyNow): Promise<number> {
+export async function ibShares(ib: IbRunRow, repos: SplitPauseRepos, now: NyNow): Promise<number> {
   const read = await readLocked(ib, { repos, now })
   return buildIbSummary({ ...read, waitingCount: 0 }).shares
 }
@@ -116,11 +117,8 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
   // Open events that nothing is found for any more. Not `resumed`, which would hide a record that comes later.
   const answers = await repos.runSplitRepo.listForRun(run.id)
   const corrections = run.strategy === 'ib' ? await repos.ibCorrectionRepo.listForRun(run.id) : []
-  const answered = (day: ISODate) => run.strategy === 'ib'
-    ? corrections.some((c) => (c.kind === 'split' || c.kind === 'manual') && c.effectiveOn >= day)
-    : figuresAnswer(answers, day) !== undefined
   for (const e of await repos.splitEventRepo.listForRun(run.id)) {
-    if (e.closedAt === null) await close(e.effectiveOn, answered(e.effectiveOn) ? 'answered' : 'gone', e)
+    if (e.closedAt === null) await close(e.effectiveOn, answeredWithFigures(run.strategy, e.effectiveOn, answers, corrections) ? 'answered' : 'gone', e)
   }
   await setActive(deps, run, now)
   return null
@@ -132,10 +130,9 @@ const unresumable = (run: SplitPauseRun | null): ResumeAnswer | null => {
   return run.status === 'active' ? { kind: 'active' } : null
 }
 
-async function sendAfter(hooks: SplitHooks | undefined, runId: number): Promise<TodayAnswer> {
-  if (hooks === undefined) return { kind: 'none', why: 'off' }
+async function sendAfter(hooks: SplitHooks, runId: number, owed: boolean): Promise<TodayAnswer> {
   try {
-    return await hooks.sendToday(runId)
+    return await hooks.sendToday(runId, owed)
   } catch (e) {
     console.error('resume: sending today\'s orders failed:', { runId }, String(e))
     return { kind: 'none', why: 'failed' }
@@ -147,16 +144,21 @@ async function resume(deps: ResumeDeps, runId: number, sure: boolean): Promise<R
   const early = unresumable(listed)
   if (early !== null) return early
   try {
-    await deps.splitHooks?.look(listed!.ticker)
+    await deps.splitHooks.look(listed!.ticker)
   } catch (e) {
     console.error('resume: the look at the price failed:', { runId, ticker: listed!.ticker }, String(e))
   }
+  let owed = false
   const refused = await withRunLock(runId, async () => {
     const run = await pauseRunOf(deps.repos, runId)
-    return unresumable(run) ?? resumeLocked(deps, run!, sure)
+    const no = unresumable(run)
+    if (no !== null) return no
+    // Read while the run is still paused: once it is active, the morning job can send an owed ladder before `sendAfter` does.
+    owed = await ladderWaits(deps.repos, runId)
+    return resumeLocked(deps, run!, sure)
   })
   if (refused !== null) return refused
-  return { kind: 'resumed', today: await sendAfter(deps.splitHooks, runId) }
+  return { kind: 'resumed', today: await sendAfter(deps.splitHooks, runId, owed) }
 }
 
 /**
@@ -210,7 +212,7 @@ export function lateSplitHooks(): { hooks: SplitHooks; ready(h: SplitHooks): voi
   let resolve!: (h: SplitHooks) => void
   const late = new Promise<SplitHooks>((r) => { resolve = r })
   return {
-    hooks: { look: (ticker) => late.then((h) => h.look(ticker)), sendToday: (runId) => late.then((h) => h.sendToday(runId)) },
+    hooks: { look: (ticker) => late.then((h) => h.look(ticker)), sendToday: (runId, owed) => late.then((h) => h.sendToday(runId, owed)) },
     ready: (h) => resolve(h),
   }
 }

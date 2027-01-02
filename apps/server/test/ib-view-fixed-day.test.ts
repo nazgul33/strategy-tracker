@@ -67,16 +67,16 @@ describe('the run detail\'s fixed day', () => {
 
   test('a paused run with parts and no mark is held against no plan: same; with no part: none', async () => {
     const { f, run, runId, view } = await fixedDay()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: [], cancelled: null }, sent: 'same', plan: { blocked: 'paused' } })
     const bare = await holdingDay()
-    await bare.f.repos.ibRunRepo.updateStatus(bare.runId, 'paused', null)
+    await bare.f.repos.ibRunRepo.updateStatus(bare.runId, 'paused')
     expect(await loadIbDetail(bare.run, bare.view)).toMatchObject({ fixed: null, sent: 'none' })
   })
 
   test('a run closed during the session with its orders out is held against no plan: same', async () => {
     const { f, run, runId, view } = await fixedDay()
-    await f.repos.ibRunRepo.updateStatus(runId, 'closed', null, IB_TODAY)
+    await f.repos.ibRunRepo.updateStatus(runId, 'closed', IB_TODAY)
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: [] }, sent: 'same' })
   })
 

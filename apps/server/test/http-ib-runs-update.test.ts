@@ -116,7 +116,7 @@ describe('POST /api/ib/runs/:id/settings', () => {
     await seedIbFill(s, id, 'buy', 10, 110_000n, '2026-12-07')
     await seedIbFill(s, id, 'sell', 10, 120_000n, '2026-12-08')
     expect(s.f.ib.cycles).toHaveLength(1)
-    const { id: _id, strategyKey: _k, ticker: _t, name: _n, status: _s, createdAt: _c, holdReason: _h, costPpm: _p, ...settings } = s.f.ib.runs[0]!
+    const { id: _id, strategyKey: _k, ticker: _t, name: _n, status: _s, createdAt: _c, costPpm: _p, ...settings } = s.f.ib.runs[0]!
     const res = await s.req('POST', `/api/ib/runs/${id}/settings`, { ...settings, costPpm: 10_000 })
     expect(res.status).toBe(200)
     expect(s.f.ib.runs[0]!.costPpm).toBe(10_000)

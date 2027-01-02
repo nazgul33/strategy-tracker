@@ -41,7 +41,7 @@ describe("the owner's pause cancels the day", () => {
     for (const line of lines.slice(1, -2)) expect(sent[0]).toContain(line)
     expect(f.ib.cancels).toEqual([{ runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
     expect(await holdsOf(d)).toEqual([['no-data', IB_TODAY, NEXT], ['owner', IB_TODAY, null]])
-    expect(await runOf(d)).toMatchObject({ status: 'paused', holdReason: null })
+    expect(await runOf(d)).toMatchObject({ status: 'paused', pauseCause: null })
     expect(f.ib.logs.at(-1)).toMatchObject({ kind: 'cancelled', ordersJson: '[]', delivery: 'telegram' })
     expect(f.ib.plans).toHaveLength(2) // the parts are not touched
     expect(await turnFree(f, runId)).toBe(true)
@@ -62,7 +62,7 @@ describe("the owner's pause cancels the day", () => {
     expect((await pause(d)).status).toBe(200)
     expect([d.sent, d.f.ib.cancels]).toEqual([[], []])
     expect(await holdsOf(d)).toEqual([['owner', IB_TODAY, null]])
-    expect(await runOf(d)).toMatchObject({ status: 'paused', holdReason: null })
+    expect(await runOf(d)).toMatchObject({ status: 'paused', pauseCause: null })
   })
 
   test('a pause after the close cancels nothing and holds from the next trading day', async () => {
@@ -180,7 +180,7 @@ describe('the pause and its cancel are one write', () => {
     BREAK[step](f)
     expect((await pause(d)).status).toBe(500)
     expect([f.ib.cancels, cancelRows(f), f.ib.holds]).toEqual([[], [], []])
-    expect(await runOf(d)).toMatchObject({ status: 'active', holdReason: null })
+    expect(await runOf(d)).toMatchObject({ status: 'active', pauseCause: null })
     expect(sent).toHaveLength(1)
     expect(await turnFree(f, runId)).toBe(true)
     expect((await pause(d)).status).toBe(200)

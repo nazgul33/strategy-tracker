@@ -229,7 +229,7 @@ async function pausedByHim(x: SplitEventsFixture, run: SplitPauseRun): Promise<v
   if (run.strategy === 'mr') await x.w.repos.runRepo.updateStatus(run.id, 'paused')
   else if (run.strategy === 'vr') await x.w.repos.vrRunRepo.updateStatus(run.id, 'paused')
   else {
-    await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused')
     await x.w.repos.ibHoldRepo.insert({ runId: run.id, fromDate: PREV, toDate: null, reason: 'owner' })
   }
 }

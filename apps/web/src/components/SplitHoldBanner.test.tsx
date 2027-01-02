@@ -55,7 +55,7 @@ describe('SplitHoldBanner', () => {
     setView(SPLIT_NOTHING);
     await click('splitHoldConfirm');
     expect(posts()).toEqual([
-      { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 2500 } },
+      { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 2500 } },
     ]);
     expect(h.changed).toBe(1);
     // one read of the hold follows a request that worked: the remount's
@@ -84,7 +84,7 @@ describe('SplitHoldBanner', () => {
     h.post.status = 201;
     h.post.json = { answer: splitAnswer({ runId: 7 }) };
     await click('splitHoldConfirm');
-    expect(posts().at(-1)!.body).toEqual({ effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 40, cashInLieuCents: 0 });
+    expect(posts().at(-1)!.body).toEqual({ effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 40, sharesAfter: 4, cashInLieuCents: 0 });
   });
 
   it('another refusal is worded and leaves the buttons on', async () => {

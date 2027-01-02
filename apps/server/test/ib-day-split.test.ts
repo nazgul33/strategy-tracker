@@ -20,7 +20,7 @@ describe('the IB 04:30 job: the split check', () => {
     const { f, deps, sent, preCalls, fetched, runId } = await pausing()
     await seedCloses(f, 'TQQQ', SPLIT_CLOSES)
     expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
-    expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(f.ib.holds).toEqual([{
       id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'closes', priceBefore: 100_000n, priceAfter: 50_000n,
     }])
@@ -107,7 +107,7 @@ describe('the IB 04:30 job: the split check', () => {
     const { f, deps, runId } = await ibDaySetup()
     await seedCloses(f, 'TQQQ', [['2026-12-04', 100_000n], ['2026-12-07', 93_000n]])
     expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
-    expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', holdReason: null })
+    expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', pauseCause: null })
   })
 
   test('two trading days without a close, an older one stored and the fetch failing: an early pass skips and holds the day (no-data), it does not pause the run', async () => {
@@ -119,14 +119,14 @@ describe('the IB 04:30 job: the split check', () => {
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
       expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') }])
       expect(fetched).toEqual(['TQQQ', 'TQQQ', 'TQQQ']) // the jump look, the split check and the run's own, each failing
-      expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', holdReason: null })
+      expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', pauseCause: null })
       expect(f.ib.holds).toEqual([{ id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
       expect(f.ib.logs.map((l) => l.kind)).toEqual(['skipped'])
       expect(JSON.parse(f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'no-close', cycleSeq: 1 })
       expect(sent).toHaveLength(1)
 
       expect(await runIbMorning(deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
-      expect(await f.repos.ibRunRepo.get(runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(await f.repos.ibRunRepo.get(runId)).toMatchObject({ status: 'paused', pauseCause: 'split' })
       expect(f.ib.holds.map((h) => h.reason)).toContain('split-suspected')
     } finally {
       restore()
@@ -140,7 +140,7 @@ describe('the IB 04:30 job: the split check', () => {
       await seedCloses(f, 'TQQQ', [['2026-12-03', 100_000n]])
       expect(await runIbMorning(deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
       expect(fetched).toEqual(['TQQQ', 'TQQQ', 'TQQQ']) // the jump look, the split check and the run's own, each failing
-      expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'paused', pauseCause: 'split' })
       expect(f.ib.holds).toHaveLength(1)
       expect(f.ib.logs.map((l) => l.kind)).toEqual(['paused'])
       expect(sent).toHaveLength(1)
@@ -155,7 +155,7 @@ describe('the IB 04:30 job: the split check', () => {
     try {
       const { f, deps, sent, runId } = await ibDaySetup({}, { close: 'throw' })
       expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
-      expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', holdReason: null })
+      expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', pauseCause: null })
       expect(f.ib.holds).toEqual([{ id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
       expect(f.ib.logs.map((l) => l.kind)).toEqual(['skipped'])
       expect(sent).toHaveLength(1)
@@ -170,7 +170,7 @@ describe('the IB 04:30 job: the split check', () => {
     // From the pass's last step on: the runs are listed after it, and the next read of the run is the one under its lock.
     const cancelDueDays: typeof IB_MORNING_STEPS.cancelDueDays = async () => {
       f.repos.ibRunRepo.get = async (id: number) => {
-        await f.repos.ibRunRepo.updateStatus(runId, 'closed', null)
+        await f.repos.ibRunRepo.updateStatus(runId, 'closed')
         f.repos.ibRunRepo.get = get
         return get(id)
       }

@@ -165,7 +165,7 @@ stateDiagram-v2
 - Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/vr-pending.test.ts`, `apps/server/test/vr-set-aside.test.ts`, `apps/server/test/vr-capture-reads.test.ts`
 
 ## A day notice
-`vr_day_notices` marks a once-a-day message a run has sent, keyed (`run_id`, `day`, `kind`); `put` of a key that is there is ignored, `has` reads it and `drop` removes it (a claim whose notice recorded nothing). The kinds (`VrDayNoticeKind`) are `vr-held` (the held-day message, also the one for deleted fills), `vr-split-held` (in the type and in stored rows; the VR step writes none) and `vr-cycle` (the cycle message of the cycle that started on `day`). A cycle opened before migration `0048` has a `vr-cycle` row written by the migration, so that row does not say a message was sent. The buy instruction (`vr-buy`) has no notice: it re-sends each morning, as mean reversion's plan does. `vr_idempotency_keys` (`vrIdempotencyRepo`: `get` a run's key, `sweep` the keys stored before a cutoff, across runs) holds the keys of typed fills and cash movements (a key is case-sensitive: `idem_key` is `ascii_bin`, a collation the Drizzle schema does not carry, so a generated `MODIFY` of the column would drop it): route `fill` or `cash`, a 64-character hash of the body and the id the first request created.
+`vr_day_notices` marks a once-a-day message a run has sent, keyed (`run_id`, `day`, `kind`); `put` of a key that is there is ignored, `has` reads it and `drop` removes it (a claim whose notice recorded nothing). The kinds (`VrDayNoticeKind`) are `vr-held` (the held-day message, also the one for deleted fills) and `vr-cycle` (the cycle message of the cycle that started on `day`). A cycle opened before migration `0048` has a `vr-cycle` row written by the migration, so that row does not say a message was sent. The buy instruction (`vr-buy`) has no notice: it re-sends each morning, as mean reversion's plan does. `vr_idempotency_keys` (`vrIdempotencyRepo`: `get` a run's key, `sweep` the keys stored before a cutoff, across runs) holds the keys of typed fills and cash movements (a key is case-sensitive: `idem_key` is `ascii_bin`, a collation the Drizzle schema does not carry, so a generated `MODIFY` of the column would drop it): route `fill` or `cash`, a 64-character hash of the body and the id the first request created.
 - Code: `apps/server/src/db/schema-vr.ts` (`vrDayNotices`, `vrIdempotencyKeys`), `apps/server/src/db/repos-vr-notices.ts` (`getVrNoticeRepos`), `apps/server/src/domain/vr/repo-types.ts` (`VrDayNoticeKind`, `VrDayNoticeRepo`, `VrIdempotencyRepo`)
 - Tests: `apps/server/test/db-vr.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (ruling 9, R8)
@@ -188,7 +188,7 @@ stateDiagram-v2
 | `vr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a waiting screenshot row](#a-waiting-screenshot-row) |
 | `vr_pending_fills.dup_kind` | `booked`, `waiting`, `rejected`, `twin`, `near-day`, `impossible`, or null | [what a mark cites](capture-marks.md#what-a-mark-cites) |
 | `vr_cycles.v_kept` | true, false | the formula gave 0 or less and V was kept |
-| `vr_day_notices.kind` | `vr-held`, `vr-split-held`, `vr-cycle` | a VARCHAR typed `VrDayNoticeKind`: [a day notice](#a-day-notice) |
+| `vr_day_notices.kind` | `vr-held`, `vr-cycle` | a VARCHAR typed `VrDayNoticeKind`: [a day notice](#a-day-notice) |
 | `vr_idempotency_keys.route` | `fill`, `cash` | a VARCHAR typed `'fill' \| 'cash'` |
 | `VrCaptureOutcome` | `duplicate`, or `{ waiting, dropped, possibleDuplicates, droppedFills?, setAside? }` | what an intake did |
 | `VrExisting.kind` | `booked`, `waiting`, `rejected` | the matcher's entries, tried in that order |
@@ -196,3 +196,6 @@ stateDiagram-v2
 
 - Code: `apps/server/src/db/schema-vr.ts` (`vrRuns`, `vrCycles`, `vrFills`, `vrCashMoves`, `vrPendingFills`), `packages/strategies/src/value-rebalancing.ts` (`VrFormula`, `VrCashKind`), `apps/server/src/domain/vr/capture.ts` (`VrCaptureOutcome`), `apps/server/src/domain/vr/capture-match.ts` (`VrExisting`)
 - Tests: `apps/server/test/db-vr.test.ts`
+
+## Removed or legacy
+- `vr_day_notices` rows of kind `vr-split-held` stay stored; nothing writes or reads them.

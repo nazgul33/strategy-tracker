@@ -104,7 +104,7 @@ describe('removing an owner\'s split that would end another run\'s cycle', () =>
     // The other run's 10 shares are 15 with the split assumed: its sell of 10 leaves 5, and without the split it would end its cycle.
     expect((await sell(s, other, 10)).status).toBe(201)
     for (const status of ['active', 'paused'] as const) {
-      await s.f.repos.ibRunRepo.updateStatus(other, status, null)
+      await s.f.repos.ibRunRepo.updateStatus(other, status)
       expect(await remove(s, id, DAY)).toEqual({ status: 422, body: { error: 'ib-split-ends-other-run', runs: [other] } })
       expect(await s.req('DELETE', `/api/ib/runs/${id}/splits/${DAY}`, { acceptCycleEnd: NO_END })).toEqual({ status: 422, body: { error: 'ib-split-ends-other-run', runs: [other] } })
     }
@@ -113,7 +113,7 @@ describe('removing an owner\'s split that would end another run\'s cycle', () =>
     expect(s.f.ib.cycles).toHaveLength(2)
     expect((await books(s, other)).shares).toBe(5)
 
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-01')
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', '2026-12-01')
     expect(await remove(s, id, DAY)).toEqual(gone)
   })
 })

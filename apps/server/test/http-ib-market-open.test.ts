@@ -43,7 +43,7 @@ describe('POST /api/ib/runs/:id/market-open', () => {
 
   test('not-needed for a paused run', async () => {
     const s = await setup()
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     expect(await s.press()).toEqual({ status: 200, body: { outcome: 'not-needed' } })
     expect(s.sent).toEqual([])
   })

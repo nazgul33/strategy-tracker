@@ -83,7 +83,7 @@ describe('after a split is recorded', () => {
       const { s, record } = await skippedForSplit()
       const other = await addIbRun(s.f, 'SOXL', 'Sx')
       const paused = await addIbRun(s.f, 'TQQQ', 'T2')
-      await s.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
+      await s.f.repos.ibRunRepo.updateStatus(paused, 'paused')
       const noData = await addIbRun(s.f, 'TQQQ', 'T3')
       const row = { tradeDate: IB_TODAY, kind: 'skipped' as const, ordersJson: '[]', explainJson: '[]', engineVersion: 3 }
       await s.f.repos.ibDayLogRepo.insert({ ...row, runId: other, stateJson: '{"blocked":"split-expected","cycleSeq":1}' })

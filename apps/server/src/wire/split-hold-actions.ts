@@ -21,16 +21,14 @@ export interface SplitHoldActionDeps {
   today: () => ISODate
   now?: () => Date
   /** The look at the price before a Resume, and the orders of today after it or after an answer. */
-  splitHooks?: SplitHooks
-  /** What follows a stored answer when there are no `splitHooks`; left out, nothing does. A throw is logged and the reply stands. */
-  afterSplitAnswer?: (runId: number) => Promise<void>
+  splitHooks: SplitHooks
 }
 
-/** What became of today's orders after a stored answer: sent for a run that goes on only. Never throws. */
-export async function todayAfterAnswer(repos: Parameters<typeof pauseRunOf>[0], hooks: SplitHooks, runId: number): Promise<TodayAnswer> {
+/** What became of today's orders after a stored answer (`owed`: one with figures): sent for a run that goes on only. Never throws. */
+export async function todayAfterAnswer(repos: Parameters<typeof pauseRunOf>[0], hooks: SplitHooks, runId: number, owed: boolean): Promise<TodayAnswer> {
   try {
     if ((await pauseRunOf(repos, runId))?.status !== 'active') return { kind: 'none', why: 'inactive' }
-    return await hooks.sendToday(runId)
+    return await hooks.sendToday(runId, owed)
   } catch (e) {
     console.error('sending today\'s orders after the split answer failed:', runId, String(e))
     return { kind: 'none', why: 'failed' }
@@ -56,16 +54,6 @@ export async function answerWithCycleKept(
     console.error('split answer: the latest cycle could not be read:', run.id, String(e))
     return { answer, cycleKept: false }
   }
-}
-
-/**
- * What follows an answer, not known yet: a press made before `ready` is called waits and is then followed by the function given to `ready`
- * (the bot starts polling before the server has the day's dependencies, and Telegram hands it the presses it held while the server was down).
- */
-export function lateAfterSplitAnswer(): { run: (runId: number) => Promise<void>; ready: (f: (runId: number) => Promise<void>) => void } {
-  let resolve!: (f: (runId: number) => Promise<void>) => void
-  const ready = new Promise<(runId: number) => Promise<void>>((r) => { resolve = r })
-  return { run: (runId) => ready.then((f) => f(runId)), ready: (f) => resolve(f) }
 }
 
 /** The formats without the share count the button names, with or without the cash in lieu: a press of one stores nothing. */
@@ -139,12 +127,12 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
   }
 
   /** What a stored answer adds to its reply: today's orders, or that a run he paused himself stays so. Never throws. */
-  async function afterStored(runId: number, reply: string, lang: Lang): Promise<string> {
+  async function afterStored(runId: number, reply: string, lang: Lang, owed: boolean): Promise<string> {
     try {
       const run = await pauseRunOf(repos, runId)
       if (run?.status === 'paused' && run.pauseCause === null) return join(reply, t('split-pause-stays', lang))
-      if (run === null || run.status !== 'active' || deps.splitHooks === undefined) return reply
-      return join(reply, todayReply(await todayAfterAnswer(repos, deps.splitHooks, runId), lang, run.ticker))
+      if (run === null || run.status !== 'active') return reply
+      return join(reply, todayReply(await todayAfterAnswer(repos, deps.splitHooks, runId, owed), lang, run.ticker))
     } catch (e) {
       console.error('split hold: what follows the answer failed:', runId, String(e))
       return reply
@@ -242,15 +230,9 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
     const day = (confirm ? m[3] : m[8]) as ISODate
     const shown = confirm ? { cash: Number(m[4]), shares: Number(m[5]) } : null
     const reply = press === 'c' || press === 'n' ? await answer(runId, day, shown, lang) : await pressed(press, runId, day, lang)
-    const text = reply.stored ? await afterStored(runId, reply.text, lang) : reply.text
+    const text = reply.stored ? await afterStored(runId, reply.text, lang, press === 'c') : reply.text
     if (reply.extra === undefined) await deps.send(chatId, text)
     else await deps.send(chatId, text, reply.extra)
-    if (!reply.stored || deps.splitHooks !== undefined || deps.afterSplitAnswer === undefined) return
-    try {
-      await deps.afterSplitAnswer(runId)
-    } catch (e) {
-      console.error('split hold: what follows the answer failed:', runId, String(e))
-    }
   }
 
   return { onSplitHold }
