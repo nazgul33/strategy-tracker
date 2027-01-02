@@ -202,6 +202,17 @@ describe('loadDashboard: a plan a price of today blocks', () => {
     expect(await s.blockedOf()).toBe('price-old-terms')
   })
 
+  type Priced = Awaited<ReturnType<typeof priced>>
+  test.each<[string, (s: Priced) => Promise<unknown>]>([
+    ['a cancelled day', (s) => s.f.repos.ibDayCancelRepo.put(s.id, FRIDAY, { cause: 'pause' })],
+    ['a split the provider reported that is not recorded', (s) => s.f.repos.priceSplitPendingRepo.put([{ ticker: 'TQQQ', effectiveOn: FRIDAY, numerator: 2, denominator: 1, quiet: false }])],
+    ['a split the calendar lists', (s) => s.f.repos.splitCalendarRepo.applyAnswer('nasdaq', FRIDAY, [{ symbol: 'TQQQ', effectiveOn: FRIDAY, numerator: 2, denominator: 1, ratioText: '2 : 1' }])],
+  ])('where the run page gives another reason first, the row names none: %s', async (_, first) => {
+    const s = await priced(60_000n)
+    await first(s)
+    expect(await s.blockedOf()).toBeNull()
+  })
+
   test('after the close the order day is the next one, which today\'s price does not block: null', async () => {
     const MONDAY = '2026-11-30'
     expect(await (await priced(60_000n)).blockedOf(MONDAY)).toBeNull()

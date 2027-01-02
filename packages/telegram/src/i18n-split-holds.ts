@@ -3,8 +3,8 @@ import type { MsgEntry } from './i18n'
 /** The texts of an MR and VR split answer: the buttons, the replies and the notice lines, and what a Yes on a fill says when the run is held for a split or has answered one. */
 export const SPLIT_HOLD_CATALOG = {
   'confirm-err-split-held': {
-    en: 'This run is held for a stock split: answer the split question first (on Telegram or the run page), then confirm this fill.',
-    ko: '이 런은 주식 분할 때문에 보류 중입니다. 먼저 분할 질문에 답한 뒤(텔레그램 또는 런 페이지) 이 체결을 확인하세요.',
+    en: 'This run is paused for a stock split: answer the split question first (on Telegram or the run page), then confirm this fill.',
+    ko: '이 런은 주식 분할 때문에 일시정지 상태입니다. 먼저 분할 질문에 답한 뒤(텔레그램 또는 런 페이지) 이 체결을 확인하세요.',
   },
   'confirm-err-split-answered': {
     en: 'This run already answered the split and this fill is dated before it: take the answer back on the run page, book the fill, then answer again.',
@@ -58,11 +58,11 @@ export const SPLIT_HOLD_CATALOG = {
   },
   'split-recorded-no-split': { en: 'no split', ko: '분할 없음' },
   'split-hold-taken-back': {
-    en: 'The split answer for {ticker} was taken back. The ladder sent after it no longer applies, and the run is held again.',
-    ko: '{ticker} 분할 답변을 취소했습니다. 그 뒤에 보낸 주문 사다리는 더 이상 유효하지 않으며, 런은 다시 보류됩니다.',
+    en: 'The split answer for {ticker} was taken back. The ladder sent after it no longer applies, and the run is paused again.',
+    ko: '{ticker} 분할 답변을 취소했습니다. 그 뒤에 보낸 주문 사다리는 더 이상 유효하지 않으며, 런은 다시 일시정지됩니다.',
   },
   'split-notice-none-new': {
-    en: 'No run started before this split is held.',
-    ko: '이 분할 이전에 시작한 런 중 보류되는 런은 없습니다.',
+    en: 'No run started before this split is paused for it.',
+    ko: '이 분할 이전에 시작한 런 중 이 분할로 일시정지되는 런은 없습니다.',
   },
 } satisfies Record<string, MsgEntry>

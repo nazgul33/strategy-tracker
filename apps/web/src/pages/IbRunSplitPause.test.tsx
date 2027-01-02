@@ -95,6 +95,41 @@ describe('IbRunPage on a split pause', () => {
     restoreFetch();
   });
 
+  it('a tab press reads the run behind the banner, which stays while that read is slow or fails', async () => {
+    await render();
+    const release = holdGets('/api/ib/runs/5');
+    await click(byId('ibTab-cycles')!);
+    expect(cancelLines()).toEqual(CANCEL_LINES);
+    expect(named('Resume')).toHaveLength(1);
+    release();
+    await flush();
+    failGets('/api/ib/runs/5');
+    await click(byId('ibTab-corrections')!);
+    expect(byId('runReadError')).not.toBeNull();
+    expect(cancelLines()).toEqual(CANCEL_LINES);
+    expect(named('Resume')).toHaveLength(1);
+  });
+
+  it('after a press whose read failed, a tab press that fails too brings nothing back', async () => {
+    await render();
+    detail = RESUMED;
+    failGets('/api/ib/runs/5');
+    await click(byId('ibHoldResume')!);
+    await click(byId('ibTab-cycles')!);
+    expect(cancelLines()).toEqual([]);
+    expect(named('Resume')).toHaveLength(0);
+  });
+
+  it('when he comes back to the window it reads the run again', async () => {
+    await render();
+    // answered on Telegram
+    detail = RESUMED;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(byId('ibHoldBanner')).toBeNull();
+    expect(named('Pause')).toHaveLength(1);
+  });
+
   it('has one Resume and one primary button, and names the orders to cancel once', async () => {
     await render();
     expect(named('Resume')).toHaveLength(1);

@@ -64,7 +64,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
     addressTab,
     highlightNoticeId,
     shown: data !== undefined,
-    reload: reread, // a tab press
+    reload, // a tab press reads the run alone: the split banner keeps what it shows
     onAddressChange: () => setUploadOpen(false), // a result link in the dialog leads here
   });
 

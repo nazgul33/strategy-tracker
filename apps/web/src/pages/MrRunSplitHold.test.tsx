@@ -85,6 +85,18 @@ describe('MrRunPage split hold', () => {
     expect(banner.compareDocumentPosition(stats) & 4).toBeTruthy();
   });
 
+  it('a tab press reads the run behind the banner, which keeps what it shows', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit() };
+    await mount(splitRoute(1, { ...SPLIT_HELD, cancel: CANCEL_LIST }));
+    const before = runGets;
+    holdGets('/api/mr/runs/1');
+    await act(async () => buttonByText('Orders').click());
+    await flush();
+    expect(byId('cancelOrders')).not.toBeNull();
+    expect(byId('splitHoldConfirm')).not.toBeNull();
+    expect(runGets).toBe(before);
+  });
+
   it('an answer reads the run again', async () => {
     await mount();
     const before = runGets;

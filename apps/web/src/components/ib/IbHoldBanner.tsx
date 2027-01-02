@@ -236,8 +236,8 @@ function HoldBanner({ run, hold, books, today, cancel, assumedSplits = [], stale
           )}
         </div>
       )}
-      {!hold.question && run.status === 'paused' && (
-        <SplitResume testId="ibHoldResume" disabled={busy} text={means ? t('splitPause.ib.resumeMeans') : undefined} onResume={async () => onResume?.()} />
+      {!hold.question && bannerOwnsResume(run, hold) && (
+        <SplitResume testId="ibHoldResume" disabled={busy} said={run.pauseCause === null} text={means ? t('splitPause.ib.resumeMeans') : undefined} onResume={async () => onResume?.()} />
       )}
       {open === 'split' && <IbSplitDialog {...dialogProps} />}
       {open === 'manual' && <IbManualDialog {...dialogProps} ratio={suggestedRatio(hold)} booksBefore={heldBooks(books, hold.seen?.before ?? null)} />}

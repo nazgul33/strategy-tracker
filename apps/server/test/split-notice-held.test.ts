@@ -130,6 +130,6 @@ describe('makeSplitNotice: runs older than splitHoldFrom', () => {
   test('a run started before a split dated before splitHoldFrom, also one created on the evening before it in New York, is not held, in its own wording', async () => {
     const s = setup({ hold: { from: '2026-12-09' }, mr: [mr(1, 'Evening', { createdAt: '2026-12-08 01:30:00' })] })
     await s.notice(SPLIT, ctxOf(false))
-    expect(s.sent[0]![1]).toBe([HEAD, 'No run started before this split is held.'].join('\n'))
+    expect(s.sent[0]![1]).toBe([HEAD, 'No run started before this split is paused for it.'].join('\n'))
   })
 })

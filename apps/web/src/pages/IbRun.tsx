@@ -2,7 +2,7 @@
 // waiting-fills banners, summary, today's orders and the Fills / Pending / Corrections / Cycles / Alerts tabs.
 // The Pending tab holds both the days that run on assumed fills and the screenshot fills that wait to be confirmed; its count
 // is the two added, and an upload that took rows in opens it.
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { RunStatus } from '../api';
@@ -28,7 +28,7 @@ import { IbSummary } from '../components/ib/IbSummary';
 import { fixedOrders } from '../components/ib/ibText';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
-import { useAsync, useMounted, useRereadRun } from '../components/hooks';
+import { useAsync, useMounted, useRefreshOnFocus, useRereadRun } from '../components/hooks';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { bannerOwnsResume } from '../components/SplitPauseParts';
 import { RunSplitNote, type SplitNote } from '../components/TodayAnswerNote';
@@ -52,7 +52,17 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.getRun(id), [id]);
   // the IB banners read nothing of their own, so none is keyed: a remount would wipe what a refused press said
-  const { rereading, reread } = useRereadRun(reload);
+  useRefreshOnFocus(() => void reload());
+  const { rereading, reread: rereadAfterPress } = useRereadRun(reload);
+  // A press's read may have failed: until a good read, the banners show nothing that the press may have done.
+  const [doubted, setDoubted] = useState(false);
+  const reread = useCallback(() => {
+    setDoubted(true);
+    return rereadAfterPress();
+  }, [rereadAfterPress]);
+  useEffect(() => {
+    if (!rereading && error === undefined) setDoubted(false);
+  }, [rereading, error]);
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
@@ -69,10 +79,11 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const mounted = useMounted();
   const pendingTabRef = useRef<HTMLButtonElement>(null);
 
-  const selectTab = (next: Tab) => {
+  // A tab press reads the run alone: the split banners keep what they show. After a write pass `reread`.
+  const selectTab = (next: Tab, read = reload) => {
     setTab(next);
     setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
-    void reread();
+    void read();
   };
 
   // The banner's button: an open Pending tab stays as it is, with what it shows. Either way the tab button comes to the
@@ -138,7 +149,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
   const { run } = data;
   const closed = run.status === 'closed';
-  const stale = rereading || error !== undefined;
+  const stale = rereading || (doubted && error !== undefined);
   // the older run's orders to cancel may no longer be the ones to cancel
   const shown = stale && data.dayCancel?.replacesAt === null ? { ...data, dayCancel: null } : data;
   // a replaced list with no order is not one to cancel
@@ -270,7 +281,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
             if (!mounted.current) return;
             setUploadOpen(false);
-            if (uploaded) selectTab(goToPending ? 'pending' : tab);
+            if (uploaded) selectTab(goToPending ? 'pending' : tab, reread);
           }}
         />
       )}

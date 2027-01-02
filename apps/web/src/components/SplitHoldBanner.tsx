@@ -143,7 +143,7 @@ export function SplitHoldBanner(
 
   const resumeAndTakeBack = (a: RunSplitAnswerDto | undefined) =>
     ownsResume ? (
-      <SplitResume testId="splitHoldResume" onResume={onResume} disabled={busy}>
+      <SplitResume testId="splitHoldResume" onResume={onResume} disabled={busy} said={causeOf(run) === null}>
         {(resuming) => a !== undefined && takeBack(a, resuming)}
       </SplitResume>
     ) : (
@@ -272,7 +272,9 @@ function fillsText(t: Translate, days: FillDayDto[]): string {
 }
 
 function answeredText(t: Translate, a: RunSplitAnswerDto): string {
-  return t(`splitHold.answered.${a.kind}`, {
+  // a run with no shares was asked all the same: its figures would read "0 shares became 0"
+  const kind = (a.kind === 'confirmed' || a.kind === 'edited') && a.sharesBefore === 0 ? 'noShares' : a.kind;
+  return t(`splitHold.answered.${kind}`, {
     date: isoDate(a.effectiveOn),
     ratio: ratioOf(t, a),
     before: a.sharesBefore,

@@ -1,9 +1,12 @@
 import type { ISODate } from '@st/core'
+import type { PriceSplitPendingRepo } from '../repo-types'
 import { splitReaches } from '../run-split-hold'
 import { near } from '../split-calendar'
 import { jumpOn, misfitOf, type JumpSeen } from '../split-jump'
 import { bookFault } from './assumed-fit'
-import { bookedSliceOf, type IbParts } from './load'
+import { mayFixAgain, type IbAgainRepos } from './day-plan'
+import { expectedSplitFor } from './expected-split'
+import { bookedSliceOf, type IbLoadRepos, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow } from './repo-types'
 import { pairsOf, touchedBy } from './split-merge'
 import { splitAnswerOn, splitStates } from './splits'
@@ -91,10 +94,28 @@ export type IbRowBlock = 'split-jump' | 'price-old-terms'
 
 /**
  * The block of today's plan that the row of an active run shows; null for every other run and block, and once the order day the run page plans
- * (`target`) is past today. `storedRef`: the price of `today`. Pure.
+ * (`target`) is past today. `storedRef`: the price of `today`.
  */
-export function rowBlockOf(parts: IbParts, storedRef: IbRefPriceRow | null, target: ISODate, today: ISODate): IbRowBlock | null {
+function rowBlockOf(parts: IbParts, storedRef: IbRefPriceRow | null, target: ISODate, today: ISODate): IbRowBlock | null {
   if (parts.run.status !== 'active' || target !== today) return null
   const block = splitBlockFor(parts, storedRef, today, today)
   return block?.kind === 'jump' ? 'split-jump' : block?.kind === 'price-old-terms' ? 'price-old-terms' : null
+}
+
+export type IbRowBlockRepos = IbAgainRepos & Pick<IbLoadRepos, 'splitCalendarRepo'> & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> }
+
+/**
+ * `rowBlockOf`, and null where the run page's plan gives another reason first (`planFor`): a day cancelled for good, a split reported and not
+ * recorded, a split the calendar lists. Inside the run lock.
+ */
+export async function rowBlockLocked(repos: IbRowBlockRepos, parts: IbParts, storedRef: IbRefPriceRow | null, target: ISODate, today: ISODate): Promise<IbRowBlock | null> {
+  const block = rowBlockOf(parts, storedRef, target, today)
+  if (block === null) return null
+  const { id, ticker } = parts.run
+  const [mark, pending, expected] = await Promise.all([
+    repos.ibDayCancelRepo.get(id, today), repos.priceSplitPendingRepo.list(ticker), expectedSplitFor(parts, repos, today),
+  ])
+  // A block is of an order day that is today, so its close is ahead: any time before it answers `mayFixAgain` the same.
+  const cancelled = mark !== null && (await mayFixAgain(repos, id, today, '00:00')) !== 'yes'
+  return cancelled || pending.length > 0 || expected !== null ? null : block
 }

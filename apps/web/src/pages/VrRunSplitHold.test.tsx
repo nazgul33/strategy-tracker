@@ -112,6 +112,29 @@ describe('VrRunPage split hold', () => {
     expect((byId('splitHoldConfirm') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('a tab press reads the run behind the banner, which keeps what it shows', async () => {
+    detail = pausedBy('split', openSplit());
+    await mount(splitRoute(5, { ...SPLIT_HELD, cancel: CANCEL_LIST }), [{ url: '/fills', json: [] }]);
+    holdGets('/api/vr/runs/5');
+    await act(async () => byId('vrTab-fills')!.click());
+    await flush();
+    expect(byId('cancelOrders')).not.toBeNull();
+    expect(byId('splitHoldConfirm')).not.toBeNull();
+  });
+
+  it('when he comes back to the window it reads the run again', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5, SPLIT_HELD);
+    await mount(split);
+    // answered on Telegram
+    detail = VR_DETAIL;
+    split.json = SPLIT_NOTHING;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+    expect(byId('vrBuyLadder')).not.toBeNull();
+  });
+
   it('an answer reads the run again', async () => {
     await mount();
     const before = detailGets;

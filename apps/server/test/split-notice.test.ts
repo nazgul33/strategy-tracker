@@ -191,7 +191,7 @@ describe('makeSplitNotice', () => {
     },
     {
       why: 'runs older than splitHoldFrom', opts: { hold: { from: '2026-12-09' }, mr: [old(1, 'Before the deploy')] },
-      lines: ['이 분할 이전에 시작한 런 중 보류되는 런은 없습니다.'],
+      lines: ['이 분할 이전에 시작한 런 중 이 분할로 일시정지되는 런은 없습니다.'],
     },
     {
       why: 'a held run and an answer that differs, with its ratios in Korean',
