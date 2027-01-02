@@ -187,7 +187,8 @@ export function SplitHoldBanner(
             key={[hold.effectiveOn, hold.numerator, hold.denominator, prefill.sharesBefore, prefill.sharesAfter, prefill.cashInLieuCents].join('|')}
             hold={hold}
             prefill={prefill}
-            busy={busy || blocked}
+            busy={busy}
+            blocked={blocked}
             onSave={save}
             onInvalid={setError}
             onCancel={() => { setEditing(false); setError(null); }}

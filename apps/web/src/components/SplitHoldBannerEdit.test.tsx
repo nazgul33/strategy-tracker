@@ -53,6 +53,19 @@ describe('SplitHoldBanner', () => {
     expect(labels()).toEqual(['Confirm', 'Edit figures', 'No split']);
   });
 
+  it('a save refused for fills leaves Cancel to press, and "No split" comes back', async () => {
+    await mount();
+    await click('splitHoldEdit');
+    h.post.status = 409;
+    h.post.json = { error: 'split-fills-after' };
+    setView({ ...SPLIT_HELD, fillsAfter: [{ date: SPLIT_DAY, count: 1 }] });
+    await click('splitHoldEditSave');
+    const button = (text: string) => [...byId('splitHoldBanner')!.querySelectorAll('button')].find((b) => b.textContent === text)!;
+    expect([(byId('splitHoldEditSave') as HTMLButtonElement).disabled, button('Cancel').disabled]).toEqual([true, false]);
+    await act(async () => button('Cancel').click());
+    expect((byId('splitHoldNone') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('Edit figures on a changed ratio: blurring computes the figures, and the save posts that ratio', async () => {
     await mount();
     await click('splitHoldEdit');

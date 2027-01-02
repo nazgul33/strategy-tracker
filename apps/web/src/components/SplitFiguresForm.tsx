@@ -27,10 +27,12 @@ function figuresOf(prefill: SplitPrefillDto, after: number, before: number): Spl
   return prefill.close?.terms === 'new' ? splitFiguresAtNewPrice({ ...base, priceNew: close }) : splitFigures({ ...base, closeOld: close });
 }
 
-export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCancel }: {
+export function SplitFiguresForm({ hold, prefill, busy, blocked = false, onSave, onInvalid, onCancel }: {
   hold: SplitHoldDto;
   prefill: SplitPrefillDto;
   busy: boolean;
+  /** Nothing can be saved (fills dated on or after the split); Cancel still closes the form. */
+  blocked?: boolean;
   onSave: (body: SplitFiguresBody) => void;
   onInvalid: (text: string) => void;
   onCancel: () => void;
@@ -97,7 +99,7 @@ export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCan
             </Field>
           </>
         )}
-        <Button variant="primary" data-testid="splitHoldEditSave" disabled={busy} onClick={save}>
+        <Button variant="primary" data-testid="splitHoldEditSave" disabled={busy || blocked} onClick={save}>
           {t('splitHold.save')}
         </Button>
         <Button disabled={busy} onClick={onCancel}>
