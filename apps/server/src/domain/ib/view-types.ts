@@ -104,7 +104,7 @@ export interface IbRunDetail {
   undelivered: boolean
   /** The outside calendar called today closed and the active run has no "The market is open" mark, no close part and no cancel mark for today. */
   marketClosed: boolean
-  /** `dayCancelView`'s: today's lists that a split voided; null with none. */
+  /** `dayCancelView`'s: today's voided lists; null with none. */
   dayCancel: IbDayCancelView | null
 }
 /**

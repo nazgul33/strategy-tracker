@@ -9,7 +9,7 @@ import type { IbDayCancelView } from './view-types'
 type Repos = Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo' | 'ibDayLogRepo' | 'ibFillRepo' | 'ibPendingRepo'>
 
 /**
- * What the run page says of today's lists that a split voided: on a day with its cancel mark, what is still to be cancelled; once a new list
+ * What the run page says of today's voided lists (a split, or his own pause): on a day with its cancel mark, what is still to be cancelled; once a new list
  * stands, what it replaces, as the head of its message says it (`againHead`). Null when no list was voided, and when today is not the order day.
  * Call under the run lock.
  */
