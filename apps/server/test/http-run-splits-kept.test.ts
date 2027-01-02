@@ -7,8 +7,8 @@ const confirm = { effectiveOn: DAY, kind: 'confirmed', sharesBefore: 45, cashInL
 
 describe('cycleKept', () => {
   /** "No split", then the provider records the split, with a VR cycle that started on `startDate`; then the shares are confirmed. */
-  async function recordedAfterNone(v: Awaited<ReturnType<typeof vrWorld>>, startDate: string | null) {
-    await v.call('POST', `/runs/${v.runId}/split-answers`, { ...confirm, kind: 'none' })
+  async function recordedAfterNone(v: Awaited<ReturnType<typeof vrWorld>>, startDate: string | null, openedAfterNone = true) {
+    const none = (await v.call('POST', `/runs/${v.runId}/split-answers`, { ...confirm, kind: 'none' })).body.answer
     v.f.priceSplits.push({ ticker: 'SOXL', effectiveOn: DAY, numerator: 1, denominator: 10, source: 'provider', recordedAt: '2027-01-01 00:00:00' })
     if (startDate !== null) {
       await v.f.repos.vrCycleRepo.open({
@@ -16,6 +16,7 @@ describe('cycleKept', () => {
         openPoolCents: 1_000_000, buyBudgetCents: 500_000, buyLot: 1, sellLot: 1, prevClose: null, evalCents: null, poolBeforeCents: null,
         ...DEFAULT_VR_SETTINGS, depositCents: 0, vKept: false, openFillId: 0,
       }, null)
+      v.f.vr.cycles.at(-1)!.createdAt = openedAfterNone ? none.createdAt : '2000-01-01 00:00:00'
     }
     // the provider's record puts the stored close in the new terms: half a share at 5.00 in lieu
     return v.call('POST', `/runs/${v.runId}/split-answers`, { ...confirm, cashInLieuCents: 250 })
@@ -30,6 +31,12 @@ describe('cycleKept', () => {
 
   test.each([['a cycle from before the split', '2026-12-01'], ['no cycle', null]] as const)('%s: no cycleKept', async (_name, startDate) => {
     const res = await recordedAfterNone(await vrWorld(), startDate)
+    expect(res.status).toBe(201)
+    expect(Object.keys(res.body).sort()).toEqual(['answer', 'today'])
+  })
+
+  test('a cycle opened before the "no split": no cycleKept', async () => {
+    const res = await recordedAfterNone(await vrWorld(), DAY, false)
     expect(res.status).toBe(201)
     expect(Object.keys(res.body).sort()).toEqual(['answer', 'today'])
   })

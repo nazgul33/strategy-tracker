@@ -37,7 +37,7 @@ export const SPLIT_PAUSE_CATALOG = {
     en: 'The split of {ticker} on {day} is {ratio} now, not {was}. Run {id} "{name}" is paused.',
     ko: '{day} {ticker} 분할 비율이 {was}이(가) 아니라 {ratio}(으)로 바뀌었습니다. 런 {id} "{name}"은(는) 일시정지 상태입니다.',
   },
-  'split-pause-head-plain': { en: 'Run {id} "{name}" is paused.', ko: '런 {id} "{name}"을(를) 일시정지했습니다.' },
+  'split-pause-head-plain': { en: 'Run {id} "{name}" is paused.', ko: '런 {id} "{name}"은(는) 일시정지 상태입니다.' },
   'split-pause-stays': { en: 'You had paused this run yourself. It stays paused until you resume it.', ko: '직접 일시정지한 런입니다. 재개할 때까지 일시정지 상태로 남습니다.' },
   'split-pause-cancel': { en: 'Cancel at the broker, if they are still there: {orders}.', ko: '증권사에 아직 남아 있으면 취소하세요: {orders}.' },
   'split-pause-filled': { en: 'If one of them has filled already, book that fill first.', ko: '이미 체결된 주문이 있으면 그 체결을 먼저 기록하세요.' },
@@ -53,7 +53,7 @@ export const SPLIT_PAUSE_CATALOG = {
     en: 'With {shares} shares, an estimated ${cash} cash in lieu is booked too.',
     ko: '{shares}주로 답하면 현금 정산 ${cash}(추정)도 함께 기록됩니다.',
   },
-  'split-pause-cycle-kept': { en: 'V, band and Pool stay from the old count.', ko: 'V, 밴드, Pool은 이전 수량 기준 그대로입니다.' },
+  'split-pause-cycle-kept': { en: 'V, band and Pool of this cycle stay from the old count.', ko: '이 사이클의 V, 밴드, Pool은 이전 수량 기준 그대로입니다.' },
   'split-pause-ask-no-ratio': {
     en: 'If it was a split, enter the ratio and your share count on the run page. If not, press No split.',
     ko: '분할이었다면 런 페이지에서 비율과 보유 수량을 입력하세요. 아니면 "분할 없음"을 누르세요.',
@@ -192,8 +192,6 @@ export const SPLIT_PAUSE_CATALOG = {
   },
   'today-fill-voided': { en: ' Voided, at the old prices: {voided}.', ko: ' 취소 대상(분할 전 가격): {voided}.' },
   'today-fill-split': { en: ' The split is {ratio}: {new}.', ko: ' 분할 비율 {ratio}: {new}.' },
-  'today-fill-new': { en: '{shares} shares at {price}', ko: '{price}에 {shares}주' },
-  'today-fill-new-market': { en: '{shares} shares', ko: '{shares}주' },
   'today-fill-item': { en: '{side} {shares} @ {price}', ko: '{side} {shares} @ {price}' },
   'today-fill-waiting': { en: '{fill} (waiting in Pending)', ko: '{fill} (대기 목록에 있음)' },
 } satisfies Record<string, MsgEntry>

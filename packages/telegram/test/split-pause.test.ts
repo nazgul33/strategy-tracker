@@ -70,7 +70,7 @@ describe('renderTodayAnswer', () => {
 
   test('a fill of today: the voided orders as sent and in the new terms', () => {
     expect(renderTodayAnswer(fill(), 'en'))
-      .toBe(`${start} Voided, at the old prices: BUY LOC 14 @ 61.20. The split is 2 for 1: 28 shares at 30.60.${end}`)
+      .toBe(`${start} Voided, at the old prices: BUY LOC 14 @ 61.20. The split is 2 for 1: BUY LOC 28 @ 30.60.${end}`)
   })
 
   test('without a ratio the split sentence is left out; with nothing voided, both', () => {
@@ -87,8 +87,15 @@ describe('renderTodayAnswer', () => {
       ],
     }), 'en')
     expect(text).toContain('SELL 30 @ 66.00 (waiting in Pending)')
-    expect(text).toContain('SELL market 30, BUY limit 1 @ 61.20. The split is 2 for 1: 60 shares.')
-    expect(text).not.toContain(', 0 shares')
+    expect(text).toContain('SELL market 30, BUY limit 1 @ 61.20. The split is 2 for 1: SELL market 60.')
+  })
+
+  test('a new figure names its order, also when the order before it has none', () => {
+    const voided = [
+      { side: 'buy' as const, type: 'limit' as const, shares: 1, price: 612_000n, then: null },
+      { side: 'sell' as const, type: 'limit' as const, shares: 30, price: 660_000n, then: { shares: 3, price: 6_600_000n } },
+    ]
+    expect(renderTodayAnswer(fill({ voided, numerator: 1, denominator: 10 }), 'en')).toContain('The split is 1 for 10: SELL limit 3 @ 660.00.')
   })
 
   test('when no order has a share left, only the voided orders are listed', () => {
