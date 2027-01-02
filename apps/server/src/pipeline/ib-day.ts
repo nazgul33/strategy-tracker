@@ -72,10 +72,17 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind; only?: num
   const { only } = opts
   const today = deps.today()
   if (!isTradingDay(today)) return 'closed'
-  if (only === undefined) await steps.sendPauseLines(deps, { messagesFollow: true }).catch((e) => console.error('ib morning pause lines failed:', String(e)))
+  // A pass that ends before the split events calls this again, to send the lines it held back for messages that will not follow.
+  const lines = async (messagesFollow: (ticker: string) => boolean): Promise<void> => {
+    if (only === undefined) await steps.sendPauseLines(deps, { messagesFollow }).catch((e) => console.error('ib morning pause lines failed:', String(e)))
+  }
+  await lines(() => true)
   const counts: Counts = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
   const first = await listRuns(deps, today, only)
-  if (first === null) return { ...counts, failed: 1 }
+  if (first === null) {
+    await lines(() => false)
+    return { ...counts, failed: 1 }
+  }
   const late = opts.kind !== 'early'
   let marked: Set<number> | null = null
   // The outside calendar is asked while some run of any strategy is active or paused; only `remoteOpen === false` holds the pass (no row,
@@ -85,11 +92,13 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind; only?: num
   // A pass for one run is the owner's own word that the market is open, so it asks nothing.
   if (only === undefined && (first.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, () => closedTell(deps, first, today)))) {
     const kept = new Set<number>()
+    const told = new Set<string>()
     for (const run of first) {
       if (await markedOrUnknown(deps, run, today)) kept.add(run.id)
-      else await repeatOwed(deps, steps, run, today)
+      else if (await repeatOwed(deps, steps, run, today)) told.add(normTicker(run.ticker))
     }
     if (kept.size === 0) {
+      await lines((ticker) => told.has(normTicker(ticker)))
       if (late && (await unserved(deps, first, today)).length === 0) await endServed(deps, opts.kind, first, today)
       return 'market-closed'
     }
@@ -178,16 +187,21 @@ async function startable(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<
 
 /**
  * A closed answer holds a run's orders, not what it is still owed: a pause message that reached no chat (`openSplitEvents`, which also voids the
- * orders out), and a cancelled day's untold message.
+ * orders out), and a cancelled day's untold message. Answers whether the split events of its ticker were run.
  */
-async function repeatOwed(deps: DayDeps, steps: IbMorningSteps, run: IbRunRow, today: ISODate): Promise<void> {
+async function repeatOwed(deps: DayDeps, steps: IbMorningSteps, run: IbRunRow, today: ISODate): Promise<boolean> {
+  let ran = false
   try {
     const events = await deps.repos.splitEventRepo.listForRun(run.id)
-    if (events.some((e) => e.closedAt === null && e.toldAt === null)) await steps.openSplitEvents(pauseDepsOf(deps), run.ticker)
+    if (events.some((e) => e.closedAt === null && e.toldAt === null)) {
+      ran = true
+      await steps.openSplitEvents(pauseDepsOf(deps), run.ticker)
+    }
     if ((await dayStateOf(deps.repos, run.id, today)).cancelled) await cancelAgain(pauseDepsOf(deps), run, today)
   } catch (e) {
     console.error('ib morning owed messages failed:', { runId: run.id }, String(e))
   }
+  return ran
 }
 
 /** `marketOpenMarked`, with a read that fails counted as no mark: on a closed day nothing is sent on a guess. */

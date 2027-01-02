@@ -24,6 +24,11 @@ export function noticeOnce(repos: object, key: string, day?: string): boolean {
   return true
 }
 
+/** Forgets a key of `noticeOnce` whose message reached nobody, so that the next pass tells it. */
+export function forgetNotice(repos: object, key: string): void {
+  noticed.get(repos)?.delete(key)
+}
+
 /** Whether a pass of the job is running now. */
 export const ibMorningBusy = (): boolean => passes.size > 0
 

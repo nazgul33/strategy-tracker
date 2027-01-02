@@ -19,7 +19,7 @@ import { fetchCloseOutcome, type CloseOutcome } from './close'
 import type { DayDeps } from './day'
 import { pausedDay, sendAgain } from './ib-day-paused'
 import { skippedDay, type IbOutcome } from './ib-day-skip'
-import { noticeOnce } from './ib-morning-state'
+import { forgetNotice, noticeOnce } from './ib-morning-state'
 import { notifyDay } from './notify'
 
 /**
@@ -51,15 +51,18 @@ export async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, p
   }
 }
 
-/** Once a day: a run a split stops that is not paused gets no orders, and hears why and what to enter. */
+/** Once a day: a run a split stops that is not paused gets no orders, and hears why and what to enter. A message no chat got is tried again. */
 async function tellNoOrders(deps: DayDeps, run: IbRunRow, today: ISODate, block: IbSplitBlock | null): Promise<void> {
-  if (!noticeOnce(deps.repos, `split-open|${run.id}|${today}`, today)) return
+  const key = `split-open|${run.id}|${today}`
+  if (!noticeOnce(deps.repos, key, today)) return
   const lang = langOf(deps.digestLang)
   const named = { name: run.name, ticker: run.ticker, date: today }
   const text = block?.kind === 'jump'
     ? t('ib-no-orders-jump', lang, { ...named, before: formatUsd(block.lastClose), after: formatUsd(block.price) })
     : t('ib-no-orders-split', lang, named)
-  await notifyDay(deps, run.id, text, 'ib-split-open')
+  const { recorded, delivered } = await notifyDay(deps, run.id, text, 'ib-split-open')
+  // With no chat allowed the web feed is where he reads it.
+  if (delivered === 0 && (deps.allowedChatIds.length > 0 || recorded === 0)) forgetNotice(deps.repos, key)
 }
 
 async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pass): Promise<IbOutcome> {

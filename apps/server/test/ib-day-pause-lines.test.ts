@@ -60,6 +60,33 @@ describe('the daily line of a split pause in the IB passes', () => {
     expect(s.sent[0]).toContain('is paused')
   })
 
+  test('a closed day: only a run whose message this pass sends is held back', async () => {
+    const s = await pausedYesterday()
+    const { splitEventRepo, runRepo } = s.f.repos
+    await splitEventRepo.setTold(s.runId, '2026-12-04', null)
+    // A mean reversion run on a ticker with no IB run: no split events run for it in a pass of a closed day.
+    const mr = await runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SPY', name: 'Sp', poolCents: 1_000_000, costPpm: 0 })
+    await splitEventRepo.open({
+      runId: mr, effectiveOn: IB_PREV, found: 'missing', numerator: null, denominator: null, seen: null, was: 'active', hadFills: false, at: 1,
+    })
+    const ownLine = (await pauseLineText(s.f.repos, (await pauseRunOf(s.f.repos, mr))!, IB_TODAY, 'en'))!
+    s.deps.crossCheck = async () => ({ agree: false, remoteOpen: false })
+    const send = s.deps.send
+    let failed = false
+    // The IB run's message does not arrive the first time.
+    s.deps.send = async (chat, text, extra) => {
+      if (!failed && text.includes('Tq')) { failed = true; throw new Error('chat down') }
+      await send(chat, text, extra)
+    }
+    await s.slot('08:00')
+    expect(s.sent.filter((text) => text === ownLine)).toHaveLength(1)
+    expect(s.sent.filter((text) => text.includes('Tq'))).toEqual([])
+    await s.slot('09:00')
+    expect(s.sent.filter((text) => text.includes('Tq'))).toHaveLength(1)
+    expect(s.sent.filter((text) => text.includes('Tq'))[0]).not.toBe(await s.line())
+    expect(s.sent.filter((text) => text === ownLine)).toHaveLength(1)
+  })
+
   test('a pass that ends early still sent it', async () => {
     const s = await pausedYesterday()
     s.deps.crossCheck = async () => ({ agree: false, remoteOpen: false })

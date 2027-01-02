@@ -53,7 +53,7 @@ describe('IbRunPage: a price jump', () => {
   beforeEach(() => {
     detailGets = 0;
     calls = installFetchStub([
-      { method: 'POST', url: '/corrections', status: 201, json: { id: 1 } },
+      { method: 'POST', url: '/corrections', status: 201, json: { id: 1, today: { kind: 'sent', same: false } } },
       { url: '/corrections', json: [] },
       { url: '/notifications', json: [] },
       { url: '/cycles', json: [] },
@@ -87,6 +87,7 @@ describe('IbRunPage: a price jump', () => {
     expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none', effectiveOn: '2026-12-07' } }]);
     expect(detailGets).toBeGreaterThan(before);
     expect(byId('ibJumpBanner')).toBeNull();
+    expect(byId('todayAnswerNote')!.textContent).toBe('New orders for today have been sent.');
   });
 
   it('shows a paused run the split banner and not this one', async () => {
