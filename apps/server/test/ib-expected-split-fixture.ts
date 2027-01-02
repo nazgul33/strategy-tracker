@@ -1,7 +1,7 @@
 import type { OHLCBar, SplitEvent } from '@st/market-data'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { makeIbAfterSplit } from '../src/wire/ib-after-split'
+import { inOrder, makeIbAfterSplit, makeIbPriceDrop } from '../src/wire/ib-after-split'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, priceOfToday, seedCloses } from './ib-day-fixture'
 
 export const FRI = '2026-12-04'
@@ -48,7 +48,8 @@ export async function skippedForSplit(o: { jobPremarket?: SetupOpts['premarket']
   const bars = o.bars ?? [bar(FRI, 500_000n), bar(IB_PREV, 500_000n)]
   const record = makeSplitRecorder({
     cycleStarts: async () => [],
-    fetchBars: async () => ({ bars, splits: [] }), repos: s.f.repos, today: () => IB_TODAY, onRecorded: async (split) => after(split),
+    fetchBars: async () => ({ bars, splits: [] }), repos: s.f.repos, today: () => IB_TODAY,
+    onRecorded: inOrder('after a record:', [makeIbPriceDrop({ repos: s.f.repos }), after]),
   })
   return { s, second, after, preCalls, record: () => record('TQQQ', [SPLIT]) }
 }

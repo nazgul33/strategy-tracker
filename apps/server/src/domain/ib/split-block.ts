@@ -1,22 +1,28 @@
 import type { ISODate } from '@st/core'
 import { splitReaches } from '../run-split-hold'
 import { near } from '../split-calendar'
-import { jumpOn, type JumpSeen } from '../split-jump'
+import { jumpOn, misfitOf, type JumpSeen } from '../split-jump'
 import { bookFault } from './assumed-fit'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow } from './repo-types'
 import { pairsOf, touchedBy } from './split-merge'
-import { splitStates } from './splits'
+import { splitAnswerOn, splitStates } from './splits'
 
-/** Why the plan of a day sends no orders although nothing is paused: a split the run has to be told about first (decisions 4, 5 and 10). */
+/** Why the plan of a day sends no orders although nothing is paused: a split the run has to be told about first (decisions 4, 5 and 10), or a price of the day that does not fit one. */
 export type IbSplitBlock =
   | { kind: 'merge'; ownerOn: ISODate; providerOn: ISODate; ratioNum: number; ratioDen: number }
   | { kind: 'books'; effectiveOn: ISODate; ratioNum: number; ratioDen: number; fault: string }
   /** `effectiveOn`, the jump's day, is what an answer is dated; a block read back from a log row may carry none. */
   | { kind: 'jump'; effectiveOn?: ISODate; ratioNum: number; ratioDen: number; lastClose: bigint; price: bigint }
+  | ({ kind: 'price-old-terms' } & IbOldPrice<bigint>)
+
+/** `effectiveOn` is the day of the split the run counts and of the price, `lastClose` the close before it in the split's terms. The price is from before that split, or a jump from that close. */
+interface IbOldPrice<P> { effectiveOn: ISODate; ratioNum: number; ratioDen: number; lastClose: P; price: P }
 
 /** The wire form of a block: its prices are decimal strings. */
-export type IbSplitBlockDto = Exclude<IbSplitBlock, { kind: 'jump' }> | { kind: 'jump'; effectiveOn?: ISODate; ratioNum: number; ratioDen: number; lastClose: string; price: string }
+export type IbSplitBlockDto = Exclude<IbSplitBlock, { kind: 'jump' | 'price-old-terms' }>
+  | { kind: 'jump'; effectiveOn?: ISODate; ratioNum: number; ratioDen: number; lastClose: string; price: string }
+  | ({ kind: 'price-old-terms' } & IbOldPrice<string>)
 
 export interface IbSplitBooksFault { effectiveOn: ISODate; ratioNum: number; ratioDen: number; fault: string }
 
@@ -48,8 +54,23 @@ export function openJumpOf(parts: IbParts, storedRef: IbRefPriceRow | null, toda
 }
 
 /**
+ * The stored price of `date` does not fit a split of that day that the run counts (`misfitOf`): the books are on the new share count and the
+ * price may not be. The jump note never stands in for this: its "no split" would deny the split. A run that answered "no split" to it does not
+ * count it, and the price is then the true one for it.
+ */
+function misfitPriceOf(parts: IbParts, storedRef: IbRefPriceRow | null, date: ISODate): IbSplitBlock | null {
+  if (storedRef === null || splitAnswerOn(parts.corrections, date)?.kind === 'none') return null
+  const closes = parts.closes.map((c) => ({ tradeDate: c.date, close: c.close }))
+  const found = misfitOf({ day: date, price: storedRef.price, closes, splits: parts.priceSplits })
+  if (found === null) return null
+  const { split: { numerator: ratioNum, denominator: ratioDen }, lastClose } = found
+  return { kind: 'price-old-terms', effectiveOn: date, ratioNum, ratioDen, lastClose, price: storedRef.price }
+}
+
+/**
  * The split block of the plan of `date`, the first that holds: `merge` (a pair of an owner's and a provider's split that touches the run),
- * `books` (the latest cycle, see `splitBooksFault`), `jump` (`openJumpOf`, only for the plan of `today`). Pure.
+ * `books` (the latest cycle, see `splitBooksFault`), `price-old-terms` (`storedRef`, the price of `date`, see `misfitPriceOf`), `jump`
+ * (`openJumpOf`, only for the plan of `today`). Pure.
  */
 export function splitBlockFor(parts: IbParts, storedRef: IbRefPriceRow | null, date: ISODate, today: ISODate): IbSplitBlock | null {
   const pair = pairsOf(parts.priceSplits).find((p) => touchedBy(parts, p))
@@ -57,6 +78,8 @@ export function splitBlockFor(parts: IbParts, storedRef: IbRefPriceRow | null, d
   const latest = parts.cycles.at(-1)
   const books = latest === undefined ? null : splitBooksFault(parts, latest)
   if (books !== null) return { kind: 'books', ...books }
+  const misfit = misfitPriceOf(parts, storedRef, date)
+  if (misfit !== null) return misfit
   const jump = date === today ? openJumpOf(parts, storedRef, today) : null
   if (jump === null) return null
   const { ratioNum, ratioDen, before, after } = jump.seen

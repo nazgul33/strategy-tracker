@@ -29,6 +29,8 @@ export interface IbRefPriceRepo {
   get(ticker: string, tradeDate: ISODate): Promise<IbRefPriceRow | null>
   /** The stored row, whichever writer won; `inserted`: this call's insert wrote it. The ticker is normalised with normTicker. */
   insertIfAbsent(row: Omit<IbRefPriceRow, 'pricedAt'> & { pricedAt?: number | null }): Promise<{ row: IbRefPriceRow; inserted: boolean }>
+  /** Deletes the row of the ticker and day, if there is one: the price was found to be in the terms from before a split (`dropOldTermsPrice`). */
+  remove(ticker: string, tradeDate: ISODate): Promise<void>
 }
 
 export type IbDayNoticeKind = 'take-profit' | 'settle-waiting' | 'split-fraction' | 'books-changed' | 'market-open'

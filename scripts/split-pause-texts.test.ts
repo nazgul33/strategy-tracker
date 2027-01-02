@@ -61,6 +61,12 @@ describe('split pause: the web and Telegram', () => {
     expect(WEB.ko['ib.jump.text']).toBe(but(tgKo, ['{name}  {ticker} — ', ''], ['런 페이지에서 ', ''], ['(보정 탭, "분할")', ''], ['거기서 ', '']));
   });
 
+  it('a price from before a split the run counts: the same sentence, without the name and the way to the page', () => {
+    const { en: tgEn, ko: tgKo } = ib['ib-no-orders-old-price'];
+    expect(WEB.en['ib.oldPrice.text']).toBe(but(tgEn, ['{name}  {ticker} — ', ''], [' on the run page', '']));
+    expect(WEB.ko['ib.oldPrice.text']).toBe(but(tgKo, ['{name}  {ticker} — ', ''], ['런 페이지에서 ', '']));
+  });
+
   it('a day a split voided: the page ends with the cancel message\'s last line', () => {
     for (const lang of LANGS) expect(WEB[lang]['ib.cancelled.split']).toEndWith(` ${ibDay['ib-day-cancelled-end'][lang]}`);
   });

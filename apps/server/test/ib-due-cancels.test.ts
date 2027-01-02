@@ -4,7 +4,7 @@ import { IB_MORNING_STEPS, runIbMorning } from '../src/pipeline/ib-day'
 import { cancelForSplit } from '../src/wire/ib-day-cancel'
 import { cancelDueDays } from '../src/wire/ib-due-cancels'
 import { nyInstant } from '../src/sim/ib-sim-prices'
-import { IB_PREV, IB_TODAY, addIbRun, ibFill, silence, type Fakes } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibFill, priceOfToday, silence, type Fakes } from './ib-day-fixture'
 import { fixSent, fixedDay, holdingDay } from './ib-plan-fixture'
 
 // Nothing here goes through the step that follows a record, a removal or a stored price: the rows are there, as after a restart.
@@ -83,8 +83,10 @@ async function keepsDay(d: Day) {
 
 describe('a pass finds the cancels still owed from the stored rows', () => {
   test('a split the owner entered whose cancel failed', async () => {
-    const d = await fixedDay()
+    let market = 101_000n
+    const d = await fixedDay({ fetchPriceOfToday: async (_ticker, day) => priceOfToday(market, day) })
     failCancelOnce(d.f)
+    market = 50_500n // the price source answers in the split's terms by the time he enters it
     expect((await d.req('POST', `/api/ib/runs/${d.runId}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
     stamp(d.f)
     expect(d.f.ib.cancels).toEqual([])

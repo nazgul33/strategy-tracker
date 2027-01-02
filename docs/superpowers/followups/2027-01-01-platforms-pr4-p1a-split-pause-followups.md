@@ -45,3 +45,21 @@ From [strategies/ib/split-holds.md](../../agentic_dev/strategies/ib/split-holds.
 From [strategies/ib/day-cancel.md](../../agentic_dev/strategies/ib/day-cancel.md#known-limits).
 
 - A split of today that he answered, then a provider record of it dated the day before: when `cancelForSplit` of the record step fails on its first call, no pass makes up for it, and the day's orders stay unvoided.
+
+### Infinite Buying: a price from before a split
+From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.md#a-price-from-before-a-recorded-split).
+
+- A stored price is asked for once. When the price asked for after the drop does not fit the split either, the run is blocked all day and he places the orders by hand.
+- The test is less sure for a small ratio: for 5 for 4 the middle is about 11% from either side, so a real move of that size blocks a right price or passes a stale one.
+- A real move of the size of a split on a counted split's day (about 42% or more) blocks a right price.
+- After an amendment between two ratios less than about 1.7 times apart (2 for 1 and 3 for 1, 3 for 1 to 4 for 1, 3 for 2 to 2 for 1), a price still in the first ratio's terms cannot be told from a right one (it would need the previous ratio stored): the list goes out on it. The market's price does not follow the provider's ratio, so this needs a wrong first record and a stale bar together.
+- A record that replaces the owner's row with another ratio (not an amendment), and a split removed and entered again with another ratio, drop the day's price only when it is from before the new one.
+- "Fix shares and price" on a split that is only due makes no record, so the day's price is not judged.
+- A split recorded for the wrong day judges the price of that day only.
+- A price in the old terms with no record is caught only when its ratio is in the jump test's table, and a wrong price that has nothing to do with a split is not caught at all.
+- With no stored close of the trading day before, nothing is judged.
+- A crash between the record and the drop, or a drop that fails, leaves the old price stored: the run is blocked for the day rather than sent on it, except between close ratios (above).
+- He takes back "No split" after its list went out, with an old price stored: the run page shows the block's "No orders yet today" while orders are out, and no "no longer match" notice is sent. The next pass pauses the run and lists the orders to cancel; after the 15:00 pass no later pass corrects it that day.
+- After a record or an amendment drops the price, a run that had answered "No split" reads `no-price` on its page until a pass asks again; its sent day stands.
+- The reason goes to Telegram once a day: a run blocked again the same day (the split entered again after a removal) hears of the cancel, and the run page says why.
+

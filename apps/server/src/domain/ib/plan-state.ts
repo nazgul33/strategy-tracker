@@ -16,7 +16,7 @@ const dayOf = ({ rows, close, high, ...d }: Omit<IbAssumedDayDto, 'book'>): IbAs
 })
 
 const blockOf = (b: IbSplitBlockDto | null): IbSplitBlock | null =>
-  b?.kind === 'jump' ? { ...b, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : b
+  b?.kind === 'jump' || b?.kind === 'price-old-terms' ? { ...b, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : b
 
 // What every plan has written since the log began; a text without them is no state.
 function isState(x: unknown): x is Stored {

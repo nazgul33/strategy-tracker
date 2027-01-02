@@ -5,7 +5,7 @@ Main code: `apps/server/src/domain/reference-price.ts`, `apps/server/src/wire/sp
 
 ## The reference price of a day: storeReference
 The day's reference may be any price of today, from the pre-market or the regular session. `storeReference(deps, ticker, day)` answers, in this order:
-1. The row stored in `ib_reference_prices` for the ticker and day (one row per ticker and trade date): never replaced, whatever its source; answered with `storedNow` false, nothing asked.
+1. The row stored in `ib_reference_prices` for the ticker and day (one row per ticker and trade date): never replaced, whatever its source (a split of the day may [remove it](split-after.md#a-price-from-before-a-recorded-split)); answered with `storedNow` false, nothing asked.
 2. The provider's price of today ([`fetchPriceOfToday`](../../shared/prices-and-closes.md#the-price-of-today)), when above 0. A fetch that throws is logged and counts as none.
 3. Only when the fetch gave no price: the close of the day's newest stored 30-minute candle that ended by `deps.at` (the real clock when absent), of the session `pre` or `regular`, close above 0 (`candlePriceOfToday`). A running candle, a `post` one and another day's are not it.
 

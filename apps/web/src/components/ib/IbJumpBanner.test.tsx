@@ -32,7 +32,7 @@ afterAll(() => {
 const JUMP = { kind: 'jump', effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1, lastClose: '1000000', price: '500000' } as const;
 const BLOCKED = ibPlan({ blocked: 'split-jump', orders: [], splitBlock: JUMP });
 const TEXT =
-  'No orders today (2026-12-08): prices moved like a stock split ($100.00 → $50.00), and the run is not paused for it. If it was a split, enter it. If it was not, answer "No split".';
+  'No orders yet today (2026-12-08): prices moved like a stock split ($100.00 → $50.00), and the run is not paused for it. If it was a split, enter it. If it was not, answer "No split".';
 
 describe('IbJumpBanner', () => {
   let container: HTMLDivElement;
@@ -112,6 +112,15 @@ describe('IbJumpBanner', () => {
     expect(alertTextOrNull()).toBe('This run is not waiting for an answer about a split.');
     await mount(ibPlan({ blocked: 'split-jump', orders: [], splitBlock: { ...JUMP, effectiveOn: '2026-12-08' } }));
     expect(alertTextOrNull()).toBeNull();
+  });
+
+  it('says why a price from before a counted split sends nothing, with no button', async () => {
+    const block = { ...JUMP, kind: 'price-old-terms' } as const;
+    await mount(ibPlan({ blocked: 'price-old-terms', orders: [], splitBlock: { ...block, lastClose: '500000', price: '1000000' } }));
+    expect(byId('ibOldPriceText')!.textContent).toBe(
+      'No orders yet today (2026-12-08): the price of today ($100.00) does not fit the split this run counts (last close $50.00). If the split is right, place today\'s orders by hand. If it is wrong, answer "No split" (if you already answered the split, first take that answer back under Corrections).',
+    );
+    expect(container.querySelectorAll('button').length).toBe(0);
   });
 
   it.each([

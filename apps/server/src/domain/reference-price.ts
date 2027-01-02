@@ -1,7 +1,9 @@
+import { prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { PriceOfToday } from '@st/market-data'
 import { etTime } from './ny-time'
-import type { DayBar, PriceBarRepo } from './repo-types'
+import type { DayBar, PriceBarRepo, PriceSplitRepo } from './repo-types'
+import { oldTermsOf } from './split-jump'
 import type { IbRefPriceRepo, IbRefPriceRow } from './ib/repo-types'
 
 export interface ReferencePriceDeps {
@@ -29,6 +31,34 @@ export function candlePriceOfToday(bars: readonly DayBar[], day: ISODate, at: nu
   }
   if (newest === null || newest.session === 'post') return null
   return { price: newest.close, at: newest.startAt + CANDLE_SECONDS, session: newest.session }
+}
+
+/** What `dropOldTermsPrice` reads and writes. */
+export interface PriceTermsRepos {
+  priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
+  priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
+  ibRefPriceRepo: Pick<IbRefPriceRepo, 'get' | 'remove'>
+}
+
+/**
+ * Once a split of `day` is recorded: removes the day's stored price when it is from before it (`oldTermsOf`), or, with `amended` (the record
+ * changed a ratio), whatever it is: it was stored or kept under the other ratio. The next look asks for a new one. Never rejects: what follows a
+ * split must go on, and a price that stays blocks the runs that count the split, but for one between close ratios (`misfitOf`).
+ */
+export async function dropOldTermsPrice(repos: PriceTermsRepos, ticker: string, day: ISODate, amended = false): Promise<void> {
+  try {
+    if (!amended) {
+      const stored = await repos.ibRefPriceRepo.get(ticker, day)
+      if (stored === null) return
+      const [splits, closes] = await Promise.all([
+        repos.priceSplitRepo.listForTicker(ticker), repos.priceHistoryRepo.listForTicker(ticker, prevTradingDay(day)),
+      ])
+      if (oldTermsOf({ day, price: stored.price, closes, splits }) === null) return
+    }
+    await repos.ibRefPriceRepo.remove(ticker, day)
+  } catch (e) {
+    console.warn('[splits] the stored price of the split day could not be dropped:', { ticker, day }, String(e))
+  }
 }
 
 /**

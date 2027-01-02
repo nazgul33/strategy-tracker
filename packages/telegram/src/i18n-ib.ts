@@ -77,8 +77,12 @@ export const IB_CATALOG = {
     ko: '⚠️ IB — 오늘 가격에서 주식 분할 여부를 확인하지 못했습니다. 아침 작업은 계속 진행했습니다. 서버 로그를 확인하세요.',
   },
   'ib-no-orders-jump': {
-    en: '{name}  {ticker} — No orders today ({date}): prices moved like a stock split ({before} → {after}), and the run is not paused for it. If it was a split, enter it on the run\'s page (Corrections, "Split"). If it was not, answer "No split" there.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 나가지 않습니다: 가격이 주식 분할처럼 움직였지만({before} → {after}) 이 런은 일시정지되지 않았습니다. 분할이었다면 런 페이지에서 입력하세요(보정 탭, "분할"). 분할이 아니었다면 거기서 "분할 없음"으로 답하세요.',
+    en: '{name}  {ticker} — No orders yet today ({date}): prices moved like a stock split ({before} → {after}), and the run is not paused for it. If it was a split, enter it on the run\'s page (Corrections, "Split"). If it was not, answer "No split" there.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 가격이 주식 분할처럼 움직였지만({before} → {after}) 이 런은 일시정지되지 않았습니다. 분할이었다면 런 페이지에서 입력하세요(보정 탭, "분할"). 분할이 아니었다면 거기서 "분할 없음"으로 답하세요.',
+  },
+  'ib-no-orders-old-price': {
+    en: '{name}  {ticker} — No orders yet today ({date}): the price of today ({after}) does not fit the split this run counts (last close {before}). If the split is right, place today\'s orders by hand. If it is wrong, answer "No split" on the run page (if you already answered the split, first take that answer back under Corrections).',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 오늘 가격({after})이 이 런이 반영한 주식 분할과 맞지 않습니다(직전 종가 {before}). 분할이 맞다면 오늘 주문은 직접 내세요. 분할이 틀렸다면 런 페이지에서 "분할 없음"으로 답하세요(이미 그 분할에 답했다면 먼저 보정 탭에서 답을 취소하세요).',
   },
   'ib-no-orders-split': {
     en: '{name}  {ticker} — No orders yet today ({date}): a stock split applies to this run, and the run could not be paused for it. The next pass tries again; check the run\'s page.',

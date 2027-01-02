@@ -4,7 +4,7 @@ Read with: [States](states.md), [Reference price](reference.md), [The 04:30 job]
 Main code: `apps/server/src/domain/ib/view-plan.ts`, `apps/server/src/domain/ib/plan-blocked.ts`, `apps/server/src/domain/ib/view-types.ts`, `apps/server/src/domain/reference-price.ts`
 
 ## Plan blocked
-`IbPlanView['blocked']` is `paused`, `split-pending`, `split-expected`, `split-merge`, `split-books`, `split-jump`, `unsettled`, `no-funds`, `no-close`, `no-price` or null. `planView` takes the first that holds, in the table's order; a blocked plan has no orders and nothing sends any. `cycle-ended` is no value: an ended morning reads `unsettled` or `no-funds`. Null is a plan with orders, on a stored reference ([reference price](#reference-price)).
+`IbPlanView['blocked']` is `paused`, `split-pending`, `split-expected`, `split-merge`, `split-books`, `price-old-terms`, `split-jump`, `unsettled`, `no-funds`, `no-close`, `no-price` or null. `planView` takes the first that holds, in the table's order; a blocked plan has no orders and nothing sends any. `cycle-ended` is no value: an ended morning reads `unsettled` or `no-funds`. Null is a plan with orders, on a stored reference ([reference price](#reference-price)).
 
 ```mermaid
 stateDiagram-v2
@@ -13,6 +13,7 @@ stateDiagram-v2
   state "split-expected" as se
   state "split-merge" as sm
   state "split-books" as sb
+  state "price-old-terms" as po
   state "split-jump" as sj
   state "no-funds" as nf
   state "no-close" as nc
@@ -28,6 +29,8 @@ stateDiagram-v2
   sm --> ok: merged or kept apart
   ok --> sb: an assumed split breaks the books
   sb --> ok: split answered, fill fixed
+  ok --> po: the stored price does not fit a counted split
+  po --> ok: no split, entry removed, record amended
   ok --> sj: today's price moved like a split
   sj --> paused: the run is held
   ok --> unsettled: cycle ends on an assumption
@@ -47,6 +50,7 @@ stateDiagram-v2
 | 4 | `split-expected` | `expectedSplit` set ([blocked](split-expected.md#the-plan-while-blocked)) | the split recorded, entered, covered by a correction or dismissed, or the entry gone | the first pass skips the day and holds it, later passes `waiting` ([waits](split-expected.md#the-0430-job-waits)) |
 | 5 | `split-merge` | `splitBlock` `merge` ([split block](split-holds.md#the-plans-split-block)) | the pair merged or kept apart ([decide](split-pairs.md#the-owner-decides-a-pair)) | the first pass skips the day and holds it, later passes `waiting` |
 | 5 | `split-books` | `splitBlock` `books` | the split answered, or the fill that breaks the books edited or deleted ([books block](split-holds.md#the-books-block-and-ib-split-answer-first)) | the first pass skips the day and holds it, later passes `waiting` |
+| 5 | `price-old-terms` | `splitBlock` `price-old-terms`: the day's stored price does not fit a split the run counts ([the rule](split-after.md#a-price-from-before-a-recorded-split)) | "No split", the owner's split removed, a record amended; the order day no longer that day | no skipped row and no hold: the run counts `failed` and he is told once a day |
 | 5 | `split-jump` | `splitBlock` `jump` | the run held, then `paused`; a split, manual or no-split correction dated today; the order day no longer today ([jump](split-holds.md#the-pre-market-jump)) | the pass's split steps pause the run (`openSplitEvents`); a plan still blocked writes nothing and counts `failed` |
 | 6 | `unsettled` | the morning is `cycle-ended` and `ensureCycle` waits; `waitingClose` is the not-counted-yet day when that day's close is all it waits for (no unanswered split, no open assumed day, no early take-profit of another day: `waitingClose` in `apps/server/src/domain/ib/cycles.ts`), else null | the days or the split before the end settled or answered, or the close stored and the day settled (or its fills booked) | the first pass skips the day with the waiting message (`ib-skipped-unsettled-close` when `waitingClose` is set, [texts](telegram-days.md#skipped-day-messages)), no hold; later passes `waiting`, until a settle, an answer or a stored close unblocks it ([skipped days](morning.md#skipped-days-waits-and-the-replan)) |
 | 6 | `no-funds` | ended, no next cycle | nothing: the owner closes the run | a skipped day `no-funds`, no hold; the run is then served for the day |
@@ -56,7 +60,7 @@ stateDiagram-v2
 - Tests: `apps/server/test/ib-cycles-waiting-close.test.ts`, `apps/server/test/ib-day-waiting-close.test.ts`
 
 ## Reference price
-One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` or `regular` and never replaced. Without it there are no orders (`blocked: 'no-price'`, [no price, no plan](reference.md#no-price-of-today-no-plan)).
+One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` or `regular` and never replaced (a split of the day may [remove it](split-after.md#a-price-from-before-a-recorded-split)). Without it there are no orders (`blocked: 'no-price'`, [no price, no plan](reference.md#no-price-of-today-no-plan)).
 
 ```mermaid
 stateDiagram-v2

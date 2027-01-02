@@ -66,8 +66,8 @@ async function noFundsTold(repo: DayRepoSurface['ibDayLogRepo'], runId: number, 
  * reason (`asked`) only when it is `split-pending` and the plan is not blocked `unsettled` or `no-funds` (those keep their own reason and get no
  * day hold): a run that asked as `no-data` while a pair or a broken book blocks it gets
  * `split-merge` or `split-books`. A plan that is no longer blocked answers `replan` (planned once more in the same pass; `retried`: it was
- * already, so the run counts `failed` and the next pass serves it). A plan blocked `paused` or `split-jump` writes nothing: the next pass serves
- * it through its own steps. With a skipped row of today already there nothing is written and the run counts `waiting` (`no-funds`: nothing),
+ * already, so the run counts `failed` and the next pass serves it). A plan blocked `paused`, `split-jump` or `price-old-terms` writes nothing:
+ * the next pass serves it through its own steps. With a skipped row of today already there nothing is written and the run counts `waiting` (`no-funds`: nothing),
  * unless the reason now holds the day and the run has no day hold of today (skipped `unsettled`, settled, then without a price): the hold
  * records that this was told, so it goes on as at the first block.
  * A run that is not active any more, or whose day's close orders are fixed meanwhile (`closeFixedOf`), answers `nothing`.
@@ -93,7 +93,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     if (plan.blocked === null) return retried ? ('failed' as const) : ('replan' as const)
     // Never here, as the plan is not told of a mark; it narrows `blocked` to the skip reasons.
     if (plan.blocked === 'cancelled') return null
-    if (plan.blocked === 'paused' || plan.blocked === 'split-jump') return 'failed' as const
+    if (plan.blocked === 'paused' || plan.blocked === 'split-jump' || plan.blocked === 'price-old-terms') return 'failed' as const
     const keepsOwn = plan.blocked === 'unsettled' || plan.blocked === 'no-funds'
     const reason: IbSkipReason = asked === 'split-pending' && !keepsOwn ? 'split-pending' : plan.blocked === 'no-close' ? 'no-data' : plan.blocked
     if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) {

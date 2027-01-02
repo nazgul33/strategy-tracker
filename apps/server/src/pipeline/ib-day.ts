@@ -53,7 +53,8 @@ export const IB_MORNING_STEPS: IbMorningSteps = { sendPauseLines, lookForJumps, 
  * While a reported split could not be recorded, no run on that ticker is planned: its stored prices are still on the old basis.
  * A run on a ticker whose split the calendar lists and nothing has answered is not planned either (`split-expected`), whatever its closes.
  * The same holds for a plan blocked by a pair of splits that may be one (`split-merge`) or by an assumed split that breaks the books
- * (`split-books`). A plan blocked by a jump (`split-jump`) or a split open on a run that is not paused writes nothing and counts `failed`.
+ * (`split-books`). A plan blocked by a jump (`split-jump`), by a price that does not fit a split the run counts (`price-old-terms`) or a split open on a
+ * run that is not paused writes nothing and counts `failed`.
  * The first pass that finds a run blocked writes its skipped day (one row, a day hold for the reasons that hold the day, one message); later
  * passes count it `waiting` and write nothing (`failed` is an error or a run unblocked twice). A `retry` or `final` pass (from 07:00) serves only the runs not served yet (`servedToday`),
  * asks the provider only for their tickers, and answers `idle` with none left; `early` passes (04:30, 05:00, 06:00) list every run.

@@ -213,7 +213,7 @@ test('main gives the day deps no clock of its own, so that every send reads the 
 test('main hands the recorder the steps after a record, and they run in order', async () => {
   expect(await mainSource()).toContain('onRecorded: afterRecord(() => dayDeps),')
   const src = await Bun.file(new URL('../src/wire/split-hooks.ts', import.meta.url)).text()
-  const steps = ['makeIbSplitMerge(pauseDepsOf(d))', 'late(makeSplitPauseStart)', 'makeSplitNotice(pauseDepsOf(d))', 'makeIbAfterSplit(pauseDepsOf(d))', 'late(makeWaitingAfterSplit)']
+  const steps = ['makeIbSplitMerge(pauseDepsOf(d))', 'makeIbPriceDrop(pauseDepsOf(d))', 'late(makeSplitPauseStart)', 'makeSplitNotice(pauseDepsOf(d))', 'makeIbAfterSplit(pauseDepsOf(d))', 'late(makeWaitingAfterSplit)']
   const found = steps.map((s) => src.indexOf(s))
   for (const [i, s] of steps.entries()) expect(found[i], s).toBeGreaterThan(-1)
   expect([...found].sort((a, b) => a - b)).toEqual(found)

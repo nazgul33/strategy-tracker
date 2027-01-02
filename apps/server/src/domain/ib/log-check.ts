@@ -47,13 +47,14 @@ function loggedExpectedSplit(state: any): IbExpectedSplit | null {
 }
 
 /**
- * The block a logged row's state holds when its `blocked` is `split-merge`, `split-books` or `split-jump` (the prices of a jump are decimal
- * strings and come back as bigints); null for any other row, a block of another kind than the blocked state and a block that cannot be read.
+ * The block a logged row's state holds when its `blocked` is `split-merge`, `split-books`, `split-jump` or `price-old-terms` (the prices of the
+ * last two are decimal strings and come back as bigints); null for any other row, a block of another kind than the blocked state and a block
+ * that cannot be read.
  */
 export function loggedSplitBlock(state: unknown): IbSplitBlock | null {
   const s = state as { blocked?: unknown; splitBlock?: any } | null
   const b = s?.splitBlock
-  if (typeof s?.blocked !== 'string' || typeof b !== 'object' || b === null || s.blocked !== `split-${b.kind}`) return null
+  if (typeof s?.blocked !== 'string' || typeof b !== 'object' || b === null || s.blocked !== (b.kind === 'price-old-terms' ? b.kind : `split-${b.kind}`)) return null
   const whole = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0
   const day = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
   const price = (v: unknown): v is string => typeof v === 'string' && /^\d+$/.test(v) && BigInt(v) > 0n
@@ -61,6 +62,7 @@ export function loggedSplitBlock(state: unknown): IbSplitBlock | null {
   if (b.kind === 'merge') return day(b.ownerOn) && day(b.providerOn) ? { kind: 'merge', ownerOn: b.ownerOn, providerOn: b.providerOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen } : null
   if (b.kind === 'books') return day(b.effectiveOn) && typeof b.fault === 'string' ? { kind: 'books', effectiveOn: b.effectiveOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen, fault: b.fault } : null
   if (b.kind === 'jump') return price(b.lastClose) && price(b.price) ? { kind: 'jump', ...(day(b.effectiveOn) ? { effectiveOn: b.effectiveOn } : {}), ratioNum: b.ratioNum, ratioDen: b.ratioDen, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : null
+  if (b.kind === 'price-old-terms') return day(b.effectiveOn) && price(b.lastClose) && price(b.price) ? { kind: 'price-old-terms', effectiveOn: b.effectiveOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : null
   return null
 }
 

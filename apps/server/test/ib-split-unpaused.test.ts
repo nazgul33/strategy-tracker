@@ -73,7 +73,7 @@ describe('a run a jump blocks and nothing pauses', () => {
     await arrange(s)
     expect(await s.pass('04:30')).toMatchObject({ sent: 0, paused: 0, failed: 1 })
     expect(s.sent).toHaveLength(1)
-    expect(s.sent[0]).toContain('No orders today (2026-12-08): prices moved like a stock split')
+    expect(s.sent[0]).toContain('No orders yet today (2026-12-08): prices moved like a stock split')
     expect(s.sent[0]).toContain('(Corrections, "Split")')
     expect(s.sent[0]).toContain('"No split"')
     await s.slot('10:00')

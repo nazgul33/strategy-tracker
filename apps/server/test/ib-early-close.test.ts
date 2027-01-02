@@ -3,7 +3,7 @@ import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { nyNowOf, orderDay } from '../src/domain/ib/order-day'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbStartupPass, runIbSlot } from '../src/pipeline/ib-startup'
-import { makeIbAfterSplit } from '../src/wire/ib-after-split'
+import { inOrder, makeIbAfterSplit, makeIbPriceDrop } from '../src/wire/ib-after-split'
 import { sendWaitingOrders, type IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { bar, waiting, type Setup } from './ib-expected-split-fixture'
 import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence, priceOfToday } from './ib-day-fixture'
@@ -143,14 +143,15 @@ describe('an early-close day: the close guard', () => {
       const record = makeSplitRecorder({
         cycleStarts: async () => [],
         fetchBars: async () => ({ bars: [bar('2026-12-21', 500_000n), bar(EVE_PREV, 500_000n)], splits: [] }),
-        repos: s.f.repos, today: () => EVE, onRecorded: async (split) => after(split),
+        repos: s.f.repos, today: () => EVE, onRecorded: inOrder('after a record:', [makeIbPriceDrop({ repos: s.f.repos }), after]),
       })
       const log = spyOn(console, 'log')
       const refs = [...s.f.ib.refs]
       await record('TQQQ', [{ date: EVE, numerator: 2, denominator: 1 }])
       expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:30', orderDay: '2026-12-28' }]])
       expect(preCalls).toEqual([])
-      expect(s.f.ib.refs).toEqual(refs)
+      // the day's stored price is from before the split, so the record dropped it; nothing new is stored after the close
+      expect(s.f.ib.refs).toEqual(refs.filter((r) => r.tradeDate !== EVE))
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.f.ib.holds).toHaveLength(1)
       expect(s.sent).toHaveLength(1)

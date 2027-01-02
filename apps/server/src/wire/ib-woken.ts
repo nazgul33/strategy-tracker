@@ -5,13 +5,14 @@ import type { TodayAnswer } from '../domain/today-answer'
 import type { SplitHooks } from './run-resume'
 
 /**
- * Whether a price jump blocks the plan of a run that is not paused: his answer or entry is then what unblocks it (`sendIfWoken`). Read before
- * the write, with no run lock held. Never rejects: a read that fails is logged and counts as no block.
+ * Whether the day's price blocks the plan of a run that is not paused, as a jump or as a price that does not fit a split it counts: his answer or
+ * entry is then what unblocks it (`sendIfWoken`). Read before the write, with no run lock held. Never rejects: a read that fails is logged and counts as no block.
  */
 export async function jumpBlocks(deps: IbPlanDeps, run: IbRunRow): Promise<boolean> {
   if (run.status !== 'active') return false
   try {
-    return (await withRunLock(run.id, () => readForPlan(run, deps))).splitBlock?.kind === 'jump'
+    const kind = (await withRunLock(run.id, () => readForPlan(run, deps))).splitBlock?.kind
+    return kind === 'jump' || kind === 'price-old-terms'
   } catch (e) {
     console.error('ib answer: reading the jump block failed:', { runId: run.id }, String(e))
     return false
