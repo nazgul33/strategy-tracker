@@ -29,6 +29,8 @@ export async function splitHoldHarness() {
     /** The run as the page has it; set it before `mount`. */
     run: undefined as unknown as Pick<RunDto, 'ticker' | 'status' | 'pauseCause'>,
     resumed: 0,
+    /** The run as the page's re-read after an answer has it; the page has `run` until then. */
+    reread: undefined as Pick<RunDto, 'ticker' | 'status' | 'pauseCause'> | undefined,
     /** The open split as the page's own read has it. */
     splitHold: undefined as OpenSplitDto | undefined,
     /** GETs of the banner's own read (`/api/runs/7/split`) since the hooks ran. */
@@ -56,6 +58,7 @@ export async function splitHoldHarness() {
             onResume: async () => void (h.resumed += 1),
             onChanged: async () => {
               h.changed += 1;
+              h.run = h.reread ?? h.run;
               setKey((k) => k + 1);
             },
           }),
@@ -90,6 +93,7 @@ export async function splitHoldHarness() {
         h.changed = 0;
         h.resumed = 0;
         h.splitHold = undefined;
+        h.reread = undefined;
         h.run = { ticker: 'SOXL', status: 'paused', pauseCause: 'split' };
         h.viewGets = 0;
         const inner = globalThis.fetch;

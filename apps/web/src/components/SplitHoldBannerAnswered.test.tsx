@@ -32,7 +32,7 @@ describe('SplitHoldBanner', () => {
     );
     expect(byId('splitHoldConfirm')).toBeNull();
     setView(SPLIT_NOTHING);
-    h.run = { ticker: 'SOXL', status: 'active', pauseCause: null };
+    h.reread = { ticker: 'SOXL', status: 'active', pauseCause: null };
     await click('splitHoldTakeBack');
     expect([...h.calls]).toEqual([{ method: 'DELETE', url: '/api/runs/7/split-answers/3', body: {} }]);
     expect(h.changed).toBe(1);
