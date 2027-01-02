@@ -76,7 +76,7 @@ describe('today\'s orders of a mean reversion run', () => {
     expect(m.orders()).toHaveLength(2)
   })
 
-  test('after "no split" a fill of yesterday and one of today stop nothing, and the rows are back once', async () => {
+  test('after "no split" fills stop nothing: the sell is back once, and any buy of today leaves the buy row out', async () => {
     const m = await mrSplit()
     m.w.recorded()
     await m.fill('buy', 1, 612_000n, PREV)
@@ -85,9 +85,11 @@ describe('today\'s orders of a mean reversion run', () => {
     await m.answer({ kind: 'none' })
     expect(await m.send()).toEqual(SAME)
     expect(await m.send()).toEqual(none('already-out'))
-    expect(m.rowStates()).toEqual([['open', null], ['open', null]])
+    // The buys were booked into bucket 1 and the row is of bucket 2: booking takes the day's buy order whatever the bucket.
+    expect(m.rowStates()).toEqual([['cancelled', 'split'], ['open', null]])
     expect(listed(m)).toHaveLength(0)
     expect(m.sent.filter((s) => s.startsWith('Nothing changed.'))).toHaveLength(1)
+    expect(m.sent.at(-1)).not.toContain('Buy  LOC')
   })
 
   test('"no split" with his Resume later the same day opens the rows then', async () => {

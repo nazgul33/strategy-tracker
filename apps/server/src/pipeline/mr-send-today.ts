@@ -36,8 +36,8 @@ async function answeredToday(deps: DayDeps, runId: number, today: ISODate): Prom
 
 /**
  * After "no split": today's rows cancelled for `split` are `open` again and listed, with no price asked for, when they are one list in the terms of
- * the books: no kind and bucket twice among them, and no answer with figures given today still stands. A buy with a fill of today booked on its
- * bucket is left out, and a sell whose bucket is no longer held. Else, or with no row left, null, with nothing written.
+ * the books: no kind and bucket twice among them, and no answer with figures given today still stands. Any booked buy of today leaves the buy row
+ * out, and a sell is left out once its bucket is no longer held. Else, or with no row left, null, with nothing written.
  */
 async function reopenVoided(deps: DayDeps, runId: number, today: ISODate): Promise<MrTodayAnswer | null> {
   const reopened = await withRunLock<MrTodayAnswer | { run: RunRow; chunks: string[] } | null>(runId, async () => {
@@ -54,7 +54,7 @@ async function reopenVoided(deps: DayDeps, runId: number, today: ISODate): Promi
     const fills = (await deps.repos.fillRepo.listForRun(runId)).filter((f) => f.filledOn === today && f.side === 'buy')
     // A partly sold bucket keeps its sell: its order stays out at the broker, as a partial sell leaves an open row open.
     const gone = (o: OrderRecord) => o.kind === 'buy_loc'
-      ? fills.some((f) => f.bucketIdx === o.bucketIdx)
+      ? fills.length > 0
       : state.buckets[o.bucketIdx]!.state === 'empty'
     const rows = voided.filter((o) => !gone(o))
     if (rows.length === 0) return null
