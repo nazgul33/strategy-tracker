@@ -83,6 +83,8 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 ### Messages and replies
 
 - A stale [Resume] button ignores its day: pressed on an old message it resumes a run he has paused himself since, and sends its orders. The reply says so.
+- A Resume, on a run page or from Telegram, names no split: it answers none and is refused while one has a question, but it closes every open split with nothing to answer, also one found after the page or message was read, and sends the orders on the new count.
+- The IB banner is keyed on the split's day, so a refused press of a stale page loses its words when the re-read shows another split; nothing is stored and the banner shows the split asked now.
 - Answered while the split's prices are pending, then a fill of the day booked: at the record no list goes out and nothing says so.
 - "The next orders come tomorrow morning" is wrong on a Friday or before a holiday; other texts say "on the next trading morning".
 - An MR or VR `fill` reply says the books count the fill from tomorrow, but they count a booked fill at once.
