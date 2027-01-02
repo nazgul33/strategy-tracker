@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+import type { NoOrdersWhy } from '../src/domain/today-answer'
 import { quietConsole } from './split-events-fixture'
-import { DUE, NEXT, TODAY, answered, ladders, vrSplitFixture, waiting, waits, type VrSplitFixture } from './vr-split-fixture'
+import { BUY_HEAD } from './vr-day-fixture'
+import { DUE, MID, NEXT, TODAY, answered, ladders, vrSplitFixture, waiting, waits, type VrSplitFixture } from './vr-split-fixture'
 
 quietConsole()
 
@@ -98,7 +100,8 @@ describe('the morning run on a due day with a fill', () => {
 })
 
 describe('a plain Resume of a run that never had a split', () => {
-  const BLOCKED = { kind: 'resumed', today: { kind: 'none', why: 'blocked' } } as const
+  const none = (why: NoOrdersWhy) => ({ kind: 'resumed', today: { kind: 'none', why } }) as const
+  const STANDS = none('ladder-stands')
   async function pausedByHim() {
     const x = await vrSplitFixture()
     x.run().status = 'paused'
@@ -111,17 +114,34 @@ describe('a plain Resume of a run that never had a split', () => {
     expect(x.sent).toEqual([])
   }
 
-  test('with no close: nothing was voided, so no order is promised', async () => {
+  test('with no close: the ladder out stands, and no later morning sends one', async () => {
     const x = await pausedByHim()
     x.market.close = null
-    expect(await x.resume()).toEqual(BLOCKED)
+    expect(await x.resume()).toEqual(STANDS)
     await noneFollows(x)
   })
 
   test('with a fill of today: the same', async () => {
     const x = await pausedByHim()
     await x.fill('sell', 1, TODAY)
-    expect(await x.resume()).toEqual(BLOCKED)
+    expect(await x.resume()).toEqual(STANDS)
+    await noneFollows(x)
+  })
+
+  test('with a pending split from before the split rule\'s first day, which asks him nothing: the same', async () => {
+    const x = await pausedByHim()
+    x.w.pending('2026-12-01')
+    expect(await x.resume()).toEqual(STANDS)
+    expect(x.sent).toEqual([])
+    x.f.pendingSplits.length = 0
+    await noneFollows(x)
+  })
+
+  test('in a cycle opened with no shares, which has no ladder at all: the same', async () => {
+    const x = await pausedByHim()
+    x.f.vr.cycles[0]!.openShares = 0
+    x.market.close = null
+    expect(await x.resume()).toEqual(STANDS)
     await noneFollows(x)
   })
 
@@ -131,9 +151,49 @@ describe('a plain Resume of a run that never had a split', () => {
     const send = x.deps.send
     x.repos.notificationRepo.insert = async () => { throw new Error('db down') }
     x.deps.send = async () => { throw new Error('telegram down') }
-    expect(await x.resume()).toEqual({ kind: 'resumed', today: { kind: 'none', why: 'failed' } })
+    expect(await x.resume()).toEqual(none('failed'))
     x.repos.notificationRepo.insert = insert
     x.deps.send = send
     await noneFollows(x)
+  })
+
+  describe('where the morning run still sends, the reason stays', () => {
+    /** No copy of the cycle's message was ever recorded, so no ladder of it went out. */
+    async function neverSent() {
+      const x = await pausedByHim()
+      await x.repos.vrDayNoticeRepo.drop(x.runId, MID, 'vr-cycle')
+      return x
+    }
+
+    test('no message of the cycle yet, no close: no-close, and the morning run with a close sends it', async () => {
+      const x = await neverSent()
+      x.market.close = null
+      expect(await x.resume()).toEqual(none('no-close'))
+      x.market.close = 1_201_000n
+      await x.morning()
+      expect(ladders(x)).toHaveLength(1)
+    })
+
+    test('no message of the cycle yet, a fill: the fill with no order called void, and the next morning sends', async () => {
+      const x = await neverSent()
+      await x.fill('sell', 1, TODAY)
+      expect(await x.resume()).toEqual({
+        kind: 'resumed',
+        today: { kind: 'fill', fills: [{ side: 'sell', shares: 1, price: 1_000_000n, waiting: false }], voided: [], numerator: null, denominator: null },
+      })
+      x.moveTo(NEXT)
+      await x.morning()
+      expect(ladders(x)).toHaveLength(1)
+    })
+
+    test('sold out by a fill of today: the fill, and the next morning sends the buy instruction', async () => {
+      const x = await pausedByHim()
+      await x.fill('sell', 100, TODAY)
+      expect(await x.resume()).toMatchObject({ kind: 'resumed', today: { kind: 'fill' } })
+      x.moveTo(NEXT)
+      await x.morning()
+      expect(x.sent).toHaveLength(1)
+      expect(x.sent[0]).toContain(BUY_HEAD)
+    })
   })
 })

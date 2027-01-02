@@ -8,7 +8,7 @@ import type { FailedRunDto, NoOrdersRunDto } from '../api.splitpause.types';
 import { MrCreateRunForm } from '../components/mr/CreateRunForm';
 import { useAsync } from '../components/hooks';
 import { SystemNotices } from '../components/SystemNotices';
-import { TodayAnswerNote } from '../components/TodayAnswerNote';
+import { TodayAnswerGroups } from '../components/TodayAnswerNote';
 import { Button, Card, EmptyNote, ErrorNote, Modal, Select, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
@@ -161,9 +161,7 @@ export function MrRunsPage() {
           {namesLine('splitPause.bulkFailed', bulkFailed)}
         </p>
       )}
-      {bulkNoOrders.map((r) => (
-        <TodayAnswerNote key={r.id} answer={r.today} ticker={r.ticker} name={r.name} />
-      ))}
+      <TodayAnswerGroups runs={bulkNoOrders} />
       {bulkError !== null && <ErrorNote message={bulkError} />}
 
       {selected.size > 0 && (

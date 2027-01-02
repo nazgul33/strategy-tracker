@@ -47,15 +47,31 @@ function todayText(t: Translate, answer: TodayAnswerDto, ticker: string, page: s
   return answer.why === 'inactive' ? null : t(`splitPause.today.${answer.why}`, { ticker, page });
 }
 
-/** `name`: the run it is about, on the runs list. Without it the note stands on the run's own page. */
-export function TodayAnswerNote({ answer, ticker, name }: { answer: TodayAnswerDto; ticker: string; name?: string }) {
+/** The note on the run's own page. */
+export function TodayAnswerNote({ answer, ticker }: { answer: TodayAnswerDto; ticker: string }) {
   const t = useT();
-  const text = todayText(t, answer, ticker, t(name === undefined ? 'splitPause.page.this' : 'splitPause.page.run'));
+  const text = todayText(t, answer, ticker, t('splitPause.page.this'));
   return text === null ? null : (
     <p data-testid="todayAnswerNote" role="status" className="text-sm">
-      {name === undefined ? text : `${name}: ${text}`}
+      {text}
     </p>
   );
+}
+
+/** The answers of several runs, on a runs list: each sentence once, with the names of the runs it is for. */
+export function TodayAnswerGroups({ runs }: { runs: { name: string; ticker: string; today: TodayAnswerDto }[] }) {
+  const t = useT();
+  const page = t('splitPause.page.run');
+  const names = new Map<string, string[]>();
+  for (const run of runs) {
+    const text = todayText(t, run.today, run.ticker, page);
+    if (text !== null) names.set(text, [...(names.get(text) ?? []), run.name]);
+  }
+  return [...names].map(([text, of]) => (
+    <p key={text} data-testid="todayAnswerNote" role="status" className="text-sm">
+      {text} <span className="text-muted-foreground">({of.join(', ')})</span>
+    </p>
+  ));
 }
 
 /** A run that is still paused after the answer, and that no split paused, is one the owner paused himself: the note says so. */

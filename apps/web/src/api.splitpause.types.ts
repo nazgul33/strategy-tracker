@@ -45,7 +45,7 @@ export interface OutOrderDto {
 
 export type NoOrdersWhyDto =
   | 'after-close' | 'not-trading' | 'before-morning' | 'no-price' | 'no-more-passes' | 'no-close' | 'prices-pending' | 'deleted-fills'
-  | 'already-out' | 'own-pause' | 'step-due' | 'split-open' | 'blocked' | 'inactive' | 'failed';
+  | 'already-out' | 'own-pause' | 'step-due' | 'split-open' | 'blocked' | 'ladder-stands' | 'inactive' | 'failed';
 
 /** What became of today's orders after an answer or a Resume. */
 export type TodayAnswerDto =

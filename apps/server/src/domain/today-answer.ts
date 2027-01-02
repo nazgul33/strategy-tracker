@@ -8,12 +8,12 @@ export interface OutOrder {
 }
 export interface TodayFill { side: 'buy' | 'sell'; shares: number; price: bigint; waiting: boolean }
 /**
- * `split-open`: a split question is open for the run. `blocked`: no new orders go out, and the run page says what there is. `no-more-passes`:
- * IB has no price of today and its last pass is over.
+ * `split-open`: a split is open for the run. `blocked` (IB): no new orders go out, and the run page says what there is. `no-more-passes`:
+ * IB has no price of today and its last pass is over. `ladder-stands` (VR): no new ladder of this cycle goes out, and what he has of it stands.
  */
 export type NoOrdersWhy =
   | 'after-close' | 'not-trading' | 'before-morning' | 'no-price' | 'no-more-passes' | 'no-close' | 'prices-pending' | 'deleted-fills'
-  | 'already-out' | 'own-pause' | 'step-due' | 'split-open' | 'blocked' | 'inactive' | 'failed'
+  | 'already-out' | 'own-pause' | 'step-due' | 'split-open' | 'blocked' | 'ladder-stands' | 'inactive' | 'failed'
 /** What became of today's orders after an answer or a Resume. */
 export type TodayAnswer =
   | { kind: 'sent'; same: boolean }                        // same: "Nothing changed. Place again only what you cancelled."

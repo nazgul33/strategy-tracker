@@ -191,15 +191,14 @@ const ALREADY_OUT: TodayAnswer = { kind: 'none', why: 'already-out' }
  * Sends the ladder of the current cycle again, for an active run in mid-cycle that a split stopped, one copy whoever asks. `waited`: the
  * caller found the mark standing. The mark is the claim: taken under the run lock before the send and put back when no copy was recorded, so
  * a caller that finds its mark gone neither sends nor marks. Nothing goes out, and the run is marked, while the books miss a fill
- * (`fillStop`), while a split of the ticker is pending, or with no close; a run with no event cannot be marked, so nothing sends this ladder
- * later: it answers `blocked`, or `failed` after a send that recorded no copy. Takes the run lock, so call it outside one.
+ * (`fillStop`), while a split of the ticker is pending, or with no close; a run with no event cannot be marked, and what it answers then is
+ * `unmarked`'s, or `failed` after a send that recorded no copy. Takes the run lock, so call it outside one.
  */
 export async function sendVrLadderAgain(deps: DayDeps, run: VrRunRow, today: ISODate, waited: boolean): Promise<TodayAnswer> {
   const { repos } = deps
   const taken = async () => waited && !(await ladderWaits(repos, run.id))
-  // With no event to mark, the reasons that promise a later ladder or orders would be false.
   const keepBack = async (why: TodayAnswer): Promise<TodayAnswer> => (
-    (await markLadderWaiting(repos, run.id)) || (why.kind === 'none' && why.why === 'failed') ? why : { kind: 'none', why: 'blocked' }
+    (await markLadderWaiting(repos, run.id)) || (why.kind === 'none' && why.why === 'failed') ? why : unmarked(repos, run.id, why)
   )
   const wait = (why: TodayAnswer) => withRunLock(run.id, async () => ((await taken()) ? ALREADY_OUT : keepBack(why)))
   const { same, stop } = await fillStop(repos, run, today)
@@ -232,6 +231,18 @@ export async function sendVrLadderAgain(deps: DayDeps, run: VrRunRow, today: ISO
     console.error('vr ladder send failed:', { runId: run.id }, String(e))
   }
   return withRunLock(run.id, () => keepBack({ kind: 'none', why: 'failed' }))
+}
+
+/**
+ * The reply for a ladder kept back in mid-cycle with no event to mark, so that no later job is owed it. The morning run still sends a run that
+ * holds no shares its buy instruction, and a cycle with no recorded message that message: there the reason stands, and with no message of the
+ * cycle no order of it can be void. Else nothing sends this cycle's ladder again.
+ */
+async function unmarked(repos: DayRepoSurface, runId: number, why: TodayAnswer): Promise<TodayAnswer> {
+  const cycle = (await repos.vrCycleRepo.latest(runId))!
+  if (!(await repos.vrDayNoticeRepo.has(runId, cycle.startDate, 'vr-cycle'))) return why.kind === 'fill' ? { ...why, voided: [] } : why
+  const [fills, moves, answers] = await Promise.all([repos.vrFillRepo.listForRun(runId), repos.vrCashRepo.listForRun(runId), repos.runSplitRepo.listForRun(runId)])
+  return vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers)).shares <= 0 ? why : { kind: 'none', why: 'ladder-stands' }
 }
 
 /** The morning's part: an active run in mid-cycle with a ladder kept back. True when the run was that, sent or not. */

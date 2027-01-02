@@ -187,8 +187,12 @@ export const SPLIT_PAUSE_CATALOG = {
     ko: '오늘 주문은 이미 보냈거나 보내는 중입니다. 받지 못했다면 런 페이지를 확인하세요.',
   },
   'today-split-open': {
-    en: 'A split question is open for this run, so no orders go out. Answer it on the run page, or with the buttons of the pause message.',
-    ko: '이 런에 답하지 않은 분할 질문이 있어 주문을 보내지 않습니다. 런 페이지나 일시정지 메시지의 버튼으로 답하세요.',
+    en: 'A split is open for this run, so no orders go out. Answer it or press Resume on the run page, or with the buttons of the pause message.',
+    ko: '이 런에 처리하지 않은 분할이 있어 주문을 보내지 않습니다. 런 페이지나 일시정지 메시지의 버튼으로 답하거나 재개를 누르세요.',
+  },
+  'today-ladder-stands': {
+    en: 'No new ladder goes out for this cycle. Orders you have for it stand: place again only what you cancelled. See what is left on the run page.',
+    ko: '이번 사이클의 새 사다리는 보내지 않습니다. 이번 사이클에 넣은 주문은 그대로 두고, 취소한 주문만 다시 넣으세요. 남은 주문은 런 페이지에서 확인하세요.',
   },
   'today-blocked': { en: 'No new orders go out now. See the run page.', ko: '지금은 새 주문을 보내지 않습니다. 런 페이지를 확인하세요.' },
   'today-no-more-passes': {
