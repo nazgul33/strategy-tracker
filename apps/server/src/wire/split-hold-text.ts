@@ -170,9 +170,7 @@ async function question(i: PauseMessageInput, run: SplitRunRef, answers: readonl
   const noSplit = t('split-pause-btn-none', lang)
   const noneOnly = buildSplitHoldNoneKeyboard(run.id, day, noSplit)
   const after = await fillsAfter(repos, run, day)
-  if (before === 0) {
-    return { lines: [...lines, after.length > 0 ? pauseFillsText(after, lang) : t('split-pause-ask-no-shares', lang)], buttons: noneOnly, asked: true }
-  }
+  if (before === 0 && after.length > 0) return { lines: [...lines, pauseFillsText(after, lang)], buttons: noneOnly, asked: true }
 
   const view = await splitView(repos, run, now.today)
   const prefill = view.hold?.effectiveOn === day && view.prefill !== null
@@ -180,12 +178,14 @@ async function question(i: PauseMessageInput, run: SplitRunRef, answers: readonl
     : await prefillFor(repos, run, splitOf(event), before, { answers, splits: await repos.priceSplitRepo.listForTicker(run.ticker), today: now.today })
   const known = event.found !== 'jump' && event.numerator !== null && event.denominator !== null
     && prefill.sharesAfter !== null && prefill.cashInLieuCents !== null
-  lines.push(known ? t('split-pause-ask', lang, { before }) : t('split-pause-ask-no-ratio', lang))
+  if (before === 0) lines.push(t(known ? 'split-pause-ask-no-shares-ratio' : 'split-pause-ask-no-shares', lang))
+  else lines.push(known ? t('split-pause-ask', lang, { before }) : t('split-pause-ask-no-ratio', lang))
   if (after.length > 0) lines.push(pauseFillsText(after, lang))
   if (!known || after.length > 0) return { lines, buttons: noneOnly, asked: true }
   const [shares, cents] = [prefill.sharesAfter!, prefill.cashInLieuCents!]
   if (cents !== 0) lines.push(t('split-pause-ask-lieu', lang, { shares, cash: formatUsd(BigInt(cents) * 100n) }))
-  const confirm = t('split-pause-btn-shares', lang, { shares })
+  // With no shares there is no count to name: the button confirms the split itself.
+  const confirm = before === 0 ? t('split-pause-btn-confirm', lang) : t('split-pause-btn-shares', lang, { shares })
   return { lines, buttons: buildSplitHoldKeyboard(run.id, day, cents, shares, { confirm, none: noSplit }), asked: true }
 }
 
