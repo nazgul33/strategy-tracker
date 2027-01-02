@@ -195,7 +195,7 @@ describe('IB split answers', () => {
     const { s, id } = await assumed()
     await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)
     await hold(s, id, SPLIT_DAY)
-    expect(await post(s, id, { kind: 'none', note: 'false alarm' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: { kind: 'none', why: 'off' } } })
+    expect(await post(s, id, { kind: 'none', note: 'false alarm' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: { kind: 'none', why: 'inactive' } } })
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'none', effectiveOn: '2026-12-07', note: 'false alarm' }])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ fromDate: SPLIT_DAY, toDate: SPLIT_DAY, reason: 'split-suspected' }])

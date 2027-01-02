@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { markCancelledLocked } from '../src/domain/ib/cancel-day'
+import { noteClosedAnswer } from '../src/domain/ib/closed-answer'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { setIbStatus } from '../src/domain/ib/runs'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
 import { pauseDepsOf } from '../src/domain/split-pause-types'
 import { sendIbToday } from '../src/wire/ib-send-today'
 import type { NoOrdersWhy } from '../src/domain/today-answer'
-import { IB_TODAY, silence } from './ib-day-fixture'
+import { IB_TODAY, seedCloses, silence } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 
 const none = (why: NoOrdersWhy) => ({ kind: 'none', why }) as const
@@ -89,6 +92,81 @@ describe('sendIbToday', () => {
     await s.status('paused')
     expect(await s.send()).toEqual(none('inactive'))
     expect(await s.send(999_999)).toEqual(none('inactive'))
+    expect(await s.parts()).toBe(0)
+  })
+})
+
+describe('sendIbToday: why no orders go out', () => {
+  /** The morning's list went out, then a split of today voided it. */
+  async function voided() {
+    const s = await waiting()
+    await s.pass('06:00')
+    await markCancelledLocked(s.f.repos, s.runId, IB_TODAY, { cause: 'split', splitOn: IB_TODAY })
+    return s
+  }
+
+  test('split-open: a split voided the day and its question is still open', async () => {
+    const s = await voided()
+    await s.f.repos.splitEventRepo.put({
+      runId: s.runId, effectiveOn: IB_TODAY, found: 'jump', numerator: null, denominator: null, seen: null, was: 'active', openedAt: 1,
+      toldAt: null, askedAt: null, voidedIds: [], ordersWait: false, hadFills: false, closedAt: null, closedBy: null,
+    })
+    expect(await s.send()).toEqual(none('split-open'))
+    expect(s.sent).toHaveLength(1)
+  })
+
+  test('blocked: a day voided with no split of the run open or closed gets no new list', async () => {
+    const s = await voided()
+    expect(await s.send()).toEqual(none('blocked'))
+    expect(s.sent).toHaveLength(1)
+  })
+
+  test('blocked, not no-price: the outside calendar said closed, so no price is looked at', async () => {
+    const s = await waiting()
+    noteClosedAnswer(s.f.repos, IB_TODAY)
+    expect(await s.send()).toEqual(none('blocked'))
+    expect([s.f.ib.refs.length, s.sent.length]).toEqual([0, 0])
+  })
+
+  test.each([[null, 'blocked'], ['2026-12-01', 'split-open']] as const)('a split the calendar lists, pauses counting from %s: %s', async (from, why) => {
+    const s = await waiting()
+    if (from !== null) s.f.settings[SPLIT_PAUSE_FROM] = from
+    s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: IB_TODAY }])
+    expect(await s.send()).toEqual(none(why))
+    expect(s.sent).toEqual([])
+  })
+
+  test.each([['with a price', 100_000n], ['with none', null]] as const)('blocked: the run is held, %s', async (_name, price) => {
+    const s = await waiting(price)
+    await s.f.repos.ibHoldRepo.insert({ runId: s.runId, fromDate: IB_TODAY, toDate: null, reason: 'owner' })
+    expect(await s.send()).toEqual(none('blocked'))
+    expect([await s.parts(), s.sent.length]).toEqual([0, 0])
+  })
+
+  test('failed: nothing blocks the day, and the write of the list throws', async () => {
+    const s = await waiting()
+    s.f.repos.ibDayPlanRepo.fix = async () => { throw new Error('db down') }
+    expect(await s.send()).toEqual(none('failed'))
+    expect(s.sent).toEqual([])
+  })
+
+  test.each([
+    [IB_TODAY, '14:59', 'no-price'], [IB_TODAY, '15:00', 'no-more-passes'], [IB_TODAY, '15:59', 'no-more-passes'],
+    ['2026-12-24', '11:59', 'no-price'], ['2026-12-24', '12:00', 'no-more-passes'],
+  ] as const)('no price on %s at %s: %s', async (day, hhmm, why) => {
+    const s = await waiting(null)
+    await seedCloses(s.f, 'TQQQ', [['2026-12-23', 100_000n]])
+    s.deps.today = () => day
+    s.at(hhmm, day)
+    expect(await s.send()).toEqual(none(why))
+    expect(s.sent).toEqual([])
+  })
+
+  test('split-open: the price look of this send stops the run for a split', async () => {
+    const s = await waiting(50_000n)
+    s.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
+    expect(await s.send()).toEqual(none('split-open'))
+    expect((await s.f.repos.ibRunRepo.get(s.runId))!.status).toBe('paused')
     expect(await s.parts()).toBe(0)
   })
 })

@@ -20,7 +20,7 @@ describe('the VR check under the run lock', () => {
     expect(x.run().status).toBe('active')
     await x.morning()
     nothingDone(x)
-    expect(await x.send()).toEqual({ kind: 'none', why: 'inactive' })
+    expect(await x.send()).toEqual({ kind: 'none', why: 'split-open' })
     nothingDone(x)
   })
 

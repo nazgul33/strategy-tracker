@@ -58,7 +58,7 @@ describe('PATCH /api/vr/runs/:id with active, over a split', () => {
     expect((await v.patch('active')).body).toMatchObject({ error: 'split-unanswered' })
     await v.call('POST', `/runs/${v.runId}/split-answers`, confirm)
     v.run().status = 'paused'
-    expect(await v.patch('active')).toEqual({ status: 200, body: { ok: true, today: { kind: 'none', why: 'off' } } })
+    expect(await v.patch('active')).toEqual({ status: 200, body: { ok: true, today: { kind: 'none', why: 'inactive' } } })
   })
 })
 

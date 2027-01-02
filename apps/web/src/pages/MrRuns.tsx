@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 
 import { api } from '../api';
 import type { RunStatus } from '../api';
-import type { FailedRunDto } from '../api.splitpause.types';
+import type { FailedRunDto, NoOrdersRunDto } from '../api.splitpause.types';
 import { MrCreateRunForm } from '../components/mr/CreateRunForm';
 import { useAsync } from '../components/hooks';
 import { SystemNotices } from '../components/SystemNotices';
+import { TodayAnswerGroups } from '../components/TodayAnswerNote';
 import { Button, Card, EmptyNote, ErrorNote, Modal, Select, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
@@ -27,9 +28,10 @@ export function MrRunsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<string | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
-  // The runs the last bulk Resume left paused, their split not being answered, and those it could not resume.
+  // The runs the last bulk Resume left paused, their split not being answered, those it could not resume, and those it resumed with no orders.
   const [bulkRefused, setBulkRefused] = useState<FailedRunDto[]>([]);
   const [bulkFailed, setBulkFailed] = useState<FailedRunDto[]>([]);
+  const [bulkNoOrders, setBulkNoOrders] = useState<NoOrdersRunDto[]>([]);
   const [showBulkClose, setShowBulkClose] = useState(false);
   const [noticesKey, setNoticesKey] = useState(0);
 
@@ -97,13 +99,15 @@ export function MrRunsPage() {
     setBulkError(null);
     setBulkRefused([]);
     setBulkFailed([]);
+    setBulkNoOrders([]);
     try {
-      const { updated, refused, failed } = await api.bulkSetRunStatus(ids, status);
+      const { updated, refused, failed, noOrders } = await api.bulkSetRunStatus(ids, status);
       setSelected(new Set());
       await reload();
       setBulkResult(t('bulkDone', { count: updated }));
       setBulkRefused(refused);
       setBulkFailed(failed);
+      setBulkNoOrders(noOrders);
     } catch (err) {
       setBulkError(errorText(err, t));
     } finally {
@@ -157,6 +161,7 @@ export function MrRunsPage() {
           {namesLine('splitPause.bulkFailed', bulkFailed)}
         </p>
       )}
+      <TodayAnswerGroups runs={bulkNoOrders} />
       {bulkError !== null && <ErrorNote message={bulkError} />}
 
       {selected.size > 0 && (

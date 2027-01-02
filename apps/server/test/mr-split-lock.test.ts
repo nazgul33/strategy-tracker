@@ -6,7 +6,7 @@ import { quietConsole } from './split-events-fixture'
 
 quietConsole()
 
-const INACTIVE = { kind: 'none', why: 'inactive' } as const
+const SPLIT_OPEN = { kind: 'none', why: 'split-open' } as const
 
 /**
  * The provider records the split while the plan asks it for the close: after every pass, before the read under the run lock. `ahead`: the
@@ -41,7 +41,7 @@ describe('a plan never crosses a split the run was not paused for', () => {
     await runMorningPipeline(m.deps)
     expect(m.sent).toContain(t(key, 'ko', values))
     expect(m.orders()).toEqual([])
-    expect(await m.send()).toEqual(INACTIVE)
+    expect(await m.send()).toEqual(SPLIT_OPEN)
     expect(m.orders()).toEqual([])
   })
 
@@ -59,7 +59,7 @@ describe('a plan never crosses a split the run was not paused for', () => {
   test('a split recorded inside the close fetch of sendMrToday stops the plan under the lock, and the next pass pauses the run', async () => {
     const m = await mrSplit({ rows: 'none' })
     recordInsideFetch(m)
-    expect(await m.send()).toEqual(INACTIVE)
+    expect(await m.send()).toEqual(SPLIT_OPEN)
     expect(m.orders()).toEqual([])
     await m.pass()
     expect(m.run()).toMatchObject({ status: 'paused', pauseCause: 'split' })

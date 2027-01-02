@@ -40,21 +40,38 @@ function fillText(t: Translate, answer: Extract<TodayAnswerDto, { kind: 'fill' }
   return parts.join(' ');
 }
 
-/** Null: there is nothing to say (a run that is not active, or orders that are off). */
-function todayText(t: Translate, answer: TodayAnswerDto, ticker: string): string | null {
+/** Null: there is nothing to say (a run that is not active). `page`: how the sentence names the run's page. */
+function todayText(t: Translate, answer: TodayAnswerDto, ticker: string, page: string): string | null {
   if (answer.kind === 'sent') return t(answer.same ? 'splitPause.today.same' : 'splitPause.today.sent');
   if (answer.kind === 'fill') return fillText(t, answer);
-  return answer.why === 'inactive' || answer.why === 'off' ? null : t(`splitPause.today.${answer.why}`, { ticker });
+  return answer.why === 'inactive' ? null : t(`splitPause.today.${answer.why}`, { ticker, page });
 }
 
+/** The note on the run's own page. */
 export function TodayAnswerNote({ answer, ticker }: { answer: TodayAnswerDto; ticker: string }) {
   const t = useT();
-  const text = todayText(t, answer, ticker);
+  const text = todayText(t, answer, ticker, t('splitPause.page.this'));
   return text === null ? null : (
     <p data-testid="todayAnswerNote" role="status" className="text-sm">
       {text}
     </p>
   );
+}
+
+/** The answers of several runs, on a runs list: each sentence once, with the names of the runs it is for. */
+export function TodayAnswerGroups({ runs }: { runs: { name: string; ticker: string; today: TodayAnswerDto }[] }) {
+  const t = useT();
+  const page = t('splitPause.page.run');
+  const names = new Map<string, string[]>();
+  for (const run of runs) {
+    const text = todayText(t, run.today, run.ticker, page);
+    if (text !== null) names.set(text, [...(names.get(text) ?? []), run.name]);
+  }
+  return [...names].map(([text, of]) => (
+    <p key={text} data-testid="todayAnswerNote" role="status" className="text-sm">
+      {text} <span className="text-muted-foreground">({of.join(', ')})</span>
+    </p>
+  ));
 }
 
 /** A run that is still paused after the answer, and that no split paused, is one the owner paused himself: the note says so. */

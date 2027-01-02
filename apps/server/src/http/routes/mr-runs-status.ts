@@ -3,6 +3,7 @@ import { RUN_STATUSES_SERVER, RUN_TRANSITIONS } from '../../domain/run-transitio
 import { cancelOpenMrOrders } from '../../domain/mr/order-ops'
 import { withRunLock, withRunLocks } from '../../domain/run-lock'
 import type { OpenSplitDto } from '../../domain/split-open'
+import type { TodayAnswer } from '../../domain/today-answer'
 import { resumeRun } from '../../wire/run-resume'
 import { jsonBig, type HttpDeps } from '../app'
 import { announceClosedRun } from '../close-notice'
@@ -16,6 +17,8 @@ interface BulkResumed {
   updated: number; refused: { id: number; name: string; split: OpenSplitDto }[]
   /** The runs whose resume threw; left out when there is none. */
   failed?: { id: number; name: string }[]
+  /** The resumed runs that got no orders, with what became of them; left out when there is none. */
+  noOrders?: { id: number; name: string; ticker: string; today: TodayAnswer }[]
 }
 
 /** Resumes each paused run of the ids; one whose split has no answer stays paused and is named, as is one that fails. Takes run locks: call it under none. */
@@ -24,17 +27,20 @@ async function resumeMany(deps: HttpDeps, ids: number[]): Promise<BulkResumed> {
   let updated = 0
   const refused: BulkResumed['refused'] = []
   const failed: NonNullable<BulkResumed['failed']> = []
-  for (const { id, name } of runs) {
+  const noOrders: NonNullable<BulkResumed['noOrders']> = []
+  for (const { id, name, ticker } of runs) {
     try {
       const done = await resumeRun(httpPauseDeps(deps), id)
-      if (done.kind === 'resumed') updated += 1
-      else if (done.kind === 'refused' && done.code === 'split-unanswered') refused.push({ id, name, split: done.split })
+      if (done.kind === 'resumed') {
+        updated += 1
+        if (done.today.kind !== 'sent' && !(done.today.kind === 'none' && done.today.why === 'inactive')) noOrders.push({ id, name, ticker, today: done.today })
+      } else if (done.kind === 'refused' && done.code === 'split-unanswered') refused.push({ id, name, split: done.split })
     } catch (e) {
       console.error('bulk resume failed:', { runId: id }, String(e))
       failed.push({ id, name })
     }
   }
-  return { updated, refused, ...(failed.length > 0 ? { failed } : {}) }
+  return { updated, refused, ...(failed.length > 0 ? { failed } : {}), ...(noOrders.length > 0 ? { noOrders } : {}) }
 }
 
 export function mrRunsStatusRouter(deps: HttpDeps): Hono {

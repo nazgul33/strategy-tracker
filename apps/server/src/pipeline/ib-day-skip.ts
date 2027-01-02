@@ -109,10 +109,10 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
   if (step === null) return 'nothing'
   if (typeof step === 'string') return step
   try {
-    const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today, until: retryUntilAhead(deps, today) }
+    const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today, until: retryUntilAhead(deps, today), again: step.again }
     const text = step.reason === 'unsettled'
       ? waitingNotice(view, step.plan, deps)
-      : renderIbSkipped({ ...view, reason: step.reason, again: step.again, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, langOf(deps.digestLang))
+      : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, langOf(deps.digestLang))
     await step.turn.wait()
     await notifyDay(deps, id, text, step.reason === 'unsettled' ? 'ib-waiting' : 'ib-skipped')
     return 'skipped'
@@ -161,7 +161,7 @@ export async function unsentAtFinal(deps: DayDeps, runs: readonly IbRunRow[], to
  * plan as the orders message words them, and their buttons.
  */
 export function waitingNotice(
-  view: { runId: number; name: string; ticker: string; date: ISODate; until?: string }, plan: IbPlanView, deps: DayDeps,
+  view: { runId: number; name: string; ticker: string; date: ISODate; until?: string; again?: boolean }, plan: IbPlanView, deps: DayDeps,
 ): NoticeText {
   const lang = langOf(deps.digestLang)
   const closeDay = plan.waitingClose === null ? {} : { closeDay: plan.waitingClose }

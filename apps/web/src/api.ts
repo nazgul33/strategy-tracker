@@ -35,7 +35,7 @@ import type {
   VisionSummaryDto,
   VisionStrategy,
 } from './api.types';
-import type { FailedRunDto, RefusedRunDto, TodayAnswerDto } from './api.splitpause.types';
+import type { FailedRunDto, NoOrdersRunDto, RefusedRunDto, TodayAnswerDto } from './api.splitpause.types';
 
 export type * from './api.types';
 export type * from './api.notices';
@@ -64,7 +64,7 @@ export interface Api {
   /** A Resume answers what became of today's orders; a 409 `split-unanswered` (its body carries `split`) refuses it. */
   setRunStatus(id: number, status: RunStatus): Promise<TodayAnswerDto | undefined>;
   /** `refused`: the runs a bulk Resume left paused, their split not being answered; `failed`: those it could not resume. */
-  bulkSetRunStatus(ids: number[], status: RunStatus): Promise<{ updated: number; refused: RefusedRunDto[]; failed: FailedRunDto[] }>;
+  bulkSetRunStatus(ids: number[], status: RunStatus): Promise<{ updated: number; refused: RefusedRunDto[]; failed: FailedRunDto[]; noOrders: NoOrdersRunDto[] }>;
   /** Sets the pool to `amountCents` if it still is `fromPoolCents`; a pool changed meanwhile is a 409 `pool-changed` (its body carries `poolCents`). */
   setPool(id: number, amountCents: number, fromPoolCents: number): Promise<void>;
   setGaps(id: number, input: { buyGapPpm: number; sellGapPpm: number; cutLossPpm: number }): Promise<void>;
@@ -172,8 +172,8 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     getRun: (id) => get<RunDetailDto>(`/api/mr/runs/${id}`),
     setRunStatus: (id, status) => send<{ today?: TodayAnswerDto }>('PATCH', `/api/mr/runs/${id}`, { status }).then((r) => r.today),
     bulkSetRunStatus: (ids, status) =>
-      send<{ updated: number; refused?: RefusedRunDto[]; failed?: FailedRunDto[] }>('POST', '/api/mr/runs/bulk-status', { ids, status })
-        .then((r) => ({ updated: r.updated, refused: r.refused ?? [], failed: r.failed ?? [] })),
+      send<{ updated: number; refused?: RefusedRunDto[]; failed?: FailedRunDto[]; noOrders?: NoOrdersRunDto[] }>('POST', '/api/mr/runs/bulk-status', { ids, status })
+        .then((r) => ({ updated: r.updated, refused: r.refused ?? [], failed: r.failed ?? [], noOrders: r.noOrders ?? [] })),
     setPool: (id, amountCents, fromPoolCents) => send<{ ok: true }>('POST', `/api/mr/runs/${id}/pool`, { amountCents, fromPoolCents }).then(() => undefined),
     setGaps: (id, input) => send<{ ok: true }>('POST', `/api/mr/runs/${id}/gaps`, input).then(() => undefined),
     priceHistory: (id, start, to) => {

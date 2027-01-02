@@ -44,8 +44,8 @@ export interface OutOrderDto {
 }
 
 export type NoOrdersWhyDto =
-  | 'after-close' | 'not-trading' | 'before-morning' | 'no-price' | 'no-close' | 'prices-pending' | 'deleted-fills' | 'already-out' | 'own-pause'
-  | 'step-due' | 'inactive' | 'nothing-due' | 'failed' | 'off';
+  | 'after-close' | 'not-trading' | 'before-morning' | 'no-price' | 'no-more-passes' | 'no-close' | 'prices-pending' | 'deleted-fills'
+  | 'already-out' | 'own-pause' | 'step-due' | 'split-open' | 'blocked' | 'ladder-stands' | 'inactive' | 'failed';
 
 /** What became of today's orders after an answer or a Resume. */
 export type TodayAnswerDto =
@@ -58,6 +58,14 @@ export type TodayAnswerDto =
       numerator: number | null;
       denominator: number | null;
     };
+
+/** A run a bulk Resume resumed that got no orders, with what became of them. */
+export interface NoOrdersRunDto {
+  id: number;
+  name: string;
+  ticker: string;
+  today: TodayAnswerDto;
+}
 
 /** A run a bulk Resume left paused because its split is not answered. */
 export interface RefusedRunDto {

@@ -56,7 +56,7 @@ describe('a stored write that ends no cycle never answers 500 either', () => {
     await openHeld(s.f.repos, id, '2026-12-09')
     const failing = failReadAfter(s, [[s.f.repos.splitEventRepo, 'close']])
     const { res, lines } = await logged(() => post(s, id, { kind: 'none', effectiveOn: '2026-12-08' }), id)
-    expect(res).toEqual({ status: 201, body: { id: null, today: { kind: 'none', why: 'off' } } })
+    expect(res).toEqual({ status: 201, body: { id: null, today: { kind: 'none', why: 'inactive' } } })
     expect([failing.thrown(), lines]).toEqual([1, 1])
     expect(s.f.ib.corrections).toEqual([])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })

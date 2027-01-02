@@ -21,7 +21,7 @@ const none = (why: NoOrdersWhy): TodayAnswer => ({ kind: 'none', why })
 const mrRun = (run: RunRow) => ({ ...run, strategy: 'mr' as const })
 export const voidedForSplit = (o: OrderRecord): boolean => o.status === 'cancelled' && o.cancelReason === 'split'
 
-/** `sendMrToday`'s answer, and the one case `TodayAnswer` has no word for: a split open on a run that is still active. */
+/** `sendMrToday`'s answer, but for a split open on a run that is still active, which here comes with the split: the morning job names it. */
 export type MrTodayAnswer = TodayAnswer | { kind: 'split-open'; split: OpenSplit }
 
 /**
@@ -119,8 +119,8 @@ export async function sendMrTodayOrSplit(deps: DayDeps, runId: number, warn = fa
   return { kind: 'sent', same: false }
 }
 
-/** `sendMrTodayOrSplit` in the wire's words, where a run whose split is open is `inactive`. */
+/** `sendMrTodayOrSplit` in the wire's words. */
 export async function sendMrToday(deps: DayDeps, runId: number): Promise<TodayAnswer> {
   const answer = await sendMrTodayOrSplit(deps, runId, true)
-  return answer.kind === 'split-open' ? none('inactive') : answer
+  return answer.kind === 'split-open' ? none('split-open') : answer
 }

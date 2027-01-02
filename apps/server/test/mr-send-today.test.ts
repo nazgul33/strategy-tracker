@@ -8,7 +8,7 @@ quietConsole()
 
 const SENT = { kind: 'sent', same: false } as const
 const SAME = { kind: 'sent', same: true } as const
-const none = (why: 'inactive' | 'already-out' | 'no-close' | 'deleted-fills') => ({ kind: 'none' as const, why })
+const none = (why: 'inactive' | 'already-out' | 'no-close' | 'deleted-fills' | 'split-open') => ({ kind: 'none' as const, why })
 const EDITED = { kind: 'edited', sharesAfter: 60, cashInLieuCents: 0, numerator: 2, denominator: 1 } as const
 /** The voided rows of the day, each with its figures after the 2-for-1. */
 const VOIDED: OutOrder[] = [
@@ -149,6 +149,25 @@ describe('today\'s orders of a mean reversion run', () => {
     m.deps.fetchLastClose = async () => ({ date: '2027-02-01', close: NEW })
     expect(await m.send()).toEqual(none('no-close'))
     expect(m.orders()).toEqual([])
+  })
+
+  test('a split open on a run that is still active: split-open', async () => {
+    const m = await recorded({ rows: 'none' })
+    expect(await m.send()).toEqual(none('split-open'))
+    expect(m.orders()).toEqual([])
+  })
+
+  test('the same after "no split", when another split is open and today\'s rows are voided', async () => {
+    const m = await recorded()
+    await m.pass()
+    await m.answer({ kind: 'none' })
+    await m.w.repos.runRepo.updateStatus(m.id, 'active')
+    await m.w.repos.splitEventRepo.put({
+      runId: m.id, effectiveOn: '2027-01-11', found: 'jump', numerator: null, denominator: null, seen: null, was: 'active', openedAt: 1,
+      toldAt: null, askedAt: null, voidedIds: [], ordersWait: false, hadFills: false, closedAt: null, closedBy: null,
+    })
+    expect(await m.send()).toEqual(none('split-open'))
+    expect(m.rowStates()).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
   })
 
   test('a closed run and an unknown one are inactive', async () => {

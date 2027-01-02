@@ -51,7 +51,8 @@ function but(text: string, ...changes: [from: string, to: string][]): string {
 
 describe('split pause: the web and Telegram', () => {
   it.each(SAME)('%s is Telegram\'s %s', (web, tg) => {
-    for (const lang of LANGS) expect(WEB[lang][web]).toBe(telegram[tg][lang]);
+    // `{page}` is "this page" on a run page and Telegram's "the run page" on the runs list
+    for (const lang of LANGS) expect(WEB[lang][web]!.replace('{page}', WEB[lang]['splitPause.page.run']!)).toBe(telegram[tg][lang]);
   });
 
   it('a price jump nothing paused: the page says the daily message\'s sentence, without its name and its way to the page', () => {

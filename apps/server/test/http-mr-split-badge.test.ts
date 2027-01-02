@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import type { TodayAnswer } from '../src/domain/today-answer'
 import type { HttpDeps } from '../src/http/app'
 import { openSplitEvents } from '../src/wire/split-events'
 import { DAY, TODAY, mrWorld, type World } from './run-split-answer-fixture'
@@ -122,6 +123,19 @@ describe('resuming a mean reversion run', () => {
     expect(res).toEqual({ status: 200, body: { updated: 1, refused: [{ id: m.runId, name: 'mr', split: SPLIT }] } })
     expect((await listed(m, plain)).status).toBe('active')
     expect((await listed(m, m.runId)).status).toBe('paused')
+  })
+
+  test('bulk active names each resumed run that got no orders, with what became of them', async () => {
+    const answers = new Map<number, TodayAnswer>()
+    const m = await mrWorld({ splitHooks: { look: async () => {}, sendToday: async (id) => answers.get(id)! } })
+    const [blocked, listedAgain, gone] = [await otherRun(m, 'out'), await otherRun(m, 'sent'), await otherRun(m, 'gone')]
+    answers.set(blocked, { kind: 'none', why: 'already-out' })
+    answers.set(listedAgain, { kind: 'sent', same: false })
+    answers.set(gone, { kind: 'none', why: 'inactive' })
+    const ids = [blocked, listedAgain, gone]
+    for (const id of ids) await m.call('PATCH', `/mr/runs/${id}`, { status: 'paused' })
+    const res = await m.call('POST', '/mr/runs/bulk-status', { ids, status: 'active' })
+    expect(res.body).toEqual({ updated: 3, refused: [], noOrders: [{ id: blocked, name: 'out', ticker: 'TQQQ', today: { kind: 'none', why: 'already-out' } }] })
   })
 
   test('bulk active goes on past a resume that throws, and names that run', async () => {

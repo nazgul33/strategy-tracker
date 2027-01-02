@@ -191,14 +191,14 @@ const ALREADY_OUT: TodayAnswer = { kind: 'none', why: 'already-out' }
  * Sends the ladder of the current cycle again, for an active run in mid-cycle that a split stopped, one copy whoever asks. `waited`: the
  * caller found the mark standing. The mark is the claim: taken under the run lock before the send and put back when no copy was recorded, so
  * a caller that finds its mark gone neither sends nor marks. Nothing goes out, and the run is marked, while the books miss a fill
- * (`fillStop`), while a split of the ticker is pending, or with no close; a run with no event cannot be marked and answers `nothing-due`,
- * as its old orders stand. Takes the run lock, so call it outside one.
+ * (`fillStop`), while a split of the ticker is pending, or with no close; a run with no event cannot be marked, and what it answers then is
+ * `unmarked`'s, or `failed` after a send that recorded no copy. Takes the run lock, so call it outside one.
  */
 export async function sendVrLadderAgain(deps: DayDeps, run: VrRunRow, today: ISODate, waited: boolean): Promise<TodayAnswer> {
   const { repos } = deps
   const taken = async () => waited && !(await ladderWaits(repos, run.id))
   const keepBack = async (why: TodayAnswer): Promise<TodayAnswer> => (
-    (await markLadderWaiting(repos, run.id)) ? why : { kind: 'none', why: 'nothing-due' }
+    (await markLadderWaiting(repos, run.id)) || (why.kind === 'none' && why.why === 'failed') ? why : unmarked(repos, run.id, why)
   )
   const wait = (why: TodayAnswer) => withRunLock(run.id, async () => ((await taken()) ? ALREADY_OUT : keepBack(why)))
   const { same, stop } = await fillStop(repos, run, today)
@@ -208,11 +208,13 @@ export async function sendVrLadderAgain(deps: DayDeps, run: VrRunRow, today: ISO
   if (!fetched) return wait({ kind: 'none', why: 'no-close' })
   // Read under the lock and after the close fetch, which can itself record a split.
   const claimed = await withRunLock(run.id, async () => {
-    const inactive: TodayAnswer = { kind: 'none', why: 'inactive' }
-    if ((await repos.vrRunRepo.get(run.id))?.status !== 'active') return inactive
+    const none = (why: 'inactive' | 'split-open' | 'step-due'): TodayAnswer => ({ kind: 'none', why })
+    if ((await repos.vrRunRepo.get(run.id))?.status !== 'active') return none('inactive')
     const read = await openSplitFor(repos, vrPauseRun(run), today)
+    if (read.open !== null) return none('split-open')
     const cycle = await repos.vrCycleRepo.latest(run.id)
-    if (read.open !== null || !cycle || cycleDue(cycle.scheduledStart, today)) return inactive
+    // The cycle step sends its own ladder.
+    if (!cycle || cycleDue(cycle.scheduledStart, today)) return none('step-due')
     if (await taken()) return ALREADY_OUT
     const [fills, moves] = await Promise.all([repos.vrFillRepo.listForRun(run.id), repos.vrCashRepo.listForRun(run.id)])
     const decision: Extract<Decision, { kind: 'vr-cycle' }> = {
@@ -229,6 +231,18 @@ export async function sendVrLadderAgain(deps: DayDeps, run: VrRunRow, today: ISO
     console.error('vr ladder send failed:', { runId: run.id }, String(e))
   }
   return withRunLock(run.id, () => keepBack({ kind: 'none', why: 'failed' }))
+}
+
+/**
+ * The reply for a ladder kept back in mid-cycle with no event to mark, so that no later job is owed it. The morning run still sends a run that
+ * holds no shares its buy instruction, and a cycle with no recorded message that message: there the reason stands, and with no message of the
+ * cycle no order of it can be void. Else nothing sends this cycle's ladder again.
+ */
+async function unmarked(repos: DayRepoSurface, runId: number, why: TodayAnswer): Promise<TodayAnswer> {
+  const cycle = (await repos.vrCycleRepo.latest(runId))!
+  if (!(await repos.vrDayNoticeRepo.has(runId, cycle.startDate, 'vr-cycle'))) return why.kind === 'fill' ? { ...why, voided: [] } : why
+  const [fills, moves, answers] = await Promise.all([repos.vrFillRepo.listForRun(runId), repos.vrCashRepo.listForRun(runId), repos.runSplitRepo.listForRun(runId)])
+  return vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers)).shares <= 0 ? why : { kind: 'none', why: 'ladder-stands' }
 }
 
 /** The morning's part: an active run in mid-cycle with a ladder kept back. True when the run was that, sent or not. */

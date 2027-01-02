@@ -7,7 +7,7 @@ import { ibSetup, newIbRun, seedClose, seedIbCorrection, seedIbFill, type IbSetu
 const notFound = { status: 404, body: { error: 'not found' } }
 
 /** What a write that woke a run answers of today's orders when no split hooks are wired. */
-const OFF = { kind: 'none', why: 'off' }
+const NOTHING = { kind: 'none', why: 'inactive' }
 
 describe('IB corrections', () => {
   test('GET lists the corrections newest first with the wire shape', async () => {
@@ -157,7 +157,7 @@ describe('IB corrections', () => {
 
     test('none without a date is dated the previous trading day of the hold and clears it', async () => {
       const { s, id } = await heldRun()
-      expect(await post(s, id, { kind: 'none', note: 'false alarm' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: OFF } })
+      expect(await post(s, id, { kind: 'none', note: 'false alarm' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: NOTHING } })
       expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-07', note: 'false alarm', shares: null, amountCents: null })
       await answered(s, id)
     })
@@ -204,7 +204,7 @@ describe('IB corrections', () => {
       expect(s.f.ib.cycles[0]!.startDate).toBe('2026-12-05')
       s.setNow('2026-12-07T15:00:00Z')
       await openHeld(s.f.repos, id, '2026-12-07')
-      expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: OFF } })
+      expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: NOTHING } })
       expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-04' })
       expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
       expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-07' }])

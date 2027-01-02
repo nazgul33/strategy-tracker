@@ -63,15 +63,17 @@ describe('TodayAnswerNote', () => {
       'prices-pending': 'Answered. The orders follow when the prices of TQQQ are corrected.',
       'deleted-fills': 'You deleted fills to answer. Book them again. The next orders come tomorrow morning.',
       'own-pause': 'You paused this run today after its orders went out. The next orders come tomorrow morning.',
-      'already-out': "Today's orders are out already.",
-      'nothing-due': 'There are no orders for today.',
+      'already-out': "Today's orders have gone out or are on their way. If none arrive, see this page.",
+      'split-open': 'A split is open for this run, so no orders go out. Answer it or press Resume on this page, or with the buttons of the pause message.',
+      'ladder-stands': 'No new ladder goes out for this cycle. Orders you have for it stand: place again only what you cancelled. See what is left on this page.',
+      blocked: 'No new orders go out now. See this page.',
+      'no-more-passes': 'There is no price of today, and the app has stopped trying for today. Place by hand what you still want today. The next orders come on the next trading morning.',
       'step-due': 'The next cycle step comes with the next morning message.',
-      failed: "The run goes on, but today's orders could not be sent. See the run page.",
+      failed: "The run goes on, but today's orders could not be sent. See this page.",
     } as const;
     for (const [code, text] of Object.entries(why)) expect(await note({ kind: 'none', why: code as keyof typeof why })).toBe(text);
     // no text of their own: nothing is shown
     expect(await note({ kind: 'none', why: 'inactive' })).toBe('');
-    expect(await note({ kind: 'none', why: 'off' })).toBe('');
 
     expect(await note(TODAY_FILL)).toBe(
       `${FILL_HEAD} Voided, at the old prices: BUY LOC 14 @ 61.20. The split is 2 for 1: BUY LOC 28 @ 30.60. ${FILL_TAIL}`,
@@ -119,10 +121,13 @@ describe('TodayAnswerNote', () => {
       'prices-pending': '답했습니다. TQQQ 가격이 정정되면 주문을 보냅니다.',
       'deleted-fills': '답하려고 삭제한 체결이 있습니다. 다시 기록하세요. 다음 주문은 내일 아침에 옵니다.',
       'own-pause': '오늘 주문이 나간 뒤에 직접 일시정지한 런입니다. 다음 주문은 내일 아침에 옵니다.',
-      'already-out': '오늘 주문은 이미 보냈습니다.',
-      'nothing-due': '오늘은 주문이 없습니다.',
+      'already-out': '오늘 주문은 이미 보냈거나 보내는 중입니다. 받지 못했다면 이 페이지를 확인하세요.',
+      'split-open': '이 런에 처리하지 않은 분할이 있어 주문을 보내지 않습니다. 이 페이지나 일시정지 메시지의 버튼으로 답하거나 재개를 누르세요.',
+      'ladder-stands': '이번 사이클의 새 사다리는 보내지 않습니다. 이번 사이클에 넣은 주문은 그대로 두고, 취소한 주문만 다시 넣으세요. 남은 주문은 이 페이지에서 확인하세요.',
+      blocked: '지금은 새 주문을 보내지 않습니다. 이 페이지를 확인하세요.',
+      'no-more-passes': '오늘 가격이 없고, 앱은 오늘 더 이상 시도하지 않습니다. 오늘 넣을 주문은 직접 넣으세요. 다음 주문은 다음 거래일 아침에 옵니다.',
       'step-due': '다음 사이클 단계는 다음 아침 메시지로 옵니다.',
-      failed: '런은 이어지지만 오늘 주문을 보내지 못했습니다. 런 페이지를 확인하세요.',
+      failed: '런은 이어지지만 오늘 주문을 보내지 못했습니다. 이 페이지를 확인하세요.',
     } as const;
     for (const [code, text] of Object.entries(why)) expect(await note({ kind: 'none', why: code as keyof typeof why }, 'ko')).toBe(text);
     expect(await note(TODAY_FILL, 'ko')).toBe(
