@@ -218,3 +218,14 @@ test('main hands the recorder the steps after a record, and they run in order', 
   for (const [i, s] of steps.entries()) expect(found[i], s).toBeGreaterThan(-1)
   expect([...found].sort((a, b) => a - b)).toEqual(found)
 })
+
+// `boot` (server-boot.ts) repeats this part of the start for the split pause's tests, so both are pinned to one order.
+test('main and the test start copied from it make the five start-up calls in one order', async () => {
+  const calls = ['await applyMigrations(db)', 'await ensureSplitHoldFrom(', 'await ensureSplitPause(', 'await runBootSweeps(', 'await clearUntoldBooksMarks(']
+  for (const path of ['../src/main.ts', './server-boot.ts']) {
+    const src = await Bun.file(new URL(path, import.meta.url)).text()
+    const found = calls.map((c) => src.indexOf(c))
+    for (const [i, c] of calls.entries()) expect(found[i], `${path}: ${c}`).toBeGreaterThan(-1)
+    expect([...found].sort((a, b) => a - b), path).toEqual(found)
+  }
+})

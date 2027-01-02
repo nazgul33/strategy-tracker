@@ -1,6 +1,9 @@
 // A server start and what happens after it, in a process of its own (`boot`): nothing a process keeps in memory is shared between two calls, as
-// between two starts of the server. The start is `main`'s (apps/server/src/main.ts) without the server lock, the bot, the cron jobs and HTTP:
-// the migrations, the two first-start steps and the boot sweeps, on day deps with a fake clock, provider and chat. Run from the repo root.
+// between two starts of the server. The start is `main`'s (apps/server/src/main.ts): the migrations, the two first-start steps, the boot sweeps
+// and the clear of the untold marks, in its order (`main-boot-order.test.ts` pins it in both), on day deps with a fake clock, provider and chat.
+// Left out of the real start: the server lock, the bot, the cron jobs, HTTP, the live settings, the reports of expired and re-queued
+// screenshots, the daily-changed hook and the broker start; the day deps have no split calendar, so the start-up pass reads none, and no price
+// bars, split sweep or capture handlers. Run from the repo root.
 import { fileURLToPath } from 'node:url'
 import { prevTradingDay } from '@st/calendar'
 import { parseUsd } from '@st/core'
