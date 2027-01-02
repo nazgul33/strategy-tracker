@@ -3,6 +3,7 @@ import type { PriceSplitRepo } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import type { SplitClosedBy, SplitEventRepo, SplitEventRow } from '../run-split-types'
 import { near } from '../split-calendar'
+import { openSplitFor, type OpenSplitRepos } from '../split-open'
 import { usd } from '../fill-fields'
 import { isInt32 } from '../int32'
 import { assumption } from './assumed'
@@ -93,53 +94,63 @@ async function answersExpectedSplit(parts: IbParts, deps: IbReadDeps, target: IS
 /** A correction that is not stored yet, as its row will be: after every stored correction of its day. */
 export const wouldBeCorrection = (entry: NewIbCorrection): IbCorrectionRow => ({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })
 
-/** What closing a split event by an answer writes. */
-export type IbAnswerRepos = { splitEventRepo: Pick<SplitEventRepo, 'listForRun' | 'close' | 'put'>; priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'> }
-export interface IbAnswerDeps extends IbReadDeps { repos: IbReadDeps['repos'] & { splitEventRepo: SplitEventRepo } }
-
-async function closeEvents(repos: IbAnswerRepos, run: IbRunRow, day: ISODate, now: NyNow, closedBy: SplitClosedBy): Promise<boolean> {
-  const [events, splits] = await Promise.all([repos.splitEventRepo.listForRun(run.id), repos.priceSplitRepo.listForTicker(run.ticker)])
-  const record = splits.find((s) => s.effectiveOn === day)
-  const figures = record === undefined ? {} : { found: 'recorded' as const, numerator: record.numerator, denominator: record.denominator }
-  const open = events.filter((e) => e.closedAt === null)
-  const answered = open.filter((e) => e.effectiveOn < day || near(e.effectiveOn, day))
-  const wakes = run.status === 'paused' && run.pauseCause === 'split' && answered.length > 0 && answered.length === open.length
-  // The last event he answers wakes the run in the write that closes it, so that a run is never paused by a split with none open.
-  const woken = wakes ? { activate: true, ibHoldEndsOn: orderDay(now) } : {}
-  for (const e of events) {
-    // A closed row of the day takes who closed it now; so does a removed split that he entered again, which is a recorded one.
-    const rewrite = e.closedAt !== null && (e.effectiveOn === day || (record !== undefined && e.found === 'removed' && near(e.effectiveOn, day)))
-    if (!rewrite && !answered.includes(e)) continue
-    await repos.splitEventRepo.close(run.id, e.effectiveOn, {
-      closedBy, at: now.at, ...(near(e.effectiveOn, day) ? figures : {}), ...(e === answered.at(-1) ? woken : {}),
-    })
-  }
-  if (record !== undefined && !events.some((e) => e.effectiveOn === day)) {
-    await repos.splitEventRepo.put({
-      runId: run.id, effectiveOn: day, found: 'recorded', numerator: record.numerator, denominator: record.denominator, seen: null,
-      was: run.status === 'paused' ? 'paused' : 'active', openedAt: now.at, toldAt: null, askedAt: null, voidedIds: [], ordersWait: false,
-      hadFills: false, closedAt: now.at, closedBy,
-    })
-  }
-  return wakes
-}
-
-/**
- * The owner's answer dated `day` (a correction, or a split he entered) closes the run's open split events of `day`, of near it and of before it
- * as `answered`. With none left open, a run the split paused is active again and its holds end on the order day: true. A run with no row of a
- * recorded split of `day` gets a closed one, so that a later removal of the split is found. Call inside the run lock, with the run as read in it.
- */
-export function closeAnsweredEvent(repos: IbAnswerRepos, run: IbRunRow, day: ISODate, now: NyNow): Promise<boolean> {
-  return closeEvents(repos, run, day, now, 'answered')
-}
+/** What an answer reads to tell whether anything else stops the run, and writes to close a split event. */
+export type IbAnswerRepos = OpenSplitRepos & { splitEventRepo: Pick<SplitEventRepo, 'listForRun' | 'close' | 'put'>; priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'> }
+export interface IbAnswerDeps extends IbReadDeps { repos: IbReadDeps['repos'] & OpenSplitRepos & { splitEventRepo: SplitEventRepo } }
+/** The kinds of correction that answer a split; a split he enters counts as `split`. */
+export type IbAnswerKind = Exclude<IbCorrectionRow['kind'], 'cash'>
 
 /**
  * Whether an answer of `kind` dated `day` answers the open split: a "no split" names a day near it, and for a recorded split exactly its day (the
  * run counts a record that is not denied on its own day); books typed by hand are from its day or later; a split answer names a record near it.
  */
-function coversEvent(kind: IbCorrectionRow['kind'], day: ISODate, e: Pick<SplitEventRow, 'effectiveOn' | 'found'>): boolean {
+function coversEvent(kind: IbAnswerKind, day: ISODate, e: Pick<SplitEventRow, 'effectiveOn' | 'found'>): boolean {
   if (kind === 'none') return e.found === 'recorded' ? day === e.effectiveOn : near(day, e.effectiveOn)
   return day >= e.effectiveOn || (kind === 'split' && near(day, e.effectiveOn))
+}
+
+/** Closes what the answer covers; true when that woke the run. Whatever it stores of the answer is stored already. */
+async function closeEvents(repos: IbAnswerRepos, run: IbRunRow, kind: IbAnswerKind, day: ISODate, now: NyNow, closedBy: SplitClosedBy): Promise<boolean> {
+  const [events, splits] = await Promise.all([repos.splitEventRepo.listForRun(run.id), repos.priceSplitRepo.listForTicker(run.ticker)])
+  const record = splits.find((s) => s.effectiveOn === day)
+  const figures = record === undefined ? {} : { found: 'recorded' as const, numerator: record.numerator, denominator: record.denominator }
+  const open = events.filter((e) => e.closedAt === null)
+  const answered = open.filter((e) => coversEvent(kind, day, e))
+  // A closed row of the day takes who closed it now; so does a removed split that he entered again, which is a recorded one.
+  const rewritten = events.filter((e) => e.closedAt !== null && (e.effectiveOn === day || (record !== undefined && e.found === 'removed' && near(e.effectiveOn, day))))
+  const closes = new Map([...rewritten, ...answered].map((e) => [e.effectiveOn, { closedBy, at: now.at, ...(near(e.effectiveOn, day) ? figures : {}) }]))
+  const added: SplitEventRow | null = record === undefined || events.some((e) => e.effectiveOn === day) ? null : {
+    runId: run.id, effectiveOn: day, found: 'recorded', numerator: record.numerator, denominator: record.denominator, seen: null,
+    was: run.status === 'paused' ? 'paused' : 'active', openedAt: now.at, toldAt: null, askedAt: null, voidedIds: [], ordersWait: false,
+    hadFills: false, closedAt: now.at, closedBy,
+  }
+  let wakes = run.status === 'paused' && run.pauseCause === 'split' && answered.length > 0 && answered.length === open.length
+  if (wakes) {
+    // A later split has no event yet, so the split that would stop the run is looked for as it will be once these are closed.
+    const after = events.map((e) => {
+      const write = closes.get(e.effectiveOn)
+      return write === undefined ? e : { ...e, ...write, closedAt: now.at }
+    }).concat(added ?? [])
+    const read = await openSplitFor({ ...repos, splitEventRepo: { listForRun: async () => after } }, { ...run, strategy: 'ib' }, now.today)
+    wakes = read.open === null
+  }
+  // The last event he answers wakes the run in the write that closes it, so that a run is never paused by a split with none open.
+  const woken = wakes ? { activate: true, ibHoldEndsOn: orderDay(now) } : {}
+  for (const [effectiveOn, write] of closes) {
+    await repos.splitEventRepo.close(run.id, effectiveOn, { ...write, ...(effectiveOn === answered.at(-1)?.effectiveOn ? woken : {}) })
+  }
+  if (added !== null) await repos.splitEventRepo.put(added)
+  return wakes
+}
+
+/**
+ * The owner's answer of `kind` dated `day` closes the run's open split events that it covers (`coversEvent`) as `answered`. A run the split
+ * paused is active again and its holds end on the order day (true) when no event is left open and no other split stops it; else it stays paused,
+ * and the caller tells him of the next one (`openSplitEvents`). A run with no row of a recorded split of `day` gets a closed one, so that a
+ * later removal of the split is found. Call inside the run lock, with the run as read in it.
+ */
+export function closeAnsweredEvent(repos: IbAnswerRepos, run: IbRunRow, kind: IbAnswerKind, day: ISODate, now: NyNow): Promise<boolean> {
+  return closeEvents(repos, run, kind, day, now, 'answered')
 }
 
 /**
@@ -167,14 +178,15 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbAnswerDeps
     refuseEndMorning(parts, parsed.kind, effectiveOn)
     if (parsed.kind === 'split' && split === undefined) throw new DomainError('ib-no-recorded-split')
     if (split !== undefined && split.answer !== null) throw new DomainError('ib-split-answered')
-    const uncovered = held && !events.some((e) => coversEvent(parsed.kind, effectiveOn, e))
+    const { kind } = parsed
+    const uncovered = held && kind !== 'cash' && !events.some((e) => coversEvent(kind, effectiveOn, e))
     // Decision 9: a "no split" on the day of a recorded split of an older cycle (`splitStates` does not list it) would be a marker that denies that
     // split for good and cannot be taken back; the recorded split already stops the split check for that pair of days, so no row is stored. The
     // answer only closes the event it covers; one that covers none is refused. No lock applies: no row is written, so no cycle is touched.
     if (parsed.kind === 'none' && split === undefined && parts.priceSplits.some((s) => s.effectiveOn === effectiveOn)) {
       if (!held || uncovered) throw new DomainError('ib-none-not-hold')
       // `resumed`, as no correction is stored that would keep an `answered` one closed.
-      await closeEvents(deps.repos, current, effectiveOn, deps.now, 'resumed')
+      await closeEvents(deps.repos, current, 'none', effectiveOn, deps.now, 'resumed')
       await endWrite(current, deps, target)
       return null
     }
@@ -193,7 +205,7 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbAnswerDeps
       closing = guardCycleEnd(run, then, cycle, horizonOf(target, [effectiveOn]), null, accept)
     }
     const id = await deps.repos.ibCorrectionRepo.insert(entry, closing)
-    if (entry.kind !== 'cash') await closeAnsweredEvent(deps.repos, current, effectiveOn, deps.now)
+    if (entry.kind !== 'cash') await closeAnsweredEvent(deps.repos, current, entry.kind, effectiveOn, deps.now)
     await endWrite(current, deps, target)
     return id
   })

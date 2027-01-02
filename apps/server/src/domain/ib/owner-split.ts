@@ -119,7 +119,7 @@ export function enterIbSplit(
     // for that day after the parts were read.
     const written = await deps.repos.priceSplitRepo.recordOwner(split, { entry, replaceId: old?.id ?? null, closing })
     if (!written.recorded || written.correctionId === null) throw new DomainError('ib-split-recorded')
-    await closeAnsweredEvent(deps.repos, current, effectiveOn, deps.now)
+    await closeAnsweredEvent(deps.repos, current, 'split', effectiveOn, deps.now)
     await endWrite(current, deps, target)
     return { id: written.correctionId, applied: true, replaced: old?.id ?? null }
   })

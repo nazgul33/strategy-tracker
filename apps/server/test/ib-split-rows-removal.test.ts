@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { openSplitEvents } from '../src/wire/split-events'
 import { quietConsole } from './split-events-fixture'
-import { ibSplitWorld, TODAY, byOwner, enter, correct, remove, takeBack, expectStopped, expectGoing } from './ib-split-pause-fixture'
+import { ibSplitWorld, TODAY, byOwner, enter, correct, remove, takeBack, expectStopped, expectGoing, type IbSplitWorld } from './ib-split-pause-fixture'
 
 quietConsole()
 
@@ -34,6 +34,20 @@ describe('IB split pause: a removed split and one entered again', () => {
     await expectStopped(s, other.id, 'due')
     expect(await s.resume(other.id)).toMatchObject({ kind: 'refused', code: 'split-unanswered' })
   })
+
+  const standing = [['due', (s: IbSplitWorld) => s.w.due()], ['pending', (s: IbSplitWorld) => s.w.pending()]] as const
+  for (const [found, arrange] of standing) {
+    it(`a removal with the ${found} split still standing says in its reply that this run is paused for it`, async () => {
+      const s = await ibSplitWorld()
+      await enter(s, s.run.id)
+      await takeBack(s, s.run.id)
+      arrange(s)
+      expect(await remove(s, s.run.id)).toEqual({
+        status: 200, body: { paused: { effectiveOn: TODAY, found, numerator: 2, denominator: 1, seen: null, question: true } },
+      })
+      await expectStopped(s, s.run.id, found)
+    })
+  }
 
   it('row 24: a sibling that answered the split blocks the removal, and nothing changes', async () => {
     const s = await ibSplitWorld()

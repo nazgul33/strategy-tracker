@@ -33,9 +33,13 @@ With an event open, refused before anything is written:
 
 A dateless "no split" is dated the oldest open event's day; with no open event it is 422 `ib-no-split-hold`.
 
-`closeAnsweredEvent(repos, run, day, now)` then closes, as `answered`, the run's open events of the day, near it or before it (an event near a recorded split of the day takes `recorded` and its ratio). It rewrites who closed a row of the day that was closed already, and of a removed split entered again. A run with no row of a recorded split of that day gets a closed one, so that a later removal of the split is found. When the call closes every open event of a run paused by a split, the write that closes the last one also ends the run's open holds on the order day and makes it active again: the call answers true. A run he paused himself stays paused. An owner's split entered on the run closes its events the same way ([the owner enters a split](split-owner.md#the-owner-enters-a-split)).
-- Code: `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `coversEvent`, `closeAnsweredEvent`), `apps/server/src/domain/ib/split-hold-rule.ts` (`openSplitHold`, `holdSplitOn`)
-- Tests: `apps/server/test/ib-split-rows.test.ts`, `apps/server/test/http-ib-corrections-hold-cover.test.ts`, `apps/server/test/http-ib-owner-split.test.ts`
+`closeAnsweredEvent(repos, run, kind, day, now)` then closes, as `answered`, the run's open events that the answer covers (`coversEvent`; a split he enters counts as `split`), and no other (an event near a recorded split of the day takes `recorded` and its ratio). It rewrites who closed a row of the day that was closed already, and of a removed split entered again. A run with no row of a recorded split of that day gets a closed one, so that a later removal of the split is found.
+
+A run paused by a split wakes only when the call leaves no open event and `openSplitFor`, asked with the events as they will be, finds no other split (a later one has no event yet). Then the write that closes the last one also ends the run's open holds on the order day and makes it active again, and the call answers true. Else the run stays paused and the route, or the Telegram press, calls `openSplitEvents`, which opens the next split's event and tells him. A run he paused himself stays paused.
+
+A "no split" on the day of an older cycle's recorded split stores no correction: it closes what it covers as `resumed`, which keeps it closed against the record that stands.
+- Code: `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `coversEvent`, `closeAnsweredEvent`), `apps/server/src/domain/split-open.ts` (`openSplitFor`), `apps/server/src/domain/ib/split-hold-rule.ts` (`openSplitHold`, `holdSplitOn`)
+- Tests: `apps/server/test/ib-split-rows.test.ts`, `apps/server/test/ib-split-rows-wake.test.ts`, `apps/server/test/http-ib-corrections-hold-cover.test.ts`, `apps/server/test/http-ib-owner-split.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 8), `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (section 4)
 
 ## A recorded split resumes no run

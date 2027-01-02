@@ -1,6 +1,7 @@
 import { DomainError, type ISODate } from '@st/core'
 import type { PriceSplitRepo } from '../repo-types'
 import type { SplitEventRepo } from '../run-split-types'
+import type { OpenSplitRepos } from '../split-open'
 import { asOfDay, countsOn } from './closed'
 import { endsCycleAfter, horizonOf } from './cycle-end'
 import { checkBooked } from './entry'
@@ -9,7 +10,7 @@ import type { NyNow } from './order-day'
 import type { IbCorrectionRepo, IbRunRepo, IbRunRow } from './repo-types'
 
 export interface IbSplitDeps {
-  repos: IbLoadRepos & { priceSplitRepo: PriceSplitRepo; ibRunRepo: IbRunRepo; ibCorrectionRepo: IbCorrectionRepo; splitEventRepo: SplitEventRepo }
+  repos: IbLoadRepos & OpenSplitRepos & { priceSplitRepo: PriceSplitRepo; ibRunRepo: IbRunRepo; ibCorrectionRepo: IbCorrectionRepo; splitEventRepo: SplitEventRepo }
   now: NyNow
 }
 

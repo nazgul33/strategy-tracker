@@ -40,7 +40,7 @@ async function todaysState(repos: IbRepos, runId: number, today: ISODate): Promi
 }
 
 /**
- * The books of each active or paused run's current cycle (a paused one says so, `ib-status-paused` or `ib-status-held`), what today's newest stored part says about the day, how many assumed days
+ * The books of each active or paused run's current cycle (one he paused himself says so, `ib-status-paused`), what today's newest stored part says about the day, how many assumed days
  * of that cycle are open and how many screenshot rows wait. `assumeBefore`: the order day the parts are loaded with.
  */
 export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, assumeBefore: ISODate): Promise<string[]> {
@@ -55,7 +55,7 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
       runId: run.id, ticker: run.ticker, shares: books.shares, cashCents: books.cashCents,
       kind: state.kind ?? null, reverseDay: state.reverseDay ?? 0, t: state.t ?? null, assumedDays: openDays(assumption(parts, cycle)),
       waitingCount: await repos.ibPendingRepo.countPending(run.id),
-      paused: run.status !== 'paused' ? null : run.pauseCause === 'split' ? 'split' : 'owner',
+      paused: run.status === 'paused' && run.pauseCause !== 'split' ? 'owner' : null,
     }, lang)
   })
 }

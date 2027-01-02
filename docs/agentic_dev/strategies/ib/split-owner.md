@@ -55,7 +55,7 @@ A date on the first fill day itself is allowed (the split counts before that day
 - Spec: `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decision 11)
 
 ## Removing an owner's split
-An owner's split no IB run has answered can be removed (`removeIbOwnerSplit`, `DELETE /api/ib/runs/:id/splits/:date`, 204). It is a write like the others and takes the same ticker locks. In order:
+An owner's split no IB run has answered can be removed (`removeIbOwnerSplit`, `DELETE /api/ib/runs/:id/splits/:date`, 204, or 200 as below). It is a write like the others and takes the same ticker locks. In order:
 1. A closed run: 409 `ib-run-closed`; then 404 `not found` for a day with no split row.
 2. The lock (`landing`): `ib-before-start` for a split dated before the first cycle, `ib-cycle-closed` for one in an ended cycle or before the latest cycle's start.
 3. A provider's row: `ib-split-not-removable`.
@@ -66,8 +66,10 @@ An owner's split no IB run has answered can be removed (`removeIbOwnerSplit`, `D
 8. The delete: `priceSplitRepo.removeOwner` deletes the owner's row of that day. An accepted end stores the split's removal and the closing (the assumed fills of the days before the end morning, an `assumed` mark for each of those days and a `close` record with `ended_cycle`) in one transaction (`removeOwner(ticker, effectiveOn, { runId, closing })`); a removal that ends nothing deletes the row alone. When `removeOwner` answers false (no owner's row of that day was left to delete, as after a provider's record replaced it meanwhile), the removal is 422 `ib-split-not-removable` and nothing is stored.
 
 After the delete, unless another record of the ticker is still near the day, the removing run's own events of the split (`recorded` or `removed`, closed ones too) are closed as `gone`, as he is not stopped for what he removes there. The route then runs `afterOwnerSplit` as for an entry: this run's cancel and waiting orders, then `openSplitEvents`, which stops every other run that counted the removed split ([when a split is gone](../../shared/split-pause.md#when-a-split-is-gone)).
-- Code: `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`, `closeOwnEvents`), `apps/server/src/domain/ib/split-others.ts` (`endedBy`), `apps/server/src/db/repos-price-splits.ts` (`removeOwner`)
-- Tests: `apps/server/test/http-ib-owner-split-remove.test.ts`, `apps/server/test/http-ib-owner-split-ends.test.ts`, `apps/server/test/http-ib-owner-split-locks.test.ts`
+
+When a calendar entry or a pending split near the removed day still stands, that same call pauses the removing run for it (`due` or `pending`) and tells him. The DELETE then answers 200 `{ paused }`, the run's open split (`openSplitDto`: its day, how it was found, its ratio, whether there is a question), in place of 204: the split is still on the calendar for that day, the run is paused, and he answers it on the run page or under the pause message.
+- Code: `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`, `closeOwnEvents`), `apps/server/src/http/routes/ib-entries.ts` (`ibEntriesRouter`, `afterOwnerSplit`, `standingFor`), `apps/server/src/domain/ib/split-others.ts` (`endedBy`), `apps/server/src/db/repos-price-splits.ts` (`removeOwner`)
+- Tests: `apps/server/test/http-ib-owner-split-remove.test.ts`, `apps/server/test/ib-split-rows-removal.test.ts`, `apps/server/test/http-ib-owner-split-ends.test.ts`, `apps/server/test/http-ib-owner-split-locks.test.ts`
 
 ## Known limits
 - Owner's splits stored before the bound stay as they are, and a split dated before every run that could take it back stays for good: `docs/superpowers/followups/2026-12-08-ib-cycle-bounds-followups.md`.

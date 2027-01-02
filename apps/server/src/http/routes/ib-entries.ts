@@ -21,6 +21,9 @@ import { splitStates } from '../../domain/ib/splits'
 import { IbAnswerExistsError, IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbFillAfterEndError, IbRebookEndsNextError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { openSplitEvents } from '../../wire/split-events'
+import { sendIfWoken } from '../../wire/ib-woken'
+import { openSplitDto, type OpenSplitDto } from '../../domain/split-open'
+import { near } from '../../domain/split-calendar'
 import { httpPauseDeps } from '../pause-deps'
 import type { TodayAnswer } from '../../domain/today-answer'
 import { afterSplitAnswer, afterWrite, type IbAfterWriteDeps, type IbOrdersAnswer } from '../../wire/ib-after-write'
@@ -89,10 +92,9 @@ export function ibRouteHelpers(deps: HttpDeps) {
 export function ibEntriesRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   const { readDeps, readBody, route, after } = ibRouteHelpers(deps)
-  // What the write that woke the run sends and answers; nothing for a write that woke nothing. `run` is the row read before the write.
   const wokenToday = async (run: IbRunRow): Promise<{ today?: TodayAnswer }> => {
-    if (run.pauseCause !== 'split' || (await deps.repos.ibRunRepo.get(run.id))?.status !== 'active') return {}
-    return { today: (await deps.splitHooks?.sendToday(run.id)) ?? { kind: 'none', why: 'off' } }
+    const today = await sendIfWoken(deps.repos, deps.splitHooks, run)
+    return today === undefined ? {} : { today }
   }
   // Once the owner's split is stored or removed: first the run he acts on, whose day is cancelled when the books no longer give its sent orders
   // and which is sent what waits; then every other run of the ticker is stopped (`openSplitEvents`), and is sent nothing.
@@ -102,6 +104,13 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, [], label, new Set([run.id]))
     await openSplitEvents(httpPauseDeps(deps), run.ticker)
     return woken
+  }
+  // A calendar entry or a pending split of the removed day still stands: that finding pauses the run he acted on, and the reply says so.
+  const standingFor = async (id: number, removed: ISODate): Promise<OpenSplitDto | null> => {
+    const run = await deps.repos.ibRunRepo.get(id)
+    if (run?.status !== 'paused' || run.pauseCause !== 'split') return null
+    const split = await openSplitDto(deps.repos, { ...run, strategy: 'ib' }, deps.today())
+    return split !== null && (split.found === 'due' || split.found === 'pending') && near(split.effectiveOn, removed) ? split : null
   }
 
   r.get('/runs/:id/fills', route(async (c, run) => {
@@ -148,6 +157,8 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     }
     const woken = await wokenToday(run)
     await afterSplitAnswer(run.ticker, httpAfterWriteDeps(deps), "the owner's answer")
+    // A run the answer did not wake may be stopped by a split he has not heard of: he is told now.
+    if (run.pauseCause === 'split' && woken.today === undefined) await openSplitEvents(httpPauseDeps(deps), run.ticker)
     return c.json(jsonBig({ id, ...woken }), 201)
   }))
   r.delete('/runs/:id/corrections/:corrId', route(async (c, run, corrId) => {
@@ -184,7 +195,8 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const date = c.req.param('date') ?? ''
     await removeIbOwnerSplit(run, date, readDeps(), readAccept(await readBody(c)))
     await afterOwnerSplit(run, date, "the owner's split removed")
-    return c.body(null, 204)
+    const paused = await standingFor(run.id, date)
+    return paused === null ? c.body(null, 204) : c.json(jsonBig({ paused }))
   }))
   // The owner's decision about an owner's split and a provider's a few days off: the same split (merge) or two splits (apart).
   r.post('/runs/:id/splits/:ownerOn/merge', route(async (c, run) => {

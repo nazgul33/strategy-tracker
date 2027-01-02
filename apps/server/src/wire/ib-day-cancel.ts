@@ -11,6 +11,7 @@ import type { IbDayLogRepo, IbDelivery, IbRepos, IbRunRow } from '../domain/ib/r
 import type { IbPlanDeps } from '../domain/ib/runs'
 import { cycleAssumes } from '../domain/ib/split-cycles-rule'
 import { etTime } from '../domain/ny-time'
+import { near } from '../domain/split-calendar'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
 import type { IbAfterWriteDeps } from './ib-after-write'
@@ -44,7 +45,7 @@ async function cancelText(deps: IbAfterWriteDeps, run: IbRunRow, day: ISODate): 
   const mark = await repos.ibDayCancelRepo.get(run.id, day)
   const splitOn = mark!.by.cause === 'split' ? mark!.by.splitOn : null
   const events = splitOn === null ? [] : await repos.splitEventRepo.listForRun(run.id)
-  const jumped = events.some((e) => e.effectiveOn === splitOn && (e.found === 'jump' || e.found === 'missing'))
+  const jumped = events.some((e) => near(e.effectiveOn, splitOn!) && (e.found === 'jump' || e.found === 'missing'))
   const by = jumped ? { cause: 'jump' as const } : mark!.by
   const [stored] = storedDaysOf(await repos.ibDayPlanRepo.forDates(run.id, [day]))
   return renderIbDayCancelled({ name: run.name, ticker: run.ticker, date: day, by, orders: linesOf(stored?.orders) }, langOf(deps.lang))
