@@ -53,8 +53,8 @@ export const SPLIT_HOLD_CATALOG = {
     ko: 'MR과 VR 런 중 이미 답한 런은 그 답을 유지합니다: {list}.',
   },
   'split-recorded-answer-differs': {
-    en: '#{id} {name} answered {answered}, the provider recorded {recorded}: check the answer.',
-    ko: '#{id} {name}: 답변 {answered}, 가격 제공처 기록 {recorded}. 답을 확인하세요.',
+    en: '#{id} {name} answered {answered}, the provider records {recorded}. Your answer stands, and no orders you already got are redone. If {recorded} is right, press Take back on the run\'s page and answer again. Orders at the broker are yours to judge.',
+    ko: '#{id} {name}: 답변 {answered}, 가격 제공처 기록 {recorded}. 답은 그대로이며, 이미 받은 주문은 다시 만들지 않습니다. {recorded}이(가) 맞으면 런 페이지에서 \'답 취소\'을(를) 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.',
   },
   'split-recorded-no-split': { en: 'no split', ko: '분할 없음' },
   'split-hold-taken-back': {

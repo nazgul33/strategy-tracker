@@ -34,7 +34,7 @@ describe('a ratio amended on an MR run', () => {
     expect(await rows()).toEqual(before)
     const told = x.sent.slice(sent).map((s) => s.text)
     expect(told).toHaveLength(1)
-    expect(told[0]).toContain('answered 2-for-1, the provider recorded 3-for-1: check the answer.')
+    expect(told[0]).toContain("answered 2-for-1, the provider records 3-for-1. Your answer stands, and no orders you already got are redone. If 3-for-1 is right, press Take back on the run's page and answer again. Orders at the broker are yours to judge.")
     expect((await x.req('DELETE', `/runs/${run.id}/split-answers/${res.body.answer.id}`)).status).toBe(200)
     const again = await x.req('POST', `/runs/${run.id}/split-answers`, answer(3))
     expect(again.body.today.kind).toBe('sent')

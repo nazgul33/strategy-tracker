@@ -196,7 +196,7 @@ describe('makeSplitNotice', () => {
     {
       why: 'a held run and an answer that differs, with its ratios in Korean',
       opts: { hold: { answers: { 1: [{ effectiveOn: DAY, numerator: 1, denominator: 10, kind: 'confirmed' }] } }, mr: [old(1, 'Mr'), old(2, 'Held')] },
-      lines: ['답하기 전까지 일시정지됩니다: #2 Held. 분할 메시지 또는 런 페이지에서 답하세요.', '#1 Mr: 답변 1대 10, 가격 제공처 기록 2대 1. 답을 확인하세요.'],
+      lines: ['답하기 전까지 일시정지됩니다: #2 Held. 분할 메시지 또는 런 페이지에서 답하세요.', '#1 Mr: 답변 1대 10, 가격 제공처 기록 2대 1. 답은 그대로이며, 이미 받은 주문은 다시 만들지 않습니다. 2대 1이(가) 맞으면 런 페이지에서 \'답 취소\'을(를) 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.'],
     },
   ])('in Korean: $why', async ({ opts, lines }) => {
     const s = setup({ ...opts, lang: 'ko' })
