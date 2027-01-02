@@ -72,7 +72,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind; only?: num
   const { only } = opts
   const today = deps.today()
   if (!isTradingDay(today)) return 'closed'
-  if (only === undefined) await steps.sendPauseLines(deps).catch((e) => console.error('ib morning pause lines failed:', String(e)))
+  if (only === undefined) await steps.sendPauseLines(deps, { messagesFollow: true }).catch((e) => console.error('ib morning pause lines failed:', String(e)))
   const counts: Counts = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
   const first = await listRuns(deps, today, only)
   if (first === null) return { ...counts, failed: 1 }
@@ -87,7 +87,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind; only?: num
     const kept = new Set<number>()
     for (const run of first) {
       if (await markedOrUnknown(deps, run, today)) kept.add(run.id)
-      else await repeatCancel(deps, run, today)
+      else await repeatOwed(deps, steps, run, today)
     }
     if (kept.size === 0) {
       if (late && (await unserved(deps, first, today)).length === 0) await endServed(deps, opts.kind, first, today)
@@ -97,7 +97,11 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind; only?: num
   }
   const ticker = only === undefined ? undefined : first[0]?.ticker
   if (only === undefined || ticker !== undefined) {
-    await steps.lookForJumps(deps, ticker === undefined ? undefined : [ticker])
+    // The pass goes on without the look: the plan's own jump block and the check under the lock still guard each day.
+    await steps.lookForJumps(deps, ticker === undefined ? undefined : [ticker]).catch(async (e) => {
+      console.error('ib morning price look failed:', String(e))
+      if (only === undefined && noticeOnce(deps.repos, `look-error|${today}`, today)) await notifyDay(deps, null, t('ib-warn-look-error', langOf(deps.digestLang)), 'ib-look-error')
+    })
     await steps.openSplitEvents(pauseDepsOf(deps), ticker)
   }
   await steps.cancelDueDays(pauseDepsOf(deps), only)
@@ -172,12 +176,17 @@ async function startable(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<
   }
 }
 
-/** A closed answer holds a run's orders, not the word that those already out are void: a cancelled day's untold message is sent again. */
-async function repeatCancel(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<void> {
+/**
+ * A closed answer holds a run's orders, not what it is still owed: a pause message that reached no chat (`openSplitEvents`, which also voids the
+ * orders out), and a cancelled day's untold message.
+ */
+async function repeatOwed(deps: DayDeps, steps: IbMorningSteps, run: IbRunRow, today: ISODate): Promise<void> {
   try {
+    const events = await deps.repos.splitEventRepo.listForRun(run.id)
+    if (events.some((e) => e.closedAt === null && e.toldAt === null)) await steps.openSplitEvents(pauseDepsOf(deps), run.ticker)
     if ((await dayStateOf(deps.repos, run.id, today)).cancelled) await cancelAgain(pauseDepsOf(deps), run, today)
   } catch (e) {
-    console.error('ib morning cancel repeat failed:', { runId: run.id }, String(e))
+    console.error('ib morning owed messages failed:', { runId: run.id }, String(e))
   }
 }
 

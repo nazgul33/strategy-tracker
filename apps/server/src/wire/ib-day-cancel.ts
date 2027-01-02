@@ -27,10 +27,10 @@ async function writeDelivery(dayLogs: Pick<IbDayLogRepo, 'setDelivery'>, logId: 
 
 const linesOf = (orders: readonly IbOrder[] | null | undefined) => orders?.map((o) => ({ ...o, remarks: [...o.remarks] })) ?? null
 
-/** Whether the day has orders a message can list: a part whose orders can be read and are not none. */
+/** Whether the day has orders to cancel: ones that are not none, or that cannot be read (the message then says to cancel every open order). */
 async function hasOrdersOut(repos: Pick<IbRepos, 'ibDayPlanRepo'>, runId: number, day: ISODate): Promise<boolean> {
   const [stored] = storedDaysOf(await repos.ibDayPlanRepo.forDates(runId, [day]))
-  return (stored?.orders?.length ?? 0) > 0
+  return stored !== undefined && stored.orders?.length !== 0
 }
 
 /** The day's cancel message: the head names the mark's cause (a jump when the mark's split event is a jump or missing closes) and every sent order follows. */

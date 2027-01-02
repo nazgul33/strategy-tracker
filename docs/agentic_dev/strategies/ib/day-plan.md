@@ -28,7 +28,7 @@ Main code: `apps/server/src/domain/ib/fix-day.ts`, `apps/server/src/wire/ib-book
 - Tests: `apps/server/test/http-ib-log.test.ts`, `apps/server/test/http-ib-delivered.test.ts`, `apps/server/test/ib-log-kind.test.ts`
 
 ## The retry of an undelivered message
-The passes send a day again when its close part is fixed and its newest `SENT_KINDS` row has delivery `none` ([how a pass serves one run](morning.md#how-a-pass-serves-one-run)): `sendAgain` calls `logStoredDay` with `undeliveredOnly`, which also answers null once another message got through (`dayDelivery(...).retry` false), and while a split of the ticker is pending in `price_split_pending` or expected by the calendar (`expectedSplitNow`), as those orders are about to be void. The books may have moved since: the orders sent are the stored ones.
+The passes send a day again when its close part is fixed and its newest `SENT_KINDS` row has delivery `none` ([how a pass serves one run](morning.md#how-a-pass-serves-one-run)): `sendAgain` calls `logStoredDay` with `undeliveredOnly`, which also answers null once another message got through (`dayDelivery(...).retry` false), and while a split of the ticker is pending in `price_split_pending` or expected by the calendar (`expectedSplitNow`), or one stops the run (`openSplitFor`: its pause could not be written), as those orders are about to be void. The books may have moved since: the orders sent are the stored ones.
 - Code: `apps/server/src/pipeline/ib-day-paused.ts` (`sendAgain`), `apps/server/src/wire/ib-stored-send.ts` (`logStoredDay`), `apps/server/src/domain/ib/delivery.ts` (`dayDelivery`)
 - Tests: `apps/server/test/ib-day-undelivered.test.ts`, `apps/server/test/ib-day-insert-throw.test.ts`
 

@@ -72,6 +72,18 @@ export const IB_CATALOG = {
     en: 'IB run error — run #{id} ({ticker}) could not be processed this morning. Open the run\'s page in the web app to check it.',
     ko: 'IB 런 오류 — 런 #{id} ({ticker})을(를) 오늘 아침에 처리하지 못했습니다. 웹 앱에서 이 런의 페이지를 열어 확인하세요.',
   },
+  'ib-warn-look-error': {
+    en: '⚠️ IB — today\'s prices could not be checked for a stock split. The morning job went on; check the server log.',
+    ko: '⚠️ IB — 오늘 가격에서 주식 분할 여부를 확인하지 못했습니다. 아침 작업은 계속 진행했습니다. 서버 로그를 확인하세요.',
+  },
+  'ib-no-orders-jump': {
+    en: '{name}  {ticker} — No orders today ({date}): prices moved like a stock split ({before} → {after}), and the run is not paused for it. If it was a split, enter it on the run\'s page (Corrections, "Split"). If it was not, answer "No split" there.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 나가지 않습니다: 가격이 주식 분할처럼 움직였지만({before} → {after}) 이 런은 일시정지되지 않았습니다. 분할이었다면 런 페이지에서 입력하세요(보정 탭, "분할"). 분할이 아니었다면 거기서 "분할 없음"으로 답하세요.',
+  },
+  'ib-no-orders-split': {
+    en: '{name}  {ticker} — No orders today ({date}): a stock split applies to this run, and the run could not be paused for it. The next pass tries again; check the run\'s page.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 나가지 않습니다: 이 런에 해당하는 주식 분할이 있지만 런을 일시정지하지 못했습니다. 다음 작업에서 다시 시도합니다. 런 페이지를 확인하세요.',
+  },
   'ib-warn-list-error': {
     en: 'IB run error — the Infinite Buying runs could not be loaded this morning.',
     ko: 'IB 런 오류 — 오늘 아침 무한매수 런 목록을 불러오지 못했습니다.',

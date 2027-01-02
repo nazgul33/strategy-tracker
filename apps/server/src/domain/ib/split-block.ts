@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
 import { splitReaches } from '../run-split-hold'
 import { near } from '../split-calendar'
-import { jumpOn } from '../split-jump'
+import { jumpOn, type JumpSeen } from '../split-jump'
 import { bookFault } from './assumed-fit'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow } from './repo-types'
@@ -33,23 +33,22 @@ export function splitBooksFault(parts: IbParts, cycle: IbCycleRow): IbSplitBooks
 }
 
 /**
- * The jump in the plan of `today` (`jumpOn` of the stored closes and the day's stored price), of a run created before the jump's day, with or
- * without shares. A split or manual correction dated that day or later closes it, and so does a "no split" near that day.
+ * The jump that blocks the plan of `today` (`jumpOn` of the stored closes and the day's stored price), of a run created before the jump's day,
+ * with or without shares. A split or manual correction dated that day or later closes it, and so does a "no split" near that day.
  */
-function jumpBlockOf(parts: IbParts, storedRef: IbRefPriceRow | null, today: ISODate): Extract<IbSplitBlock, { kind: 'jump' }> | null {
+export function openJumpOf(parts: IbParts, storedRef: IbRefPriceRow | null, today: ISODate): { effectiveOn: ISODate; seen: JumpSeen } | null {
   const closes = parts.closes.map((c) => ({ tradeDate: c.date, close: c.close }))
   const found = jumpOn({ today, closes, price: storedRef, splits: parts.priceSplits })
   if (found === null) return null
   const day = found.effectiveOn
   if (!splitReaches(day, day, parts.run.createdAt)) return null
-  if (parts.corrections.some((c) => (c.kind === 'none' ? near(c.effectiveOn, day) : c.kind !== 'cash' && c.effectiveOn >= day))) return null
-  const { ratioNum, ratioDen, before, after } = found.seen
-  return { kind: 'jump', ratioNum, ratioDen, lastClose: before, price: after }
+  const closed = parts.corrections.some((c) => (c.kind === 'none' ? near(c.effectiveOn, day) : c.kind !== 'cash' && c.effectiveOn >= day))
+  return closed ? null : found
 }
 
 /**
  * The split block of the plan of `date`, the first that holds: `merge` (a pair of an owner's and a provider's split that touches the run),
- * `books` (the latest cycle, see `splitBooksFault`), `jump` (`jumpBlockOf`, only for the plan of `today`). Pure.
+ * `books` (the latest cycle, see `splitBooksFault`), `jump` (`openJumpOf`, only for the plan of `today`). Pure.
  */
 export function splitBlockFor(parts: IbParts, storedRef: IbRefPriceRow | null, date: ISODate, today: ISODate): IbSplitBlock | null {
   const pair = pairsOf(parts.priceSplits).find((p) => touchedBy(parts, p))
@@ -57,5 +56,8 @@ export function splitBlockFor(parts: IbParts, storedRef: IbRefPriceRow | null, d
   const latest = parts.cycles.at(-1)
   const books = latest === undefined ? null : splitBooksFault(parts, latest)
   if (books !== null) return { kind: 'books', ...books }
-  return date === today ? jumpBlockOf(parts, storedRef, today) : null
+  const jump = date === today ? openJumpOf(parts, storedRef, today) : null
+  if (jump === null) return null
+  const { ratioNum, ratioDen, before, after } = jump.seen
+  return { kind: 'jump', ratioNum, ratioDen, lastClose: before, price: after }
 }

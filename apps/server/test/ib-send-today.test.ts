@@ -57,6 +57,13 @@ describe('sendIbToday', () => {
     expect(await s.parts()).toBe(0)
   })
 
+  test.each(['00:30', '04:10'])('before-morning at %s: nothing is fixed and no price is stored', async (hhmm) => {
+    const s = await waiting()
+    s.at(hhmm)
+    expect(await s.send()).toEqual(none('before-morning'))
+    expect([await s.parts(), s.sent.length, s.f.ib.refs.length]).toEqual([0, 0, 0])
+  })
+
   test('not-trading', async () => {
     const s = await waiting()
     s.deps.today = () => '2026-12-12'

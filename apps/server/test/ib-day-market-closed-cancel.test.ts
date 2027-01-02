@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
+import { pauseDepsOf } from '../src/domain/split-pause-types'
 import { runIbMorning } from '../src/pipeline/ib-day'
+import { openSplitEvents } from '../src/wire/split-events'
 import { IB_TODAY, addIbRun, silence } from './ib-day-fixture'
 import { cancelRows, pause, pauses, turnFree } from './ib-pause-fixture'
 import { fixedDay } from './ib-plan-fixture'
@@ -40,6 +43,29 @@ describe('a closed answer and a cancelled day', () => {
     expect(await runIbMorning(deps, { kind: 'early' })).toBe('market-closed')
     expect(pauses(sent)).toHaveLength(1)
     expect({ plans: f.ib.plans.length, logs: f.ib.logs.length, holds: f.ib.holds.length }).toEqual(before)
+  })
+
+  test('a split that paused the run while the chat was down: its pause message is sent on the closed day, once', async () => {
+    const d = await sentThenClosed()
+    const { f, deps, runId, chats, sent, calendar } = d
+    f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
+    await f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 })
+    chats.down = true
+    d.at('10:40')
+    await openSplitEvents(pauseDepsOf(deps))
+    expect(cancelRows(f).map((l) => l.delivery)).toEqual(['none'])
+    calendar.open = false
+    d.at('11:00')
+    const before = sent.length
+    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('market-closed')
+
+    chats.down = false
+    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('market-closed')
+    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('market-closed')
+    expect(sent.slice(before)).toHaveLength(1)
+    expect(sent.at(-1)).toContain('Cancel at the broker')
+    expect(cancelRows(f).map((l) => l.delivery)).toEqual(['telegram'])
+    expect(await turnFree(f, runId)).toBe(true)
   })
 
   test('an unmarked run with no cancelled day gets nothing', async () => {

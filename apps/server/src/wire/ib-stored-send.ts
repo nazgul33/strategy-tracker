@@ -4,17 +4,17 @@ import { ordersViewOf, wire } from '../domain/ib/day-log'
 import { unionOrders } from '../domain/ib/day-plan'
 import { dayDelivery } from '../domain/ib/delivery'
 import { expectedSplitNow } from '../domain/ib/expected-split'
-import { guardPending, liftDayHold, type IbLoggedDay } from '../domain/ib/fix-day'
+import { guardPending, liftDayHold, type IbFixDeps, type IbLoggedDay } from '../domain/ib/fix-day'
 import { orderDay } from '../domain/ib/order-day'
 import { orderDto } from '../domain/ib/order-wire'
 import { planOfState } from '../domain/ib/plan-state'
 import type { IbCycleRow, IbDayPartFull, IbRunRow } from '../domain/ib/repo-types'
 import { resolveTenths } from '../domain/ib/reverse-change'
-import type { IbPlanDeps } from '../domain/ib/runs'
 import { isSentKind, ordersOf } from '../domain/ib/sent-orders'
 import type { IbPlanView } from '../domain/ib/view'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
+import { openSplitFor } from '../domain/split-open'
 
 interface StoredDay { cycle: IbCycleRow; plan: IbPlanView; newest: IbDayPartFull; parts: 'limit' | 'close' | 'both' }
 
@@ -39,10 +39,11 @@ function storedDay(rows: readonly IbDayPartFull[], cycles: readonly IbCycleRow[]
  * Sends the order day's stored orders once more: a `resend` row with the parts there are, and the text of them in the language given. It plans
  * nothing and writes no part. Null, and nothing written, for a run that is not active, a day with no part or with a cancel mark, and a day
  * whose parts cannot be read. With `undeliveredOnly` (the passes' retry) also null unless the day's newest message reached no chat, and while
- * a split of the ticker is pending or expected: orders a split is about to void are not sent again unasked.
+ * a split of the ticker is pending or expected, or one stops the run (`openSplitFor`, its pause not written): orders a split is about to void are
+ * not sent again unasked.
  * The answer carries the send turn (`takeSendTurn`), as `fixDay`'s does: the sender waits for it after the lock and marks it done.
  */
-export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbPlanDeps, opts: { undeliveredOnly?: boolean } = {}): Promise<IbLoggedDay | null> {
+export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbFixDeps, opts: { undeliveredOnly?: boolean } = {}): Promise<IbLoggedDay | null> {
   return withRunLock(run.id, async () => {
     const { repos } = deps
     const current = await repos.ibRunRepo.get(run.id)
@@ -54,6 +55,7 @@ export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbPlanDeps, opts: 
     if (opts.undeliveredOnly === true) {
       if (!(await dayDelivery(repos, run.id, day)).retry) return null
       if ((await repos.priceSplitPendingRepo.list(current.ticker)).length > 0 || (await expectedSplitNow(current, repos, day)) !== null) return null
+      if ((await openSplitFor(repos, { ...current, strategy: 'ib' }, day)).open !== null) return null
     }
     const stored = storedDay(rows, await repos.ibCycleRepo.listForRun(run.id))
     if (stored === null) {

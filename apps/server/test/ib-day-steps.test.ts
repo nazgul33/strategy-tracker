@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { t } from '@st/telegram/i18n'
 import { closesMissing } from '../src/domain/ib/split-check'
 import type { IbCorrectionRow } from '../src/domain/ib/repo-types'
 import { IB_MORNING_STEPS, runIbMorning, type IbMorningSteps } from '../src/pipeline/ib-day'
@@ -14,7 +15,7 @@ afterEach(() => restore())
 /** The steps as they are, each naming itself and its arguments in `calls`, with the parts fixed by then. */
 function recording(calls: unknown[][], parts: () => number): IbMorningSteps {
   return {
-    sendPauseLines: async (deps) => { calls.push(['lines', parts()]); await IB_MORNING_STEPS.sendPauseLines(deps) },
+    sendPauseLines: async (deps, opts) => { calls.push(['lines', parts()]); await IB_MORNING_STEPS.sendPauseLines(deps, opts) },
     lookForJumps: async (deps, tickers) => { calls.push(['look', parts(), tickers]); await IB_MORNING_STEPS.lookForJumps(deps, tickers) },
     openSplitEvents: async (deps, ticker) => { calls.push(['events', parts(), ticker]); await IB_MORNING_STEPS.openSplitEvents(deps, ticker) },
     cancelDueDays: async (deps, only) => { calls.push(['cancels', parts(), only]); await IB_MORNING_STEPS.cancelDueDays(deps, only) },
@@ -36,6 +37,18 @@ describe('the order of a pass', () => {
     await runIbMorning(s.deps, { kind: 'early', only: s.runId }, recording(calls, () => s.f.ib.plans.length))
     expect(calls).toEqual([['look', 0, ['TQQQ']], ['events', 0, 'TQQQ'], ['cancels', 0, s.runId]])
     expect(s.f.ib.plans).toHaveLength(2)
+  })
+})
+
+describe('a price look that fails', () => {
+  test('is logged and told once, and the pass goes on', async () => {
+    const s = await pausingSetup()
+    const steps: IbMorningSteps = { ...IB_MORNING_STEPS, lookForJumps: async () => { throw new Error('look down') } }
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 100_000n, source: 'premarket', pricedAt: 1 })
+    expect(await runIbMorning(s.deps, { kind: 'early' }, steps)).toMatchObject({ sent: 1, failed: 0 })
+    await runIbMorning(s.deps, { kind: 'early' }, steps)
+    expect(s.sent.filter((text) => text === t('ib-warn-look-error', 'en'))).toHaveLength(1)
+    expect(s.sent).toHaveLength(2)
   })
 })
 

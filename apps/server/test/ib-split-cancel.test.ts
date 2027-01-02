@@ -305,16 +305,15 @@ describe('a split cancels the day', () => {
     ])
   })
 
-  test('a day whose orders cannot be read gets the cancel message after the pause message, which can list none', async () => {
+  test('a day whose orders cannot be read: the pause message says to cancel every open order, and stands for the cancel message', async () => {
     const d = await loggedDay('not orders')
     d.f.ib.refs[0]!.price = 50_000n
     await jump(d)
     expect(d.sent).toHaveLength(1)
-    expect(d.sent[0]).not.toContain(LIST)
-    expect(cancelRow(d.f)).toMatchObject({ delivery: 'none' })
-    await runIbMorning(d.deps, { kind: 'retry' })
-    expect(d.sent.at(-1)).toContain(t('ib-day-cancelled-unreadable', 'en'))
+    expect(d.sent[0]).toContain(t('ib-day-cancelled-unreadable', 'en'))
     expect(cancelRow(d.f)).toMatchObject({ delivery: 'telegram' })
+    await runIbMorning(d.deps, { kind: 'retry' })
+    expect(d.sent).toHaveLength(1)
   })
 
   test('a day fixed with no orders gets the mark and the hold, and no message', async () => {

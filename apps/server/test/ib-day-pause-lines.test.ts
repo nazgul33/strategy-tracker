@@ -42,6 +42,24 @@ describe('the daily line of a split pause in the IB passes', () => {
     expect(s.sent).toEqual([line])
   })
 
+  test.each([
+    ['sent at once', false],
+    ['sent by the next pass after a chat that was down', true],
+  ])('a pause message still to be sent counts as the day\'s line (%s): he gets that message alone', async (_name, down) => {
+    const s = await pausedYesterday()
+    await s.f.repos.splitEventRepo.setTold(s.runId, '2026-12-04', null)
+    const line = await s.line()
+    const send = s.deps.send
+    if (down) s.deps.send = async () => { throw new Error('chat down') }
+    await s.slot('08:00')
+    s.deps.send = send
+    await s.slot('09:00')
+    await s.slot('10:00')
+    expect(s.sent).toHaveLength(1)
+    expect(s.sent[0]).not.toBe(line)
+    expect(s.sent[0]).toContain('is paused')
+  })
+
   test('a pass that ends early still sent it', async () => {
     const s = await pausedYesterday()
     s.deps.crossCheck = async () => ({ agree: false, remoteOpen: false })

@@ -15,7 +15,7 @@ import { sliceOf } from '../domain/ib/slice'
 import { splitAnswerOn } from '../domain/ib/splits'
 import { buildIbSummary } from '../domain/ib/view'
 import { etTime } from '../domain/ny-time'
-import { ordersOutOf } from '../domain/orders-out'
+import { ibOrdersUnreadable, ordersOutOf } from '../domain/orders-out'
 import { withRunLock } from '../domain/run-lock'
 import { splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/run-split-answer'
 import type { RunSplitAnswerRow, SplitEventRow } from '../domain/run-split-types'
@@ -247,9 +247,13 @@ export async function pauseMessage(i: PauseMessageInput): Promise<PauseMessage |
   let listFailed = false
   if (listed) {
     try {
-      const orders = await ordersOutOf(repos, run, now.today, run.strategy === 'vr' ? auto?.id : undefined)
-      if (orders.length > 0) {
-        list.push(t('split-pause-cancel', lang, { orders: orders.map((o) => splitOrderText(o, lang)).join(', ') }), t('split-pause-filled', lang))
+      if (run.strategy === 'ib' && await ibOrdersUnreadable(repos, run.id, now.today)) {
+        list.push(t('ib-day-cancelled-unreadable', lang), t('split-pause-filled', lang))
+      } else {
+        const orders = await ordersOutOf(repos, run, now.today, run.strategy === 'vr' ? auto?.id : undefined)
+        if (orders.length > 0) {
+          list.push(t('split-pause-cancel', lang, { orders: orders.map((o) => splitOrderText(o, lang)).join(', ') }), t('split-pause-filled', lang))
+        }
       }
     } catch (e) {
       listFailed = true

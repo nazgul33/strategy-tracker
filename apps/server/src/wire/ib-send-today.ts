@@ -1,6 +1,6 @@
 import { isTradingDay, type ISODate } from '@st/calendar'
 import { dayStateOf } from '../domain/ib/day-plan'
-import { ibNowOf } from '../domain/ib/order-day'
+import { ibNowOf, MORNING_PASS_AT } from '../domain/ib/order-day'
 import { sessionCloseOf } from '../domain/ib/session-close'
 import type { SplitPauseDeps } from '../domain/split-pause-types'
 import type { NoOrdersWhy, TodayAnswer } from '../domain/today-answer'
@@ -28,6 +28,8 @@ export async function sendIbToday(deps: SplitPauseDeps, runId: number): Promise<
   if (run?.status !== 'active') return none('inactive')
   const { now } = ibNowOf(deps)
   if (!isTradingDay(now.today)) return none('not-trading')
+  // A day is fixed once, from the first pass on.
+  if (now.time < MORNING_PASS_AT) return none('before-morning')
   if (now.time >= sessionCloseOf(now.today)) return none('after-close')
   const done = await dayDone(deps, runId, now.today)
   if (done !== null) return done
