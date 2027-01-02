@@ -3,7 +3,7 @@ import type { IbOrder } from '@st/strategies/infinite-buying'
 import { renderIbOrders, type IbAgainHead } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { etTime } from '../ny-time'
-import { outOrdersOf, partsUnreadable, voidedToldParts } from '../orders-out'
+import { listsToCancel, outOrdersOf, partsUnreadable } from '../orders-out'
 import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
 import { openSplitFor, type OpenSplitRepos } from '../split-open'
@@ -63,11 +63,13 @@ export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 
   }
 }
 
-/** The head of a new list of the day: it replaces the voided list whose parts are `old` (`voidedToldParts`). */
-export function againHead(run: Pick<IbRunRow, 'id' | 'ticker'>, old: readonly IbDayPartFull[], orders: readonly IbOrder[]): IbAgainHead {
+/** The head of a new list of the day: it replaces the newest of `lists` (`listsToCancel`) and says to cancel the orders of all of them. */
+export function againHead(
+  run: Pick<IbRunRow, 'id' | 'ticker'>, lists: readonly (readonly IbDayPartFull[])[], orders: readonly IbOrder[],
+): IbAgainHead {
   return {
-    ticker: run.ticker, runId: run.id, replacesAt: etTime(new Date(Math.max(...old.map((p) => p.fixedAt)) * 1000)),
-    voided: partsUnreadable(old) ? null : outOrdersOf(old), same: sameAsDay(old, orders),
+    ticker: run.ticker, runId: run.id, replacesAt: etTime(new Date(Math.max(...lists[0]!.map((p) => p.fixedAt)) * 1000)),
+    voided: partsUnreadable(lists.flat()) ? null : outOrdersOf(lists), same: lists.every((old) => sameAsDay(old, orders)),
   }
 }
 
@@ -97,7 +99,7 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
   if ((await openSplitFor(repos, { ...run, strategy: 'ib' }, day)).open !== null) return { outcome: 'split-open' }
   const language = lang()
   const view = ordersViewOf(run, cycle, plan, bookedTakeProfitShares(parts.fills, day))
-  const chunks = renderIbOrders(again ? { ...view, again: againHead(run, await voidedToldParts(repos, id, day), plan.orders) } : view, language)
+  const chunks = renderIbOrders(again ? { ...view, again: againHead(run, await listsToCancel(repos, id, day), plan.orders) } : view, language)
   const at = deps.clock?.() ?? deps.now.at
   const written = partsOfPlan({ runId: id, cycleSeq: cycle.seq, plan, ref, at })
   const logId = await repos.ibDayPlanRepo.fix(written, logRow('morning', id, cycle.seq, plan, at, 'both'), { again })

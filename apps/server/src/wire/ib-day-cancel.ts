@@ -10,6 +10,7 @@ import { ibNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbDayLogRepo, IbDelivery, IbRepos, IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
 import { cycleAssumes } from '../domain/ib/split-cycles-rule'
+import { listsToCancel, mergedOrders } from '../domain/orders-out'
 import { near } from '../domain/split-calendar'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
@@ -33,7 +34,7 @@ async function hasOrdersOut(repos: Pick<IbRepos, 'ibDayPlanRepo'>, runId: number
   return stored !== undefined && stored.orders?.length !== 0
 }
 
-/** The day's cancel message: the head names the mark's cause (a jump when the mark's split event is a jump or missing closes) and every sent order follows. */
+/** The day's cancel message: the head names the mark's cause (a jump when the mark's split event is a jump or missing closes) and the orders of `listsToCancel` follow. */
 async function cancelText(deps: IbAfterWriteDeps, run: IbRunRow, day: ISODate): Promise<string> {
   const { repos } = deps
   const mark = await repos.ibDayCancelRepo.get(run.id, day)
@@ -41,8 +42,9 @@ async function cancelText(deps: IbAfterWriteDeps, run: IbRunRow, day: ISODate): 
   const events = splitOn === null ? [] : await repos.splitEventRepo.listForRun(run.id)
   const jumped = events.some((e) => near(e.effectiveOn, splitOn!) && (e.found === 'jump' || e.found === 'missing'))
   const by = jumped ? { cause: 'jump' as const } : mark!.by
-  const [stored] = storedDaysOf(await repos.ibDayPlanRepo.forDates(run.id, [day]))
-  return renderIbDayCancelled({ name: run.name, ticker: run.ticker, date: day, by, orders: linesOf(stored?.orders) }, langOf(deps.lang))
+  const lists = (await listsToCancel(repos, run.id, day)).map((parts) => storedDaysOf(parts)[0]!.orders)
+  const orders = lists.every((list) => list !== null) ? mergedOrders(lists) : null
+  return renderIbDayCancelled({ name: run.name, ticker: run.ticker, date: day, by, orders: linesOf(orders) }, langOf(deps.lang))
 }
 
 /**

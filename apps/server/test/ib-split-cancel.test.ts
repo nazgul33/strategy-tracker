@@ -221,10 +221,10 @@ describe('a split cancels the day', () => {
 
   test('a cancel message that cannot be built lets the turn go and is sent by a later pass', async () => {
     const { f, runId, after, deps, sent } = await splitDay()
-    const forDates = f.repos.ibDayPlanRepo.forDates.bind(f.repos.ibDayPlanRepo)
+    const voidedParts = f.repos.ibDayPlanRepo.voidedParts.bind(f.repos.ibDayPlanRepo)
     let reads = 0
-    // the first read is the comparison under the lock, the second the message's
-    f.repos.ibDayPlanRepo.forDates = async (...a) => { if (++reads === 2) throw new Error('db down'); return forDates(...a) }
+    // only the message's list reads the voided parts here
+    f.repos.ibDayPlanRepo.voidedParts = async (...a) => { if (++reads === 1) throw new Error('db down'); return voidedParts(...a) }
     expect((await cancelForSplit(after, SPLIT, 'a recorded split')).size).toBe(1)
     expect(f.ib.logs.at(-1)).toMatchObject({ kind: 'cancelled', delivery: 'none' })
     expect(await turnFree(f, runId)).toBe(true)

@@ -1,4 +1,5 @@
 import type { ISODate } from '@st/core'
+import type { IbOrder } from '@st/strategies/infinite-buying'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import type { IbDayPartFull, IbRepos } from './ib/repo-types'
 import { isSentKind, ordersOf } from './ib/sent-orders'
@@ -43,12 +44,13 @@ async function vrOut(repos: SplitPauseRepos, runId: number, followedAnswerId?: n
 }
 
 /**
- * Of the lists a split voided for the day (the live parts while it has its cancel mark, and the voided ones), the parts of the one he was
- * last told to place: the newest whose messages did not all fail to reach a chat, else the newest. Empty with no such list.
+ * What a cancel list of a voided day names, as the parts of each list, newest first: of the lists a split voided (the live parts while the
+ * day has its cancel mark, and the voided ones), the newest, which the run page shows whether or not a chat got it, and, when that one's
+ * messages all failed to reach a chat, the newest one whose messages did not, which he was told to place. Empty with no such list.
  */
-export async function voidedToldParts(
+export async function listsToCancel(
   repos: Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo' | 'ibDayLogRepo'>, runId: number, day: ISODate,
-): Promise<IbDayPartFull[]> {
+): Promise<IbDayPartFull[][]> {
   const [mark, live, voided, rows] = await Promise.all([
     repos.ibDayCancelRepo.get(runId, day), repos.ibDayPlanRepo.full(runId, day), repos.ibDayPlanRepo.voidedParts(runId, day),
     repos.ibDayLogRepo.listForDate(runId, day),
@@ -62,37 +64,54 @@ export async function voidedToldParts(
   for (const parts of lists) {
     const from = Math.min(...parts.map((p) => p.fixedAt))
     const own = sent.filter((r) => r.at >= from && r.at < next)
-    if (own.length === 0 || own.some((r) => r.delivery !== 'none')) return parts
+    if (own.length === 0 || own.some((r) => r.delivery !== 'none')) return parts === lists[0] ? [parts] : [lists[0]!, parts]
     next = from
   }
-  return lists[0] ?? []
+  return lists.slice(0, 1)
+}
+
+const sameTerms = (a: IbOrder, b: IbOrder): boolean => a.side === b.side && a.type === b.type && a.shares === b.shares && a.price === b.price
+
+/** The orders of several lists as one: an order that stands in two of them in the same terms is named once. */
+export function mergedOrders(lists: readonly (readonly IbOrder[])[]): IbOrder[] {
+  const all: IbOrder[] = []
+  for (const list of lists) {
+    const named = [...all]
+    for (const order of list) {
+      const i = named.findIndex((o) => sameTerms(o, order))
+      if (i < 0) all.push(order)
+      else named.splice(i, 1)
+    }
+  }
+  return all
 }
 
 /** Whether one of the parts cannot be read, so that their orders are not the whole list. */
 export const partsUnreadable = (parts: readonly { ordersJson: string }[]): boolean => parts.some((p) => ordersOf(p.ordersJson) === null)
 
-/** The readable orders of the parts. */
-export const outOrdersOf = (parts: readonly { ordersJson: string }[]): OutOrder[] => parts.flatMap((p) => ordersOf(p.ordersJson) ?? [])
-  .map((o): OutOrder => ({ side: o.side, type: o.type === 'moc' ? 'market' : o.type, shares: o.shares, price: o.price, then: null }))
+/** The readable orders of the lists, as one (`mergedOrders`). */
+export const outOrdersOf = (lists: readonly (readonly { ordersJson: string }[])[]): OutOrder[] =>
+  mergedOrders(lists.map((parts) => parts.flatMap((p) => ordersOf(p.ordersJson) ?? [])))
+    .map((o): OutOrder => ({ side: o.side, type: o.type === 'moc' ? 'market' : o.type, shares: o.shares, price: o.price, then: null }))
 
-/** The day's live parts, or, on a day with its cancel mark, `voidedToldParts`. */
-async function ibParts(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<{ ordersJson: string }[]> {
+/** The day's live parts as one list, or, on a day with its cancel mark, `listsToCancel`. */
+async function ibLists(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<{ ordersJson: string }[][]> {
   return (await repos.ibDayCancelRepo.get(runId, today)) === null
-    ? repos.ibDayPlanRepo.forDates(runId, [today]) : voidedToldParts(repos, runId, today)
+    ? [await repos.ibDayPlanRepo.forDates(runId, [today])] : listsToCancel(repos, runId, today)
 }
 
 /** Whether a part of those cannot be read, so that an IB run's list is not the whole of what he may have at the broker. */
 export async function ibOrdersUnreadable(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<boolean> {
-  return partsUnreadable(await ibParts(repos, runId, today))
+  return partsUnreadable((await ibLists(repos, runId, today)).flat())
 }
 
 /**
  * What he may have at the broker for the run today: MR the open rows of today, or those the event voided; VR the open rungs; IB the day's
- * live parts, or, on a voided day, the list he was last told to place (`voidedToldParts`). `followedAnswerId` (VR): pass it ONLY for the split answer just stored by the act that calls; the ladder is
+ * live parts, or, on a voided day, the orders of `listsToCancel`. `followedAnswerId` (VR): pass it ONLY for the split answer just stored by the act that calls; the ladder is
  * then read as it was before that answer, as he placed it. A later plain Resume passes none: the ladder already reflects older answers.
  */
 export function ordersOutOf(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate, followedAnswerId?: number): Promise<OutOrder[]> {
   if (run.strategy === 'mr') return mrOut(repos, run.id, today)
   if (run.strategy === 'vr') return vrOut(repos, run.id, followedAnswerId)
-  return ibParts(repos, run.id, today).then(outOrdersOf)
+  return ibLists(repos, run.id, today).then(outOrdersOf)
 }

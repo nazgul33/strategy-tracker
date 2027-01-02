@@ -14,7 +14,7 @@ import { isSentKind, ordersOf } from '../domain/ib/sent-orders'
 import type { IbPlanView } from '../domain/ib/view'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
-import { voidedToldParts } from '../domain/orders-out'
+import { listsToCancel } from '../domain/orders-out'
 import { openSplitFor } from '../domain/split-open'
 
 interface StoredDay { cycle: IbCycleRow; plan: IbPlanView; newest: IbDayPartFull; parts: 'limit' | 'close' | 'both' }
@@ -65,7 +65,7 @@ export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbFixDeps, opts: {
     }
     const { cycle, plan, newest } = stored
     const view = ordersViewOf(current, cycle, plan)
-    const old = await voidedToldParts(repos, run.id, day)
+    const old = await listsToCancel(repos, run.id, day)
     const chunks = renderIbOrders(old.length === 0 ? view : { ...view, again: againHead(current, old, plan.orders) }, lang)
     // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
     const sent = (await repos.ibDayLogRepo.listForDate(run.id, day)).filter((r) => isSentKind(r.kind))

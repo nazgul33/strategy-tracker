@@ -61,50 +61,83 @@ describe('a second list that is sent again', () => {
   })
 })
 
-describe('a list that reached no chat is voided again: the messages name what he was last told to place', () => {
-  test('the pause message, the Resume and the next head name the first list, and nothing of the second', async () => {
+describe('a cancel list names every list he may still have at the broker', () => {
+  /** The first list told, the second sent while the chat is down. */
+  async function secondUnseen() {
     const s = await secondSetup()
     await s.voided()
     const first = await lines(s)
+    const firstCancel = await cancelLines(s)
     const up = chatDown(s)
     expect(await s.resume()).toEqual(SENT)
+    return { s, up, first, firstCancel, second: await lines(s), secondCancel: await cancelLines(s) }
+  }
+
+  test('a second list he may have placed from the run page: the pause message and the next head name it and the first', async () => {
+    const { s, up, first, second } = await secondUnseen()
     up()
-    const second = await lines(s)
     await s.amended(3, 33_333n)
     await s.slot('11:30')
-    expectNames(s.sent.at(-1)!, first, second)
+    expectNames(s.sent.at(-1)!, [...second, ...first], [])
     s.at('12:00')
     expect(await s.resume()).toEqual(SENT)
-    expect(s.sent.at(-1)).toStartWith(head(s, '04:31'))
-    expectNames(s.sent.at(-1)!.split('\n')[1]!, first, second)
+    expect(s.sent.at(-1)).toStartWith(head(s, '11:00'))
+    expectNames(s.sent.at(-1)!.split('\n')[1]!, [...second, ...first], [])
   })
 
-  test('a second list that a later pass did deliver is the one named', async () => {
-    const s = await secondSetup()
-    await s.voided()
-    const up = chatDown(s)
-    await s.resume()
+  test('its pause message lost too, Resume with no price, chat back: the cancel message names both lists', async () => {
+    const { s, up, firstCancel, secondCancel } = await secondUnseen()
+    await s.amended(3, 33_333n)
+    await s.slot('11:30')
+    s.at('12:00')
+    s.f.ib.refs.length = 0
+    s.price.value = null
+    expect(await s.resume()).toEqual({ kind: 'resumed', today: { kind: 'none', why: 'no-price' } })
+    up()
+    const n = s.sent.length
+    await s.slot('12:30')
+    expect(s.sent[n]).toContain(CANCEL)
+    expectNames(s.sent[n]!, [...secondCancel, ...firstCancel], [])
+  })
+
+  test('every list told: the newest alone', async () => {
+    const { s, up, first } = await secondUnseen()
     up()
     await s.slot('11:15')
     const second = await lines(s)
     await s.amended(3, 33_333n)
     await s.slot('11:30')
-    expectNames(s.sent.at(-1)!, second, [])
+    expectNames(s.sent.at(-1)!, second, first)
     s.at('12:00')
     await s.resume()
     expect(s.sent.at(-1)).toStartWith(head(s, '11:00'))
+    expectNames(s.sent.at(-1)!.split('\n')[1]!, second, first)
   })
 
-  test('when no list reached him, the newest is named', async () => {
+  test('when no list reached him, the newest alone', async () => {
     const s = await secondSetup()
-    const up = chatDown(s)
-    await s.voided()
-    await s.resume()
-    up()
+    const first = await (async () => { const up = chatDown(s); await s.voided(); const named = await lines(s); await s.resume(); up(); return named })()
     const second = await lines(s)
     await s.amended(3, 33_333n)
     await s.slot('11:30')
-    expectNames(s.sent.at(-1)!, second, [])
+    expectNames(s.sent.at(-1)!, second, first)
+  })
+
+  test('an order that stands in both lists in the same terms is named once', async () => {
+    const s = await secondSetup()
+    await s.pass('04:31')
+    await s.split()
+    await s.slot('10:45')
+    s.at('11:00')
+    const orders = await cancelLines(s)
+    const up = chatDown(s)
+    expect((await s.req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'none' })).status).toBe(201)
+    up()
+    expect(await cancelLines(s)).toEqual(orders)
+    s.at('11:10')
+    expect((await s.req('PATCH', `/api/ib/runs/${s.runId}`, { status: 'paused' })).status).toBe(200)
+    const text = s.sent.at(-1)!
+    for (const line of orders) expect(text.split(line)).toHaveLength(2)
   })
 })
 

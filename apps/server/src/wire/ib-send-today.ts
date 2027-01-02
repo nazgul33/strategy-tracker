@@ -4,7 +4,7 @@ import { ibNowOf, MORNING_PASS_AT } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { sessionCloseOf } from '../domain/ib/session-close'
 import { splitAnswerOn } from '../domain/ib/splits'
-import { ordersOutOf, voidedToldParts } from '../domain/orders-out'
+import { listsToCancel, ordersOutOf } from '../domain/orders-out'
 import { near } from '../domain/split-calendar'
 import type { SplitPauseDeps, SplitPauseRepos } from '../domain/split-pause-types'
 import { scaleOrders, type NoOrdersWhy, type TodayAnswer } from '../domain/today-answer'
@@ -18,13 +18,13 @@ const none = (why: NoOrdersWhy): TodayAnswer => ({ kind: 'none', why })
  * Null, so that no figures are shown, after "No split", for a removed record, and for a list that was planned with the split already in its books.
  */
 async function voidedRatio(repos: SplitPauseRepos, runId: number, splitOn: ISODate, today: ISODate): Promise<{ numerator: number; denominator: number } | null> {
-  const [events, corrections, parts] = await Promise.all([
-    repos.splitEventRepo.listForRun(runId), repos.ibCorrectionRepo.listForRun(runId), voidedToldParts(repos, runId, today),
+  const [events, corrections, lists] = await Promise.all([
+    repos.splitEventRepo.listForRun(runId), repos.ibCorrectionRepo.listForRun(runId), listsToCancel(repos, runId, today),
   ])
   const event = events.filter((e) => near(e.effectiveOn, splitOn) && e.closedAt !== null).sort((a, b) => b.closedAt! - a.closedAt!)[0]
   if (event === undefined || event.found === 'removed') return null
   const planned = (stateJson: string): { effectiveOn: ISODate }[] => JSON.parse(stateJson).assumedSplits ?? []
-  if (parts.some((p) => planned(p.stateJson).some((s) => near(s.effectiveOn, splitOn)))) return null
+  if (lists.flat().some((p) => planned(p.stateJson).some((s) => near(s.effectiveOn, splitOn)))) return null
   const answer = splitAnswerOn(corrections, event.effectiveOn)
   if (answer?.kind === 'none') return null
   const numerator = answer?.ratioNum ?? event.numerator
@@ -51,11 +51,11 @@ async function dayDone(deps: SplitPauseDeps, run: IbRunRow, today: ISODate, time
   return state.again === 'fill' ? fillAnswer(deps, run, mark.by.splitOn, today) : none('nothing-due')
 }
 
-/** Whether the list just fixed has the orders of the one it replaces; false for a day with no voided list. */
+/** Whether the list just fixed has the orders of every list to cancel (`listsToCancel`); false for a day with no voided list. */
 async function sameAsVoided(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<boolean> {
-  const [old, live] = await Promise.all([voidedToldParts(repos, runId, today), repos.ibDayPlanRepo.forDates(runId, [today])])
+  const [old, live] = await Promise.all([listsToCancel(repos, runId, today), repos.ibDayPlanRepo.forDates(runId, [today])])
   const orders = storedDaysOf(live)[0]?.orders
-  return orders != null && sameAsDay(old, orders)
+  return orders != null && old.length > 0 && old.every((parts) => sameAsDay(parts, orders))
 }
 
 /**
