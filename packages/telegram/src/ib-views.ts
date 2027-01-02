@@ -1,4 +1,5 @@
 import type { IbAssumedDayLine, IbAssumedSplitLine } from './ib-assumed'
+import type { IbAgainHead } from './ib-day'
 
 export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[] }
 /**
@@ -16,6 +17,8 @@ export interface IbOrdersView {
   ref: { price: bigint; source: 'premarket' | 'regular' }; lastClose: bigint
   shares: number; avg: bigint | null; cashCents: number
   orders: IbOrderLine[]; warnings: string[]
+  /** Set for a day's second list: the message starts with what it replaces (`renderIbAgainHead`). */
+  again?: IbAgainHead
   /** The day's take-profit the app already counts as filled: said right after the head line. */
   early?: IbOrdersEarly
   /** The recorded splits the run has not answered: each is explained right after the head line. */

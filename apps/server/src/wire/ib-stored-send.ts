@@ -4,7 +4,7 @@ import { ordersViewOf, wire } from '../domain/ib/day-log'
 import { unionOrders } from '../domain/ib/day-plan'
 import { dayDelivery } from '../domain/ib/delivery'
 import { expectedSplitNow } from '../domain/ib/expected-split'
-import { guardPending, liftDayHold, type IbFixDeps, type IbLoggedDay } from '../domain/ib/fix-day'
+import { againHead, guardPending, liftDayHold, type IbFixDeps, type IbLoggedDay } from '../domain/ib/fix-day'
 import { orderDay } from '../domain/ib/order-day'
 import { orderDto } from '../domain/ib/order-wire'
 import { planOfState } from '../domain/ib/plan-state'
@@ -14,6 +14,7 @@ import { isSentKind, ordersOf } from '../domain/ib/sent-orders'
 import type { IbPlanView } from '../domain/ib/view'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
+import { listsToCancel } from '../domain/orders-out'
 import { openSplitFor } from '../domain/split-open'
 
 interface StoredDay { cycle: IbCycleRow; plan: IbPlanView; newest: IbDayPartFull; parts: 'limit' | 'close' | 'both' }
@@ -37,7 +38,7 @@ function storedDay(rows: readonly IbDayPartFull[], cycles: readonly IbCycleRow[]
 
 /**
  * Sends the order day's stored orders once more: a `resend` row with the parts there are, and the text of them in the language given. It plans
- * nothing and writes no part. Null, and nothing written, for a run that is not active, a day with no part or with a cancel mark, and a day
+ * nothing and writes no part; the text of a day's second list starts with what it replaces, as when it was fixed. Null, and nothing written, for a run that is not active, a day with no part or with a cancel mark, and a day
  * whose parts cannot be read. With `undeliveredOnly` (the passes' retry) also null unless the day's newest message reached no chat, and while
  * a split of the ticker is pending or expected, or one stops the run (`openSplitFor`, its pause not written): orders a split is about to void are
  * not sent again unasked.
@@ -63,7 +64,9 @@ export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbFixDeps, opts: {
       return null
     }
     const { cycle, plan, newest } = stored
-    const chunks = renderIbOrders(ordersViewOf(current, cycle, plan), lang)
+    const view = ordersViewOf(current, cycle, plan)
+    const old = await listsToCancel(repos, run.id, day)
+    const chunks = renderIbOrders(old.length === 0 ? view : { ...view, again: againHead(current, old, plan.orders) }, lang)
     // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
     const sent = (await repos.ibDayLogRepo.listForDate(run.id, day)).filter((r) => isSentKind(r.kind))
     const at = Math.max(deps.clock?.() ?? deps.now.at, ...sent.map((r) => r.at))

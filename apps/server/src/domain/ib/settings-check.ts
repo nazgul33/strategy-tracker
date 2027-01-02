@@ -52,7 +52,7 @@ export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number | 
     // The save writes nothing onto an ended cycle (`writeLocked`), so nothing can flip it and there is no day to choose.
     const ended = endedNow(morning, waiting, await deps.repos.ibSettleRepo.latestForCycle(run.id, cycle.id))
     const writes = (carried.tenths !== undefined || carried.onPrice !== undefined) && !ended
-    const closeFixed = closeFixedOf(await dayStateOf(deps.repos, run.id, target))
+    const closeFixed = closeFixedOf(await dayStateOf(deps.repos, run.id, target, deps.now.time))
     const date = reverseDayFor({ target, closeFixed, honoured: false })
     const replayWith = (day: ISODate) => {
       const rows = writes ? withChange(parts, cycle, day, carried) : null

@@ -17,7 +17,10 @@ import { testJumpNow } from './split-jump'
 /** The split pause's deps: the orders go to its chats, and the price look reads its price of today (`testJumpNow`). */
 export type IbWaitingSendDeps = SplitPauseDeps
 
-/** Every active run on the ticker with a skipped or paused row dated today, no close part and no cancel mark, whatever the skip reason; all read under the run lock. */
+/**
+ * Every active run on the ticker whose day's close orders are not fixed (`closeFixedOf`) and that has a skipped or paused row dated today,
+ * whatever the skip reason, or a voided day that may be fixed again, whatever its rows; all read under the run lock.
+ */
 export async function waitingRuns(deps: IbWaitingSendDeps, ticker: string, today: ISODate, label: string): Promise<IbRunRow[]> {
   const { repos } = deps
   const runs = (await repos.ibRunRepo.list()).filter((r) => r.status === 'active' && normTicker(r.ticker) === normTicker(ticker))
@@ -27,7 +30,9 @@ export async function waitingRuns(deps: IbWaitingSendDeps, ticker: string, today
       // Under the run lock: a pass reads its plan and writes the skipped row in one hold of it, so an event that commits between the two
       // is read here only after the row exists. The lock is let go before the orders are sent (that takes it itself).
       const isWaiting = await withRunLock(run.id, async () => {
-        if (closeFixedOf(await dayStateOf(repos, run.id, today))) return false
+        const state = await dayStateOf(repos, run.id, today, ibNowOf(deps).now.time)
+        if (closeFixedOf(state)) return false
+        if (state.cancelled) return true
         // Whatever rows came after the skip or the pause, the day was skipped.
         return (await repos.ibDayLogRepo.latestForDate(run.id, today, ['skipped', 'paused'])) !== null
       })
@@ -69,8 +74,8 @@ async function sendDay(
 
 /**
  * The one sender of every event that unblocks a run a morning skipped or found paused: a recorded split, a calendar read that finds an entry
- * gone, a dismissal, an answer. Sends the orders (`sendIbDays`) of every active IB run on the ticker that has a skipped or paused row dated
- * today, no close part and no cancel mark (whatever the skip reason; all read under the run lock). `only` limits the runs looked at.
+ * gone, a dismissal, an answer. Sends the orders (`sendIbDays`) of every active IB run on the ticker that waits (`waitingRuns`). `only` limits
+ * the runs looked at.
  * `label` names the caller in the log lines (`a recorded split`, `a calendar read`, `a dismissal`). Answers the ids of those runs sent. Never rejects.
  */
 export async function sendWaitingOrders(
@@ -100,7 +105,7 @@ export async function sendWaitingOrders(
 export async function sendIbDays(deps: IbWaitingSendDeps, ticker: string, candidates: readonly IbRunRow[], label: string): Promise<Set<number>> {
   const sent = new Set<number>()
   const { repos } = deps
-  const { now, clock } = ibNowOf(deps)
+  const { now } = ibNowOf(deps)
   const runs = await unblocked(deps, candidates, now.today, label)
   if (runs.length === 0) return sent
   // The event came before the close of the day the runs were skipped. After it the order day is tomorrow's: storing its reference price
@@ -122,7 +127,13 @@ export async function sendIbDays(deps: IbWaitingSendDeps, ticker: string, candid
   const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
   for (const run of runs) {
     try {
-      if (!(await sendDay(run.id, day, { repos, now, clock }, deps.lang, notify))) continue
+      // The price request and the sends before this one take time: a list stored after the close would be assumed filled that evening.
+      const read = ibNowOf(deps)
+      if (read.now.time >= sessionCloseOf(day)) {
+        console.log(`ib orders after ${label}: the day's close has passed, nothing is sent:`, { runId: run.id, day, time: read.now.time })
+        continue
+      }
+      if (!(await sendDay(run.id, day, { repos, ...read }, deps.lang, notify))) continue
       sent.add(run.id)
       console.log(`ib orders sent after ${label}:`, { runId: run.id, ticker: normTicker(ticker) })
     } catch (e) {

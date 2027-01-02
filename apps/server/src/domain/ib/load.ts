@@ -25,6 +25,8 @@ export interface IbParts {
   bars: DayBar[]
   /** The run's change rows (`ibReverseChangeRepo.listForRun`); absent: none. */
   reverseChanges?: IbReverseChangeRow[]
+  /** The days from the latest cycle's start with a voided list (`ibDayPlanRepo.voidedDays`); absent: none. */
+  voidedDays?: { tradeDate: ISODate; liveSince: number | null }[]
 }
 export interface IbLoadRepos
   extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo' | 'ibSettledDayRepo' | 'ibSettleRepo' | 'ibReverseChangeRepo' | 'ibDayPlanRepo' | 'ibDayCancelRepo'> {
@@ -59,10 +61,11 @@ export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, readDay: IS
   ])
   const from = closesFromOf(cycles[0]?.startDate)
   const latest = cycles.at(-1)
-  const [rows, partRows, marks] = await Promise.all([
+  const [rows, partRows, marks, voidedDays] = await Promise.all([
     repos.priceHistoryRepo.listForTicker(run.ticker, from),
     latest === undefined ? [] : repos.ibDayPlanRepo.listFrom(run.id, latest.startDate),
     latest === undefined ? [] : repos.ibDayCancelRepo.listFrom(run.id, latest.startDate),
+    latest === undefined ? [] : repos.ibDayPlanRepo.voidedDays(run.id, latest.startDate),
   ])
   const cancelled = marks.map((m) => m.tradeDate)
   const plans = storedDaysOf(partRows, cancelled)
@@ -72,7 +75,7 @@ export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, readDay: IS
   const bars = await repos.priceBarRepo.barsOn(run.ticker, barDays)
   return {
     run, cycles, fills, corrections, holds: holds.filter((h) => !isDayHoldOf(h, assumeBefore)), closes: rows.filter((r) => closedOn === null || r.tradeDate <= closedOn).map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
-    plans, cancelled, settled, assumeBefore, bars, reverseChanges,
+    plans, cancelled, settled, assumeBefore, bars, reverseChanges, voidedDays,
   }
 }
 

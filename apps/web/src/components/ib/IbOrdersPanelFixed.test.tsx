@@ -145,7 +145,7 @@ describe('IbOrdersPanel with the day fixed', () => {
   });
 
   it('a cancelled day shows its cause, no table and no Resend', async () => {
-    const SPLIT = 'A stock split, or a price move like one, came after the orders went out: cancel them at your broker. Nothing more is sent for this day.';
+    const SPLIT = 'A stock split, or a price move like one, came after the orders went out: cancel them at your broker. These orders are not sent again. Unless a new list for today follows, the next orders come on the next trading morning.';
     const PAUSE = 'You paused the run after the orders went out: cancel them at your broker. Nothing more is sent for this day, even if you resume the run today.';
     const split = { cause: 'split', splitOn: '2026-12-08' } as const;
     const cases = [

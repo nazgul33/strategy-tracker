@@ -87,7 +87,16 @@ describe('a pass finds the cancels still owed from the stored rows', () => {
     failCancelOnce(d.f)
     expect((await d.req('POST', `/api/ib/runs/${d.runId}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
     stamp(d.f)
-    await cancelsOnce(d)
+    expect(d.f.ib.cancels).toEqual([])
+    await pass(d)
+    // His entry closed the split's event, so the same pass fixes the day again, and the mark goes with the new list.
+    expect(cancels(d.sent)).toHaveLength(1)
+    expect(d.sent.at(-1)).toStartWith('New orders for today')
+    expect(d.f.ib.cancels).toEqual([])
+    const told = d.sent.length
+    expect(await pass(d)).toBe('idle')
+    await runIbMorning(d.deps, { kind: 'early' })
+    expect(d.sent).toHaveLength(told)
   })
 
   test('a cancel that fails inside a pass leaves the run active for the next pass', async () => {

@@ -96,7 +96,7 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
     }
   })
 
-  test('after the close nothing is sent; a run whose orders are out gets the cancel message, no orders', async () => {
+  test('after the close nothing is sent; before it a run whose orders are out gets the cancel message, then a new list', async () => {
     const restore = silence()
     try {
       const late = await skipped()
@@ -114,9 +114,10 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
       const count = sentMorning.sent.length
       const req = await webOver(sentMorning)
       expect((await req('POST', `/api/ib/runs/${sentMorning.runId}/splits`, SPLIT_TODAY)).status).toBe(201)
-      expect(kinds(sentMorning)).toEqual([...rowsBefore, 'cancelled'])
-      expect(sentMorning.sent).toHaveLength(count + 1)
-      expect(sentMorning.sent.at(-1)).toContain('Cancel at your broker')
+      expect(kinds(sentMorning)).toEqual([...rowsBefore, 'cancelled', 'morning'])
+      expect(sentMorning.sent).toHaveLength(count + 2)
+      expect(sentMorning.sent.at(-2)).toContain('Cancel at your broker')
+      expect(sentMorning.sent.at(-1)).toStartWith('New orders for today')
     } finally {
       restore()
     }

@@ -49,10 +49,10 @@ describe("the pause's cancel message", () => {
   test('one that cannot be built lets the turn go and is sent by a later pass', async () => {
     const d = await fixedDay()
     const { f, deps, runId, sent } = d
-    const forDates = f.repos.ibDayPlanRepo.forDates.bind(f.repos.ibDayPlanRepo)
+    const voidedParts = f.repos.ibDayPlanRepo.voidedParts.bind(f.repos.ibDayPlanRepo)
     let reads = 0
-    // the first read is the pause's under the lock, the second the message's
-    f.repos.ibDayPlanRepo.forDates = async (...a) => { if (++reads === 2) throw new Error('db down'); return forDates(...a) }
+    // only the message's list reads the voided parts here
+    f.repos.ibDayPlanRepo.voidedParts = async (...a) => { if (++reads === 1) throw new Error('db down'); return voidedParts(...a) }
     expect((await pause(d)).status).toBe(200)
     expect(cancelRows(f).map((l) => l.delivery)).toEqual(['none'])
     expect(await turnFree(f, runId)).toBe(true)

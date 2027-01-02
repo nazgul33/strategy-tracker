@@ -16,7 +16,7 @@ Errors: 404 `not found` for no run; then 400 `invalid settings` or `invalid <fie
 - Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (The check and the question)
 
 ## The day a reverse change applies from
-A change of the reverse settings is dated the order day while that day's close orders are not fixed, and the trading day after it once they are (`reverseDayFor`), whatever `reverseFrom` says. The close orders count as fixed when the day has its `close` part or its cancel mark (`closeFixedOf` over `dayStateOf`, read under the run lock of the save): a day with only the `limit` part and no mark is not fixed. No other setting is dated: it shapes whatever part is planned next. A stored part is not changed by either.
+A change of the reverse settings is dated the order day while that day's close orders are not fixed, and the trading day after it once they are (`reverseDayFor`), whatever `reverseFrom` says. The close orders count as fixed when the day has its `close` part or its cancel mark (`closeFixedOf` over `dayStateOf`, read under the run lock of the save): a day with only the `limit` part and no mark is not fixed, nor is a marked day that may [be fixed again](second-list.md). No other setting is dated: it shapes whatever part is planned next. A stored part is not changed by either.
 - Code: `apps/server/src/domain/ib/reverse-change.ts` (`reverseDayFor`), `apps/server/src/domain/ib/day-plan.ts` (`closeFixedOf`, `dayStateOf`), `apps/server/src/domain/ib/runs.ts` (`writeLocked`), `apps/server/src/domain/ib/settings-check.ts` (`checkIbSettings`)
 - Tests: `apps/server/test/ib-settings-fixed-day.test.ts`, `apps/server/test/http-ib-settings-reverse.test.ts`
 

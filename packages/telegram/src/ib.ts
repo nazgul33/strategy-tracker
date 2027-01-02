@@ -1,11 +1,12 @@
 import { t, type Lang } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, candleTime } from './ib-assumed'
+import { renderIbAgainHead } from './ib-day'
 import { chunk, formatPct, usd } from './ib-format'
 import type { IbOrderLine, IbOrdersEarly, IbOrdersView } from './ib-views'
 import { orderLine, px, word } from './ib-words'
 
 export { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitSeenBy, type IbTakeProfitView } from './ib-take-profit'
-export { renderIbBooksChanged, renderIbDayCancelled, type IbBooksChangedView, type IbDayCancelledView } from './ib-day'
+export { renderIbBooksChanged, renderIbDayCancelled, type IbAgainHead, type IbBooksChangedView, type IbDayCancelledView } from './ib-day'
 export { renderIbCycleEnds, renderIbCycleEndBlocked, type IbCycleEndView, type IbCycleEndBlockedView } from './ib-cycle-end'
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 export { formatPct } from './ib-format'
@@ -43,6 +44,7 @@ function starLine(v: IbOrdersView, lang: Lang): string[] {
 
 export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines: (string | string[])[] = [
+    ...(v.again === undefined ? [] : [renderIbAgainHead(v.again, lang)]),
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
     ...earlyLine(v.early, v.orders, lang),
     ...assumedSplitLines(v.assumedSplits, lang),

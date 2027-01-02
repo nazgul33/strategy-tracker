@@ -1,8 +1,11 @@
 import type { ISODate } from '@st/core'
 import { isTakeProfitLimit, type IbOrder } from '@st/strategies/infinite-buying'
+import type { SplitEventRepo } from '../run-split-types'
+import { near } from '../split-calendar'
 import { orderDto, sameOrders } from './order-wire'
 import type { IbDayCancelRow, IbDayPartRow, IbPlanPartName, IbPlanPrice, IbRepos } from './repo-types'
 import { ordersOf } from './sent-orders'
+import { sessionCloseOf } from './session-close'
 import type { IbFixedDay, IbPlanView } from './view-types'
 
 /** An order of the day's `limit` part: the resting limit take-profit. Every other order waits for the close (`close`). */
@@ -40,18 +43,48 @@ export function storedDayOf(tradeDate: ISODate, cycleSeq: number | null, orders:
   return { tradeDate, cycleSeq, limit: { orders: limit, price, fixedAt }, close: { orders: close, price, fixedAt }, orders: unionOrders(limit, close) }
 }
 
-/** Which parts of a day are fixed, and whether it has its cancel mark. */
-export interface IbDayState { limit: boolean; close: boolean; cancelled: boolean }
+/** Whether a day that has a cancel mark may be fixed a second time; `fill`: only a fill of the day stops it. */
+export type IbFixAgain = 'yes' | 'fill' | 'no'
+/** Which parts of a day are fixed, whether it has its cancel mark, and `mayFixAgain`'s answer ('no' without a mark). */
+export interface IbDayState { limit: boolean; close: boolean; cancelled: boolean; again: IbFixAgain }
+
+export type IbAgainRepos = Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo' | 'ibRunRepo' | 'ibFillRepo' | 'ibPendingRepo'>
+  & { splitEventRepo: Pick<SplitEventRepo, 'listForRun'> }
 
 /**
- * Whether nothing more is to be fixed for the day's close orders: the close part, or the day's cancel mark. A reverse change no longer applies
- * to such a day, and the 04:30 job and the waiting orders' sender neither skip nor fix it.
+ * Only reads. `no` unless the day was voided by a split, every event `near` that split's day is closed and there is one, the run is active and
+ * the day's close (`sessionCloseOf`) is still ahead of `time` (New York HH:MM). Then `fill` while a fill of the day is booked or waits in
+ * Pending, as the books miss it, else `yes`.
  */
-export const closeFixedOf = (s: IbDayState): boolean => s.close || s.cancelled
+export async function mayFixAgain(repos: IbAgainRepos, runId: number, day: ISODate, time: string): Promise<IbFixAgain> {
+  const mark = await repos.ibDayCancelRepo.get(runId, day)
+  if (mark?.by.cause !== 'split' || time >= sessionCloseOf(day)) return 'no'
+  const { splitOn } = mark.by
+  const events = (await repos.splitEventRepo.listForRun(runId)).filter((e) => near(e.effectiveOn, splitOn))
+  if (events.length === 0 || events.some((e) => e.closedAt === null)) return 'no'
+  if ((await repos.ibRunRepo.get(runId))?.status !== 'active') return 'no'
+  const [booked, waiting] = await Promise.all([repos.ibFillRepo.listForRun(runId), repos.ibPendingRepo.listForRun(runId, 'pending')])
+  return [...booked, ...waiting].some((f) => f.filledOn === day) ? 'fill' : 'yes'
+}
 
-export async function dayStateOf(repos: Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayCancelRepo'>, runId: number, day: ISODate): Promise<IbDayState> {
+/**
+ * Whether nothing more is to be fixed for the day's close orders: the close part, or a cancel mark of a day that may not be fixed again. A
+ * reverse change no longer applies to such a day, and the 04:30 job and the waiting orders' sender neither skip nor fix it.
+ */
+export const closeFixedOf = (s: IbDayState): boolean => (s.close && !s.cancelled) || (s.cancelled && s.again !== 'yes')
+
+export async function dayStateOf(repos: IbAgainRepos, runId: number, day: ISODate, time: string): Promise<IbDayState> {
   const [rows, mark] = await Promise.all([repos.ibDayPlanRepo.forDates(runId, [day]), repos.ibDayCancelRepo.get(runId, day)])
-  return { limit: rows.some((r) => r.part === 'limit'), close: rows.some((r) => r.part === 'close'), cancelled: mark !== null }
+  return {
+    limit: rows.some((r) => r.part === 'limit'), close: rows.some((r) => r.part === 'close'), cancelled: mark !== null,
+    again: mark === null ? 'no' : await mayFixAgain(repos, runId, day, time),
+  }
+}
+
+/** Whether `orders` are the orders of the stored parts of one day; not when one of them cannot be read. */
+export function sameAsDay(parts: readonly IbDayPartRow[], orders: readonly IbOrder[]): boolean {
+  const stored = storedDaysOf(parts)[0]?.orders
+  return stored != null && sameOrders(stored.map(orderDto), orders.map(orderDto))
 }
 
 const PARTS = ['limit', 'close'] as const

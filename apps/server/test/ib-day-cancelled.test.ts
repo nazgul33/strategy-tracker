@@ -46,12 +46,12 @@ describe('a cancelled day', () => {
   test('the mark is written once, and the day reads its parts and its mark', async () => {
     const d = await fixedDay()
     const { f, runId, view, run } = d
-    expect(await dayStateOf(f.repos, runId, IB_TODAY)).toEqual({ limit: true, close: true, cancelled: false })
+    expect(await dayStateOf(f.repos, runId, IB_TODAY, '11:00')).toEqual({ limit: true, close: true, cancelled: false, again: 'no' })
     await cancelled(d)
     expect(await markCancelled(f.repos, runId, IB_TODAY, { cause: 'pause' })).toBeNull()
     expect(f.ib.logs.filter((l) => l.kind === 'cancelled')).toHaveLength(1)
     expect(f.ib.holds).toHaveLength(1)
-    expect(await dayStateOf(f.repos, runId, IB_TODAY)).toEqual({ limit: true, close: true, cancelled: true })
+    expect(await dayStateOf(f.repos, runId, IB_TODAY, '11:00')).toEqual({ limit: true, close: true, cancelled: true, again: 'no' })
     const detail = await loadIbDetail(run, view)
     expect([detail.plan.blocked, detail.plan.orders, detail.undelivered]).toEqual(['cancelled', [], false])
   })

@@ -131,9 +131,11 @@ describe('a split cancels the day', () => {
     await ibFill(f, two, 'buy', 10, 100_000n, IB_PREV)
     await runIbMorning(deps, { kind: 'early' })
     expect((await req('POST', `/api/ib/runs/${one}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
-    expect(f.ib.cancels.map((c) => c.runId).sort()).toEqual([one, two].sort())
     // the acting run's own cancel message; the other run is told by the split pause, whose message is not this test's
     expect(cancels(sent).filter((s) => s.includes('Tq  TQQQ'))).toHaveLength(1)
+    // the acting run has his answer and stays active, so its day is fixed again at once and its mark is gone
+    expect(sent.filter((s) => s.startsWith('New orders for today'))).toHaveLength(1)
+    expect(f.ib.cancels.map((c) => c.runId)).toEqual([two])
     expect([(await f.repos.ibRunRepo.get(one))!.status, (await f.repos.ibRunRepo.get(two))!.status]).toEqual(['active', 'paused'])
   })
 
@@ -219,10 +221,10 @@ describe('a split cancels the day', () => {
 
   test('a cancel message that cannot be built lets the turn go and is sent by a later pass', async () => {
     const { f, runId, after, deps, sent } = await splitDay()
-    const forDates = f.repos.ibDayPlanRepo.forDates.bind(f.repos.ibDayPlanRepo)
+    const voidedParts = f.repos.ibDayPlanRepo.voidedParts.bind(f.repos.ibDayPlanRepo)
     let reads = 0
-    // the first read is the comparison under the lock, the second the message's
-    f.repos.ibDayPlanRepo.forDates = async (...a) => { if (++reads === 2) throw new Error('db down'); return forDates(...a) }
+    // only the message's list reads the voided parts here
+    f.repos.ibDayPlanRepo.voidedParts = async (...a) => { if (++reads === 1) throw new Error('db down'); return voidedParts(...a) }
     expect((await cancelForSplit(after, SPLIT, 'a recorded split')).size).toBe(1)
     expect(f.ib.logs.at(-1)).toMatchObject({ kind: 'cancelled', delivery: 'none' })
     expect(await turnFree(f, runId)).toBe(true)
@@ -406,10 +408,10 @@ describe('a split cancels the day', () => {
   test('a pause message that could not list the orders is followed by the cancel message', async () => {
     const d = await fixedDay()
     d.f.ib.refs[0]!.price = 50_000n
-    const forDates = d.f.repos.ibDayPlanRepo.forDates.bind(d.f.repos.ibDayPlanRepo)
+    const full = d.f.repos.ibDayPlanRepo.full.bind(d.f.repos.ibDayPlanRepo)
     let failed = false
     // the first read once the day is marked is the message's
-    d.f.repos.ibDayPlanRepo.forDates = async (...a) => { if (!failed && d.f.ib.cancels.length > 0) { failed = true; throw new Error('db down') } return forDates(...a) }
+    d.f.repos.ibDayPlanRepo.full = async (...a) => { if (!failed && d.f.ib.cancels.length > 0) { failed = true; throw new Error('db down') } return full(...a) }
     await jump(d)
     expect(d.sent).toHaveLength(2)
     expect(pauseList(d.sent)).toEqual([])

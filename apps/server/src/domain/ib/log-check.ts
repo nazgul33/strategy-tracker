@@ -1,4 +1,5 @@
 import { ibReplay, reverseFits, scheduleFixedOn, type IbOrder } from '@st/strategies/infinite-buying'
+import { utcStampDate } from '../../db/utc-stamp'
 import { assumption, type IbAssumption } from './assumed'
 import { endsOnAssumption, waitingClose } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
@@ -89,9 +90,12 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
   const logged = JSON.parse(row.stateJson)
   // A row is checked without the holds of its own day that were put after it was written. A skipped row: the day hold, as the row was written
-  // with the plan read before it. A sent row of a cancelled day: every hold from that day (the cancel puts the day hold, and a pause its own
-  // hold with it), as no orders are sent on a held day.
-  const cancelledSend = isSentKind(row.kind) && parts.cancelled.includes(row.tradeDate)
+  // with the plan read before it. A sent row of a cancelled day, or of a list a newer one replaced (written before the day's live parts, or on
+  // a voided day with none): every hold from that day (the cancel puts the day hold, and a pause its own hold with it), as no orders are sent on
+  // a held day.
+  const voided = parts.voidedDays?.find((d) => d.tradeDate === row.tradeDate)
+  const replaced = voided !== undefined && (voided.liveSince === null || utcStampDate(row.createdAt).getTime() / 1000 < voided.liveSince)
+  const cancelledSend = isSentKind(row.kind) && (replaced || parts.cancelled.includes(row.tradeDate))
   const putAfter = (h: IbParts['holds'][number]): boolean => (cancelledSend ? h.fromDate === row.tradeDate : row.kind === 'skipped' && isDayHoldOf(h, row.tradeDate))
   const slice = sliceOf({ ...parts, holds: parts.holds.filter((h) => !putAfter(h)) }, cycle)
   // A row is judged by the rules it was written with: the threshold and the price trigger its state records. A row without one (written before it was recorded)

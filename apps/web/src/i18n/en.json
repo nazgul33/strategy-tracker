@@ -306,7 +306,7 @@
   "ib.budgetSource.unit": "one unit (pool ÷ splits)",
   "ib.cancelled.none": "No orders went out for this day, and none are sent for it any more.",
   "ib.cancelled.pause": "You paused the run after the orders went out: cancel them at your broker. Nothing more is sent for this day, even if you resume the run today.",
-  "ib.cancelled.split": "A stock split, or a price move like one, came after the orders went out: cancel them at your broker. Nothing more is sent for this day.",
+  "ib.cancelled.split": "A stock split, or a price move like one, came after the orders went out: cancel them at your broker. These orders are not sent again. Unless a new list for today follows, the next orders come on the next trading morning.",
   "ib.cash.amount": "Amount (USD)",
   "ib.cash.hint": "+ adds cash, − takes it out. It counts from the start of the current cycle ({date}), and only before the cycle's first buy.",
   "ib.cashAmountTooLarge": "The amount is too large (at most $21,474,836.47).",

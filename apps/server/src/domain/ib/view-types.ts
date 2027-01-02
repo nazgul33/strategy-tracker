@@ -74,6 +74,8 @@ export interface IbFixedPart {
 }
 /** What is fixed for the plan's day. `differs`: the parts `differsFrom` names, empty for a cancelled day and for a run that is not active. */
 export interface IbFixedDay { date: ISODate; parts: IbFixedPart[]; differs: IbPlanPartName[]; cancelled: IbCancelBy | null }
+/** A list of a day that a split voided: `n` is the voiding's number, `fixedAt` epoch seconds, `orders` empty when they cannot be read. */
+export interface IbVoidedList { n: number; fixedAt: number; orders: IbOrder[] }
 export interface IbRunDetail {
   run: IbRunView; today: ISODate; /** The New York time of the read, 'HH:MM'. */ nowTime: string; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
   cycle: IbCycleView; books: IbBooksView; plan: IbPlanView

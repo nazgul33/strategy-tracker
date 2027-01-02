@@ -2,7 +2,7 @@ import { isTradingDay, type ISODate } from '@st/calendar'
 import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { marketOpenMarked } from '../domain/ib/closed-answer'
-import { dayStateOf } from '../domain/ib/day-plan'
+import { closeFixedOf, dayStateOf } from '../domain/ib/day-plan'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPassKind } from '../domain/ib/session-close'
@@ -174,11 +174,10 @@ async function closedTell(deps: DayDeps, listed: readonly IbRunRow[], today: ISO
   return { key: 'ib-market-closed', waiting }
 }
 
-/** Whether "The market is open" would run the day: its close part is not fixed and it is not cancelled; a read that fails counts as yes. */
+/** Whether "The market is open" would run the day (`closeFixedOf` does not hold); a read that fails counts as yes. */
 async function startable(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<boolean> {
   try {
-    const state = await dayStateOf(deps.repos, run.id, today)
-    return !state.close && !state.cancelled
+    return !closeFixedOf(await dayStateOf(deps.repos, run.id, today, nyNowOf(deps).time))
   } catch (e) {
     console.error('ib morning waiting check failed:', { runId: run.id }, String(e))
     return true
@@ -197,7 +196,7 @@ async function repeatOwed(deps: DayDeps, steps: IbMorningSteps, run: IbRunRow, t
       ran = true
       await steps.openSplitEvents(pauseDepsOf(deps), run.ticker)
     }
-    if ((await dayStateOf(deps.repos, run.id, today)).cancelled) await cancelAgain(pauseDepsOf(deps), run, today)
+    if ((await dayStateOf(deps.repos, run.id, today, nyNowOf(deps).time)).cancelled) await cancelAgain(pauseDepsOf(deps), run, today)
   } catch (e) {
     console.error('ib morning owed messages failed:', { runId: run.id }, String(e))
   }
@@ -217,7 +216,7 @@ async function markedOrUnknown(deps: DayDeps, run: IbRunRow, today: ISODate): Pr
 /** Whether orders went out for the run today: the day's limit part is fixed; a read that fails counts as none. */
 async function sentToday(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<boolean> {
   try {
-    return (await dayStateOf(deps.repos, run.id, today)).limit
+    return (await dayStateOf(deps.repos, run.id, today, nyNowOf(deps).time)).limit
   } catch (e) {
     console.error('ib morning sent check failed:', { runId: run.id }, String(e))
     return false
