@@ -7,7 +7,7 @@ import { fillsAfter, prefillFor, runFillDays, sharesBefore, type SplitAnswerRepo
 import type { NewLedgerEntry } from './repo-types'
 import type { AnswerWrites, RunRestore, RunSplitAnswerRow, SplitAnswerKind, SplitEventWrite } from './run-split-types'
 import { near } from './split-calendar'
-import { figuresAnswer } from './split-open-find'
+import { eventsOfSplit, figuresAnswer } from './split-open-find'
 import { hasQuestion, openSplitFor, type OpenSplit, type OpenSplitRead } from './split-open'
 import { todayEt } from './ny-time'
 import { withRunLock } from './run-lock'
@@ -65,7 +65,7 @@ async function answerWrites(
   repos: SplitAnswerRepos, run: SplitRunRef, read: OpenSplitRead, open: OpenSplit, at: number,
   { activate, ordersWait = false }: { activate: boolean; ordersWait?: boolean },
 ): Promise<AnswerWrites> {
-  const events = read.events.filter((e) => near(e.effectiveOn, open.effectiveOn))
+  const events = eventsOfSplit(read.events, read.first!)
   const event = events.find((e) => e.closedAt === null) ?? events[0]
   if (event === undefined) {
     await repos.splitEventRepo.put({

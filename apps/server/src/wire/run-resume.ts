@@ -10,7 +10,7 @@ import { withRunLock } from '../domain/run-lock'
 import type { SplitEventRow } from '../domain/run-split-types'
 import { near } from '../domain/split-calendar'
 import { askedSplit, hasQuestion, openSplitFor, pauseRunOf, type OpenSplit, type OpenSplitDto, type SplitPauseRun } from '../domain/split-open'
-import { answeredWithFigures } from '../domain/split-open-find'
+import { answeredWithFigures, eventsOfSplit } from '../domain/split-open-find'
 import type { SplitPauseDeps, SplitPauseRepos } from '../domain/split-pause-types'
 import type { TodayAnswer } from '../domain/today-answer'
 import { ladderWaits } from '../pipeline/vr-day'
@@ -23,6 +23,9 @@ export type ResumeAnswer =
   /** `confirmNoSplit` only: his "no split" is gone, so the run counts the split. Nothing was changed (`split-pause-already-counted`). */
   | { kind: 'refused'; code: 'split-counted'; shares: number }
   | { kind: 'not-found' } | { kind: 'closed' }
+
+/** Each round of a resume closes one split. More than this many means one is found again after it was closed, or a very long row of them. */
+const MAX_ROUNDS = 10
 
 const refusal = ({ effectiveOn, found, numerator, denominator, seen }: OpenSplit): ResumeAnswer => (
   { kind: 'refused', code: 'split-unanswered', split: { effectiveOn, found, numerator, denominator, seen, question: true } }
@@ -63,7 +66,7 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
   const { repos } = deps
   const today = deps.today()
   const now = nyNowOf(deps)
-  const { hold } = await askedSplit(repos, run, today)
+  const { hold, first } = await askedSplit(repos, run, today)
   const confirming = sure && run.strategy === 'ib'
   const confirmed = confirming && hold?.found === 'recorded' ? hold.effectiveOn : null
   const was = run.status === 'paused' ? 'paused' : 'active'
@@ -71,8 +74,8 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
     repos.splitEventRepo.close(run.id, effectiveOn, {
       closedBy, at: now.at, found: split.found, numerator: split.numerator, denominator: split.denominator, activate: false,
     })
-  const closeAsResumed = async (split: OpenSplit, events: readonly SplitEventRow[]) => {
-    const own = events.filter((e) => near(e.effectiveOn, split.effectiveOn))
+  const closeAsResumed = async (split: OpenSplit, firstOn: ISODate, events: readonly SplitEventRow[]) => {
+    const own = eventsOfSplit(events, firstOn)
     const left = own.filter((e) => e.closedAt === null)
     const targets = left.length > 0 ? left : own.slice(0, 1)
     // A split found with no event of the run gets one: without it the next check would stop the run for it again.
@@ -97,7 +100,7 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
           const { effectiveOn, found, numerator, denominator, seen } = asked
           await repos.splitEventRepo.open({ runId: run.id, effectiveOn, found, numerator, denominator, seen, was, hadFills: false, at: now.at })
         }
-        await closeAsResumed(hold, events)
+        await closeAsResumed(hold, first!, events)
       }
       return refusal(asked)
     }
@@ -106,13 +109,18 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
     return { kind: 'refused', code: 'split-counted', shares: await ibShares(ib, repos, now) }
   }
 
-  for (;;) {
-    const { open, events, answers } = await openSplitFor(repos, run, today)
+  for (let round = 0; ; round++) {
+    const { open, first: firstOn, events, answers } = await openSplitFor(repos, run, today)
     if (open === null) break
     const corrections = run.strategy === 'ib' ? await repos.ibCorrectionRepo.listForRun(run.id) : []
     // A split recorded since the first look.
     if (hasQuestion(run.strategy, open, answers, corrections) && open.effectiveOn !== confirmed) return refusal(open)
-    await closeAsResumed(open, events)
+    // The run stays paused, and what was closed so far stays closed.
+    if (round === MAX_ROUNDS) {
+      console.error('resume: a split is still open after the last round:', { runId: run.id, effectiveOn: open.effectiveOn, found: open.found, first: firstOn })
+      throw new Error(`resume: run ${run.id}, the split of ${open.effectiveOn} is found again after ${MAX_ROUNDS} closes`)
+    }
+    await closeAsResumed(open, firstOn!, events)
   }
   // Open events that nothing is found for any more. Not `resumed`, which would hide a record that comes later.
   const answers = await repos.runSplitRepo.listForRun(run.id)

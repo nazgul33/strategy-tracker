@@ -132,10 +132,13 @@ function isClosed(i: FindSplit, split: OpenSplit, events: readonly SplitEventRow
 }
 
 /**
- * The oldest split that is not closed for the run, and that `wanted` takes; null when there is none, and for a closed run. Findings within three
- * trading days of the first are one split, and its events are those within three trading days of the first too.
+ * The run's events of the split whose first finding is of `first`: those within three trading days of it. The one rule for what is read of a split
+ * here and for which event a close of that split writes.
  */
-export function findOpenSplit(i: FindSplit, wanted: (split: OpenSplit) => boolean = () => true): OpenSplit | null {
+export const eventsOfSplit = (events: readonly SplitEventRow[], first: ISODate): SplitEventRow[] => events.filter((e) => near(first, e.effectiveOn))
+
+/** The split of `findOpenSplit`, with `first`, the day of the first finding of it (`eventsOfSplit`). */
+export function findOpenGroup(i: FindSplit, wanted: (split: OpenSplit) => boolean = () => true): { split: OpenSplit; first: ISODate } | null {
   if (i.run.status === 'closed') return null
   const groups: Candidate[][] = []
   for (const c of candidates(i).sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))) {
@@ -145,8 +148,16 @@ export function findOpenSplit(i: FindSplit, wanted: (split: OpenSplit) => boolea
   }
   for (const group of groups) {
     const { own: _own, ...split } = [...group].sort((a, b) => rank(i, a) - rank(i, b) || Number(b.own) - Number(a.own))[0]!
-    const events = i.events.filter((e) => near(group[0]!.effectiveOn, e.effectiveOn))
-    if (!isClosed(i, split, events) && wanted(split)) return split
+    const first = group[0]!.effectiveOn
+    if (!isClosed(i, split, eventsOfSplit(i.events, first)) && wanted(split)) return { split, first }
   }
   return null
+}
+
+/**
+ * The oldest split that is not closed for the run, and that `wanted` takes; null when there is none, and for a closed run. Findings within three
+ * trading days of the first are one split.
+ */
+export function findOpenSplit(i: FindSplit, wanted?: (split: OpenSplit) => boolean): OpenSplit | null {
+  return findOpenGroup(i, wanted)?.split ?? null
 }

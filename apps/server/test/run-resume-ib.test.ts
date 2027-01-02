@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { confirmNoSplit, countSplit, resumeRun } from '../src/wire/run-resume'
 import { SENT, resumeWorld, utc } from './run-resume-fixture'
 import { PREV, TODAY, TOMORROW } from './split-open-fixture'
@@ -214,5 +214,51 @@ describe('countSplit', () => {
     expect(await countSplit(w.deps, ib.id)).toEqual({ kind: 'refused', code: 'split-not-held' })
     expect(await countSplit(w.deps, mr.id)).toEqual({ kind: 'refused', code: 'split-not-held' })
     expect(await countSplit(w.deps, 424242)).toEqual({ kind: 'not-found' })
+  })
+})
+
+describe('a Resume always ends', () => {
+  // Contrived: the record that speaks is not the first finding of its split, and the only event near it is more than three days after that first one.
+  test('it ends, resumed, when the events near the record lie past the days of its split', async () => {
+    const w = resumeWorld()
+    const run = await w.run('ib')
+    await w.repos.ibRunRepo.updateStatus(run.id, 'paused')
+    w.pending('2027-02-01')
+    w.recorded('2027-02-04')
+    w.event(run.id, { effectiveOn: '2027-02-08' })
+    const close = w.repos.splitEventRepo.close
+    let closes = 0
+    // Without an end the loop never yields to the test's time limit, so the fake ends it.
+    w.repos.splitEventRepo.close = async (...args) => {
+      if (++closes > 100) throw new Error('resume does not end')
+      return close(...args)
+    }
+    expect(await resumeRun(w.deps, run.id)).toEqual({ kind: 'resumed', today: SENT })
+    expect(await w.find(run)).toBeNull()
+  })
+
+  test('a split found again after every close ends it as a failed resume: still paused, and the next press resumes', async () => {
+    const w = resumeWorld()
+    w.recorded()
+    const run = await w.stopped('ib')
+    const close = w.repos.splitEventRepo.close
+    let closes = 0
+    // A close that stores nothing: the fault of the data or the code that the bound is for.
+    w.repos.splitEventRepo.close = async () => {
+      if (++closes > 100) throw new Error('resume does not end')
+      return true
+    }
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(resumeRun(w.deps, run.id)).rejects.toThrow('found again')
+      expect(error.mock.calls).toEqual([['resume: a split is still open after the last round:', { runId: run.id, effectiveOn: TODAY, found: 'recorded', first: TODAY }]])
+    } finally {
+      error.mockRestore()
+    }
+    expect(closes).toBe(10)
+    expect(await w.statusOf(run.id)).toEqual(['paused', 'split'])
+    expect(w.calls).not.toContain(`sendToday ${run.id}`)
+    w.repos.splitEventRepo.close = close
+    expect(await resumeRun(w.deps, run.id)).toEqual({ kind: 'resumed', today: SENT })
   })
 })
