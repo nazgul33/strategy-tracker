@@ -1,6 +1,6 @@
 // A database as the code before migration 0061 left it (`336256a1~1`), in plain SQL on the schema of 0000 to 0060. The old server ran until the
 // deploy on Tuesday 2027-02-16; a 2-for-1 split of Wednesday 2027-02-10 met several runs in the ways a run can meet one. Each run has a
-// ticker of its own, named in `RUNS`.
+// ticker of its own, named in `RUNS`. Of the logs of the deploy's morning only `ibSent`'s is here, and the held IB runs have no `paused` log row.
 import { emptyState, parseUsd, type RunState } from '@st/core'
 import { isTradingDay } from '@st/calendar'
 import { parseState, serializeState } from '../src/domain/mr/state-json'
@@ -91,7 +91,7 @@ export async function insertOldRows(db: ScratchDb) {
   }
   const vr = async (r: { id: number; ticker: string }) => {
     await run(r, 'vr')
-    await insert('vr_runs', { run_id: r.id, g: 10, formula: 'basic', band_ppm: 150_000, spend_limit_ppm: 500_000, initial_v_cents: 500_000 })
+    await insert('vr_runs', { run_id: r.id, g: 10, formula: 'basic', band_ppm: 150_000, spend_limit_ppm: 500_000, initial_v_cents: 150_000 })
     await insert('vr_cycles', {
       run_id: r.id, seq: 1, scheduled_start: '2027-02-08', start_date: '2027-02-08', v_cents: 150_000, band_min_cents: 127_500, band_max_cents: 172_500,
       open_shares: 30, open_pool_cents: 850_000, buy_budget_cents: 425_000, buy_lot: 2, sell_lot: 2, g: 10, formula: 'basic', created_at: '2027-02-08 12:30:00',

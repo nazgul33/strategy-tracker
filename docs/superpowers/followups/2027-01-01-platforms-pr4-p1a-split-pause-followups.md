@@ -122,6 +122,15 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 
 - The rows of a pause for another cause (39 to 41 of the design) use a stand-in cause: piece 1b repeats them with its real one.
 - The four migrations and the server's first start ran on copies of production (MariaDB 13.0.2 and 11.4.13, 2027-01-02), and the DB suite and the smoke pass on 13.0.2. Neither database held an open split on a run's ticker, so the first-start step has paused nothing real: rows from before `0061` with open splits are only those `apps/server/test/db-split-pause-first-start.test.ts` writes.
+- The first-start test has no mean reversion run with an unanswered split and open orders of today (probed in review: it is paused, the order cancelled for the split and named in the message).
+- The first-start test has no two runs on one ticker.
+- The first-start test has no run closed before the deploy.
+- The first-start test has no split dated before `splitHoldFrom`.
+- The first-start test has no backfill day that fails, so it does not lift the rule for `0061` against a first start between 04:30 New York and the close on a day with orders sent (`docs/agentic_dev/shared/migrations.md`).
+- The first-start test has no Infinite Buying run in reverse mode.
+- The first-start test has no Value Rebalancing run with an answer with figures.
+- `apps/server/test/split-first-start-rows.ts` gives `OWM` an owner-entered split with no Infinite Buying run on that ticker, which the old server wrote only through one.
+- The smoke's price jump story (SPJP) has no successful Resume: an answer to a jump resumes its run; SPAL, SPST, SPPD and SPOW press Resume.
 
 ### Agent docs
 

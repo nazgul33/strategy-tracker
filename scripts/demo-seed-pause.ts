@@ -89,7 +89,7 @@ export async function storyK(s: Shared): Promise<Made> {
   k.clock(s.today, '10:00')
   await recordSplit(s, k.deps, ticker)
   k.restore()
-  return { id, name, ticker, label: 'K', look: 'MR run page: the split banner with this morning\'s orders to cancel, the question (50 shares before) and Resume refused until it is answered' }
+  return { id, name, ticker, label: 'K', look: 'MR run page: the split banner with this morning\'s orders to cancel, the question (50 shares before) and no Resume until it is answered' }
 }
 
 export async function storyL(s: Shared): Promise<Made> {

@@ -13,7 +13,7 @@ import type { HttpDeps } from '../apps/server/src/http/app'
 import { runMorningPipeline, type DayDeps } from '../apps/server/src/pipeline/day'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
 import type { E2eCtx } from './e2e-ctx'
-import type { Pool } from './e2e-price-bars-kit'
+import { etInstant, type Pool } from './e2e-price-bars-kit'
 import type { Repos } from './e2e-split-holds'
 import { lines, same, splitHead, splitStory } from './e2e-split-pause-kit'
 
@@ -128,6 +128,8 @@ export async function checkSplitPending(c: E2eCtx, dayDeps: DayDeps, http: HttpD
 
     at(TUE, '09:00:00')
     Object.assign(provider, { close: '20.00', refreshFails: false })
+    // the retry waits an hour from the last try, which the database stamps with the machine's time
+    await pool.query('UPDATE price_split_pending SET last_tried_at = FROM_UNIXTIME(?) WHERE ticker = ?', [etInstant(TUE, '04:00:00').getTime() / 1000, TICKER])
     mark = sends.length
     const recorded = await deps.recordSplits!(TICKER, [])
     const said = about(mark)
