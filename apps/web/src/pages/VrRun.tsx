@@ -43,7 +43,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const t = useT();
   const stamp = useStamp();
   const { data, error, loading, reload } = useAsync(() => vrApi.getRun(id), [id]);
-  const { bannerKey, reread } = useRereadRun(reload);
+  const { bannerKey, rereading, reread } = useRereadRun(reload);
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
@@ -163,6 +163,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         onReadFailed={setSplitUnread}
         onListed={setSplitListed}
         stale={error !== undefined}
+        rereading={rereading}
         onMoved={reload}
         closed={closed}
         onNote={setSplitNote}
@@ -180,8 +181,8 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       <Card>
         <VrSummary detail={data} />
       </Card>
-      {/* after a failed re-read the split of the page's older run may be answered: the card would repeat it under a banner that says so */}
-      {!(error !== undefined && data.splitHold) && (
+      {/* while the run is read again, or after that failed, the split of the page's older run may be answered: the card would say it is not */}
+      {!((rereading || error !== undefined) && data.splitHold) && (
         <Card>
           <VrLadders detail={data} listed={splitListed} />
         </Card>

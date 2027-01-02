@@ -16,9 +16,11 @@ interface VoidedProps {
   run: { status: RunStatus; pauseCause?: RunPauseCauseDto };
   /** The split banner stands at the top of the page, with the orders in it. */
   banner: boolean;
+  /** The run may be older than what was just done: what comes next is not said. */
+  stale: boolean;
 }
 
-export function IbVoidedDayNote({ cancelled, noneSent, dayCancel, run, banner }: VoidedProps) {
+export function IbVoidedDayNote({ cancelled, noneSent, dayCancel, run, banner, stale }: VoidedProps) {
   const t = useT();
   const list = dayCancel !== null && dayCancel.replacesAt === null ? dayCancel : null;
   if (list === null ? noneSent : !list.unreadable && list.orders.length === 0) {
@@ -40,9 +42,11 @@ export function IbVoidedDayNote({ cancelled, noneSent, dayCancel, run, banner }:
         </p>
       )}
       {!banner && <CancelOrders list={list} />}
-      {run.status !== 'closed' && (
+      {run.status !== 'closed' && !stale && (
         <p data-testid="ibCancelledNext" className="text-sm">
           {t(`ib.cancelled.next.${next}`)}
+          {/* a run still paused is sent nothing tomorrow: the banner says it waits for his Resume */}
+          {next === 'fill' && run.status === 'active' && ` ${t('ib.cancelled.next.fillThen')}`}
         </p>
       )}
     </div>

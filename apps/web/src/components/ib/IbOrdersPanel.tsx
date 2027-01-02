@@ -23,6 +23,8 @@ export interface IbOrdersPanelProps {
   onChanged: () => void;
   /** The page shows the not-counted-yet line elsewhere (the Pending tab, with "Edit and book"): the panel leaves it out. */
   hideNotCountedYet?: boolean;
+  /** The run is being read again, or that read failed: what comes next for a voided day may have happened. */
+  stale?: boolean;
 }
 
 interface Note {
@@ -40,7 +42,7 @@ const MARKET_KEY: Record<IbMarketOutcome, string> = {
 const sameOrder = (a: IbOrderDto, b: IbOrderDto): boolean =>
   a.side === b.side && a.type === b.type && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
 
-export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: IbOrdersPanelProps) {
+export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false, stale = false }: IbOrdersPanelProps) {
   const t = useT();
   const { plan, fixed, run, dayCancel, splitHold } = detail;
   const cancelled = fixed?.cancelled ?? null;
@@ -95,7 +97,7 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
   let ordersArea: ReactNode;
   if (cancelled !== null) {
     const banner = splitHold !== null || bannerOwnsResume(run, splitHold);
-    ordersArea = <IbVoidedDayNote cancelled={cancelled} noneSent={noneSent} dayCancel={dayCancel} run={run} banner={banner} />;
+    ordersArea = <IbVoidedDayNote cancelled={cancelled} noneSent={noneSent} dayCancel={dayCancel} run={run} banner={banner} stale={stale} />;
   } else if (sentDay === null && plan.blocked !== null) {
     ordersArea = (
       <p data-testid="ibBlocked" className="text-sm">

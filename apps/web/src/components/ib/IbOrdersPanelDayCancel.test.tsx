@@ -88,6 +88,7 @@ describe('IbOrdersPanel on a voided or replaced day', () => {
     const cases = [
       { name: 'his own pause', run: { ...IB_RUN, status: 'paused' as const }, fixed: VOID_PAUSE, dayCancel: ibDayCancel({ fillToday: true }), next: NEXT.pause },
       { name: 'a fill today', run: IB_RUN, fixed: VOID_SPLIT, dayCancel: ibDayCancel({ fillToday: true }), next: NEXT.fill },
+      { name: 'a fill today on a run still paused', run: PAUSED, fixed: VOID_SPLIT, dayCancel: ibDayCancel({ fillToday: true }), next: 'You have a fill of today, so no new list is made today. Place by hand what you still want.' },
       { name: 'paused by the split', run: PAUSED, fixed: VOID_SPLIT, dayCancel: ibDayCancel(), next: NEXT.resume },
       { name: 'resumed', run: IB_RUN, fixed: VOID_SPLIT, dayCancel: ibDayCancel(), next: NEXT.maybe },
       { name: 'closed', run: { ...IB_RUN, status: 'closed' as const }, fixed: VOID_SPLIT, dayCancel: ibDayCancel(), next: null },

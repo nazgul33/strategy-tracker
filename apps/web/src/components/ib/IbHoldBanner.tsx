@@ -142,7 +142,7 @@ function HoldBanner({ run, hold, books, today, cancel, assumedSplits = [], stale
   // The difference from the split's own figures is fills only while no later split is assumed too.
   const alone = assumed && books && assumed.shares !== books.shares && assumedSplits.every((s) => s.effectiveOn <= hold.effectiveOn) ? assumed : null;
   // A removed split says what to do in its own sentence; without the card below there is nothing to point at.
-  const means = assumed !== undefined && hold.found !== 'removed';
+  const means = assumed !== undefined && hold.found !== 'removed' && books?.shares !== 0;
   const dialogDone = (answer?: TodayAnswerDto) => {
     noteToday(answer);
     return done();
@@ -154,15 +154,24 @@ function HoldBanner({ run, hold, books, today, cancel, assumedSplits = [], stale
     </Button>
   );
 
-  // How it was found and what to cancel stay true; what to do next may have been done.
+  const refused = (
+    <>
+      {denied && countRefused && <ErrorNote message={t('splitPause.countRefused')} />}
+      {actError !== null && <ErrorNote message={actError} />}
+    </>
+  );
+
+  // How it was found and what to cancel stay true; what to do next may have been done. A removal's sentence asks him to act.
   if (stale) {
     return (
       <div data-testid="ibHoldBanner" className={BANNER}>
-        <p data-testid="ibHoldText" className="text-sm tabular-nums">
-          {foundText(t, hold, run.ticker)}
-        </p>
+        {hold.found !== 'removed' && (
+          <p data-testid="ibHoldText" className="text-sm tabular-nums">
+            {foundText(t, hold, run.ticker)}
+          </p>
+        )}
         <CancelOrders list={cancel} />
-        {actError !== null && <ErrorNote message={actError} />}
+        {refused}
       </div>
     );
   }
@@ -206,8 +215,7 @@ function HoldBanner({ run, hold, books, today, cancel, assumedSplits = [], stale
         )}
       </div>
       <CancelOrders list={cancel} />
-      {denied && countRefused && <ErrorNote message={t('splitPause.countRefused')} />}
-      {actError !== null && <ErrorNote message={actError} />}
+      {refused}
       {hold.question && (
         <div className="flex flex-wrap gap-2">
           {asked && (

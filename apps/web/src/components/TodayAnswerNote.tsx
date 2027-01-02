@@ -107,11 +107,16 @@ interface RunSplitNoteProps {
   today?: string;
 }
 
-/** A run that is still paused after the answer, and that no split paused, is one the owner paused himself: the note says so. */
+/**
+ * A run that is still paused after the answer, and that no split paused, is one the owner paused himself: the note says so. Beside what became
+ * of today's orders only where the server says the run does not go on: while the page reads the run again, and after a failed read, its run is
+ * the one from before the answer.
+ */
 export function RunSplitNote({ note, run, openOn, replacesAt, today }: RunSplitNoteProps) {
   const t = useT();
   if (note === null || ('openOn' in note && note.openOn !== openOn)) return null;
   const replaced = replacesAt && today ? { time: `${replacesAt} ${ET}`, date: today } : undefined;
+  const goesOn = 'today' in note && !(note.today.kind === 'none' && note.today.why === 'inactive');
   return (
     <div className="space-y-1">
       {'today' in note ? (
@@ -128,7 +133,7 @@ export function RunSplitNote({ note, run, openOn, replacesAt, today }: RunSplitN
           {t(note.key, note.params)}
         </p>
       )}
-      {run.status === 'paused' && run.pauseCause === null && (
+      {!goesOn && run.status === 'paused' && run.pauseCause === null && (
         <p data-testid="splitPauseStays" className="text-sm text-muted-foreground">
           {t('splitPause.stays')}
         </p>

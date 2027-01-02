@@ -38,7 +38,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
   const { data, error, loading, reload } = useAsync(() => api.getRun(id), [id]);
   // A pool, gap or fill changed in another tab shows when this one is looked at again.
   useRefreshOnFocus(() => void reload());
-  const { bannerKey, reread } = useRereadRun(reload);
+  const { bannerKey, rereading, reread } = useRereadRun(reload);
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
 
@@ -142,6 +142,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
         splitHold={run.splitHold}
         onReadFailed={setSplitUnread}
         stale={error !== undefined}
+        rereading={rereading}
         onMoved={reload}
         closed={runClosed}
         onNote={setSplitNote}

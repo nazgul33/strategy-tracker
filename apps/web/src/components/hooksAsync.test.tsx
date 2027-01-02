@@ -94,6 +94,29 @@ describe('useAsync keeps only the latest call', () => {
     expect(seen.data).toBe('reloaded');
   });
 
+  it('a reload overtaken by a newer call resolves only when the newest has ended', async () => {
+    await show(1);
+    await settle(calls[0]!, 'ok', 'first');
+    let done = false;
+    await act(async () => void seen.reload().then(() => (done = true)));
+    await reload();
+    await settle(calls[1]!, 'ok', 'older');
+    expect(done).toBe(false);
+    await settle(calls[2]!, 'ok', 'newest');
+    expect(done).toBe(true);
+    expect(seen.data).toBe('newest');
+  });
+
+  it('a reload still running at unmount resolves when it ends', async () => {
+    await show(1);
+    let done = false;
+    await act(async () => void seen.reload().then(() => (done = true)));
+    await act(async () => root.unmount());
+    await settle(calls[1]!, 'ok', 'late');
+    expect(done).toBe(true);
+    root = createRoot(container);
+  });
+
   it('a deps change after a reload wins over the reload', async () => {
     await show(1);
     await settle(calls[0]!, 'ok', 'first');

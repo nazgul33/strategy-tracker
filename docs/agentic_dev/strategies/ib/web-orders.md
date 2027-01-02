@@ -43,16 +43,16 @@ While the day has its cancel mark, `IbVoidedDayNote` says why the orders are voi
 | --- | --- |
 | a closed run | no line |
 | cause `pause` | `.pause`: nothing more is sent for this day |
-| a fill of today (`fillToday`) | `.fill`: no new list today, place by hand |
+| a fill of today (`fillToday`) | `.fill`: no new list today, place by hand; on an active run also `.fillThen`, the next orders come on the next trading morning |
 | the run is paused | `.resume`: a new list follows the answer or Resume, if the market is still open |
 | else | `.maybe`: unless a new list follows, the next orders come on the next trading morning |
 
-With `dayCancel` null (after the day's close) there is no list and no pointer, and the line is worked out without `fillToday`. With no order in the named lists (or, with `dayCancel` null, none fixed) the card has the `ib.cancelled.none` line alone. The `next.pause` and `next.maybe` lines are the cancel message's last lines, held together by `scripts/split-pause-texts.test.ts`.
+While the run is read again, and after a failed read, there is no last line. With `dayCancel` null (after the day's close) there is no list and no pointer, and the line is worked out without `fillToday`. With no order in the named lists (or, with `dayCancel` null, none fixed) the card has the `ib.cancelled.none` line alone. The `next.pause` and `next.maybe` lines are the cancel message's last lines, held together by `scripts/split-pause-texts.test.ts`.
 - Code: `apps/web/src/components/ib/IbDayCancelNote.tsx` (`IbVoidedDayNote`), `apps/web/src/components/ib/IbOrdersPanel.tsx` (`IbOrdersPanel`), `apps/web/src/api.ib.types.ts` (`IbDayCancelDto`)
 - Tests: `apps/web/src/components/ib/IbOrdersPanelDayCancel.test.tsx`, `scripts/split-pause-texts.test.ts`
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`
 
 ## A list that replaced a voided one
-With `dayCancel.replacesAt` set, `IbAgainNote` (`ibAgain`) stands above the orders, as [the head of the new list's message](second-list.md#the-message-starts-with-what-it-replaces) does: "These orders replace the list of {time}." (`ib.again.head`, the server's "04:30" with "ET"), "Cancel first, if they are still at the broker:" (`ib.again.cancel`) over the orders, and what to do if one filled (`ib.again.filled`). With no order to cancel, the first line alone; with `unreadable`, `splitPause.cancel.unreadable` in place of the orders. With `same`: "These orders are the ones of the list of {time}: nothing changed." (`ib.again.same`) and `ib.again.filledSame`, the latter not when the new list is empty.
+With `dayCancel.replacesAt` set, `IbAgainNote` (`ibAgain`) stands above the orders, as [the head of the new list's message](second-list.md#the-message-starts-with-what-it-replaces) does: "These orders replace the list of {time}." (`ib.again.head`, the server's "04:30" with "ET"), "Cancel first, if they are still at the broker:" (`ib.again.cancel`) over the orders, and what to do if one filled (`ib.again.filled`). With no order to cancel, the first line alone (and the page's note of today's orders does not name the replaced list); with `unreadable`, `splitPause.cancel.unreadable` in place of the orders. With `same`: "These orders are the ones of the list of {time}: nothing changed." (`ib.again.same`) and `ib.again.filledSame`, the latter not when the new list is empty.
 - Code: `apps/web/src/components/ib/IbDayCancelNote.tsx` (`IbAgainNote`)
 - Tests: `apps/web/src/components/ib/IbOrdersPanelDayCancel.test.tsx`

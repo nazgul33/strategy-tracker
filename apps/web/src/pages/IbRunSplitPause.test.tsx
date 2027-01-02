@@ -231,6 +231,82 @@ describe('IbRunPage on a split pause', () => {
     expect(named('Fix shares and price')).toHaveLength(1);
   });
 
+  it('a tab press during a slow re-read after Resume brings no second Resume', async () => {
+    await render();
+    detail = RESUMED;
+    const first = holdGets('/api/ib/runs/5');
+    await click(byId('ibHoldResume')!);
+    const second = holdGets('/api/ib/runs/5');
+    await click(byId('ibTab-cycles')!);
+    first();
+    await flush();
+    expect(named('Resume')).toHaveLength(0);
+    expect(page()).not.toContain('resume it');
+    second();
+    await flush();
+    expect(named('Pause')).toHaveLength(1);
+  });
+
+  it.each(['slow', 'failed'] as const)('a Resume of a run he paused himself, with a %s re-read, never says it is still paused', async (kind) => {
+    detail = { ...CHECK, run: { ...CHECK.run, pauseCause: null } };
+    await render();
+    detail = RESUMED;
+    if (kind === 'slow') holdGets('/api/ib/runs/5');
+    else failGets('/api/ib/runs/5');
+    await click(byId('ibHoldResume')!);
+    expect(text('todayAnswerNote')).toStartWith('New orders for today have been sent.');
+    expect(byId('splitPauseStays')).toBeNull();
+  });
+
+  it.each(['slow', 'failed'] as const)('while the run is %s to read, the orders card does not say what comes next', async (kind) => {
+    await render();
+    expect(byId('ibCancelledNext')).not.toBeNull();
+    detail = RESUMED;
+    if (kind === 'slow') holdGets('/api/ib/runs/5');
+    else failGets('/api/ib/runs/5');
+    await click(byId('ibHoldResume')!);
+    expect(byId('ibCancelled')).not.toBeNull();
+    expect(byId('ibCancelledNext')).toBeNull();
+  });
+
+  it('after "nothing changed", a failed re-read names no order to cancel', async () => {
+    await render();
+    patch.json = { ok: true, today: { kind: 'sent', same: true } };
+    failGets('/api/ib/runs/5');
+    await click(byId('ibHoldResume')!);
+    expect(text('todayAnswerNote')).toBe('Nothing changed. Place again only what you cancelled.');
+    expect(byId('cancelOrders')).toBeNull();
+    expect(byId('ibCancelledAbove')).toBeNull();
+  });
+
+  it.each(['slow', 'failed'] as const)('a refused "Count the split" keeps its words while the run is %s to read', async (kind) => {
+    detail = { ...CHECK, splitHold: openSplit({ found: 'recorded' }), plan: { ...PAUSED_PLAN, assumedSplits: [] } };
+    count.status = 409;
+    count.json = { error: 'ib-cycle-closed' };
+    await render();
+    if (kind === 'slow') holdGets('/api/ib/runs/5');
+    else failGets('/api/ib/runs/5');
+    await click(buttonByText('Count the split'));
+    // after a failed read the page's own error stands above it
+    expect(byId('ibHoldBanner')!.querySelector('[role="alert"]')!.textContent).toContain('the "no split" cannot be removed');
+    expect(named('Count the split')).toHaveLength(0);
+  });
+
+  it('a replaced list with no order to cancel is not named in the note', async () => {
+    await render();
+    detail = { ...RESUMED, dayCancel: ibDayCancel({ replacesAt: '04:30', orders: [] }) };
+    await click(byId('ibHoldResume')!);
+    expect(text('todayAnswerNote')).toBe('New orders for today have been sent.');
+  });
+
+  it('with no shares, neither the banner nor the card speaks of a count to fix', async () => {
+    detail = { ...CHECK, books: { ...CHECK.books!, shares: 0 } };
+    await render();
+    expect(text('splitUntilResume')).toBe('The run stays paused until you resume it.');
+    expect(byId('ibSplitPaused-2026-12-08')).toBeNull();
+    expect(byId('ibSplitBanner')).not.toBeNull();
+  });
+
   it('a read that failed on a plain look keeps the page and offers Retry', async () => {
     detail = IB_DETAIL;
     await render();

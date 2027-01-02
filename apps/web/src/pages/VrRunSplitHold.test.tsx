@@ -230,6 +230,63 @@ describe('VrRunPage split hold', () => {
 
   /** The run after an answer: one its split paused goes on, one he paused himself waits for him. */
   const answeredRun = (pauseCause: 'split' | null) => (pauseCause === 'split' ? VR_DETAIL : pausedBy(null, null));
+  const click = async (button: HTMLElement) => {
+    await act(async () => button.click());
+    await flush();
+  };
+
+  it('while the run is read again after an answer, the ladder card does not say it waits for one', async () => {
+    detail = pausedBy('split', openSplit());
+    await mount(splitRoute(5, { ...SPLIT_HELD, cancel: CANCEL_LIST }));
+    detail = VR_DETAIL;
+    const release = holdGets('/api/vr/runs/5');
+    await click(byId('splitHoldNone')!);
+    expect(byId('vrLadderOnSplit')).toBeNull();
+    release();
+    await flush();
+    expect(byId('vrBuyLadder')).not.toBeNull();
+  });
+
+  it('a tab press during a slow re-read after a Resume brings no second Resume', async () => {
+    detail = pausedBy('split', null);
+    const split = splitRoute(5, SPLIT_NOTHING);
+    await mount(split);
+    detail = VR_DETAIL;
+    const first = holdGets('/api/vr/runs/5');
+    await click(byId('splitHoldResume')!);
+    const second = holdGets('/api/vr/runs/5');
+    await click(byId('vrTab-alerts')!);
+    first();
+    await flush();
+    expect(byId('splitHoldResume')).toBeNull();
+    expect(byId('splitHoldBanner')?.textContent ?? '').not.toContain('nothing left to answer');
+    second();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+    expect(buttonByText('Pause')).toBeDefined();
+  });
+
+  it('a refused answer with a slow re-read keeps its words and offers nothing that moved', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5, { ...SPLIT_HELD, cancel: CANCEL_LIST });
+    await mount(split);
+    calls.length = 0;
+    const real = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Promise.resolve(new Response(JSON.stringify({ error: 'split-stale' }), { status: 409 }))
+        : real(input, init)) as typeof fetch;
+    detail = VR_DETAIL;
+    split.json = SPLIT_NOTHING;
+    const release = holdGets('/api/vr/runs/5');
+    await click(byId('splitHoldNone')!);
+    expect(alertText()).not.toBe('');
+    expect(byId('splitHoldConfirm')).toBeNull();
+    expect(byId('splitHoldBanner')!.textContent).not.toContain('not answered');
+    release();
+    await flush();
+    expect(byId('vrBuyLadder')).not.toBeNull();
+  });
 
   it.each([
     ['split', []],
