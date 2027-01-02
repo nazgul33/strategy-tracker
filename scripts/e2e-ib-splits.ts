@@ -13,13 +13,11 @@ import { ibBooks, splitBand, type IbCorrection, type IbCycleParams } from '../pa
 import { t } from '../packages/telegram/src/i18n'
 import { renderSplitRecorded } from '../packages/telegram/src/splits'
 import { makeIbActions } from '../apps/server/src/wire/ib-actions'
-import { fault, jsonOf } from './e2e-ctx'
+import { jsonOf } from './e2e-ctx'
 import { morning, sentOf } from './e2e-ib-assumed-kit'
 import { booksChanged, cancelText, checkOrders, kindsOf, markOf, partsText } from './e2e-ib-day-kit'
 import { D, NAME, TICKER, booksOn, head, linesOn, px, usd, type IbKit } from './e2e-ib-kit'
 
-/** The product fault the day-14 steps meet (reported with Task 15): the jump's open event counts for the split of day 8 as well, which is answered. */
-const REOPENS = 'F1: an open split event reopens an answered split five trading days before it (split-open-find.ts)'
 type Later = { effectiveOn: ISODate; ratioNum: number; ratioDen: number; afterClose: boolean }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 // Every figure of the run page: the books and the plan, without the list of what is assumed.
@@ -242,12 +240,12 @@ export async function checkSplitHolds(k: IbKit, cycle2: IbCycleParams): Promise<
   const first = await pass(k, today)
   c.ok(first.counts.paused === 1 && first.counts.sent === 0 && first.msgs[0] === holdText.join('\n'),
     `no split is recorded for those days: the job paused the run and sent the split message, not orders: ${JSON.stringify(first.msgs[0])}`)
-  fault(first.msgs.length === 1, `the job tells about the jump only: the answered split of ${D(8)} stays closed`, REOPENS)
+  c.ok(first.msgs.length === 1, `the job tells about the jump only: the answered split of ${D(8)} stays closed`)
   const paused = await k.detail()
   c.ok(paused.run.status === 'paused' && paused.run.pauseCause === 'split' && paused.plan.blocked === 'paused' && paused.plan.orders.length === 0, 'the run is paused for the split and the plan has no orders')
   const seen = paused.splitHold?.seen
-  fault(paused.splitHold?.effectiveOn === last && paused.splitHold.found === 'jump' && paused.splitHold.question === true && seen?.beforeOn === prev && seen.afterOn === last && seen.ratioNum === 2 && seen.ratioDen === 1,
-    'the detail shows the jump between the two closes, and the 2:1 split they fit', REOPENS)
+  c.ok(paused.splitHold?.effectiveOn === last && paused.splitHold.found === 'jump' && paused.splitHold.question === true && seen?.beforeOn === prev && seen.afterOn === last && seen.ratioNum === 2 && seen.ratioDen === 1,
+    'the detail shows the jump between the two closes, and the 2:1 split they fit')
   const logged = (await k.log()).filter((e) => e.tradeDate === today)
   c.ok(logged.length === 1 && logged[0].kind === 'paused', 'day 14 has one log row, of kind paused, and no morning row')
   const resume = await k.send('PATCH', runs, { status: 'active' })
@@ -271,21 +269,16 @@ export async function checkSplitHolds(k: IbKit, cycle2: IbCycleParams): Promise<
   const [cancel, asked] = k.httpSent.slice(webRemove)
   c.ok(cancel === cancelText(k, today, sent14, { cause: 'split', splitOn: last }) && asked!.startsWith(holdText[0]!) && asked!.endsWith(holdText[1]!),
     'the removal cancels the orders sent today and asks about the jump again')
-  fault(k.httpSent.length === webRemove + 2, `the removal stops the run for the jump only: the answered split of ${D(8)} stays closed`, REOPENS)
+  c.ok(k.httpSent.length === webRemove + 2, `the removal stops the run for the jump only: the answered split of ${D(8)} stays closed`)
   const second = await pass(k, today, '05:00')
   c.ok(second.counts.sent === 0 && second.msgs.length === 0 && (await k.detail()).run.status === 'paused', 'the 05:00 pass sends nothing for the run, which is still paused')
 
   // ---- 6b. "no split": the run is active and gets the day's new list
   const textsNo = k.texts().length
-  let no = await k.send('POST', `${runs}/corrections`, { kind: 'none' })
-  let answer = await jsonOf(no)
-  // With F1 the first dateless "no split" goes to the older split, and he answers once more for the jump.
-  if (answer.id === null) {
-    no = await k.send('POST', `${runs}/corrections`, { kind: 'none' })
-    answer = await jsonOf(no)
-  }
+  const no = await k.send('POST', `${runs}/corrections`, { kind: 'none' })
+  const answer = await jsonOf(no)
   const freed = await k.detail()
-  c.ok(no.status === 201 && same(answer.today, { kind: 'sent', same: false }) && freed.run.status === 'active' && freed.splitHold === null && freed.plan.blocked === null && freed.plan.orders.length > 0,
+  c.ok(no.status === 201 && typeof answer.id === 'number' && same(answer.today, { kind: 'sent', same: false }) && freed.run.status === 'active' && freed.splitHold === null && freed.plan.blocked === null && freed.plan.orders.length > 0,
     'POST /corrections { kind: none } -> 201: the run is active again and today\'s orders go out by the same act')
   c.ok(same(freed.books, paused.books) && freed.books.shares === held.shares && freed.plan.avg === held.avg.toString() && same(await splitRows(k), recorded), `its books are as they were before the hold: ${held.shares} sh at ${px(held.avg)}, and no split was recorded`)
   const list = k.texts().at(-1)!

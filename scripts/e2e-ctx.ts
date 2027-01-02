@@ -53,12 +53,3 @@ export function ok(cond: unknown, label: string): void {
   console.log(`  ok  ${label}`)
 }
 export const checksPassed = (): number => checks
-
-const faults: string[] = []
-/** A check that fails for a reported product fault (`name`): it is printed and counted, the stories go on, and the smoke ends red. */
-export function fault(cond: unknown, label: string, name: string): void {
-  if (cond) return ok(cond, label)
-  faults.push(name)
-  console.log(`  FAULT ${label}\n        ${name}`)
-}
-export const faultsFound = (): readonly string[] => faults

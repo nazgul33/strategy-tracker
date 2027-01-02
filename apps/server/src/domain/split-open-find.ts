@@ -133,7 +133,7 @@ function isClosed(i: FindSplit, split: OpenSplit, events: readonly SplitEventRow
 
 /**
  * The oldest split that is not closed for the run, and that `wanted` takes; null when there is none, and for a closed run. Findings within three
- * trading days of the first are one split.
+ * trading days of the first are one split, and its events are those within three trading days of the first too.
  */
 export function findOpenSplit(i: FindSplit, wanted: (split: OpenSplit) => boolean = () => true): OpenSplit | null {
   if (i.run.status === 'closed') return null
@@ -145,7 +145,7 @@ export function findOpenSplit(i: FindSplit, wanted: (split: OpenSplit) => boolea
   }
   for (const group of groups) {
     const { own: _own, ...split } = [...group].sort((a, b) => rank(i, a) - rank(i, b) || Number(b.own) - Number(a.own))[0]!
-    const events = i.events.filter((e) => group.some((c) => near(c.effectiveOn, e.effectiveOn)))
+    const events = i.events.filter((e) => near(group[0]!.effectiveOn, e.effectiveOn))
     if (!isClosed(i, split, events) && wanted(split)) return split
   }
   return null
