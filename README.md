@@ -618,7 +618,8 @@ the app judges it now, which can differ from what that message showed.
 
 **The reference price of a day** is, in this order: the one already stored for the day, the price
 of today the 04:30 job asks the provider for (pre-market or regular session), and the close of the
-day's newest finished candle of those sessions. The first one stored is kept for the day.
+day's newest finished candle of those sessions. The first one stored is kept for the day, but for a price
+from before a stock split of that day, which is dropped and asked for again.
 Yesterday's close is never stored as a day's reference, and no orders are made without a price of the
 day: when there is none at 04:30, you get one message ("No orders yet today ... there is no price of
 today for this ticker."), the day is held and the run waits. The first pass of the 04:30 job that
@@ -1363,8 +1364,17 @@ of today and the price still does not fit it (it is from before the split, or it
 from the last close), the run gets no list, and you are told once: "No orders yet today (2027-02-10):
 the price of today (120.10) does not fit the split this run counts (last close 60.05). If the split is
 right, place today's orders by hand. If it is wrong, answer "No split" on the run page (if you already
-answered the split, first take that answer back under Corrections)." The run's page says the same, and
-shows no price-jump note for that day. "No split" sends the list at once.
+answered the split, first take that answer back under Corrections). The app asks for the price again at
+each later pass today and sends the orders if it then fits." The run's page says the same, and shows no
+price-jump note for that day. "No split" sends the list at once.
+
+The price is asked for again at each later pass of the 04:30 job, and when you press **Resume** or
+answer. A list that then goes out starts by saying why it is late: "No new orders went out
+earlier today: the price of today then ($120.10) did not fit the split this run counts. The price is now
+$60.40, which fits. These are today's orders on it. If you placed orders by hand meanwhile, compare them
+with this list and decide what to keep before you place anything: the app placed nothing." The app
+places no order: if you placed some by hand, you decide which to keep. A paused run is sent nothing
+until you resume it, and after the last pass no pass asks again.
 
 ### What the Telegram messages say
 

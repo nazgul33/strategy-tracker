@@ -13,6 +13,7 @@ import { closeFixedOf, dayStateOf, mayFixAgain, type IbAgainRepos } from './day-
 import { dayDelivery } from './delivery'
 import { endedNoFunds, endedNow } from './entry'
 import { expectedSplitFor } from './expected-split'
+import { listedLate } from './late-price'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { reverseChoiceApplies } from './plan-blocked'
@@ -76,7 +77,9 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
     const marketClosed = read.parts.run.status === 'active' && read.target === today && (await closedForRun(deps.repos, run.id, today))
       && !closeFixedOf(await dayStateOf(deps.repos, run.id, today, deps.now.time))
     const dayCancel = await dayCancelView(deps.repos, read.parts.run, deps.now)
-    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold, dayCancel })
+    const late = listedLate(deps.repos, run.id, read.target)
+    const detail = buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold, dayCancel })
+    return late ? { ...detail, lateList: { before: String(late.before), after: String(late.after) } } : detail
   })
 }
 

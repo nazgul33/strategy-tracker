@@ -80,6 +80,16 @@ describe('IbOrdersPanel with the day fixed', () => {
     restoreFetch();
   });
 
+  it('a list a price held back says why it comes late, above the orders', async () => {
+    await render({ fixed: OTHERS, sent: 'same', lateList: { before: '1201000', after: '604000' } });
+    expect(container.querySelector('[data-testid="ibLateList"]')?.textContent).toBe(
+      'No new orders went out earlier today: the price of today then ($120.10) did not fit the split this run counts. The price is now $60.40, which fits. '
+      + 'These are today\'s orders on it. If you placed orders by hand meanwhile, compare them with this list and decide what to keep before you place anything: the app placed nothing.',
+    );
+    await render({ fixed: OTHERS, sent: 'same' });
+    expect(container.querySelector('[data-testid="ibLateList"]')).toBeNull();
+  });
+
   it('a fixed day shows the sent orders although the plan has others', async () => {
     await render({ fixed: OTHERS, sent: 'differs' });
     expect(rows()).toEqual(SENT_ROWS);

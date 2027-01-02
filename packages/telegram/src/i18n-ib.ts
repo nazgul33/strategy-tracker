@@ -81,8 +81,12 @@ export const IB_CATALOG = {
     ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 가격이 주식 분할처럼 움직였지만({before} → {after}) 이 런은 일시정지되지 않았습니다. 분할이었다면 런 페이지에서 입력하세요(보정 탭, "분할"). 분할이 아니었다면 거기서 "분할 없음"으로 답하세요.',
   },
   'ib-no-orders-old-price': {
-    en: '{name}  {ticker} — No orders yet today ({date}): the price of today ({after}) does not fit the split this run counts (last close {before}). If the split is right, place today\'s orders by hand. If it is wrong, answer "No split" on the run page (if you already answered the split, first take that answer back under Corrections).',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 오늘 가격({after})이 이 런이 반영한 주식 분할과 맞지 않습니다(직전 종가 {before}). 분할이 맞다면 오늘 주문은 직접 내세요. 분할이 틀렸다면 런 페이지에서 "분할 없음"으로 답하세요(이미 그 분할에 답했다면 먼저 보정 탭에서 답을 취소하세요).',
+    en: '{name}  {ticker} — No orders yet today ({date}): the price of today ({after}) does not fit the split this run counts (last close {before}). If the split is right, place today\'s orders by hand. If it is wrong, answer "No split" on the run page (if you already answered the split, first take that answer back under Corrections). The app asks for the price again at each later pass today and sends the orders if it then fits.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 오늘 가격({after})이 이 런이 반영한 주식 분할과 맞지 않습니다(직전 종가 {before}). 분할이 맞다면 오늘 주문은 직접 내세요. 분할이 틀렸다면 런 페이지에서 "분할 없음"으로 답하세요(이미 그 분할에 답했다면 먼저 보정 탭에서 답을 취소하세요). 앱은 오늘 남은 실행 때마다 가격을 다시 받아 오고, 분할에 맞으면 주문을 보냅니다.',
+  },
+  'ib-late-old-price': {
+    en: 'No new orders went out earlier today: the price of today then ({before}) did not fit the split this run counts. The price is now {after}, which fits. These are today\'s orders on it. If you placed orders by hand meanwhile, compare them with this list and decide what to keep before you place anything: the app placed nothing.',
+    ko: '오늘 앞서 새 주문을 보내지 못했습니다: 그때의 오늘 가격({before})이 이 런이 반영한 주식 분할과 맞지 않았습니다. 지금 가격은 {after}(으)로 분할에 맞습니다. 아래는 이 가격으로 만든 오늘 주문입니다. 그사이 직접 주문을 냈다면, 새로 주문을 내기 전에 이 목록과 비교해 무엇을 남길지 정하세요. 앱은 주문을 낸 것이 없습니다.',
   },
   'ib-no-orders-split': {
     en: '{name}  {ticker} — No orders yet today ({date}): a stock split applies to this run, and the run could not be paused for it. The next pass tries again; check the run\'s page.',

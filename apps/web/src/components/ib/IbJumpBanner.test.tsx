@@ -118,7 +118,7 @@ describe('IbJumpBanner', () => {
     const block = { ...JUMP, kind: 'price-old-terms' } as const;
     await mount(ibPlan({ blocked: 'price-old-terms', orders: [], splitBlock: { ...block, lastClose: '500000', price: '1000000' } }));
     expect(byId('ibOldPriceText')!.textContent).toBe(
-      'No orders yet today (2026-12-08): the price of today ($100.00) does not fit the split this run counts (last close $50.00). If the split is right, place today\'s orders by hand. If it is wrong, answer "No split" (if you already answered the split, first take that answer back under Corrections).',
+      'No orders yet today (2026-12-08): the price of today ($100.00) does not fit the split this run counts (last close $50.00). If the split is right, place today\'s orders by hand. If it is wrong, answer "No split" (if you already answered the split, first take that answer back under Corrections). The app asks for the price again at each later pass today and sends the orders if it then fits.',
     );
     expect(container.querySelectorAll('button').length).toBe(0);
   });

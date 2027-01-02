@@ -73,6 +73,10 @@ describe('split pause: the web and Telegram', () => {
     expect(WEB.ko['ib.oldPrice.text']).toBe(but(tgKo, ['{name}  {ticker} — ', ''], ['런 페이지에서 ', '']));
   });
 
+  it('a list a price held back: the page says the message\'s head', () => {
+    for (const lang of LANGS) expect(WEB[lang]['ib.lateList']).toBe(ib['ib-late-old-price'][lang]);
+  });
+
   it('a voided or replaced day: what comes next and what to do about a fill are the messages\' lines', () => {
     for (const lang of LANGS) {
       expect(WEB[lang]['ib.cancelled.next.maybe']).toBe(ibDay['ib-day-cancelled-end'][lang]);

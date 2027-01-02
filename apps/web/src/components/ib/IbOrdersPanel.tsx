@@ -7,7 +7,7 @@ import { ibApi } from '../../api.ib';
 import type { IbMarketOutcome } from '../../api.ib';
 import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
-import { isoDate } from '../../format';
+import { isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { bannerOwnsResume } from '../SplitPauseParts';
 import { Button, EmptyNote, ErrorNote, SectionTitle } from '../ui';
@@ -149,6 +149,11 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false, st
           </p>
           {listed !== null && listed.length > 0 && warningLine('ibOrdersStay', t('ib.ordersStay'))}
         </>
+      )}
+      {sentDay !== null && detail.lateList !== undefined && (
+        <p data-testid="ibLateList" className="text-sm tabular-nums">
+          {t('ib.lateList', { before: priceUsd(detail.lateList.before), after: priceUsd(detail.lateList.after) })}
+        </p>
       )}
       {cancelled === null && dayCancel !== null && dayCancel.replacesAt !== null && <IbAgainNote dayCancel={dayCancel} noOrders={listed?.length === 0} />}
       {ordersArea}

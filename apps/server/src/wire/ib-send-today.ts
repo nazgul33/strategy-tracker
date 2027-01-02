@@ -2,6 +2,7 @@ import { isTradingDay, type ISODate } from '@st/calendar'
 import { closedForRun } from '../domain/ib/closed-answer'
 import { dayStateOf, storedDaysOf } from '../domain/ib/day-plan'
 import { sameAsListed } from '../domain/ib/fix-day'
+import { noteAnsweredBlocked } from '../domain/ib/late-price'
 import { ibNowOf, MORNING_PASS_AT } from '../domain/ib/order-day'
 import { blockedNow } from '../domain/ib/plan-blocked'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -105,5 +106,7 @@ export async function sendIbToday(deps: SplitPauseDeps, runId: number): Promise<
   if (ibNowOf(deps).now.time >= sessionCloseOf(now.today)) return none('after-close')
   const meanwhile = await dayDone(deps, run, now.today, now.time)
   if (meanwhile !== null) return meanwhile
-  return none(await whyUnsent(deps, run, now.today))
+  const why = await whyUnsent(deps, run, now.today)
+  if (why === 'blocked') noteAnsweredBlocked(repos, runId, now.today)
+  return none(why)
 }

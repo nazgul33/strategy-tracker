@@ -41,7 +41,7 @@ export interface PriceTermsRepos {
 }
 
 /**
- * Once a split of `day` is recorded: removes the day's stored price when it is from before it (`oldTermsOf`), or, with `amended` (the record
+ * Once a split of `day` is recorded, and at a later look that finds the price blocking a run: removes the day's stored price when it is from before it (`oldTermsOf`), or, with `amended` (the record
  * changed a ratio), whatever it is: it was stored or kept under the other ratio. The next look asks for a new one. Never rejects: what follows a
  * split must go on, and a price that stays blocks the runs that count the split, but for one between close ratios (`misfitOf`).
  */
