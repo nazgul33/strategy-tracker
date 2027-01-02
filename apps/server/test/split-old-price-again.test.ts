@@ -153,3 +153,89 @@ describe('beside a run that answered "No split" and has its day', () => {
     expect(late(x)).toHaveLength(then === null ? 0 : 1)
   })
 })
+
+/** 30.00: a jump from the 60.05 of a 2 for 1, and not a price from before it. */
+const JUMP_PRICE = 300_000n
+
+/** The record of the 2 for 1 while the source gives `JUMP_PRICE`: the run is blocked, and told by the 11:30 pass. */
+async function toldJump() {
+  const s = await sentOnOld()
+  await record(s.x, SPLIT, JUMP_PRICE)
+  expect(await resume(s.x, s.run.id)).toEqual(none('blocked'))
+  await pass(s.x, '11:30')
+  expect([price(s.x), told(s.x).length]).toEqual([JUMP_PRICE, 1])
+  return s
+}
+
+const asks = (x: AllWorld) => {
+  const fetch = x.deps.fetchPriceOfToday!
+  const count = { n: 0 }
+  x.deps.fetchPriceOfToday = async (...a) => { count.n++; return fetch(...a) }
+  return count
+}
+
+describe('a price that blocks as a jump from the last close, asked for again', () => {
+  it('the source right at the next pass: one list with the head', async () => {
+    const { x, run } = await toldJump()
+    x.provider.price = HALVED
+    await pass(x, '12:00')
+    expect([price(x), newLists(x).length, late(x).length, (await detail(x, run.id)).plan.blocked]).toEqual([HALVED, 1, 1, null])
+  })
+
+  it('the same price again: asked at each pass, no list, no second message', async () => {
+    const { x } = await toldJump()
+    const asked = asks(x)
+    await pass(x, '12:00')
+    await pass(x, '12:30')
+    expect([asked.n, price(x), newLists(x).length, told(x).length]).toEqual([2, JUMP_PRICE, 0, 1])
+  })
+
+  // The stored price is also what MR and VR read as the jump's evidence.
+  it.each([['the same', JUMP_PRICE], ['none', null], ['a fitting one', HALVED]])(
+    'MR and VR that answered the split are not paused again when the price asked again is %s', async (_name, then) => {
+      const x = allWorld()
+      const ib = await x.run('ib')
+      const others = [await x.run('mr'), await x.run('vr')]
+      x.stored()
+      x.provider.price = CLOSE
+      await x.ib('04:31')
+      x.setClock('10:45')
+      await record(x, SPLIT, JUMP_PRICE)
+      for (const r of others) {
+        const res = await x.req('POST', `/runs/${r.id}/split-answers`, { effectiveOn: TODAY, kind: 'edited', sharesBefore: 30, sharesAfter: 60, cashInLieuCents: 0 })
+        expect(res.status).toBe(201)
+      }
+      await resume(x, ib.id)
+      await pass(x, '11:30')
+      const seen = async () => Promise.all(others.map(async (r) => [await x.status(r.id), await x.events(r.id)]))
+      const before = structuredClone(await seen())
+      const asked = asks(x)
+      x.provider.price = then
+      await pass(x, '12:00')
+      await pass(x, '12:30')
+      expect(asked.n).toBeGreaterThan(0)
+      expect(await seen()).toEqual(before)
+      expect(before.map(([status]) => status)).toEqual(['active', 'active'])
+    })
+
+  it.each([['the same', JUMP_PRICE], ['none', null], ['a fitting one', HALVED]])(
+    'a run that answered "No split" keeps its day when the price asked again is %s', async (_name, then) => {
+      const { x, run } = await sentOnOld()
+      const denier = await x.run('ib', 'TQQQ', 'denier')
+      await pass(x, '10:46')
+      await record(x, SPLIT, CLOSE)
+      expect(await resume(x, run.id)).toEqual(none('blocked'))
+      x.setClock('11:10')
+      expect((await x.req('POST', `/ib/runs/${denier.id}/corrections`, { kind: 'none', effectiveOn: TODAY })).status).toBe(201)
+      const mine = () => x.w.f.ib.logs.filter((l) => l.runId === denier.id && l.tradeDate === TODAY && l.kind !== 'changed').map((l) => l.kind)
+      const rows = mine()
+      const cancels = () => x.sent.filter((s) => s.text.includes('Cancel at your broker')).length
+      const cancelled = cancels()
+      x.provider.price = JUMP_PRICE
+      await pass(x, '11:30')
+      expect(price(x)).toBe(JUMP_PRICE)
+      x.provider.price = then
+      await pass(x, '12:00')
+      expect([mine(), cancels()]).toEqual([rows, cancelled])
+    })
+})

@@ -28,8 +28,8 @@ function inTurn(ticker: string, step: () => Promise<void>): Promise<void> {
 }
 
 /**
- * Before the price is stored: one that blocks an active run counting a split of the day (`price-old-terms`) is dropped by the record's rule
- * (`dropOldTermsPrice`), to be asked for again now. The run's list then says why it comes late.
+ * Before the price is stored: one that blocks an active run counting a split of the day (`price-old-terms`: from before the split, or a jump from
+ * the last close) is dropped, to be asked for again now. The run's list then says why it comes late.
  */
 async function dropBlockingPrice(deps: SplitPauseDeps, ticker: string, today: ISODate): Promise<void> {
   const { repos } = deps
@@ -47,7 +47,8 @@ async function dropBlockingPrice(deps: SplitPauseDeps, ticker: string, today: IS
       noteBlockedPrice(repos, run.id, today, ref.price)
       blocked = true
     }
-    if (blocked) await dropOldTermsPrice(repos, ticker, today)
+    // Whatever it is: `rowBlockLocked` has just found that it does not fit, and the same price asked again changes nothing.
+    if (blocked) await dropOldTermsPrice(repos, ticker, today, true)
   } catch (e) {
     console.error('[splits] a price that blocks could not be asked for again:', ticker, String(e))
   }

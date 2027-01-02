@@ -49,7 +49,7 @@ From [strategies/ib/day-cancel.md](../../agentic_dev/strategies/ib/day-cancel.md
 ### Infinite Buying: a price from before a split
 From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.md#a-price-from-before-a-recorded-split).
 
-- A price that blocks is asked for again only while it is from before the split: one that is merely a jump from the last close (a real move of a split's size, or the terms of an amended ratio) is not, and the day stays blocked. After the last pass no later pass asks, and he places the orders by hand (a Resume or an answer before the close still asks).
+- A real move of a split's size on the split's day is asked for again at each look and stays blocked. After the last pass no later pass asks, and he places the orders by hand (a Resume or an answer before the close still asks).
 - The mark that makes a list say why it comes late is in memory: after a restart the run page drops its note and a resend drops the head, and a restart between a failed fetch and the next good one loses it.
 - A run that answered "no split" and has its day on a price in the old terms hears "The orders sent today ... no longer match the books" when another run on the ticker makes the price be asked for again: its orders stay as sent, and the notice does not say that only the price changed.
 - The test is less sure for a small ratio: for 5 for 4 the middle is about 11% from either side, so a real move of that size blocks a right price or passes a stale one.
