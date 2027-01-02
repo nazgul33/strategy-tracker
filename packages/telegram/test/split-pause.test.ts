@@ -38,7 +38,7 @@ describe('renderTodayAnswer', () => {
   test.each([
     ['after-close', 'Too late for today\'s orders: the market has closed. The next orders come tomorrow morning.'],
     ['not-trading', 'The market is closed today. The next orders come on the next trading morning.'],
-    ['before-morning', 'Today\'s orders come with the 07:30 message.'],
+    ['before-morning', 'It is before the morning run: today\'s orders come with it.'],
     ['no-price', 'There is no price of today yet. The orders follow when there is one.'],
     ['no-close', 'There is no last close yet, so no orders go out now. Run the morning pipeline again once there is one.'],
     ['prices-pending', 'Answered. The orders follow when the prices of TQQQ are corrected.'],

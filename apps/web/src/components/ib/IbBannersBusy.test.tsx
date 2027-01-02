@@ -32,7 +32,7 @@ afterAll(() => {
 });
 
 const DAY = '2026-12-08';
-const HELD = { ...IB_RUN, status: 'paused' as const, holdReason: 'split-suspected' as const };
+const HELD = { ...IB_RUN, status: 'paused' as const, pauseCause: 'split' as const };
 const EXPECTED: IbExpectedSplitDto = { entryId: 7, effectiveOn: '2026-12-07', numerator: 2, denominator: 1, ratioText: '2 : 1' };
 const MERGE: IbSplitBlockDto = { kind: 'merge', ownerOn: DAY, providerOn: '2026-12-10', ratioNum: 2, ratioDen: 1 };
 

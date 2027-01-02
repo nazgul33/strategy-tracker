@@ -9,11 +9,10 @@ import { sliceOf } from './ib/slice'
 import type { IbPendingRepo } from './ib/repo-types'
 import { openDays } from './ib/view'
 import type { PendingRepo, RepoSurface, RunRepo } from './repo-types'
-import type { SplitHoldBadge } from './run-split-badge'
-import { loadSplitHold, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
 import { closeThroughAnswers } from './run-split-prefill'
 import { normTicker } from './ticker'
-import type { RunSplitRepo } from './run-split-types'
+import type { RunPauseCause, RunSplitRepo } from './run-split-types'
+import { openSplitDto, type OpenSplitDto, type OpenSplitRepos, type SplitRunKey } from './split-open'
 import { vrSplitsOf } from './vr/split-read'
 import type { VrCashRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { lastCloseOf, toEngineFill } from './vr/view'
@@ -24,15 +23,17 @@ export interface DashboardRunInput {
   shares: number; cashCents: number; waiting: number
   lastClose: { date: ISODate; close: bigint } | null   // newest stored close of the ticker
   unreadable?: true                                     // the run's books could not be read: its row carries the error marker and no amounts
-  splitHold?: SplitHoldBadge | null                     // an MR or VR run held for a split it has no answer for: its shares and the stored close may not match
+  splitHold?: OpenSplitDto | null                       // the run's open split; an MR or VR run's shares and the stored close may not match then
+  pauseCause?: RunPauseCause | null
 }
 export interface DashboardRow {
   id: number; name: string; ticker: string; status: 'active' | 'paused'
   shares: number
   close: bigint | null; closeDate: ISODate | null      // both null when shares is 0 or no close is stored
   closeMark: 'missing' | 'older' | null
-  stockCents: number | null                             // null when closeMark is 'missing', on a split hold, or on an error
-  splitHold?: SplitHoldBadge                            // set only on a held row (shares > 0): valueCents is its cash alone
+  stockCents: number | null                             // null when closeMark is 'missing', on an MR or VR open split, or on an error
+  splitHold: OpenSplitDto | null                        // on an MR or VR row with shares, valueCents is its cash alone
+  pauseCause: RunPauseCause | null                      // null on a paused run: he paused it himself
   cashCents: number; valueCents: number; waiting: number
   error?: 'books-unreadable'                            // set only on a run whose books could not be read (amounts 0, stockCents null)
 }
@@ -40,7 +41,7 @@ export interface DashboardGroup { strategy: DashboardStrategy; totalCents: numbe
 export interface Dashboard { today: ISODate; closeDate: ISODate | null; closesBehind: boolean; groups: [DashboardGroup, DashboardGroup, DashboardGroup] }
 
 /** With what loading an IB run's parts reads; the closes are also read per ticker for the valuation. */
-export interface DashboardRepos extends IbLoadRepos, Pick<SplitHoldRepos, 'splitCalendarRepo' | 'settingsRepo'> {
+export interface DashboardRepos extends IbLoadRepos, Pick<OpenSplitRepos, 'splitEventRepo' | 'priceSplitPendingRepo' | 'splitCalendarRepo' | 'settingsRepo'> {
   runRepo: Pick<RunRepo, 'list'>
   /** The MR and VR rows read the newest close of a ticker, not its history. */
   priceHistoryRepo: IbLoadRepos['priceHistoryRepo'] & { latestClose(ticker: string): Promise<{ tradeDate: ISODate; close: bigint } | null> }
@@ -55,7 +56,7 @@ export interface DashboardRepos extends IbLoadRepos, Pick<SplitHoldRepos, 'split
   ibPendingRepo: Pick<IbPendingRepo, 'countPending'>
 }
 
-/** The load repos with the closes and recorded splits of each ticker answered from what was read already (the closes from the `from` day on). */
+/** The repos with the closes and recorded splits of each ticker answered from what was read already (the closes from the `from` day on). */
 function readOnce(
   r: DashboardRepos, closes: ReadonlyMap<string, Awaited<ReturnType<DashboardRepos['priceHistoryRepo']['listForTicker']>>>,
   splits: ReadonlyMap<string, Awaited<ReturnType<DashboardRepos['priceSplitRepo']['listForTicker']>>>,
@@ -74,26 +75,28 @@ function readOnce(
 
 type Live = DashboardRunInput & { status: 'active' | 'paused' }
 
-function firstPass(i: Live): DashboardRow {
+/** `unvaluedOnSplit`: MR and VR shares are not valued while a split is open; IB books and closes are shown as they are. */
+function firstPass(i: Live, unvaluedOnSplit: boolean): DashboardRow {
   const { id, name, ticker, status, shares, cashCents, waiting, lastClose } = i
-  const base = { id, name, ticker, status, shares, cashCents, waiting }
+  const splitHold = i.unreadable ? null : i.splitHold ?? null
+  const base = { id, name, ticker, status, shares, cashCents, waiting, splitHold, pauseCause: i.pauseCause ?? null }
   if (i.unreadable) return { ...base, close: null, closeDate: null, closeMark: null, stockCents: null, valueCents: 0, error: 'books-unreadable' }
   if (shares === 0) return { ...base, close: null, closeDate: null, closeMark: null, stockCents: 0, valueCents: cashCents }
-  if (i.splitHold) return { ...base, close: null, closeDate: null, closeMark: null, stockCents: null, valueCents: cashCents, splitHold: i.splitHold }
+  if (splitHold !== null && unvaluedOnSplit) return { ...base, close: null, closeDate: null, closeMark: null, stockCents: null, valueCents: cashCents }
   if (lastClose === null) return { ...base, close: null, closeDate: null, closeMark: 'missing', stockCents: null, valueCents: cashCents }
   const stockCents = evalCents(shares, lastClose.close)
   return { ...base, close: lastClose.close, closeDate: lastClose.date, closeMark: null, stockCents, valueCents: stockCents + cashCents }
 }
 
-const rowsOf = (inputs: readonly DashboardRunInput[]): DashboardRow[] =>
-  inputs.filter((r): r is Live => r.status !== 'closed').sort((a, b) => a.id - b.id).map(firstPass)
+const rowsOf = (inputs: readonly DashboardRunInput[], unvaluedOnSplit: boolean): DashboardRow[] =>
+  inputs.filter((r): r is Live => r.status !== 'closed').sort((a, b) => a.id - b.id).map((r) => firstPass(r, unvaluedOnSplit))
 
 function groupOf(strategy: DashboardStrategy, rows: DashboardRow[], pageDate: ISODate | null): DashboardGroup {
   const runs = rows.map((r): DashboardRow => (r.closeDate !== null && pageDate !== null && r.closeDate < pageDate ? { ...r, closeMark: 'older' } : r))
   return {
     strategy,
     totalCents: runs.reduce((n, r) => n + r.valueCents, 0),
-    incomplete: runs.some((r) => r.closeMark === 'missing' || r.error !== undefined || r.splitHold != null),
+    incomplete: runs.some((r) => r.closeMark === 'missing' || r.error !== undefined || (r.splitHold !== null && r.stockCents === null)),
     olderClose: runs.some((r) => r.closeMark === 'older'),
     runs,
   }
@@ -108,9 +111,9 @@ export function expectedCloseDate(today: ISODate, etTime: string): ISODate {
 }
 
 export function buildDashboard(i: { today: ISODate; expectedClose: ISODate; mr: readonly DashboardRunInput[]; vr: readonly DashboardRunInput[]; ib: readonly DashboardRunInput[] }): Dashboard {
-  const mr = rowsOf(i.mr)
-  const vr = rowsOf(i.vr)
-  const ib = rowsOf(i.ib)
+  const mr = rowsOf(i.mr, true)
+  const vr = rowsOf(i.vr, true)
+  const ib = rowsOf(i.ib, false)
   let closeDate: ISODate | null = null
   for (const r of [...mr, ...vr, ...ib]) if (r.closeDate !== null && (closeDate === null || r.closeDate > closeDate)) closeDate = r.closeDate
   const closesBehind = closeDate !== null && closeDate < i.expectedClose
@@ -118,12 +121,15 @@ export function buildDashboard(i: { today: ISODate; expectedClose: ISODate; mr: 
 }
 
 /** One run's input, or the marker input when reading its books throws: the page still answers, the row says so and its group is incomplete. */
-async function readRun(strategy: DashboardStrategy, x: { id: number; name: string; ticker: string; status: 'active' | 'paused' | 'closed' }, read: () => Promise<DashboardRunInput>): Promise<DashboardRunInput> {
+async function readRun(
+  strategy: DashboardStrategy, x: { id: number; name: string; ticker: string; status: 'active' | 'paused' | 'closed'; pauseCause: RunPauseCause | null },
+  read: () => Promise<DashboardRunInput>,
+): Promise<DashboardRunInput> {
   try {
-    return await read()
+    return { ...(await read()), pauseCause: x.pauseCause }
   } catch (e) {
     console.error('dashboard books unreadable:', { strategy, runId: x.id }, String(e))
-    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: 0, lastClose: null, unreadable: true }
+    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, pauseCause: x.pauseCause, shares: 0, cashCents: 0, waiting: 0, lastClose: null, unreadable: true }
   }
 }
 
@@ -139,10 +145,14 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   const tickersOf = (runs: readonly { ticker: string }[]) => [...new Set(runs.map((x) => normTicker(x.ticker)))]
   const allTickers = tickersOf([...mrLive, ...vrLive, ...ibLive])
 
-  // The MR and VR rows read the newest close of each ticker; the IB runs' parts read each ticker's closes once.
-  const [latestRows, ibCloseRows, splitList] = await Promise.all([
+  // The MR and VR rows read the newest close of each ticker, and the last closes a price jump is looked for in (a ticker with
+  // an IB run has them among all its closes); the IB runs' parts read each ticker's closes once.
+  const ibTickers = tickersOf(ibLive)
+  const jumpFrom = prevTradingDay(prevTradingDay(deps.today))
+  const [latestRows, ibCloseRows, jumpRows, splitList] = await Promise.all([
     Promise.all(tickersOf([...mrLive, ...vrLive]).map(async (t) => [t, await r.priceHistoryRepo.latestClose(t)] as const)),
-    Promise.all(tickersOf(ibLive).map(async (t) => [t, await r.priceHistoryRepo.listForTicker(t)] as const)),
+    Promise.all(ibTickers.map(async (t) => [t, await r.priceHistoryRepo.listForTicker(t)] as const)),
+    Promise.all(tickersOf([...mrLive, ...vrLive]).filter((t) => !ibTickers.includes(t)).map(async (t) => [t, await r.priceHistoryRepo.listForTicker(t, jumpFrom)] as const)),
     Promise.all(allTickers.map(async (t) => [t, await r.priceSplitRepo.listForTicker(t)] as const)),
   ])
   const closes = new Map<string, ReturnType<typeof lastCloseOf>>([
@@ -155,15 +165,21 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
     const stored = closes.get(normTicker(x.ticker)) ?? null
     return stored === null ? null : { date: stored.date, close: closeThroughAnswers(stored, answers, splits.get(normTicker(x.ticker)) ?? [], deps.today) }
   }
+  // Every run of a ticker reads its closes and recorded splits from what was read above.
+  const ibRepos = readOnce(r, new Map([...jumpRows, ...ibCloseRows]), splits)
+  const splitRepos = { ...r, priceHistoryRepo: ibRepos.priceHistoryRepo, priceSplitRepo: ibRepos.priceSplitRepo }
 
-  // A held run's shares are pre-split until the owner answers while its stored close may already be post-split: the row is held, not valued.
-  // One read of the hold gives the answers too: the hold, the books and the close come from one snapshot of them.
-  const holdOf = async (x: SplitHoldRun) => {
-    const { hold, answers } = await loadSplitHold(r, x, deps.today)
-    return { answers, splitHold: hold === null ? null : { effectiveOn: hold.effectiveOn, numerator: hold.numerator, denominator: hold.denominator } }
+  // With a split open, a MR or VR run's shares may be pre-split while its stored close is already post-split: the row is not valued.
+  // The answers are read once: the open split, the books and the close come from one snapshot of them.
+  const holdOf = async (run: SplitRunKey) => {
+    const answers = await r.runSplitRepo.listForRun(run.id)
+    const splitHold = await openSplitDto({ ...splitRepos, runSplitRepo: { listForRun: async () => answers } }, run, deps.today)
+    return { answers, splitHold }
   }
+  const keyOf = (strategy: SplitRunKey['strategy'], x: Omit<SplitRunKey, 'strategy'>): SplitRunKey =>
+    ({ id: x.id, strategy, ticker: x.ticker, status: x.status, createdAt: x.createdAt })
   const mr = await Promise.all(mrLive.map((x) => readRun('mean-reversion', x, async (): Promise<DashboardRunInput> => {
-    const [state, { answers, splitHold }] = await Promise.all([r.bucketRepo.loadState(x.id), holdOf(x)])
+    const [state, { answers, splitHold }] = await Promise.all([r.bucketRepo.loadState(x.id), holdOf(keyOf('mr', x))])
     return {
       id: x.id, name: x.name, ticker: x.ticker, status: x.status,
       shares: state.buckets.filter((b) => b.state !== 'empty').reduce((sum, b) => sum + b.shares, 0),
@@ -171,13 +187,12 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
     }
   })))
   const vr = await Promise.all(vrLive.map((x) => readRun('value-rebalancing', x, async (): Promise<DashboardRunInput> => {
-    const [fills, moves, waiting, { answers, splitHold }] = await Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id), holdOf(x)])
+    const [fills, moves, waiting, { answers, splitHold }] = await Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id), holdOf(keyOf('vr', x))])
     const books = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers))
     return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.poolCents, waiting, lastClose: closeOf(x, answers), splitHold }
   })))
   // Each live IB run is read under its own lock, one after the other, with the next cycle opened first as a write would open it.
   // The parts load reads the ticker's closes and recorded splits again: it is given the ones read above, once per ticker however many runs use it.
-  const ibRepos = readOnce(r, new Map(ibCloseRows), splits)
   const ib: DashboardRunInput[] = []
   for (const x of ibLive) {
     ib.push(await readRun('infinite-buying', x, async (): Promise<DashboardRunInput> => {
@@ -185,14 +200,15 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
       const ibWaiting = await r.ibPendingRepo.countPending(x.id)
       const cycle = parts.cycles.at(-1)
       const stored = closes.get(normTicker(x.ticker)) ?? null
-      if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: ibWaiting, lastClose: stored }
+      const splitHold = await openSplitDto(splitRepos, keyOf('ib', x), deps.today)
+      if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: ibWaiting, lastClose: stored, splitHold }
       const slice = sliceOf(parts, cycle)
       const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
       // The books count the assumed fills, and `waiting` is the number of days they are assumed for plus the waiting screenshot rows: the run page's two counts.
       // The books count the recorded splits, so the close is read through them too, as the run page reads it.
       const lastClose = stored === null ? null : { date: stored.date, close: ibCloseAt(stored, slice.priceSplits, deps.today) }
       const waiting = openDays(assumption(parts, cycle)) + ibWaiting
-      return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting, lastClose }
+      return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting, lastClose, splitHold }
     }))
   }
   return buildDashboard({ today: deps.today, expectedClose: deps.expectedClose, mr, vr, ib })

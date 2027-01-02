@@ -4,9 +4,18 @@ import { isoDate } from './format';
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 const SPLIT_CODES: readonly string[] = ['split-held', 'split-answered', 'split-fills-after', 'split-stale', 'split-answer-used', 'split-not-held'];
+/** The refusals of a Resume or a "no split", worded with the figures of their body (`splitPause.err.*`). */
+const PAUSE_CODES: readonly string[] = ['split-unanswered', 'split-counted'];
 
-/** A refusal for a run's split hold (409): the run's data is as it was. The same words on every screen (`splitErr.<code>`). */
-export const isSplitRefusal = (err: unknown): boolean => err instanceof ApiError && SPLIT_CODES.includes(err.code);
+/** A refusal for a run's split (409): the run's data is as it was. The same words on every screen. */
+export const isSplitRefusal = (err: unknown): boolean => err instanceof ApiError && (SPLIT_CODES.includes(err.code) || PAUSE_CODES.includes(err.code));
+
+/** `ticker` is the run's, which the refusal of an unanswered split names. */
+function pauseText(err: ApiError, t: Translate, ticker: string): string {
+  if (err.code === 'split-counted') return t('splitPause.err.counted', { shares: Number(err.body.shares) });
+  const split = err.body.split as { effectiveOn?: string } | undefined;
+  return t('splitPause.err.unanswered', { ticker, day: isoDate(split?.effectiveOn) });
+}
 
 /** A refusal (422, or a split hold's 409) leaves the server's data as it was; any other failure leaves it in doubt. */
 export const isRefusal = (err: unknown): boolean => (err instanceof ApiError && err.status === 422) || isSplitRefusal(err);
@@ -16,13 +25,16 @@ function sharedText(t: Translate, code: string, server: boolean): string {
   if (SPLIT_CODES.includes(code)) return t(`splitErr.${code}`);
   // A closed mean-reversion run refuses every owner write on its books: the same words on every screen.
   if (code === 'run-closed') return t('fillErr.run-closed');
+  // A Pause, Resume or Close of a run whose status had changed since the page read it.
+  if (code === 'invalid transition') return t('errStatusChanged');
   return t(server ? 'errServer' : 'errRequest', { code });
 }
 
 /** Words a caught request failure. `keyPrefix` names the screen's own codes, e.g. 'fillErr' for `fillErr.not-last`. */
-export function errorText(err: unknown, t: Translate, keyPrefix?: string): string {
+export function errorText(err: unknown, t: Translate, keyPrefix?: string, ticker = ''): string {
   if (err instanceof NetworkError) return t('errNetwork');
   if (err instanceof ApiError) {
+    if (PAUSE_CODES.includes(err.code)) return pauseText(err, t, ticker);
     if (keyPrefix) {
       const key = `${keyPrefix}.${err.code}`;
       // A refusal that names the day a run closed (`closedOn`) words it as `{date}`.

@@ -7,6 +7,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { IB_SUMMARY, IB_SUMMARY_REVERSE } from '../testing/ib';
+import { openSplit, PAUSE_LINE, STAYS_TEXT } from '../testing/splitPause';
 import { SETTINGS_ROUTE } from '../testing/vr';
 import { buttonByText, inputByTestId, setInputValue } from '../testing/dom';
 
@@ -97,11 +98,16 @@ describe('IbRunsPage', () => {
     expect(cells(reverse)).toEqual(['TQQQ infiniteTQQQ', 'Active', '2', 'Reverse day 2', '32.810', '190', '$2,177.88', '—']);
   });
 
-  it('shows a split check badge on a run held for a suspected split, and on no other', async () => {
-    list.body = [IB_SUMMARY, { ...IB_SUMMARY_REVERSE, status: 'paused', holdReason: 'split-suspected' }];
+  it('shows the open split question, also for a run he paused, and on no other run', async () => {
+    list.body = [
+      IB_SUMMARY,
+      { ...IB_SUMMARY_REVERSE, status: 'paused', pauseCause: 'split', splitHold: openSplit() },
+      { ...IB_SUMMARY_REVERSE, id: 8, status: 'paused', pauseCause: null, splitHold: openSplit({ question: false }) },
+    ];
     await render();
-    const [first, held] = [...container.querySelectorAll('tbody tr')];
-    expect(cells(held!)[1]).toBe('PausedSplit check');
+    const [first, held, own] = [...container.querySelectorAll('tbody tr')];
+    expect(cells(held!)[1]).toBe(`Paused${PAUSE_LINE}`);
+    expect(cells(own!)[1]).toBe(`PausedPaused: split 2 for 1, check the count and resume${STAYS_TEXT}`);
     expect(cells(first!)[1]).toBe('Active');
   });
 
@@ -117,14 +123,14 @@ describe('IbRunsPage', () => {
     expect(none!.querySelector('a[href*="tab=pending"]')).toBeNull();
   });
 
-  it('shows the badge next to the split check badge, and on a closed run too, which keeps the days it was closed on', async () => {
+  it('shows the badge next to the split line, and on a closed run too, which keeps the days it was closed on', async () => {
     list.body = [
-      { ...IB_SUMMARY, status: 'paused', holdReason: 'split-suspected', pendingCount: 2 },
+      { ...IB_SUMMARY, status: 'paused', pauseCause: 'split', splitHold: openSplit(), pendingCount: 2 },
       { ...IB_SUMMARY_REVERSE, status: 'closed', pendingCount: 2 },
     ];
     await render();
     const [held, closed] = [...container.querySelectorAll('tbody tr')];
-    expect(cells(held!)[1]).toBe('PausedSplit check2 days wait to be settled');
+    expect(cells(held!)[1]).toBe(`Paused${PAUSE_LINE}2 days wait to be settled`);
     expect(closed!.querySelector('a[href="#/ib/6?tab=pending"]')!.textContent).toBe('2 days wait to be settled');
     expect(cells(closed!)[1]).toBe('Closed2 days wait to be settled');
   });

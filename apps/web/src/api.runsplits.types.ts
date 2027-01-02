@@ -1,14 +1,18 @@
 // Wire shapes of the split hold routes of the MR and VR runs (apps/server/src/http/routes/run-splits.ts). Cents are integers.
+import type { OpenSplitDto, TodayAnswerDto } from './api.splitpause.types';
 
 export type RunSplitAnswerKind = 'confirmed' | 'edited' | 'none' | 'auto';
 
-/** The split a run waits for an answer to; `recorded`: the price provider has reported it. A ratio that could not be read is null in both parts. */
-export interface SplitHoldDto {
-  effectiveOn: string;
-  numerator: number | null;
-  denominator: number | null;
+/** The run's open split; `recorded`: the price provider has reported it. */
+export interface SplitHoldDto extends OpenSplitDto {
   recorded: boolean;
-  source: 'provider' | 'owner' | 'calendar';
+  source: 'provider' | 'owner' | 'calendar' | 'pending' | 'prices';
+}
+
+/** The fills of one day dated on or after the open split: they have to be deleted before a split can be answered. */
+export interface FillDayDto {
+  date: string;
+  count: number;
 }
 
 /**
@@ -39,9 +43,10 @@ export interface RunSplitAnswerDto {
   createdAtMs: number;
 }
 
-/** Oldest answer first. No hold, no pre-fill. */
+/** Oldest answer first. No hold, no pre-fill; a pre-fill means there is a question to answer. */
 export interface RunSplitViewDto {
   hold: SplitHoldDto | null;
+  fillsAfter: FillDayDto[];
   prefill: SplitPrefillDto | null;
   answers: RunSplitAnswerDto[];
 }
@@ -57,9 +62,9 @@ export interface SplitAnswerBody {
   cashInLieuCents?: number;
 }
 
-/** The `splitHold` of a run list row: the split the run is held for, or null. */
-export interface SplitHoldBadgeDto {
-  effectiveOn: string;
-  numerator: number | null;
-  denominator: number | null;
+export interface SplitAnswerResultDto {
+  answer: RunSplitAnswerDto;
+  today: TodayAnswerDto;
+  /** A VR run whose current cycle was opened on the old count: its V, band and Pool stay until the next cycle. */
+  cycleKept?: true;
 }

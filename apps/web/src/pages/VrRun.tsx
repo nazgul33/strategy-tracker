@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { ApiError } from '../api';
 import type { RunStatus } from '../api';
 import { vrApi } from '../api.vr';
 import { BrokerPanel } from '../components/broker/BrokerPanel';
@@ -11,6 +12,7 @@ import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
+import { RunSplitNote, type SplitNote } from '../components/TodayAnswerNote';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
 import { VrCashPanel } from '../components/vr/VrCashPanel';
 import { VrCycleDriftNote } from '../components/vr/VrCycleDriftNote';
@@ -46,6 +48,8 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [panelKey, setPanelKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // What became of the last split answer or Resume: held here, because the banner that asks is remounted by an answer.
+  const [splitNote, setSplitNote] = useState<SplitNote | null>(null);
   const [showClose, setShowClose] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -60,11 +64,18 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const setStatus = async (status: RunStatus) => {
     setBusyStatus(status);
     setActionError(null);
+    setSplitNote(null);
     try {
-      await vrApi.setStatus(id, status);
+      const today = await vrApi.setStatus(id, status);
+      if (today) setSplitNote({ today });
       await reload();
     } catch (err) {
-      setActionError(errorText(err, t, 'vrErr'));
+      setActionError(errorText(err, t, 'vrErr', data?.run.ticker));
+      // A 409 says the run is not what the page shows (a split to answer, a status changed elsewhere): read it again.
+      if (err instanceof ApiError && err.status === 409) {
+        setPanelKey((k) => k + 1);
+        await reload();
+      }
     } finally {
       setBusyStatus(null);
     }
@@ -140,7 +151,17 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={closed} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
+      <RunSplitNote note={splitNote} run={run} />
+
+      <SplitHoldBanner
+        key={panelKey}
+        runId={id}
+        run={run}
+        closed={closed}
+        onNote={setSplitNote}
+        onResume={() => setStatus('active')}
+        onChanged={() => { setPanelKey((k) => k + 1); return reload(); }}
+      />
 
       {!closed && data.cycleDrift !== null && <VrCycleDriftNote drift={data.cycleDrift} />}
 

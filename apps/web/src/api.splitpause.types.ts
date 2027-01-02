@@ -1,0 +1,67 @@
+// Wire shapes of the split pause (apps/server/src/domain/{split-open,today-answer,split-jump}.ts). Prices are myriadth strings (jsonBig).
+
+export type SplitFoundDto = 'missing' | 'jump' | 'due' | 'pending' | 'recorded' | 'removed';
+
+/** The move of the stored prices that fits a split of `ratioNum` for `ratioDen`. */
+export interface JumpSeenDto {
+  before: string;
+  beforeOn: string;
+  after: string;
+  afterOn: string;
+  /** epoch seconds of today's price; null for a close */
+  afterAt: number | null;
+  ratioNum: number;
+  ratioDen: number;
+}
+
+/** A run's open split. A ratio that is not known is null in both parts. */
+export interface OpenSplitDto {
+  effectiveOn: string;
+  found: SplitFoundDto;
+  numerator: number | null;
+  denominator: number | null;
+  seen: JumpSeenDto | null;
+  /** false: nothing to answer, Resume is the action */
+  question: boolean;
+}
+
+/** A run a bulk Resume could not resume. */
+export interface FailedRunDto {
+  id: number;
+  name: string;
+}
+
+/** Why a paused run is paused; null: the owner paused it himself. */
+export type RunPauseCauseDto = 'split' | null;
+
+/** An order the owner may have at the broker; `then` is its figures after the split. */
+export interface OutOrderDto {
+  side: 'buy' | 'sell';
+  type: 'loc' | 'limit' | 'market' | 'stop';
+  shares: number;
+  price: string | null;
+  then: { shares: number; price: string | null } | null;
+}
+
+export type NoOrdersWhyDto =
+  | 'after-close' | 'not-trading' | 'before-morning' | 'no-price' | 'no-close' | 'prices-pending' | 'deleted-fills' | 'already-out' | 'own-pause'
+  | 'step-due' | 'inactive' | 'nothing-due' | 'failed' | 'off';
+
+/** What became of today's orders after an answer or a Resume. */
+export type TodayAnswerDto =
+  | { kind: 'sent'; same: boolean }
+  | { kind: 'none'; why: NoOrdersWhyDto }
+  | {
+      kind: 'fill';
+      fills: { side: 'buy' | 'sell'; shares: number; price: string; waiting: boolean }[];
+      voided: OutOrderDto[];
+      numerator: number | null;
+      denominator: number | null;
+    };
+
+/** A run a bulk Resume left paused because its split is not answered. */
+export interface RefusedRunDto {
+  id: number;
+  name: string;
+  split: OpenSplitDto;
+}

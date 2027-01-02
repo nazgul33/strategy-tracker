@@ -1,6 +1,7 @@
 // Typed client for the IB routes under /api/ib (apps/server/src/http/routes/ib*.ts). Same wire rules as api.ts.
 import { getToken } from './api';
 import { call, type Http } from './api.call';
+import type { OpenSplitDto, TodayAnswerDto } from './api.splitpause.types';
 import type { RunStatus } from './api.types';
 import type {
   IbAccept,
@@ -33,7 +34,12 @@ export interface IbApi {
   listRuns(): Promise<IbRunSummaryDto[]>;
   createRun(input: IbCreateInput): Promise<{ id: number }>;
   getRun(id: number): Promise<IbRunDetailDto>;
-  setStatus(id: number, status: RunStatus): Promise<void>;
+  /** A Resume answers what became of today's orders. */
+  setStatus(id: number, status: RunStatus): Promise<TodayAnswerDto | undefined>;
+  /** "No split, I am sure" on a split recorded after that answer: 409 `split-counted` when the run counts it already. */
+  confirmNoSplit(id: number): Promise<TodayAnswerDto | undefined>;
+  /** "Count the split" on a split recorded after "no split": the shares the run counts then. 409 `ib-cycle-closed`. */
+  countSplit(id: number): Promise<{ shares: number }>;
   /** What the save would do to the order day's mode; `flip` null (or absent) means nothing to ask. */
   checkSettings(id: number, s: Partial<IbSettingsDto> & { costPpm?: number }): Promise<IbSettingsCheckDto>;
   /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' or 'next'. `orders`: what the save did about today's orders. */
@@ -56,7 +62,8 @@ export interface IbApi {
   deleteFill(id: number, fillId: number, accept?: IbAccept): Promise<void>;
   listCorrections(id: number): Promise<IbCorrectionDto[]>;
   /** `id` is null when no row was stored: a "no split" for a day on which a split is recorded already only releases the held run. */
-  addCorrection(id: number, c: IbCorrectionInput, accept?: IbAccept): Promise<{ id: number | null }>;
+  /** `today` comes when the entry resumed the run (also of `enterSplit`). */
+  addCorrection(id: number, c: IbCorrectionInput, accept?: IbAccept): Promise<{ id: number | null; today?: TodayAnswerDto }>;
   /** Takes back the answer to a recorded split. */
   removeCorrection(id: number, correctionId: number): Promise<void>;
   /**
@@ -64,14 +71,17 @@ export interface IbApi {
    * (the body's `answer` is what would be replaced); the same entry with `replaceAnswer` set to that answer's id replaces it. `replaced` is the
    * id of the answer that was replaced, or null.
    */
-  enterSplit(id: number, s: IbSplitEntry, accept?: IbAccept): Promise<{ id: number; applied: true; replaced: number | null }>;
+  enterSplit(id: number, s: IbSplitEntry, accept?: IbAccept): Promise<{ id: number; applied: true; replaced: number | null; today?: TodayAnswerDto }>;
   /**
    * The owner's decision about the split he entered (`ownerOn`) and the provider's a few days off: the same split (`merge`) or two splits
    * (`apart`). 409 `ib-split-no-pair` when the pair is gone, 409 `ib-split-merge-conflict` and 422 refusals that name `runs`.
    */
   mergeSplit(id: number, ownerOn: string, action: 'merge' | 'apart', accept?: IbAccept): Promise<void>;
-  /** Removes a split entered by hand that no run has answered. */
-  removeSplit(id: number, effectiveOn: string, accept?: IbAccept): Promise<void>;
+  /**
+   * Removes a split entered by hand that no run has answered. `paused`: a due or pending split still stands for the run, which is
+   * paused until he answers it.
+   */
+  removeSplit(id: number, effectiveOn: string, accept?: IbAccept): Promise<{ paused?: OpenSplitDto }>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
   /** `sent`: the orders were logged; `delivered`: a chat got them. */
   resend(id: number): Promise<{ logId: number; sent: boolean; delivered: boolean }>;
@@ -182,7 +192,9 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     listRuns: () => get<IbRunSummaryDto[]>('/api/ib/runs'),
     createRun: (input) => send<{ id: number }>('POST', '/api/ib/runs', createBody(input)),
     getRun: (id) => get<IbRunDetailDto>(base(id)),
-    setStatus: (id, status) => send<unknown>('PATCH', base(id), { status }).then(() => undefined),
+    setStatus: (id, status) => send<{ today?: TodayAnswerDto }>('PATCH', base(id), { status }).then((r) => r.today),
+    confirmNoSplit: (id) => send<{ today?: TodayAnswerDto }>('POST', `${base(id)}/split-confirm-none`).then((r) => r.today),
+    countSplit: (id) => send<{ shares: number }>('POST', `${base(id)}/split-count`),
     checkSettings: (id, s) => send<IbSettingsCheckDto>('POST', `${base(id)}/settings/check`, settingsBody(s)),
     saveSettings: (id, s, from) => send<{ orders: IbOrdersAnswer }>('POST', `${base(id)}/settings`, settingsBody(s, from)),
     takeBackReverseChange: (id, date) => send<unknown>('DELETE', `${base(id)}/reverse-changes/${date}`).then(() => undefined),
@@ -196,12 +208,12 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       send<unknown>('PUT', `${base(id)}/fills/${fillId}`, { ...fillBody(f), ...acceptBody(accept) }).then(() => undefined),
     deleteFill: (id, fillId, accept) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`, acceptBody(accept)).then(() => undefined),
     listCorrections: (id) => get<IbCorrectionDto[]>(`${base(id)}/corrections`),
-    addCorrection: (id, c, accept) => send<{ id: number | null }>('POST', `${base(id)}/corrections`, { ...c, ...acceptBody(accept) }),
+    addCorrection: (id, c, accept) => send<{ id: number | null; today?: TodayAnswerDto }>('POST', `${base(id)}/corrections`, { ...c, ...acceptBody(accept) }),
     removeCorrection: (id, correctionId) => send<unknown>('DELETE', `${base(id)}/corrections/${correctionId}`).then(() => undefined),
-    enterSplit: (id, s, accept) => send<{ id: number; applied: true; replaced: number | null }>('POST', `${base(id)}/splits`, { ...s, ...acceptBody(accept) }),
+    enterSplit: (id, s, accept) => send<{ id: number; applied: true; replaced: number | null; today?: TodayAnswerDto }>('POST', `${base(id)}/splits`, { ...s, ...acceptBody(accept) }),
     mergeSplit: (id, ownerOn, action, accept) =>
       send<unknown>('POST', `${base(id)}/splits/${ownerOn}/merge`, { action, ...acceptBody(accept) }).then(() => undefined),
-    removeSplit: (id, effectiveOn, accept) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)).then(() => undefined),
+    removeSplit: (id, effectiveOn, accept) => send<{ paused?: OpenSplitDto }>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean; delivered: boolean }>('POST', `${base(id)}/resend`, {}),
     openMarket: (id) => send<{ outcome: IbMarketOutcome }>('POST', `${base(id)}/market-open`),

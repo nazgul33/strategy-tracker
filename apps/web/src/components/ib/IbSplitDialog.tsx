@@ -1,17 +1,19 @@
 // A split entered by hand: the ratio and the first day at the new price. Records the split and answers it for the run.
 // When the run answered that day already the server names the answer (409 `ib-split-answer-exists`) and the dialog asks whether to replace it.
 // `initial` fills it in (the split calendar's day and ratio, the ratio left empty when the calendar's text could not be read); it wins over
-// the hold's suggestion.
+// the open split's day and ratio.
 import { useState, type FormEvent } from 'react';
 
 import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
-import type { IbSplitAnswerDto, IbSplitEntry, IbSplitHoldDto } from '../../api.ib.types';
+import type { IbSplitAnswerDto, IbSplitEntry } from '../../api.ib.types';
+import type { OpenSplitDto, TodayAnswerDto } from '../../api.splitpause.types';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { splitAnswerOf, splitAnswerText } from './ibEntryText';
+import { suggestedRatio } from './ibManualFigures';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -33,16 +35,18 @@ export function IbSplitDialog({
   onDone,
 }: {
   runId: number;
-  hold: IbSplitHoldDto | null;
+  hold: OpenSplitDto | null;
   today: string;
   initial?: { effectiveOn: string; ratioNum: number | null; ratioDen: number | null };
   onClose: () => void;
-  onDone: () => void | Promise<void>;
+  /** `answer`: what the entry did about today's orders, when it resumed the run. */
+  onDone: (answer?: TodayAnswerDto) => void | Promise<void>;
 }) {
   const t = useT();
-  const [effectiveOn, setEffectiveOn] = useState(initial?.effectiveOn ?? hold?.splitOn ?? hold?.lastDate ?? today);
-  const [num, setNum] = useState(initial ? numberText(initial.ratioNum) : hold?.suggested ? String(hold.suggested.ratioNum) : '');
-  const [den, setDen] = useState(initial ? numberText(initial.ratioDen) : hold?.suggested ? String(hold.suggested.ratioDen) : '');
+  const [effectiveOn, setEffectiveOn] = useState(initial?.effectiveOn ?? hold?.effectiveOn ?? today);
+  const suggested = suggestedRatio(hold);
+  const [num, setNum] = useState(numberText(initial ? initial.ratioNum : suggested?.after ?? null));
+  const [den, setDen] = useState(numberText(initial ? initial.ratioDen : suggested?.before ?? null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The answer the day has already, while the owner is asked whether to replace it.
@@ -56,7 +60,7 @@ export function IbSplitDialog({
     try {
       const entered = await withAccept((acceptCycleEnd) => ibApi.enterSplit(runId, entry, { acceptCycleEnd }));
       // Cancelled at the warning: nothing was recorded.
-      if (entered !== null) await onDone();
+      if (entered !== null) await onDone(entered.today);
     } catch (err) {
       const answer = err instanceof ApiError && err.status === 409 && err.code === 'ib-split-answer-exists' ? splitAnswerOf(err.body) : null;
       if (answer !== null) setExisting(answer);

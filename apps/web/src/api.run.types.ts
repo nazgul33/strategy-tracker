@@ -1,5 +1,5 @@
 // Run, bucket, order and fill DTOs of the mean-reversion API.
-import type { SplitHoldBadgeDto } from './api.runsplits.types';
+import type { OpenSplitDto, RunPauseCauseDto } from './api.splitpause.types';
 
 export type RunStatus = 'active' | 'paused' | 'closed';
 
@@ -16,8 +16,9 @@ export interface RunDto {
   status: RunStatus;
   stateJson: string;
   createdAt: string;
-  /** a run list row only: the split the run is held for, or null */
-  splitHold?: SplitHoldBadgeDto | null;
+  /** the run's open split, or null */
+  splitHold?: OpenSplitDto | null;
+  pauseCause?: RunPauseCauseDto;
 }
 
 export interface ProgressViewDto {

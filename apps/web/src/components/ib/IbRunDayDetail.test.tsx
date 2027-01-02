@@ -223,4 +223,18 @@ describe('IbRunDayDetail', () => {
     await h.click('Retry');
     expect(entries()).toEqual(['32']);
   });
+
+  it('an opened IB day shows its cancelled lists, newest first', async () => {
+    expect(container.textContent).not.toContain('Cancelled list of');
+    const at = (iso: string) => Date.parse(iso) / 1000;
+    const voided = [
+      { n: 1, fixedAt: at('2026-12-01T09:31:00Z'), orders: [IB_ORDERS[0]!] },
+      { n: 2, fixedAt: at('2026-12-01T16:00:00Z'), orders: [IB_ORDERS[5]!, IB_ORDERS[6]!] },
+    ];
+    await mount({ ...IB_RUN_DAY_DETAIL, voided } as IbRunDayDetailDto);
+    const lists = [...container.querySelectorAll('[data-testid^="ibRunDayVoided-"]')];
+    expect(lists.map((l) => l.querySelector('h4')!.textContent)).toEqual(['Cancelled list of 11:00 ET', 'Cancelled list of 04:31 ET']);
+    expect(lists[0]!.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(lists[1]!.querySelectorAll('tbody tr')).toHaveLength(1);
+  });
 });

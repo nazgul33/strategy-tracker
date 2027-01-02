@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 
 import { api } from '../api';
 import type { RunStatus } from '../api';
+import type { FailedRunDto } from '../api.splitpause.types';
 import { MrCreateRunForm } from '../components/mr/CreateRunForm';
 import { useAsync } from '../components/hooks';
 import { SystemNotices } from '../components/SystemNotices';
@@ -26,6 +27,9 @@ export function MrRunsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<string | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
+  // The runs the last bulk Resume left paused, their split not being answered, and those it could not resume.
+  const [bulkRefused, setBulkRefused] = useState<FailedRunDto[]>([]);
+  const [bulkFailed, setBulkFailed] = useState<FailedRunDto[]>([]);
   const [showBulkClose, setShowBulkClose] = useState(false);
   const [noticesKey, setNoticesKey] = useState(0);
 
@@ -91,17 +95,24 @@ export function MrRunsPage() {
     setBulkBusy(true);
     setBulkResult(null);
     setBulkError(null);
+    setBulkRefused([]);
+    setBulkFailed([]);
     try {
-      const updated = await api.bulkSetRunStatus(ids, status);
+      const { updated, refused, failed } = await api.bulkSetRunStatus(ids, status);
       setSelected(new Set());
       await reload();
       setBulkResult(t('bulkDone', { count: updated }));
+      setBulkRefused(refused);
+      setBulkFailed(failed);
     } catch (err) {
       setBulkError(errorText(err, t));
     } finally {
       setBulkBusy(false);
     }
   };
+
+  const namesLine = (key: string, list: FailedRunDto[]) =>
+    t(list.length === 1 ? `${key}One` : key, { count: list.length, names: list.map((r) => r.name).join(', ') });
 
   return (
     <div className="space-y-4">
@@ -135,6 +146,16 @@ export function MrRunsPage() {
         <div role="status" className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-sm text-primary">
           {bulkResult}
         </div>
+      )}
+      {bulkRefused.length > 0 && (
+        <p data-testid="bulkRefused" role="status" className="text-sm text-warning">
+          {namesLine('splitPause.bulkRefused', bulkRefused)}
+        </p>
+      )}
+      {bulkFailed.length > 0 && (
+        <p data-testid="bulkFailed" role="status" className="text-sm text-warning">
+          {namesLine('splitPause.bulkFailed', bulkFailed)}
+        </p>
       )}
       {bulkError !== null && <ErrorNote message={bulkError} />}
 
