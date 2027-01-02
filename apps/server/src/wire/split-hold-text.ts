@@ -13,7 +13,7 @@ import { ordersOf } from '../domain/ib/sent-orders'
 import { sliceOf } from '../domain/ib/slice'
 import { splitAnswerOn } from '../domain/ib/splits'
 import { etTime } from '../domain/ny-time'
-import { ibOrdersUnreadable, ordersOutOf } from '../domain/orders-out'
+import { cancelReachedHim, ibOrdersUnreadable, ordersOutOf } from '../domain/orders-out'
 import { withRunLock } from '../domain/run-lock'
 import { splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/run-split-answer'
 import type { RunSplitAnswerRow, SplitEventRow } from '../domain/run-split-types'
@@ -237,7 +237,9 @@ export async function pauseMessage(i: PauseMessageInput): Promise<PauseMessage |
 
   // MR's orders are for one day; VR's rungs stand at any hour; an IB run he paused himself has none to hear of.
   const ownPause = stays.length > 0
-  const listed = run.strategy === 'vr' || (orderDay(now) === now.today && (run.strategy === 'mr' || !ownPause))
+  // An IB day whose cancel message reached him (a removed split sends it just before this one) is not listed again.
+  const told = run.strategy === 'ib' && await cancelReachedHim(repos, run.id, now.today)
+  const listed = run.strategy === 'vr' || (orderDay(now) === now.today && (run.strategy === 'mr' || !(ownPause || told)))
   const list: string[] = []
   let listFailed = false
   if (listed) {

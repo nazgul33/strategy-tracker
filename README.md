@@ -340,7 +340,7 @@ first. A cycle that looks finished while a day before its end is still assumed w
 starts the next cycle, and its orders are sent to you.
 
 A paused run with days to settle gets one 04:30 line each trading morning ("... paused, so no orders
-go out today. 3 days wait to be settled on the run page."); no orders go out for it. A closed run is
+go out while it is paused. 3 days wait to be settled on the run page."). A closed run is
 a record: its figures freeze as of the day it was closed, nothing dated after that day can be booked,
 and splits after it are only listed on the Cycles tab, not assumed. It takes no cash, settings or
 owner's split change, and a closed run cannot be reopened (the close dialog says so). A waiting
@@ -1380,7 +1380,8 @@ A message that asks for a decision has buttons for it, or says where to make it 
   with the buttons **60 shares** and **No split**. It asks you to cancel the listed orders (if one has
   filled, book that fill first), then to answer. Mean reversion's orders are listed until the close,
   Value Rebalancing's ladder at any hour, Infinite Buying's until the close (not for a run you had
-  paused yourself). After the close and before 19:50 an Infinite Buying run's message names a sell
+  paused yourself, nor when a message has told you to cancel them already, as after you remove a
+  split you entered). After the close and before 19:50 an Infinite Buying run's message names a sell
   limit that can still fill: "Your sell limit 30 @ 66.00 can be live until 19:50. If it fills, book
   the fill first." An Infinite Buying run's message ends with "The run counts 60 shares now. Compare
   with the broker, then resume." (**Resume**) or "Enter the split, or answer "no split", on the run

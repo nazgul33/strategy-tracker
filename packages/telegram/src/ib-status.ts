@@ -23,7 +23,7 @@ export function renderIbStatus(v: IbStatusView, lang: Lang): string {
   return lines.join('\n')
 }
 
-/** The 04:30 line of a paused run with `days` assumed days to settle: no orders go out today, and where the days are settled. */
+/** The 04:30 line of a paused run with `days` assumed days to settle: no orders go out while it is paused, and where the days are settled. */
 export function renderIbPausedDay(v: { name: string; ticker: string; days: number }, lang: Lang): string {
   return v.days === 1 ? t('ib-paused-day-one', lang, { name: v.name, ticker: v.ticker }) : t('ib-paused-day', lang, { name: v.name, ticker: v.ticker, n: v.days })
 }
