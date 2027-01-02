@@ -144,7 +144,7 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
                     <span className="font-mono">{r.ticker}</span>
                   </Td>
                   <Td>
-                    <RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} pauseCause={r.pauseCause} />
+                    <RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} pauseCause={r.error === undefined ? r.pauseCause : undefined} />
                   </Td>
                   {r.error === undefined ? <FigureCells row={r} view={view} strategy={g.strategy} /> : (
                     <Td colSpan={6} className="text-warning">

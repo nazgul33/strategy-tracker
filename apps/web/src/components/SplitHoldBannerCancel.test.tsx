@@ -103,14 +103,6 @@ describe('SplitHoldBanner: what to cancel and the one Resume', () => {
     expect(buttons()).toEqual(['Resume']);
   });
 
-  it('a split closed after the page read the run: the header has no Resume then, so the banner has one', async () => {
-    h.run = { ticker: 'SOXL', status: 'paused', pauseCause: null };
-    h.splitHold = openSplit();
-    setView(nothingOpen({ answers: [], cancel: null }));
-    await mount();
-    expect(buttons()).toEqual(['Resume']);
-  });
-
   it.each([
     ['he paused himself', { ticker: 'SOXL', status: 'paused', pauseCause: null }],
     ['runs', { ticker: 'SOXL', status: 'active', pauseCause: null }],

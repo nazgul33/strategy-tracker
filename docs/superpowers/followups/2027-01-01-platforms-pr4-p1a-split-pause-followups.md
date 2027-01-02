@@ -63,3 +63,6 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 - After a record or an amendment drops the price, a run that had answered "No split" reads `no-price` on its page until a pass asks again; its sent day stands.
 - The reason goes to Telegram once a day: a run blocked again the same day (the split entered again after a removal) hears of the cancel, and the run page says why.
 
+### Agent docs
+
+- `docs/agentic_dev/shared/README.md` is full (8,190 of 8,192 bytes): its next topic row needs the index split.

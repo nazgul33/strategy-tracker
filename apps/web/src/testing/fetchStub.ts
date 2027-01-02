@@ -74,6 +74,33 @@ export function installFetchStub(routes: Route[]): FetchCalls {
   }) as FetchCalls;
 }
 
+function onGet(suffix: string, answer: (read: () => Promise<Response>) => Promise<Response>): void {
+  const inner = globalThis.fetch;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const read = () => inner(input, init);
+    return (init?.method ?? 'GET').toUpperCase() === 'GET' && String(input).endsWith(suffix) ? answer(read) : read();
+  }) as typeof fetch;
+}
+
+/** From now on a GET of the URL that ends in `suffix` waits until the returned function is called; it answers what the route holds then. */
+export function holdGets(suffix: string): () => void {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  onGet(suffix, (read) => gate.then(read));
+  return () => release();
+}
+
+/** From now on a GET of the URL that ends in `suffix` answers 500, until the returned function is called. */
+export function failGets(suffix: string): () => void {
+  let failing = true;
+  onGet(suffix, (read) => (failing ? Promise.resolve(response(500, { error: 'boom' })) : read()));
+  return () => {
+    failing = false;
+  };
+}
+
 export function restoreFetch(): void {
   if (savedFetch) {
     globalThis.fetch = savedFetch;

@@ -100,17 +100,15 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
     }
   };
 
+  // also shown over the run when a read of it failed: what is on screen may then be older than what was just done
+  const readError = error !== undefined && (
+    <div data-testid="runReadError" className="flex items-center gap-3">
+      <ErrorNote message={error} />
+      <Button onClick={() => void reload()}>{t('retry')}</Button>
+    </div>
+  );
   if (loading && !data) return <Spinner />;
-  if (!data) {
-    return error ? (
-      <div className="flex items-center gap-3">
-        <ErrorNote message={error} />
-        <Button onClick={() => void reload()}>{t('retry')}</Button>
-      </div>
-    ) : (
-      <Spinner />
-    );
-  }
+  if (!data) return readError || <Spinner />;
 
   const run = data;
   // A closed run is a record: the controls the server would refuse (Add fill, Update, the pool top-up, an order cancel) are not offered.
@@ -131,6 +129,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
         resumeInBanner={!splitUnread && bannerOwnsResume(run, run.splitHold)}
       />
 
+      {readError}
       {actionError !== null && <ErrorNote message={actionError} />}
 
       <RunSplitNote note={splitNote} run={run} />
@@ -141,10 +140,13 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
         run={run}
         splitHold={run.splitHold}
         onReadFailed={setSplitUnread}
+        stale={error !== undefined}
+        onMoved={reload}
         closed={runClosed}
         onNote={setSplitNote}
         onResume={() => setStatus('active')}
-        onChanged={() => { rereadPanels(); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); return reload(); }}
+        // the run first: a banner remounted over the run as it was would word it as still paused
+        onChanged={async () => { await reload(); rereadPanels(); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); }}
       />
 
       {broker !== null && (

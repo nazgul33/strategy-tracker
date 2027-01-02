@@ -18,7 +18,7 @@ import { ratioWords } from '../splitratio';
 import { useAsync } from './hooks';
 import { SplitFiguresForm, type SplitFiguresBody } from './SplitFiguresForm';
 import { causeOf, foundText, SplitPauseLine } from './SplitPauseLine';
-import { CancelOrders, SplitResume } from './SplitPauseParts';
+import { bannerOwnsResume, CancelOrders, SplitResume } from './SplitPauseParts';
 import type { SplitNote } from './TodayAnswerNote';
 import { Button, ErrorNote } from './ui';
 
@@ -44,6 +44,12 @@ interface SplitHoldBannerProps {
   splitHold?: OpenSplitDto | null;
   /** The view could not be read, so the banner has no Resume to offer and the page's header keeps its own. */
   onReadFailed?: (failed: boolean) => void;
+  /** Whether the banner shows a list of orders to cancel, for what else on the page points at it. */
+  onListed?: (listed: boolean) => void;
+  /** The page's own read of the run failed, so the run it has may be older than what the banner read. */
+  stale?: boolean;
+  /** An answer was refused because the run moved: the page reads it again. */
+  onMoved?: () => Promise<void>;
   /** A closed run's answer is history; it has no Take back (the server refuses it too). */
   closed?: boolean;
   onChanged: () => void | Promise<void>;
@@ -52,17 +58,26 @@ interface SplitHoldBannerProps {
   onResume: () => Promise<void>;
 }
 
-export function SplitHoldBanner({ runId, run, splitHold, closed = false, onReadFailed, onChanged, onNote, onResume }: SplitHoldBannerProps) {
+export function SplitHoldBanner(
+  { runId, run, splitHold, closed = false, stale = false, onReadFailed, onListed, onMoved, onChanged, onNote, onResume }: SplitHoldBannerProps,
+) {
   const t = useT();
   const { data, error: loadError, loading, reload } = useAsync(() => runSplitsApi.get(runId), [runId, run.status, run.pauseCause, splitHold]);
   const failed = loadError !== undefined;
   useEffect(() => onReadFailed?.(failed), [failed, onReadFailed]);
+  // not the old view while it is read again: it would be worded for the run as it was
+  const view = failed || loading ? undefined : data;
+  const paused = run.status === 'paused';
+  // an older run may say "paused" after an answer resumed it: then only a list of orders, which comes with a paused run, says it still is
+  const nothingOpen = view?.hold === null && paused && run.pauseCause === 'split' && (!stale || Boolean(view.cancel));
+  const listed = (view?.cancel?.orders.length ?? 0) > 0 && (view!.hold !== null || nothingOpen);
+  useEffect(() => onListed?.(listed), [listed, onListed]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
 
   // A request that works leaves the next read to the page: `onChanged` reads the run and remounts this banner (the pages key it).
-  // A refusal that says the run's state moved (409) is followed by a read here, so the pre-fill and the hold shown are current.
+  // A refusal that says the run's state moved (409) is followed by a read of the run and one here, so that what is shown is current.
   const send = async (request: () => Promise<SplitNote>) => {
     setBusy(true);
     setError(null);
@@ -73,7 +88,10 @@ export function SplitHoldBanner({ runId, run, splitHold, closed = false, onReadF
     } catch (err) {
       const stays = err instanceof ApiError && err.code === 'split-answer-used' && run.status === 'paused';
       setError(stays ? t('splitPause.answerStays') : errorText(err, t, 'splitErr', run.ticker));
-      if (err instanceof ApiError && err.status === 409) await reload();
+      if (err instanceof ApiError && err.status === 409) {
+        await onMoved?.();
+        await reload();
+      }
     } finally {
       setBusy(false);
     }
@@ -87,13 +105,12 @@ export function SplitHoldBanner({ runId, run, splitHold, closed = false, onReadF
       </div>
     );
   }
-  // not the old view while it is read again: it would be worded for the run as it was
-  if (loading || data === undefined) return null;
+  if (view === undefined) return null;
 
-  const { hold, fillsAfter, prefill, answers, cancel } = data;
+  const { hold, fillsAfter, prefill, answers, cancel } = view;
   const answer = answers.at(-1);
   const recent = answer !== undefined && Date.now() - answer.createdAtMs <= ANSWER_DAYS * DAY_MS ? answer : undefined;
-  const paused = run.status === 'paused';
+  const ownsResume = bannerOwnsResume(run, splitHold);
   const frame = (children: ReactNode) => (
     <div data-testid="splitHoldBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
       {children}
@@ -118,11 +135,14 @@ export function SplitHoldBanner({ runId, run, splitHold, closed = false, onReadF
       </Button>
     );
 
-  const resumeAndTakeBack = (a: RunSplitAnswerDto | undefined) => (
-    <SplitResume testId="splitHoldResume" onResume={onResume} disabled={busy}>
-      {(resuming) => a !== undefined && takeBack(a, resuming)}
-    </SplitResume>
-  );
+  const resumeAndTakeBack = (a: RunSplitAnswerDto | undefined) =>
+    ownsResume ? (
+      <SplitResume testId="splitHoldResume" onResume={onResume} disabled={busy}>
+        {(resuming) => a !== undefined && takeBack(a, resuming)}
+      </SplitResume>
+    ) : (
+      a !== undefined && takeBack(a)
+    );
 
   if (hold !== null && prefill !== null) {
     const give = (body: Omit<SplitAnswerBody, 'effectiveOn' | 'sharesBefore'>) =>
@@ -191,13 +211,12 @@ export function SplitHoldBanner({ runId, run, splitHold, closed = false, onReadF
         {answer !== undefined && answered(answer)}
         <CancelOrders list={cancel} />
         {error !== null && <ErrorNote message={error} />}
-        {paused ? resumeAndTakeBack(answer) : answer !== undefined && takeBack(answer)}
+        {resumeAndTakeBack(answer)}
       </>,
     );
   }
 
-  // `splitHold` too: the page's read may be older than the view, and its header offers no Resume while it has an open split
-  if (paused && (run.pauseCause === 'split' || splitHold)) {
+  if (nothingOpen) {
     return frame(
       <>
         {heading(null)}

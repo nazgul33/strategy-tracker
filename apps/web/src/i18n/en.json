@@ -87,7 +87,7 @@
   "cancelOrder": "Cancel order",
   "cancelReasonBrokerFilled": "Broker filled",
   "cancelReasonOther": "Other",
-  "cancelReasonSplit": "Stock split: cancel it at your broker",
+  "cancelReasonSplit": "Stock split: cancel it if it is still at your broker",
   "cancelReasonStalePrice": "Price no longer valid",
   "cancelReasonStrategyChange": "Strategy change",
   "captureErr.account-run": "This run gets its fills from its broker account: screenshots are off.",

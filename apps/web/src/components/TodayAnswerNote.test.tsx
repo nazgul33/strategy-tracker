@@ -167,7 +167,8 @@ describe('RunSplitNote', () => {
     };
     const sent = 'New orders for today have been sent.';
     const replacing = 'New orders for today have been sent. They replace the list of 04:30 ET: cancel that one first, see "Orders for 2026-12-29" below.';
-    const of = { replacesAt: '04:30 ET', today: '2026-12-29' };
+    // the server sends the New York time with no zone
+    const of = { replacesAt: '04:30', today: '2026-12-29' };
     expect(await shown({ kind: 'sent', same: false }, of)).toBe(replacing);
     // the same orders: nothing to cancel first
     expect(await shown({ kind: 'sent', same: true }, of)).toBe('Nothing changed. Place again only what you cancelled.');

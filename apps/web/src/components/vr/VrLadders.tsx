@@ -37,7 +37,7 @@ function LadderSide({ testId, title, rungs, total }: { testId: string; title: st
   );
 }
 
-/** `listed`: the split banner above is read, so it can be named as listing the rungs to cancel. */
+/** `listed`: the split banner above shows the orders to cancel, so it can be named as listing the rungs. */
 export function VrLadders({ detail, listed }: { detail: VrRunDetailDto; listed: boolean }) {
   const t = useT();
   const { buyInstruction, lastClose, books, cycle, ladder } = detail;
@@ -47,6 +47,14 @@ export function VrLadders({ detail, listed }: { detail: VrRunDetailDto; listed: 
       <p data-testid="vrClosedNoOrders" className="text-sm text-muted-foreground">
         {t('vr.closedNoOrders')}
       </p>
+    );
+  }
+  // with a split open no order is named: the rungs are not live, and a close in the old terms gives a wrong count to buy
+  if (detail.splitHold) {
+    return (
+      <div data-testid="vrLadderOnSplit" className="text-sm text-muted-foreground">
+        {detail.splitHold.question && listed ? t('vr.ladderOnSplit') : <SplitPauseLine split={detail.splitHold} pauseCause={causeOf(detail.run)} />}
+      </div>
     );
   }
   if (buyInstruction !== null && lastClose !== null) {
@@ -73,14 +81,6 @@ export function VrLadders({ detail, listed }: { detail: VrRunDetailDto; listed: 
       <p data-testid="vrLadderNextCycle" className="text-sm text-muted-foreground">
         {t('vr.ladderNextCycle')}
       </p>
-    );
-  }
-  // rungs of before an open split are not live
-  if (detail.splitHold && ladder.buy.length + ladder.sell.length > 0) {
-    return (
-      <div data-testid="vrLadderOnSplit" className="text-sm text-muted-foreground">
-        {detail.splitHold.question && listed ? t('vr.ladderOnSplit') : <SplitPauseLine split={detail.splitHold} pauseCause={causeOf(detail.run)} />}
-      </div>
     );
   }
   return (

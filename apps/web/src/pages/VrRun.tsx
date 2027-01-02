@@ -52,6 +52,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   // What became of the last split answer or Resume: held here, because the banner that asks is remounted by an answer.
   const [splitNote, setSplitNote] = useState<SplitNote | null>(null);
   const [splitUnread, setSplitUnread] = useState(false);
+  const [splitListed, setSplitListed] = useState(false);
   const [showClose, setShowClose] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -89,19 +90,15 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     </div>
   );
 
+  // also shown over the run when a read of it failed: what is on screen may then be older than what was just done
+  const readError = error !== undefined && (
+    <div data-testid="runReadError" className="flex items-center gap-3">
+      <ErrorNote message={error} />
+      <Button onClick={() => void reload()}>{t('retry')}</Button>
+    </div>
+  );
   if (loading && !data) return root(<Spinner />);
-  if (!data) {
-    return root(
-      error ? (
-        <div className="flex items-center gap-3">
-          <ErrorNote message={error} />
-          <Button onClick={() => void reload()}>{t('retry')}</Button>
-        </div>
-      ) : (
-        <Spinner />
-      ),
-    );
-  }
+  if (!data) return root(readError || <Spinner />);
 
   const { run } = data;
   const closed = run.status === 'closed';
@@ -152,6 +149,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         </div>
       </div>
 
+      {readError}
       {actionError !== null && <ErrorNote message={actionError} />}
 
       <RunSplitNote note={splitNote} run={run} />
@@ -162,10 +160,14 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         run={run}
         splitHold={data.splitHold}
         onReadFailed={setSplitUnread}
+        onListed={setSplitListed}
+        stale={error !== undefined}
+        onMoved={reload}
         closed={closed}
         onNote={setSplitNote}
         onResume={() => setStatus('active')}
-        onChanged={() => { setPanelKey((k) => k + 1); return reload(); }}
+        // the run first: a banner remounted over the run as it was would word it as still paused
+        onChanged={async () => { await reload(); setPanelKey((k) => k + 1); }}
       />
 
       {!closed && data.cycleDrift !== null && <VrCycleDriftNote drift={data.cycleDrift} />}
@@ -179,7 +181,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <VrSummary detail={data} />
       </Card>
       <Card>
-        <VrLadders detail={data} listed={!splitUnread} />
+        <VrLadders detail={data} listed={splitListed} />
       </Card>
 
       <div className="flex flex-wrap gap-1">

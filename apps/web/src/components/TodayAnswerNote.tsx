@@ -5,7 +5,7 @@ import { Fragment } from 'react';
 import type { RunDto } from '../api';
 import type { TodayAnswerDto } from '../api.splitpause.types';
 import type { Translate } from '../errortext';
-import { isoDate } from '../format';
+import { ET, isoDate } from '../format';
 import { useT } from '../i18n';
 import { OrderLines, orderPrice, splitOrderText, type SplitOrder } from './SplitPauseParts';
 
@@ -102,7 +102,7 @@ interface RunSplitNoteProps {
   note: SplitNote | null;
   run: Pick<RunDto, 'ticker' | 'status' | 'pauseCause'>;
   openOn?: string;
-  /** IB: the New York time of the list that today's new orders replace, and `today`, the day of both. */
+  /** IB: the New York time (`HH:MM`) of the list that today's new orders replace, and `today`, the day of both. */
   replacesAt?: string | null;
   today?: string;
 }
@@ -111,7 +111,7 @@ interface RunSplitNoteProps {
 export function RunSplitNote({ note, run, openOn, replacesAt, today }: RunSplitNoteProps) {
   const t = useT();
   if (note === null || ('openOn' in note && note.openOn !== openOn)) return null;
-  const replaced = replacesAt && today ? { time: replacesAt, date: today } : undefined;
+  const replaced = replacesAt && today ? { time: `${replacesAt} ${ET}`, date: today } : undefined;
   return (
     <div className="space-y-1">
       {'today' in note ? (

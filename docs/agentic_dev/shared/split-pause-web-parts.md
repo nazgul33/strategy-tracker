@@ -20,7 +20,7 @@ Main code: `apps/web/src/components/SplitPauseParts.tsx`
 - Tests: `apps/web/src/components/SplitPauseParts.test.tsx`
 
 ## Which Resume a run page shows
-`bannerOwnsResume(run, splitHold)` is true for a paused run with an open split or `pauseCause` `split`: the page's header then has no Resume. The MR and VR pages give the header its Resume back while their banner's read has failed (`onReadFailed`). So a page shows one Resume, or none while a split waits for an answer.
+`bannerOwnsResume(run, splitHold)` is true for a paused run with an open split or `pauseCause` `split` (of the page's read): the page's header then has no Resume, and only then has the banner one. The MR and VR pages give the header its Resume back while their banner's read has failed (`onReadFailed`). So a page shows one Resume, or none while a split waits for an answer.
 
 | The run | Header | Banner |
 | --- | --- | --- |
@@ -30,6 +30,8 @@ Main code: `apps/web/src/components/SplitPauseParts.tsx`
 | Paused, an open split with nothing to answer | none | Resume |
 | Paused by a split, none open | none | Resume |
 | Paused, the banner's read failed (MR, VR) | Resume | Retry |
+| The page's re-read failed after an answer | as its older run says | none; the page has Retry |
+| A split closed between the page's read and the banner's, the owner's own pause | none until the page reads again (focus on MR, a tab press) | none |
 
 - Code: `apps/web/src/components/SplitPauseParts.tsx` (`bannerOwnsResume`), `apps/web/src/pages/MrRun.tsx` (`MrRunPage`), `apps/web/src/components/mr/RunHeader.tsx` (`MrRunHeader`), `apps/web/src/pages/VrRun.tsx` (`VrRunPage`)
 - Tests: `apps/web/src/pages/MrRunSplitHold.test.tsx`, `apps/web/src/pages/VrRunSplitHold.test.tsx`
