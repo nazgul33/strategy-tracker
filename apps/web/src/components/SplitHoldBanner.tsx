@@ -1,8 +1,7 @@
 // The open split of an MR or VR run (GET /api/runs/:id/split). While there is a question: how the split was found, what to cancel, the
 // pre-fill and the answers (Confirm, absent while the split has no ratio; Edit figures with the ratio; No split). With nothing left to
 // answer: how it was found, the answer given, what to cancel, Resume and Take back. Paused by a split with none open: the same without
-// the finding. Else a recent answer with Take back, or nothing. While the run is read again: how it was found, what to cancel and a
-// refusal's words only.
+// the finding. Else a recent answer with Take back, or nothing. While the run is read again: a refusal's words only.
 import { prevTradingDay } from '@st/calendar';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -151,20 +150,8 @@ export function SplitHoldBanner(
       a !== undefined && takeBack(a)
     );
 
-  // Read again by the page, or here after a refusal (`busy` with its words up): only what stays true is left.
-  if (rereading || (busy && error !== null)) {
-    // a removal's sentence, and that of a split he entered himself, ask him to act
-    const found = hold !== null && hold.source !== 'owner' ? hold : null;
-    const orders = (hold !== null || nothingOpen) && (cancel?.unreadable || (cancel?.orders.length ?? 0) > 0) ? cancel : null;
-    if (found === null && orders === null && error === null) return null;
-    return frame(
-      <>
-        {found !== null && <p data-testid="splitHoldText" className="text-sm tabular-nums">{foundText(t, found, run.ticker)}</p>}
-        <CancelOrders list={orders} filledKey={filledKey} />
-        {error !== null && <ErrorNote message={error} />}
-      </>,
-    );
-  }
+  // Read again by the page, or here after a refusal (`busy` with its words up): what is shown may have been done, the orders too.
+  if (rereading || (busy && error !== null)) return error === null ? null : frame(<ErrorNote message={error} />);
 
   if (hold !== null && prefill !== null) {
     const give = (body: Omit<SplitAnswerBody, 'effectiveOn' | 'sharesBefore'>) =>
@@ -206,21 +193,24 @@ export function SplitHoldBanner(
             onCancel={() => { setEditing(false); setError(null); }}
           />
         )}
-        <div className="flex flex-wrap gap-2">
-          {readable && (
-            <Button variant="primary" data-testid="splitHoldConfirm" disabled={busy || blocked} onClick={() => void give({ kind: 'confirmed', sharesAfter: prefill.sharesAfter!, cashInLieuCents: prefill.cashInLieuCents! })}>
-              {t('confirm')}
+        {/* with the form open, Save is the one way to book: Confirm would take the figures above, not the typed ones */}
+        {!editing && (
+          <div className="flex flex-wrap gap-2">
+            {readable && (
+              <Button variant="primary" data-testid="splitHoldConfirm" disabled={busy || blocked} onClick={() => void give({ kind: 'confirmed', sharesAfter: prefill.sharesAfter!, cashInLieuCents: prefill.cashInLieuCents! })}>
+                {t('confirm')}
+              </Button>
+            )}
+            {(prefill.sharesBefore > 0 || !readable) && (
+              <Button data-testid="splitHoldEdit" disabled={busy || blocked} onClick={() => { setError(null); setEditing(true); }}>
+                {t('splitHold.edit')}
+              </Button>
+            )}
+            <Button data-testid="splitHoldNone" disabled={busy} onClick={() => void give({ kind: 'none' })}>
+              {t('splitHold.none')}
             </Button>
-          )}
-          {(prefill.sharesBefore > 0 || !readable) && (
-            <Button data-testid="splitHoldEdit" disabled={busy || blocked} onClick={() => { setError(null); setEditing(true); }}>
-              {t('splitHold.edit')}
-            </Button>
-          )}
-          <Button data-testid="splitHoldNone" disabled={busy} onClick={() => void give({ kind: 'none' })}>
-            {t('splitHold.none')}
-          </Button>
-        </div>
+          </div>
+        )}
       </>,
     );
   }

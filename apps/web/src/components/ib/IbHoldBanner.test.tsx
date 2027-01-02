@@ -241,6 +241,6 @@ describe('IbHoldBanner', () => {
     goOffline('POST', '/corrections');
     await click('Confirm');
     expect(alertText()).toBe('Could not reach the server. Check the connection and try again.');
-    expect(changed).toBe(0);
+    expect(changed).toBe(2);
   });
 });

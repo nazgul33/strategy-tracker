@@ -3,12 +3,12 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { failGets, holdGets, installFetchStub, restoreFetch } from '../testing/fetchStub';
-import type { FetchCalls } from '../testing/fetchStub';
+import type { FetchCalls, Route } from '../testing/fetchStub';
 import { SPLIT_DAY, SPLIT_HELD, SPLIT_NOTHING, splitAnswer, splitRoute } from '../testing/runSplits';
 import type { RunSplitViewDto } from '../api.runsplits.types';
 import type { OpenSplitDto } from '../api.splitpause.types';
 import { CANCEL_LIST, openSplit, STAYS_TEXT, TODAY_SENT } from '../testing/splitPause';
-import { VR_DETAIL } from '../testing/vr';
+import { VR_DETAIL, VR_FILLS } from '../testing/vr';
 import { alertText, buttonByText, byId } from '../testing/dom';
 import { flush } from '../testing/flush';
 
@@ -45,8 +45,9 @@ describe('VrRunPage split hold', () => {
     .map((b) => (b.closest('[data-testid="splitHoldBanner"]') ? 'banner' : 'header'));
   const stat = (label: string) => [...byId('vrSummary')!.querySelectorAll('div.grid > div')].find((el) => el.firstElementChild!.textContent === label)!;
 
-  const mount = async (split = splitRoute(5, SPLIT_HELD)) => {
+  const mount = async (split = splitRoute(5, SPLIT_HELD), first: Route[] = []) => {
     calls = installFetchStub([
+      ...first,
       split,
       patch,
       { method: 'POST', url: '/api/runs/5/split-answers', status: 201, json: { answer: splitAnswer({ runId: 5 }), today: TODAY_SENT } },
@@ -90,6 +91,25 @@ describe('VrRunPage split hold', () => {
     await mount(splitRoute(5, SPLIT_NOTHING));
     expect(byId('splitHoldBanner')).toBeNull();
     expect(byId('vrSummary')).not.toBeNull();
+  });
+
+  it('after he deletes the fill the banner names, the banner is read again and Confirm comes on', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5, { ...SPLIT_HELD, fillsAfter: [{ date: SPLIT_DAY, count: 1 }] });
+    let fills = [{ ...VR_FILLS[0]!, filledOn: SPLIT_DAY }];
+    await mount(split, [
+      { method: 'DELETE', url: '/api/vr/runs/5/fills/12', json: {} },
+      { url: '/fills', get json() { return fills; } },
+    ]);
+    expect((byId('splitHoldConfirm') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => byId('vrFillDelete-12')!.click());
+    await flush();
+    split.json = SPLIT_HELD;
+    fills = [];
+    await act(async () => buttonByText('Delete for real').click());
+    await flush();
+    expect(byId('splitHoldFillsAfter')).toBeNull();
+    expect((byId('splitHoldConfirm') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('an answer reads the run again', async () => {
@@ -209,11 +229,26 @@ describe('VrRunPage split hold', () => {
   });
 
   it('without an open split the figures and the ladders are there', async () => {
-    detail = pausedBy('split', null);
+    detail = pausedBy(null, null);
     await mount(splitRoute(5, SPLIT_NOTHING));
     expect(stat('Value').textContent).not.toContain('—');
     expect(byId('vrBuyLadder')).not.toBeNull();
     expect(byId('vrLadderOnSplit')).toBeNull();
+  });
+
+  it('paused by a split with none open: no ladder under the banner, and no card while a Resume is read', async () => {
+    detail = pausedBy('split', null);
+    await mount(splitRoute(5, { ...SPLIT_NOTHING, cancel: CANCEL_LIST }));
+    expect(stat('Value').textContent).not.toContain('—');
+    expect(ladder()).toBe('Paused by a split, nothing left to answer: resume it');
+    expect(byId('vrBuyLadder')).toBeNull();
+    detail = VR_DETAIL;
+    const release = holdGets('/api/vr/runs/5');
+    await press('splitHoldResume');
+    expect(byId('vrLadderOnSplit')).toBeNull();
+    release();
+    await flush();
+    expect(byId('vrBuyLadder')).not.toBeNull();
   });
 
   it.each([
@@ -282,6 +317,8 @@ describe('VrRunPage split hold', () => {
     await click(byId('splitHoldNone')!);
     expect(alertText()).not.toBe('');
     expect(byId('splitHoldConfirm')).toBeNull();
+    expect(byId('cancelOrders')).toBeNull();
+    expect(byId('splitHoldText')).toBeNull();
     expect(byId('splitHoldBanner')!.textContent).not.toContain('not answered');
     release();
     await flush();
@@ -300,8 +337,7 @@ describe('VrRunPage split hold', () => {
     const release = holdGets('/api/vr/runs/5');
     await act(async () => byId('splitHoldNone')!.click());
     await flush();
-    expect(byId('splitHoldBanner')!.textContent).not.toContain('nothing left to answer');
-    expect(byId('splitHoldResume')).toBeNull();
+    expect(byId('splitHoldBanner')).toBeNull();
     release();
     await flush();
     expect(byId('splitHoldAnswered')).not.toBeNull();

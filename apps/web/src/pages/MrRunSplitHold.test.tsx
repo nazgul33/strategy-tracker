@@ -249,7 +249,7 @@ describe('MrRunPage split hold', () => {
     expect(byId('splitPauseStays')).toBeNull();
   });
 
-  it.each(['slow', 'failed'] as const)('after a refused answer, a %s re-read keeps the refusal and the orders, and says nothing that moved', async (kind) => {
+  it.each(['slow', 'failed'] as const)('after a refused answer, a %s re-read keeps the refusal, and says nothing that moved', async (kind) => {
     run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit() };
     const split = splitRoute(1, { ...SPLIT_HELD, cancel: CANCEL_LIST });
     await mount(split);
@@ -267,7 +267,9 @@ describe('MrRunPage split hold', () => {
     expect(bannerText()).not.toContain('not answered');
     expect(resumes()).toEqual([]);
     if (kind === 'slow') {
-      expect([...byId('cancelOrders')!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(CANCEL_LINES);
+      // neither the orders to cancel nor the question: the answer may stand, and they with it not
+      expect(byId('cancelOrders')).toBeNull();
+      expect(byId('splitHoldText')).toBeNull();
       release();
     } else {
       expect(byId('runReadError')).not.toBeNull();

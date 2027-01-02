@@ -139,9 +139,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const { run } = data;
   const closed = run.status === 'closed';
   const stale = rereading || error !== undefined;
-  // an answer that changed nothing at the broker: the older run's orders to cancel must not stand beside it
-  const unchanged = splitNote !== null && 'today' in splitNote && splitNote.today.kind === 'sent' && splitNote.today.same;
-  const shown = stale && unchanged && data.dayCancel?.replacesAt === null ? { ...data, dayCancel: null } : data;
+  // the older run's orders to cancel may no longer be the ones to cancel
+  const shown = stale && data.dayCancel?.replacesAt === null ? { ...data, dayCancel: null } : data;
   // a replaced list with no order is not one to cancel
   const replaced = data.dayCancel && (data.dayCancel.unreadable || data.dayCancel.orders.length > 0) ? data.dayCancel.replacesAt : null;
   const resumeInBanner = bannerOwnsResume(run, data.splitHold);
@@ -205,8 +204,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       />
       <IbJumpBanner runId={id} plan={data.plan} hold={data.splitHold} today={data.today} onChanged={splitAnswered} onNote={setSplitNote} />
       <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} books={data.books} lastClose={data.lastClose} onChanged={splitAnswered} onNote={setSplitNote} />
-      {/* after a failed read the card could ask for an answer that was just given */}
-      <IbSplitBanner runId={id} splits={error === undefined ? data.plan.assumedSplits : []} block={data.plan.splitBlock} today={data.today} lastClose={data.lastClose?.close ?? null} closed={closed} paused={resumeInBanner} resumeAbove={resumeAbove} onChanged={splitAnswered} onNote={setSplitNote} />
+      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} lastClose={data.lastClose?.close ?? null} closed={closed} stale={stale} paused={resumeInBanner} resumeAbove={resumeAbove} onChanged={splitAnswered} onNote={setSplitNote} />
       {!closed && <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />}
       <IbSplitMismatchLine mismatches={data.plan.splitMismatches} />
       <IbPendingBanners pendingCount={data.pendingCount} waitingCount={data.waitingCount} onOpenPending={openPending} />

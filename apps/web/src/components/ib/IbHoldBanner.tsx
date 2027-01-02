@@ -33,19 +33,16 @@ export function IbHoldBanner({ hold, dayCancel = null, ...props }: Props) {
   return <NothingOpen cancel={cancel} {...props} />;
 }
 
-/** No open split, and the run still paused by one. On a run that may be older than what was done, only the orders are left. */
+/** No open split, and the run still paused by one. Nothing on a run that may be older than what was done. */
 function NothingOpen({ run, cancel, stale = false, onResume }: Omit<Props, 'hold' | 'dayCancel'> & { cancel: IbDayCancelDto | null }) {
-  const named = cancel !== null && (cancel.unreadable || cancel.orders.length > 0);
-  if (!bannerOwnsResume(run, null) || (stale && !named)) return null;
+  if (!bannerOwnsResume(run, null) || stale) return null;
   return (
     <div data-testid="ibHoldBanner" className={BANNER}>
-      {!stale && (
-        <h2 className="text-sm font-semibold text-warning">
-          <SplitPauseLine split={null} pauseCause={causeOf(run)} />
-        </h2>
-      )}
+      <h2 className="text-sm font-semibold text-warning">
+        <SplitPauseLine split={null} pauseCause={causeOf(run)} />
+      </h2>
       <CancelOrders list={cancel} />
-      {!stale && <SplitResume testId="ibHoldResume" onResume={async () => onResume?.()} />}
+      <SplitResume testId="ibHoldResume" onResume={async () => onResume?.()} />
     </div>
   );
 }
@@ -68,7 +65,7 @@ interface Props {
   dayCancel?: IbDayCancelDto | null;
   /** `plan.assumedSplits`: the card below the banner. */
   assumedSplits?: IbAssumedSplitDto[];
-  /** The run is being read again, or that read failed: it may be older than what was just done. Only what stays true is shown. */
+  /** The run is being read again, or that read failed: it may be older than what was just done. Only a refusal's words are shown. */
   stale?: boolean;
   /** Reads the run again; the banner stays busy until it has resolved. */
   onChanged: () => Promise<void>;
@@ -161,16 +158,13 @@ function HoldBanner({ run, hold, books, today, cancel, assumedSplits = [], stale
     </>
   );
 
-  // How it was found and what to cancel stay true; what to do next may have been done. A removal's sentence asks him to act.
-  if (stale) {
+  // What was shown may have been done, the orders to cancel too: only a refusal's words are left.
+  // With a dialog open the banner stays behind it, so that what is typed there is not lost.
+  if (stale && open === null) {
+    if (error === null && actError === null && !(denied && countRefused)) return null;
     return (
       <div data-testid="ibHoldBanner" className={BANNER}>
-        {hold.found !== 'removed' && (
-          <p data-testid="ibHoldText" className="text-sm tabular-nums">
-            {foundText(t, hold, run.ticker)}
-          </p>
-        )}
-        <CancelOrders list={cancel} />
+        {error !== null && <ErrorNote message={error} />}
         {refused}
       </div>
     );

@@ -1,5 +1,6 @@
 // Shown while a recorded split is assumed in a run's figures: per split, what is assumed and the ways to answer it.
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAccept, IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
@@ -27,6 +28,8 @@ interface IbSplitBannerProps {
   lastClose?: string | null;
   /** A closed run's record takes no removal of an owner's split. */
   closed?: boolean;
+  /** The run is being read again, or that read failed: the splits may be answered, so only a refusal's words are shown. */
+  stale?: boolean;
   /** The run is paused and the banner above owns Resume: no primary button here. */
   paused?: boolean;
   /** The banner above shows that Resume; `answersDay`: the split whose "Split as assumed" resumes the run as well. */
@@ -43,7 +46,7 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
 }
 
 function AssumedSplits(props: IbSplitBannerProps) {
-  const { runId, splits, block = null, today, lastClose = null, closed = false, paused = false, resumeAbove = null, onChanged, onNote } = props;
+  const { runId, splits, block = null, today, lastClose = null, closed = false, stale = false, paused = false, resumeAbove = null, onChanged, onNote } = props;
   const t = useT();
   // A button's name with its split's date, so that two splits' buttons differ for a screen reader.
   const named = (label: string, date: string) => t('ib.splitAssumed.named', { label, date });
@@ -106,8 +109,16 @@ function AssumedSplits(props: IbSplitBannerProps) {
   };
   const asked = question();
 
-  return (
+  const frame = (children: ReactNode) => (
     <div data-testid="ibSplitBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+      {children}
+    </div>
+  );
+  // With a dialog open the card stays behind it, so that what is typed there is not lost.
+  if (stale && open === null) return error === null ? null : frame(<ErrorNote message={error} />);
+
+  return frame(
+    <>
       <h2 className="text-sm font-semibold text-warning">{t('ib.splitAssumed.title')}</h2>
       {open === null && error !== null && !oldestFirst.some((s) => s.effectiveOn === sentFor) && <ErrorNote message={error} />}
       {oldestFirst.map((s) => {
@@ -189,6 +200,6 @@ function AssumedSplits(props: IbSplitBannerProps) {
         </Modal>
       )}
       {dialog}
-    </div>
+    </>,
   );
 }

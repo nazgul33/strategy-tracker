@@ -163,11 +163,8 @@ describe('IbHoldBanner: what to cancel and the one Resume', () => {
     await mount(CHECK, { stale: true, assumedSplits: [IB_ASSUMED_SPLIT] });
     expect(buttons()).toEqual([]);
     expect(text('splitUntilResume')).toBeUndefined();
-    expect(lines()).toEqual(CANCEL_LINES);
+    expect(banner()).toBeNull();
     await mount(null, { stale: true });
-    expect(buttons()).toEqual([]);
-    expect(lines()).toEqual(CANCEL_LINES);
-    await mount(null, { stale: true, dayCancel: null });
     expect(banner()).toBeNull();
   });
 });

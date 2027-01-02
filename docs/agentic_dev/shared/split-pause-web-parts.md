@@ -22,12 +22,13 @@ Main code: `apps/web/src/components/SplitPauseParts.tsx`
 ## The run is read before the banner
 `useRereadRun(reload)` answers `bannerKey`, `rereading` and `reread`, which reads the run: `rereading` is true until that has ended, and only then is the key raised. All three run pages call `reread` after a banner answer or take-back, a Resume or another status change, a 409 on either, a tab press, and where a fill or an upload changes the run; the panels that read themselves are remounted at once. MR and VR key their split banner on `bannerKey`, so it is never mounted over the run as it was, which would word an answered split as "Paused by a split, nothing left to answer" with a Resume. IB keys none: its banners read nothing of their own, and a remount would wipe a refused press's words. The look at the page on focus (MR) reads the run alone and keeps the banner, with what is typed in it. A read that fails resolves too: the page keeps what it had, and the MR or VR banner then reads its own view again under the page's error (`runReadError`, with Retry). `reload` (`useAsync`) resolves only once its read, or a newer one that overtook it, has ended, so a focus or a second tab press does not end `rereading` early.
 
-While `rereading`, what is on screen may already be done, so:
-- the split banner keeps only how the split was found, the orders to cancel and a refusal's words: no pause line, button or Resume (with none of the three, no banner). The sentence of a removed split, and on MR and VR of a split the owner entered, asks him to act and is left out too. MR's and VR's banner does the same after a refused press until it has read again;
-- VR's ladder card of a held run is not shown;
-- IB's orders card leaves out [what comes next](../strategies/ib/web-orders.md#a-voided-day).
+While `rereading`, what is on screen may already be done, the orders to cancel too, so:
+- a split banner keeps a refusal's words only: no pause line, finding, question, order, button or Resume (with no refusal, no banner). MR's and VR's banner does the same after a refused press until it has read again;
+- IB's split card does the same (its `stale` prop); a card or banner with a dialog open stays behind it, so that what is typed there is not lost;
+- VR's ladder card of a run [on a split](../strategies/vr/web.md#the-summary-and-the-ladders) is not shown;
+- IB's orders card leaves out [what comes next](../strategies/ib/web-orders.md#a-voided-day) and a voided day's list.
 
-IB does the same after a failed read, its banners having no newer view; and after an answer that says "nothing changed" it then names no orders to cancel.
+IB does the same after a failed read, its banners having no newer view.
 - Code: `apps/web/src/components/hooks.tsx` (`useRereadRun`, `useAsync`), `apps/web/src/components/SplitHoldBanner.tsx` (`SplitHoldBanner`), `apps/web/src/pages/MrRun.tsx` (`MrRunPage`), `apps/web/src/pages/VrRun.tsx` (`VrRunPage`), `apps/web/src/pages/IbRun.tsx` (`IbRunPage`)
 - Tests: `apps/web/src/pages/MrRunSplitHold.test.tsx`, `apps/web/src/pages/VrRunSplitHold.test.tsx`, `apps/web/src/pages/IbRunSplitPause.test.tsx`, `apps/web/src/components/hooksAsync.test.tsx`
 

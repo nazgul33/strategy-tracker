@@ -75,12 +75,13 @@ describe('useConfirmAction', () => {
     expect(state()).toBe('null|false|null');
   });
 
-  it('a throw shows the error, keeps the question open and clears busy', async () => {
+  it('a throw shows the error, keeps the question open, reads the run again and clears busy', async () => {
     await act(async () => hook.ask('q'));
     await act(async () => void hook.run(() => Promise.reject(new Error('boom'))));
     await h.flush();
     expect(state()).toBe('q|false|failed: boom');
-    expect(reads).toBe(0);
+    // after a refusal or a lost answer the run may not be what is shown
+    expect(reads).toBe(1);
   });
 
   it('a send that answers false writes nothing: no reload, the question stays', async () => {

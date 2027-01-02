@@ -43,17 +43,11 @@ export function IbJumpBanner({ runId, plan, hold, today, onChanged, onNote }: Ib
 
   const noSplit = (effectiveOn: string) =>
     run(async () => {
-      try {
-        const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(runId, { kind: 'none', effectiveOn }, { acceptCycleEnd }));
-        // Cancelled at the warning: nothing was written.
-        if (added === null) return false;
-        noteToday(added.today);
-        return true;
-      } catch (err) {
-        // The run is not what the page shows (paused meanwhile, the jump gone): read it again; the refusal is still said.
-        await onChanged();
-        throw err;
-      }
+      const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(runId, { kind: 'none', effectiveOn }, { acceptCycleEnd }));
+      // Cancelled at the warning: nothing was written.
+      if (added === null) return false;
+      noteToday(added.today);
+      return true;
     });
 
   const old = hold === null && plan.blocked === 'price-old-terms' && plan.splitBlock?.kind === 'price-old-terms' ? plan.splitBlock : null;
