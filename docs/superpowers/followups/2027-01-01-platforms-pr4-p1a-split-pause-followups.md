@@ -120,11 +120,8 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 
 ### Proof and tooling
 
-- The smoke's SPAL story proves only a recorded split with a price already in the new terms; a stale price, a jump, a pending split and a removed split across strategies are proven by unit and route tests.
 - The rows of a pause for another cause (39 to 41 of the design) use a stand-in cause: piece 1b repeats them with its real one.
-- No test takes rows from before migration `0061` through all three migrations, and the three were never run together on a copy of production data.
-- The demo seed has no run with the new pause.
-- README does not describe the split-paused page (the orders to cancel and the only Resume are in the banner, the header has none).
+- The four migrations and the server's first start ran on copies of production (MariaDB 13.0.2 and 11.4.13, 2027-01-02), and the DB suite and the smoke pass on 13.0.2. Neither database held an open split on a run's ticker, so the first-start step has paused nothing real: rows from before `0061` with open splits are only those `apps/server/test/db-split-pause-first-start.test.ts` writes.
 
 ### Agent docs
 

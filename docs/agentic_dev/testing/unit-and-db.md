@@ -22,14 +22,21 @@ A DB test that needs run ids (or cycle ids) no stored row uses takes them from `
 - Tests: `apps/server/test/db-fresh-run-ids.test.ts`, `apps/server/test/fresh-run-ids.test.ts`
 
 ## Suites that make a scratch database
-Four DB suites run on a scratch database of their own, created on the server of `TEST_DATABASE_URL`, migrated, and dropped (`DROP DATABASE IF EXISTS`) when they end, because what they test deletes or reads across the whole database or needs an empty database. Each checks its generated name against a pattern before it creates anything:
+Seven DB suites run on a scratch database of their own, created on the server of `TEST_DATABASE_URL`, migrated, and dropped (`DROP DATABASE IF EXISTS`) when they end, because what they test deletes or reads across the whole database or needs an empty database. Each checks its generated name against a pattern before it creates anything:
 - `apps/server/test/db-vision-janitor.test.ts`: `st_janitor_<time>_<pid>`, because `sweepOrphans` deletes globally;
 - `apps/server/test/db-mr-sim-list.test.ts`: `st_simlist_<time>_<pid>`, because `sweepDrafts` deletes every stale draft of the database;
 - `apps/server/test/db-split-calendar.test.ts`: `st_calendar_<time>_<pid>`, because `isEmpty` reads the whole table;
-- `apps/server/test/db-fresh-migrations.test.ts` through `apps/server/test/scratch-db-fixture.ts` (`withScratch`): `st_fresh_<time>_<pid>`, because it applies every migration to an empty database and boots it twice.
+- `apps/server/test/db-fresh-migrations.test.ts`, `apps/server/test/db-split-events-migration.test.ts`, `apps/server/test/db-split-pause-first-start.test.ts` and `apps/server/test/db-split-old-price-restart.test.ts` through `apps/server/test/scratch-db-fixture.ts` (`withScratch`): `st_fresh_<time>_<pid>`, because they apply the migrations to an empty database and start a server over it.
 
 The smoke's scratch database (`st_e2e_*`) is described in the [README](README.md#the-operator-smoke); the measuring scripts' (`st_measure_*`) and the demo seed's (`st_demo_*`) in [tools.md](tools.md).
 - Code: `apps/server/test/db-vision-janitor.test.ts` (`SCRATCH`), `apps/server/test/db-mr-sim-list.test.ts` (`SCRATCH`), `apps/server/test/db-split-calendar.test.ts` (`SCRATCH`), `apps/server/test/scratch-db-fixture.ts` (`withScratch`)
+
+## The split pause's first start and restart
+- `apps/server/test/server-boot.ts` (`boot`) runs one server start and the steps named after it (the start-up pass, a 04:30 or a later IB pass, the morning job, a recorded split, a button press) in a process of its own, on a given clock, closes and prices, and reports the runs, the split events, the messages and the log lines. A second `boot` over the same database keeps nothing the first held in memory, as a restart does.
+- `apps/server/test/db-split-pause-first-start.test.ts`: the deploy over the code before the split pause. The migrations up to `0060` (`migrateTo`), rows in the old shape (`apps/server/test/split-first-start-rows.ts`: MR, VR and IB runs with unanswered, answered and held splits and sent days), then the rest of the migrations and the first start; which runs are paused and told, that books and answers stay, that a second start changes nothing, and the next morning.
+- `apps/server/test/db-split-old-price-restart.test.ts`: a run told `ib-no-orders-old-price`, then a restart; the next pass sends the list headed by why it is late, once.
+- Code: `apps/server/test/server-boot.ts` (`boot`), `apps/server/test/split-first-start-rows.ts` (`insertOldRows`), `apps/server/test/scratch-db-fixture.ts` (`migrateTo`)
+- Tests: `apps/server/test/db-split-pause-first-start.test.ts`, `apps/server/test/db-split-old-price-restart.test.ts`
 
 ## The server tests by area
 `apps/server/test/` holds one or more `*.test.ts` files per area, named by prefix; a file search on the prefix finds them:
