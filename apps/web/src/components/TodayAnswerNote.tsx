@@ -13,14 +13,9 @@ export type SplitNote =
 
 const price = (myriadths: string): string => priceUsd(myriadths).replace('$', '');
 
-function orderText(t: Translate, o: OutOrderDto): string {
+function orderText(t: Translate, o: Pick<OutOrderDto, 'side' | 'type' | 'shares' | 'price'>): string {
   const head = `${t(`splitPause.side.${o.side}`)} ${t(`splitPause.type.${o.type}`)} ${o.shares}`;
   return o.price === null ? head : `${head} @ ${price(o.price)}`;
-}
-
-/** A voided order in the terms after the split. */
-function newText(t: Translate, { shares, price: at }: NonNullable<OutOrderDto['then']>): string {
-  return at === null ? t('splitPause.today.fill.newNoPrice', { shares }) : t('splitPause.today.fill.new', { shares, price: price(at) });
 }
 
 function fillText(t: Translate, answer: Extract<TodayAnswerDto, { kind: 'fill' }>): string {
@@ -34,10 +29,10 @@ function fillText(t: Translate, answer: Extract<TodayAnswerDto, { kind: 'fill' }
   const parts = [t('splitPause.today.fill.head', { fills })];
   if (voided.length > 0) {
     parts.push(t('splitPause.today.fill.voided', { voided: voided.map((o) => orderText(t, o)).join(', ') }));
-    // With a ratio, `then` is null when less than one share is left: such an order has no new figures to list.
-    const left = voided.flatMap((o) => (o.then === null ? [] : [o.then]));
+    // With a ratio, `then` is null when less than one share is left: such an order has no new order to list.
+    const left = voided.flatMap((o) => (o.then === null ? [] : [{ ...o, ...o.then }]));
     if (numerator !== null && denominator !== null && left.length > 0) {
-      const figures = left.map((then) => newText(t, then)).join(', ');
+      const figures = left.map((o) => orderText(t, o)).join(', ');
       parts.push(t('splitPause.today.fill.split', { ratio: t('splitPause.ratio', { num: numerator, den: denominator }), new: figures }));
     }
   }

@@ -63,8 +63,8 @@ describe('IbHoldBanner by how the split was found', () => {
 
   it('a jump against today\'s price shows both prices and their days', async () => {
     await mount(PREMARKET);
-    expect(text('ibHoldText')).toStartWith('SOXL went from $60.00 (2026-12-07) to $30.00 (2026-12-08). That fits a split of 2 for 1.');
-    expect(lookup('ko', 'splitPause.found.missing', { ticker: 'SOXL' })).toBe('SOXL의 최근 종가가 없습니다. 분할 전후에 이런 일이 있습니다.');
+    expect(text('ibHoldText')).toStartWith('A price check compared SOXL $60.00 (close of 2026-12-07) with $30.00 (2026-12-08, 04:30). That fits a split of 2 for 1.');
+    expect(lookup('ko', 'splitPause.found.missing', { ticker: 'SOXL' })).toBe('SOXL의 최근 종가가 없습니다. 분할 전후에 생기는 일입니다.');
   });
 
   it.each([

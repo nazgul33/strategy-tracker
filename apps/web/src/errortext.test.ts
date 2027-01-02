@@ -204,7 +204,7 @@ describe('errorText on a refused Resume', () => {
 
   it('names the ticker and the day of the split, in both languages', () => {
     expect(errorText(refused, en, 'vrErr', 'TQQQ')).toBe('TQQQ split on 2026-12-08 is not answered. Answer it on this page first.');
-    expect(errorText(refused, ko, undefined, 'TQQQ')).toBe('TQQQ의 2026-12-08 분할에 아직 답하지 않았습니다. 먼저 이 페이지에서 답하세요.');
+    expect(errorText(refused, ko, undefined, 'TQQQ')).toBe('2026-12-08 TQQQ 분할에 아직 답하지 않았습니다. 먼저 이 페이지에서 답하세요.');
   });
 
   it('says the count a run has already, and is a refusal', () => {

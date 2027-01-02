@@ -33,7 +33,7 @@ afterAll(() => {
 
 const HELD: IbRunDto = { ...IB_RUN, status: 'paused', pauseCause: 'split' };
 const JUMP_TEXT =
-  'SOXL went from $60.00 (2026-12-04) to $30.00 (2026-12-07). That fits a split of 2 for 1. It can also be a real fall. Look at your share count at the broker.';
+  'A price check compared SOXL $60.00 (close of 2026-12-04) with $30.00 (2026-12-07). That fits a split of 2 for 1. It can also be a real fall. Look at your share count at the broker.';
 const MISSING: OpenSplitDto = { ...IB_SPLIT_HOLD, found: 'missing', seen: null };
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/corrections', status: 201, json: { id: 9 } as unknown };
 // Entering a ratio goes to /splits; it answers as the corrections route is set to.

@@ -2,7 +2,7 @@
 import type { RunStatus } from '../api';
 import type { OpenSplitDto, RunPauseCauseDto } from '../api.splitpause.types';
 import type { Translate } from '../errortext';
-import { isoDate, priceUsd } from '../format';
+import { ET, isoDate, nyClock, priceUsd } from '../format';
 import { useT } from '../i18n';
 
 /** A paused run's cause; undefined for a run that is not paused, which has no "stays paused" to say. */
@@ -24,7 +24,8 @@ export function foundText(t: Translate, split: OpenSplitDto, ticker: string): st
     before: priceUsd(seen.before),
     beforeOn: isoDate(seen.beforeOn),
     after: priceUsd(seen.after),
-    afterOn: isoDate(seen.afterOn),
+    // a price of today carries its New York minute
+    afterOn: seen.afterAt === null ? isoDate(seen.afterOn) : `${isoDate(seen.afterOn)}, ${nyClock(new Date(seen.afterAt * 1000).toISOString()).replace(` ${ET}`, '')}`,
     ratio: ratioText(t, seen.ratioNum, seen.ratioDen),
   });
 }

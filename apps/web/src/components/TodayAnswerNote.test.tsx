@@ -59,7 +59,7 @@ describe('TodayAnswerNote', () => {
       'not-trading': 'The market is closed today. The next orders come on the next trading morning.',
       'before-morning': "Today's orders come with the 07:30 message.",
       'no-price': 'There is no price of today yet. The orders follow when there is one.',
-      'no-close': 'There is no last close yet. The orders follow when there is one.',
+      'no-close': 'There is no last close yet, so no orders go out now. Run the morning pipeline again once there is one.',
       'prices-pending': 'Answered. The orders follow when the prices of TQQQ are corrected.',
       'deleted-fills': 'You deleted fills to answer. Book them again. The next orders come tomorrow morning.',
       'own-pause': 'You paused this run today after its orders went out. The next orders come tomorrow morning.',
@@ -74,15 +74,15 @@ describe('TodayAnswerNote', () => {
     expect(await note({ kind: 'none', why: 'off' })).toBe('');
 
     expect(await note(TODAY_FILL)).toBe(
-      `${FILL_HEAD} Voided, at the old prices: BUY LOC 14 @ 61.20. The split is 2 for 1: 28 shares at 30.60. ${FILL_TAIL}`,
+      `${FILL_HEAD} Voided, at the old prices: BUY LOC 14 @ 61.20. The split is 2 for 1: BUY LOC 28 @ 30.60. ${FILL_TAIL}`,
     );
   });
 
-  it('the new figures of each voided order, as Telegram says them', async () => {
+  it('the new orders, written as the voided ones, as Telegram says them', async () => {
     const fill = TODAY_FILL as Extract<TodayAnswerDto, { kind: 'fill' }>;
     // no new figures with a ratio: less than one share is left, so there is no new order to list
     expect(await note({ ...fill, voided: [BUY_LOC, SELL_LIMIT] })).toBe(
-      `${FILL_HEAD} Voided, at the old prices: BUY LOC 14 @ 61.20, SELL limit 30 @ 66.00. The split is 2 for 1: 28 shares at 30.60. ${FILL_TAIL}`,
+      `${FILL_HEAD} Voided, at the old prices: BUY LOC 14 @ 61.20, SELL limit 30 @ 66.00. The split is 2 for 1: BUY LOC 28 @ 30.60. ${FILL_TAIL}`,
     );
     // none left at all: no sentence about the split
     expect(await note({ ...fill, voided: [SELL_LIMIT] })).toBe(`${FILL_HEAD} Voided, at the old prices: SELL limit 30 @ 66.00. ${FILL_TAIL}`);
@@ -94,7 +94,7 @@ describe('TodayAnswerNote', () => {
     expect(await note({ ...fill, voided: [] })).toBe(`${FILL_HEAD} ${FILL_TAIL}`);
     // a market order has no price; a stop has one
     expect(await note({ ...fill, voided: [{ side: 'sell', type: 'market', shares: 3, price: null, then: { shares: 6, price: null } }] }))
-      .toContain('Voided, at the old prices: SELL market 3. The split is 2 for 1: 6 shares.');
+      .toContain('Voided, at the old prices: SELL market 3. The split is 2 for 1: SELL market 6.');
   });
 
   it('a fill that waits for his confirmation is not worded as booked', async () => {
@@ -115,7 +115,7 @@ describe('TodayAnswerNote', () => {
       'not-trading': '오늘은 휴장입니다. 다음 주문은 다음 거래일 아침에 옵니다.',
       'before-morning': '오늘 주문은 07:30 메시지로 옵니다.',
       'no-price': '아직 오늘 가격이 없습니다. 가격이 생기면 주문을 보냅니다.',
-      'no-close': '아직 최근 종가가 없습니다. 종가가 생기면 주문을 보냅니다.',
+      'no-close': '아직 최근 종가가 없어 지금은 주문을 보내지 않습니다. 종가가 생기면 아침 파이프라인을 다시 실행하세요.',
       'prices-pending': '답했습니다. TQQQ 가격이 정정되면 주문을 보냅니다.',
       'deleted-fills': '답하려고 삭제한 체결이 있습니다. 다시 기록하세요. 다음 주문은 내일 아침에 옵니다.',
       'own-pause': '오늘 주문이 나간 뒤에 직접 일시정지한 런입니다. 다음 주문은 내일 아침에 옵니다.',
@@ -126,7 +126,7 @@ describe('TodayAnswerNote', () => {
     } as const;
     for (const [code, text] of Object.entries(why)) expect(await note({ kind: 'none', why: code as keyof typeof why }, 'ko')).toBe(text);
     expect(await note(TODAY_FILL, 'ko')).toBe(
-      '오늘 체결이 있습니다: 매도 30 @ 66.00. 장부에는 내일부터 반영되므로 오늘은 새 주문 목록을 만들지 않습니다. 취소 대상(분할 전 가격): 매수 LOC 14 @ 61.20. 분할 비율 2대 1: 30.60에 28주. 오늘 넣을 주문은 직접 넣으세요. 다음 주문은 내일 아침에 옵니다.',
+      '오늘 체결이 있습니다: 매도 30 @ 66.00. 장부에는 내일부터 반영되므로 오늘은 새 주문 목록을 만들지 않습니다. 취소 대상(분할 전 가격): 매수 LOC 14 @ 61.20. 분할 비율 2대 1: 매수 LOC 28 @ 30.60. 오늘 넣을 주문은 직접 넣으세요. 다음 주문은 내일 아침에 옵니다.',
     );
   });
 });

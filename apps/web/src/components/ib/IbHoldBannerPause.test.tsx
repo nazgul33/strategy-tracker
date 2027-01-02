@@ -102,7 +102,7 @@ describe('IbHoldBanner on a split pause', () => {
 
   it('a removed split: what the run counts now, and Resume; none for a run that is not paused', async () => {
     await mount(openSplit({ found: 'removed', question: false }));
-    expect(text('ibHoldText')).toBe('The split of 2026-12-08 was removed on another run. This run counted it. Check the count, then resume.');
+    expect(text('ibHoldText')).toBe('The split of 2026-12-08 that you entered on another run was removed. This run counted it. Check the count, then resume.');
     expect(text('ibHoldCounts')).toBe('The run counts 60 shares now.');
     expect(buttons()).toEqual(['Resume']);
     await mount(openSplit({ found: 'removed', question: false }), IB_RUN);

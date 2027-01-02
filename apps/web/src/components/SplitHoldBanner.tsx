@@ -202,9 +202,7 @@ function holdText(t: Translate, hold: SplitHoldDto, ticker: string): string {
 }
 
 function fillsText(t: Translate, days: FillDayDto[]): string {
-  const count = days.reduce((n, d) => n + d.count, 0);
-  return t(count === 1 ? 'splitPause.fillsAfterOne' : 'splitPause.fillsAfter', {
-    count,
+  return t('splitPause.fillsAfter', {
     days: days.map((d) => t('splitPause.fillsDay', { count: d.count, day: isoDate(d.date) })).join(', '),
   });
 }

@@ -46,7 +46,7 @@ describe('SplitHoldBanner on a split pause', () => {
     setView(jumpView(45));
     await mount();
     expect(byId('splitHoldText')!.textContent).toBe(
-      'SOXL went from $120.10 (2026-12-07) to $60.40 (2026-12-08). That fits a split of 2 for 1. It can also be a real fall. Look at your share count at the broker.',
+      'A price check compared SOXL $120.10 (close of 2026-12-07) with $60.40 (2026-12-08). That fits a split of 2 for 1. It can also be a real fall. Look at your share count at the broker.',
     );
     expect(byId('splitHoldPrefill')!.textContent).toBe('The run holds 45 shares before the split.');
     expect(buttons()).toEqual(['Edit figures', 'No split']);
@@ -89,7 +89,7 @@ describe('SplitHoldBanner on a split pause', () => {
     setView({ ...SPLIT_HELD, fillsAfter: [{ date: '2026-12-08', count: 1 }, { date: '2026-12-09', count: 1 }] });
     await mount();
     expect(byId('splitHoldFillsAfter')!.textContent).toBe(
-      '2 fills are dated on or after the split: 1 on 2026-12-08, 1 on 2026-12-09. If it was a split: delete them, answer, then book them again. "No split" works at once.',
+      'Fills dated on or after the split: 1 on 2026-12-08, 1 on 2026-12-09. If it was a split: delete each, answer, then book each again. "No split" works at once.',
     );
     expect(button('splitHoldConfirm').disabled).toBe(true);
     expect(button('splitHoldEdit').disabled).toBe(true);
@@ -121,7 +121,7 @@ describe('SplitHoldBanner on a split pause', () => {
     await mount();
     expect(byId('splitPauseLine')!.textContent).toBe('Paused: split 2 for 1, check the count and resume');
     expect(byId('splitHoldText')!.textContent).toBe(
-      'The split of 2026-12-08 was removed on another run. This run counted it. Check the count, then resume.',
+      'The split of 2026-12-08 that you entered on another run was removed. This run counted it. Check the count, then resume.',
     );
     // however old the answer is: the run stands on it
     expect(byId('splitHoldAnswered')!.textContent).toContain('30 shares became 60');
@@ -163,11 +163,11 @@ describe('SplitHoldBanner on a split pause', () => {
     expect(heading()).toBe('Paused: split 2 for 1, check the count and resume');
   });
 
-  it('one fill is named in the singular', async () => {
+  it('one fill needs no sentence of its own', async () => {
     setView({ ...SPLIT_HELD, fillsAfter: [{ date: '2026-12-08', count: 1 }] });
     await mount();
     expect(byId('splitHoldFillsAfter')!.textContent).toBe(
-      '1 fill is dated on or after the split: 1 on 2026-12-08. If it was a split: delete it, answer, then book it again. "No split" works at once.',
+      'Fills dated on or after the split: 1 on 2026-12-08. If it was a split: delete each, answer, then book each again. "No split" works at once.',
     );
   });
 
@@ -182,10 +182,10 @@ describe('SplitHoldBanner on a split pause', () => {
     expect(byId('splitHoldAfterNone')!.textContent).toBe('The provider now records this split. Your "no split" still stands.');
   });
 
-  const KEPT = 'V, band and Pool of this cycle stay from the old count. The next cycle uses the new one.';
+  const KEPT = 'V, band and Pool of this cycle stay from the old count.';
   it.each([
     [undefined, KEPT],
-    ['ko', '이 사이클의 V, 밴드, Pool은 이전 수량 기준 그대로입니다. 다음 사이클부터 새 수량을 씁니다.'],
+    ['ko', '이 사이클의 V, 밴드, Pool은 이전 수량 기준 그대로입니다.'],
   ] as const)('an answer that keeps the cycle says so beside today\'s orders (%s)', async (lang, sentence) => {
     h.post.json = { answer: splitAnswer({ runId: 7 }), today: { kind: 'sent', same: false }, cycleKept: true };
     await mount(lang);

@@ -1,0 +1,106 @@
+// The web says what Telegram says about a split pause: one fact, one sentence, in both languages. Where the web's sentence leaves a part
+// of Telegram's out (it is on the run page already, or it does not have the figure), the difference is written here.
+import { describe, expect, it } from 'bun:test';
+import en from '../apps/web/src/i18n/en.json';
+import ko from '../apps/web/src/i18n/ko.json';
+import { SPLIT_PAUSE_CATALOG as telegram } from '../packages/telegram/src/i18n-split-pause';
+
+type Lang = 'en' | 'ko';
+const WEB: Record<Lang, Record<string, string>> = { en, ko };
+const LANGS: Lang[] = ['en', 'ko'];
+
+const SAME: [web: string, telegram: keyof typeof telegram][] = [
+  ['splitHold.none', 'split-pause-btn-none'],
+  ['splitPause.btn.count', 'split-pause-btn-count'],
+  ['splitPause.btn.resume', 'split-pause-btn-resume'],
+  ['splitPause.btn.sure', 'split-pause-btn-sure'],
+  ['splitPause.countRefused', 'split-pause-count-refused'],
+  ['splitPause.counted', 'split-pause-counted'],
+  ['splitPause.cycleKept', 'split-pause-cycle-kept'],
+  ['splitPause.err.counted', 'split-pause-already-counted'],
+  ['splitPause.fillsDay', 'split-pause-fills-day'],
+  ['splitPause.line.ask', 'split-pause-line'],
+  ['splitPause.line.askNoRatio', 'split-pause-line-no-ratio'],
+  ['splitPause.line.check', 'split-pause-line-check'],
+  ['splitPause.line.checkNoRatio', 'split-pause-line-check-no-ratio'],
+  ['splitPause.oneMore', 'split-pause-one-more'],
+  ['splitPause.ratio', 'split-pause-ratio'],
+  ['splitPause.side.buy', 'split-pause-side-buy'],
+  ['splitPause.side.sell', 'split-pause-side-sell'],
+  ['splitPause.stays', 'split-pause-stays'],
+  ['splitPause.type.limit', 'split-pause-type-limit'],
+  ['splitPause.type.loc', 'split-pause-type-loc'],
+  ['splitPause.type.market', 'split-pause-type-market'],
+  ['splitPause.type.stop', 'split-pause-type-stop'],
+  ['splitPause.today.fill.waiting', 'today-fill-waiting'],
+  // every reason Telegram words; `sent` is the web's own (Telegram sends the orders themselves)
+  ...Object.keys(en)
+    .filter((k) => k.startsWith('splitPause.today.') && !k.startsWith('splitPause.today.fill.') && k !== 'splitPause.today.sent')
+    .map((k): [string, keyof typeof telegram] => [k, `today-${k.slice('splitPause.today.'.length)}` as keyof typeof telegram]),
+];
+
+/** Telegram's sentence with parts replaced; a part it no longer has fails the test, so the difference is looked at again. */
+function but(text: string, ...changes: [from: string, to: string][]): string {
+  return changes.reduce((out, [from, to]) => {
+    expect(out).toContain(from);
+    return out.replace(from, to);
+  }, text);
+}
+
+describe('split pause: the web and Telegram', () => {
+  it.each(SAME)('%s is Telegram\'s %s', (web, tg) => {
+    for (const lang of LANGS) expect(WEB[lang][web]).toBe(telegram[tg][lang]);
+  });
+
+  it('today\'s fill: the web\'s four parts make Telegram\'s sentence', () => {
+    for (const lang of LANGS) {
+      const w = WEB[lang];
+      const joined = `${w['splitPause.today.fill.head']} ${w['splitPause.today.fill.voided']} ${w['splitPause.today.fill.split']} ${w['splitPause.today.fill.tail']}`;
+      expect(joined).toBe(
+        but(telegram['today-fill'][lang], ['{voided}', telegram['today-fill-voided'][lang]], ['{split}', telegram['today-fill-split'][lang]]),
+      );
+    }
+  });
+
+  it('IB\'s count and what to do with it are one Telegram line', () => {
+    for (const lang of LANGS) {
+      expect(`${WEB[lang]['splitPause.countsNow']} ${WEB[lang]['splitPause.compare']}`).toBe(telegram['split-pause-ib-recorded'][lang]);
+    }
+  });
+
+  it('on the run page the web does not send him to the run page', () => {
+    expect(WEB.en['splitPause.fillsAfter']).toBe(but(telegram['split-pause-fills'].en, [' on the run page', '']));
+    expect(WEB.ko['splitPause.fillsAfter']).toBe(but(telegram['split-pause-fills'].ko, ['런 페이지에서 ', '']));
+    expect(WEB.en['splitPause.ib.enterOrNone']).toBe(but(telegram['split-pause-ib-enter'].en, [', on the run page', '']));
+    expect(WEB.ko['splitPause.ib.enterOrNone']).toBe(but(telegram['split-pause-ib-enter'].ko, ['런 페이지에서 ', '']));
+    expect(WEB.en['splitPause.err.unanswered']).toBe(but(telegram['split-pause-refused'].en, ['the run page', 'this page']));
+    expect(WEB.ko['splitPause.err.unanswered']).toBe(but(telegram['split-pause-refused'].ko, ['런 페이지', '이 페이지']));
+  });
+
+  it('how a split was found: without the line that the run is paused, which the banner\'s heading says', () => {
+    const paused: Record<Lang, string> = { en: ' Run {id} "{name}" is paused.', ko: ' 런 {id} "{name}"을(를) 일시정지했습니다.' };
+    for (const lang of LANGS) {
+      expect(WEB[lang]['splitPause.found.jump']).toBe(but(telegram['split-pause-head-jump'][lang], [paused[lang], '']));
+    }
+    // the web does not get the missing days
+    expect(WEB.en['splitPause.found.missing']).toBe(but(telegram['split-pause-head-missing'].en, [' ({days})', ''], [paused.en, '']));
+    expect(WEB.ko['splitPause.found.missing']).toBe(but(telegram['split-pause-head-missing'].ko, ['({days})', ''], [paused.ko, '']));
+  });
+
+  it('a removed split: Telegram\'s first two sentences, then what to do', () => {
+    const answered = telegram['split-pause-removed-answered'];
+    expect(WEB.en['splitPause.found.removed']).toBe(`${answered.en.split(' Your answer')[0]} Check the count, then resume.`);
+    expect(WEB.ko['splitPause.found.removed']).toBe(`${answered.ko.split(' {shares}')[0]} 수량을 확인한 뒤 재개하세요.`);
+  });
+
+  it('after "no split": "this split", which the line above has named', () => {
+    const line = telegram['split-pause-after-none'];
+    expect(WEB.en['splitPause.afterNone']).toBe(but(line.en, ['{ticker} {ratio} on {day}', 'this split']));
+    expect(WEB.ko['splitPause.afterNone']).toBe(but(line.ko, ['{day} {ticker} {ratio}', '이']));
+    // and without the count, the same first two sentences
+    for (const lang of LANGS) {
+      const kept = WEB[lang]['splitPause.afterNoneNoCount']!;
+      expect(WEB[lang]['splitPause.afterNone']!.startsWith(kept.slice(0, kept.lastIndexOf(lang === 'en' ? ' stands' : '입니다')))).toBe(true);
+    }
+  });
+});
