@@ -59,6 +59,7 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 - A price in the old terms with no record is caught only when its ratio is in the jump test's table, and a wrong price that has nothing to do with a split is not caught at all.
 - With no stored close of the trading day before, nothing is judged.
 - A crash between the record and the drop leaves the old price stored: the run is blocked for the day rather than sent on it.
-- After an amendment, a run that had answered "No split" reads `no-price` on its page until a pass asks again; its sent day stands.
+- After a record or an amendment drops the price, a run that had answered "No split" reads `no-price` on its page until a pass asks again; its sent day stands.
+- A second split step of the day before a price is stored again (two amendments within half an hour, say) cancels the sent day of that run although its books did not change, and sends a new list when a price can be fetched.
 - The reason goes to Telegram once a day: a run blocked again the same day (the split entered again after a removal) hears of the cancel, and the run page says why.
 
