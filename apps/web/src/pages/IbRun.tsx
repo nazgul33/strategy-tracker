@@ -213,7 +213,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         onNote={setSplitNote}
         onResume={() => setStatus('active')}
       />
-      <IbJumpBanner runId={id} plan={data.plan} hold={data.splitHold} today={data.today} onChanged={splitAnswered} onNote={setSplitNote} />
+      <IbJumpBanner runId={id} plan={data.plan} hold={data.splitHold} today={data.today} askAgainUntil={data.askAgainUntil} onChanged={splitAnswered} onNote={setSplitNote} />
       <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} books={data.books} lastClose={data.lastClose} onChanged={splitAnswered} onNote={setSplitNote} />
       <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} lastClose={data.lastClose?.close ?? null} closed={closed} stale={stale} paused={resumeInBanner} resumeAbove={resumeAbove} onChanged={splitAnswered} onNote={setSplitNote} />
       {!closed && <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />}

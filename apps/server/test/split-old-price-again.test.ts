@@ -359,3 +359,29 @@ describe('why a list comes late, read from what is stored', () => {
     expect((await detail(x, other.id)).lateList).toBeUndefined()
   })
 })
+
+describe('what he is told about asking again', () => {
+  const PROMISE = 'The app asks for the price again at each pass until 15:00 New York'
+  const NO_MORE = 'No later pass asks for the price today'
+
+  it('before the last pass: names its time, in the message and on the page', async () => {
+    const { x, run } = await toldBlocked()
+    expect([told(x)[0]!.text.includes(PROMISE), told(x)[0]!.text.includes(NO_MORE)]).toEqual([true, false])
+    expect((await detail(x, run.id)).askAgainUntil).toBe('15:00')
+    x.setClock('15:00')
+    expect((await detail(x, run.id)).askAgainUntil).toBeUndefined()
+  })
+
+  it('first told at the last pass: no further pass is promised', async () => {
+    const { x, run } = await sentOnOld()
+    await record(x, SPLIT, CLOSE)
+    await resume(x, run.id)
+    await pass(x, '15:00')
+    expect([told(x).length, told(x)[0]!.text.includes('at each pass'), told(x)[0]!.text.includes(NO_MORE)]).toEqual([1, false, true])
+  })
+
+  it('a run with nothing blocking has no such time', async () => {
+    const { x, run } = await sentOnOld()
+    expect((await detail(x, run.id)).askAgainUntil).toBeUndefined()
+  })
+})

@@ -1362,11 +1362,13 @@ split is reported, or you enter one, before the price source follows it. A store
 split is dropped when the split is recorded or entered, and asked for again. While the run counts a split
 of today and the price still does not fit it (it is from before the split, or it has moved like a split
 from the last close), the run gets no list, and you are told once: "No orders yet today (2027-02-10):
-the price of today (120.10) does not fit the split this run counts (last close 60.05). If the split is
-right, place today's orders by hand. If it is wrong, answer "No split" on the run page (if you already
-answered the split, first take that answer back under Corrections). The app asks for the price again at
-each later pass today and sends the orders if it then fits." The run's page says the same, and shows no
-price-jump note for that day. "No split" sends the list at once.
+the price of today (120.10) does not fit the split this run counts (last close 60.05). The app asks for
+the price again at each pass until 15:00 New York and sends the orders if it then fits; after that, place
+them by hand. If the split is wrong, answer "No split" on the run page (if you already answered the
+split, first take that answer back under Corrections)." Told at or after the last pass (15:00, or 12:00
+before an early close), it says instead that no later pass asks, and that you place the orders by hand if
+the split is right. The run's page says the same, and shows no price-jump note for that day. "No split"
+sends the list at once.
 
 The price is asked for again at each later pass of the 04:30 job, and when you press **Resume** or
 answer. A list that then goes out starts by saying why it is late: "No new orders went out

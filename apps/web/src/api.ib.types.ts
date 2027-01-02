@@ -271,6 +271,8 @@ export interface IbRunDetailDto {
   dayCancel: IbDayCancelDto | null;
   /** Today's list came late: the price of today had not fitted the split the run counts (`before`) until it did (`after`). Absent: no such list. */
   lateList?: { before: string; after: string };
+  /** The time of the last pass that asks again for a price that blocks (`price-old-terms`); absent when no later pass does. */
+  askAgainUntil?: string;
   /** Absent from an older server: no line. */
   reverse?: IbReverseDto;
 }

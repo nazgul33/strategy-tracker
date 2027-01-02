@@ -16,6 +16,7 @@ import { expectedSplitFor } from './expected-split'
 import { latePrice } from './late-price'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
+import { askAgainUntil } from './session-close'
 import { reverseChoiceApplies } from './plan-blocked'
 import { reverseDayFor, withChange, type IbReverseCarried } from './reverse-change'
 import { checkReverseFits, parseIbSettingsPatch } from './settings-parse'
@@ -88,7 +89,11 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
     const late = read.mark === null && rows.length > 0 && read.storedRef
       ? await latePrice(deps.repos, run.id, read.target, read.storedRef.price, read.parts) : undefined
     const detail = buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold, dayCancel })
-    return late ? { ...detail, lateList: { before: String(late.before), after: String(late.after) } } : detail
+    const askAgain = detail.plan.blocked === 'price-old-terms' ? askAgainUntil(today, deps.now.time) : null
+    return {
+      ...detail, ...(late ? { lateList: { before: String(late.before), after: String(late.after) } } : {}),
+      ...(askAgain === null ? {} : { askAgainUntil: askAgain }),
+    }
   })
 }
 

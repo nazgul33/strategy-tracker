@@ -50,9 +50,9 @@ describe('IbJumpBanner', () => {
     await act(async () => found.click());
     await h.flush();
   };
-  const mount = async (plan: IbPlanDto, hold: typeof IB_SPLIT_HOLD | null = null) => {
+  const mount = async (plan: IbPlanDto, hold: typeof IB_SPLIT_HOLD | null = null, askAgainUntil?: string) => {
     await act(async () =>
-      root.render(d(IbJumpBanner, { runId: 5, plan, hold, today: '2026-12-08', onChanged: async () => void (changed += 1), onNote: (n) => notes.push(n) })),
+      root.render(d(IbJumpBanner, { runId: 5, plan, hold, today: '2026-12-08', askAgainUntil, onChanged: async () => void (changed += 1), onNote: (n) => notes.push(n) })),
     );
     await h.flush();
   };
@@ -114,11 +114,14 @@ describe('IbJumpBanner', () => {
     expect(alertTextOrNull()).toBeNull();
   });
 
-  it('says why a price from before a counted split sends nothing, with no button', async () => {
+  it.each([
+    ['while a later pass asks again', '15:00', 'The app asks for the price again at each pass until 15:00 New York and sends the orders if it then fits; after that, place them by hand.'],
+    ['at or after the last pass', undefined, 'No later pass asks for the price today: if the split is right, place today\'s orders by hand.'],
+  ])('says why a price from before a counted split sends nothing, %s, with no button', async (_name, until, next) => {
     const block = { ...JUMP, kind: 'price-old-terms' } as const;
-    await mount(ibPlan({ blocked: 'price-old-terms', orders: [], splitBlock: { ...block, lastClose: '500000', price: '1000000' } }));
+    await mount(ibPlan({ blocked: 'price-old-terms', orders: [], splitBlock: { ...block, lastClose: '500000', price: '1000000' } }), null, until);
     expect(byId('ibOldPriceText')!.textContent).toBe(
-      'No orders yet today (2026-12-08): the price of today ($100.00) does not fit the split this run counts (last close $50.00). If the split is right, place today\'s orders by hand. If it is wrong, answer "No split" (if you already answered the split, first take that answer back under Corrections). The app asks for the price again at each later pass today and sends the orders if it then fits.',
+      `No orders yet today (2026-12-08): the price of today ($100.00) does not fit the split this run counts (last close $50.00). ${next} If the split is wrong, answer "No split" (if you already answered the split, first take that answer back under Corrections).`,
     );
     expect(container.querySelectorAll('button').length).toBe(0);
   });
