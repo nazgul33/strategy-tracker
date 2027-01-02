@@ -2,14 +2,22 @@ import { fileURLToPath } from 'node:url'
 import { readMigrationFiles, type MigrationMeta } from 'drizzle-orm/migrator'
 import { getDb } from '../src/db/client'
 
-// Shared by db-fresh-migrations.test.ts and db-split-events-migration.test.ts.
+// Shared by db-fresh-migrations.test.ts, db-split-events-migration.test.ts and the split pause's restart suites.
 export type ScratchDb = Awaited<ReturnType<typeof getDb>>
 
 const migrationsFolder = fileURLToPath(new URL('../db/migrations', import.meta.url))
 
 export const allMigrations = (): MigrationMeta[] => readMigrationFiles({ migrationsFolder })
 
-export async function withScratch<T>(fn: (db: ScratchDb) => Promise<T>): Promise<T> {
+/** The driver's migrator over the first `count` migrations only, recorded as a server start records them. */
+export async function migrateTo(db: ScratchDb, count: number) {
+  const { dialect, session } = db as unknown as {
+    dialect: { migrate(m: MigrationMeta[], s: unknown, c: { migrationsFolder: string }): Promise<void> }; session: unknown
+  }
+  await dialect.migrate(allMigrations().slice(0, count), session, { migrationsFolder: '' })
+}
+
+export async function withScratch<T>(fn: (db: ScratchDb, url: string) => Promise<T>): Promise<T> {
   const name = `st_fresh_${Date.now().toString(36)}_${process.pid.toString(36)}`
   if (!/^st_fresh_[a-z0-9_]+$/.test(name)) throw new Error(`unexpected scratch db name '${name}'`)
   const url = new URL(process.env.TEST_DATABASE_URL!)
@@ -21,7 +29,7 @@ export async function withScratch<T>(fn: (db: ScratchDb) => Promise<T>): Promise
     created = true
     url.pathname = `/${name}`
     scratch = await getDb(url.toString())
-    return await fn(scratch)
+    return await fn(scratch, url.toString())
   } finally {
     try {
       try {

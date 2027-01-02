@@ -15,7 +15,7 @@
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
  * order-type attribution + future-dated fills → moving a sell between buckets + a buy into a chosen bucket → sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → masking → deterministic sim → Value Rebalancing → VR screenshots →
- * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms → Confirm checked in VR, MR and IB → runs on a broker account (BRK). After the split hold stories comes the split pause story (SPAL). Steps live in e2e-*.ts.
+ * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms → Confirm checked in VR, MR and IB → runs on a broker account (BRK). After the split hold stories come the split pause stories (SPAL, SPST, SPPD, SPJP, SPOW). Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
@@ -45,6 +45,9 @@ import { checkPriceBars } from './e2e-price-bars'
 import { checkCloses } from './e2e-closes'
 import { checkLastSteps } from './e2e-last-steps'
 import { checkSplitPause } from './e2e-split-pause'
+import { checkSplitJump } from './e2e-split-pause-jump'
+import { checkSplitOldPrice, checkSplitPending } from './e2e-split-pause-late'
+import { checkSplitRemoved } from './e2e-split-pause-removed'
 import { checkConfirmChecked } from './e2e-confirm-checked'
 import { checkBrokerRuns } from './e2e-broker'
 import { PREV, TODAY, makeHarness, startFakeVision } from './e2e-harness'
@@ -113,6 +116,10 @@ async function main(): Promise<void> {
     await checkCloses(ctx, dayDeps, httpDeps, seeded, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
     await checkLastSteps(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // IBSC: safe candles; CHLT and RFZ: candle health, the split calendar's refusal; SHMR and SHVR: an MR and a VR run held for a split
     await checkSplitPause(ctx, dayDeps, httpDeps, seeded, db.$client) // SPAL: one split pauses an MR, a VR and an IB run on one ticker; each is answered and gets one new list
+    await checkSplitOldPrice(ctx, dayDeps, httpDeps, seeded, db.$client) // SPST: a price on the old share count keeps the day's list back until the source is right
+    await checkSplitPending(ctx, dayDeps, httpDeps, seeded, db.$client) // SPPD: a pending split pauses on its day; the retry records it
+    await checkSplitJump(ctx, dayDeps, httpDeps, seeded, db.$client) // SPJP: a price jump pauses an MR, a VR and an IB run; three ways to answer
+    await checkSplitRemoved(ctx, dayDeps, httpDeps, seeded, db.$client) // SPOW: a split he entered and then removed pauses the other runs that counted it
     await checkConfirmChecked(ctx, dayDeps, httpDeps, seeded, db.$client) // Confirm checked: CCVR (30 rungs on three screenshots), CCMR (a correction and a delete; a refused day rolled back), CCIB (an assumed day settled and undone)
     await checkBrokerRuns(ctx, repos, httpDeps, db.$client) // BRK: runs on a broker account at Manual: the account, the run link, no upload, the sweeps, Pending rows, the routing ask, retiring, the runtime WebSocket
 

@@ -9,19 +9,11 @@ import { serializeState } from '../src/domain/mr/state-json'
 import { todayEt } from '../src/domain/ny-time'
 import { openSplitEvents } from '../src/wire/split-events'
 import { ensureSplitPause } from '../src/wire/split-pause-from'
-import { allMigrations, withScratch, rows, type ScratchDb } from './scratch-db-fixture'
+import { migrateTo, withScratch, rows, type ScratchDb } from './scratch-db-fixture'
 
 const TIMEOUT = 120_000
 // 0000 to 0061: the schema as production has it before the split events.
 const BEFORE = 62
-
-/** The driver's migrator over the first migrations only, recorded as a server start records them. */
-async function migrateTo(db: ScratchDb, count: number) {
-  const { dialect, session } = db as unknown as {
-    dialect: { migrate(m: ReturnType<typeof allMigrations>, s: unknown, c: { migrationsFolder: string }): Promise<void> }; session: unknown
-  }
-  await dialect.migrate(allMigrations().slice(0, count), session, { migrationsFolder: '' })
-}
 
 const ASKED = '2027-02-10 14:00:00'
 const ASKED_AT = Date.UTC(2027, 1, 10, 14) / 1000

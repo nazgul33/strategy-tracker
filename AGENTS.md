@@ -94,9 +94,9 @@ Rules for the tree:
 
 With `TEST_DATABASE_URL` set, `bun test` first runs the preload `scripts/test-db-session.ts` (`bunfig.toml`): the whole DB suite runs in a fresh `st_t_*` database that the session creates, migrates and drops, so no test relies on rows a database already holds and `st_test` itself is not written.
 
-`scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-mr-sim-list.test.ts`, `st_fresh_*` in `apps/server/test/db-fresh-migrations.test.ts` and `st_calendar_*` in `apps/server/test/db-split-calendar.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
+`scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-mr-sim-list.test.ts`, `st_fresh_*` in `apps/server/test/db-fresh-migrations.test.ts`, `apps/server/test/db-split-events-migration.test.ts`, `apps/server/test/db-split-pause-first-start.test.ts` and `apps/server/test/db-split-old-price-restart.test.ts`, and `st_calendar_*` in `apps/server/test/db-split-calendar.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
 
-- Test DB: `docker run -d --name st-mariadb-test -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=st_test -p 127.0.0.1:3307:3306 mariadb:11`
+- Test DB: `docker run -d --name st-mariadb-test -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=st_test -p 127.0.0.1:3307:3306 mariadb:11 --max-connections=500` (the DB suite needs more than MariaDB's default of 151 connections)
 
 ## Calendar data maintenance
 

@@ -7,6 +7,7 @@
 import { formatUsd } from '../packages/core/src/money'
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { DEFAULT_MR_PARAMS } from '../packages/strategies/src/mean-reversion'
+import { etTime } from '../apps/server/src/wire/deps'
 import type { getDb } from '../apps/server/src/db/client'
 import type { getRepos } from '../apps/server/src/db/repos'
 import type { HttpDeps } from '../apps/server/src/http/app'
@@ -40,6 +41,17 @@ export interface Prices { close: string; high: string }
 export const prices = (close: bigint, high: bigint): Prices => ({ close: usdS(close), high: usdS(high) })
 /** A close `down` cents under `from` and a high `up` cents over the close. */
 export const under = (from: bigint, down: number, up: number): Prices => prices(from - BigInt(down) * TICK, from - BigInt(down) * TICK + BigInt(up) * TICK)
+
+/** New York wall time `hhmm` of `date` as an instant, in either offset (the seed's `--at` may be in winter or summer time). */
+export function nyInstant(date: ISODate, hhmm: string): Date {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number]
+  const [h, min] = hhmm.split(':').map(Number) as [number, number]
+  for (const offset of [4, 5]) {
+    const at = new Date(Date.UTC(y, m - 1, d, h + offset, min))
+    if (etTime(at) === hhmm) return at
+  }
+  throw new Error(`no ${hhmm} New York on ${date}`)
+}
 
 // ---- the shared context of the stories ------------------------------------------------------------------------------------------------
 export interface Shared {
@@ -145,3 +157,11 @@ export async function bookAssumed(st: Story, day: ISODate): Promise<void> {
 export const firstBuy = (): Prices => ({ close: '40.00', high: '40.40' })
 /** The close 1.50 under the main row: the main row fills; the average row (about 40.00, first half) and the ladder rows are under the close. */
 export const mainOnly = (o: Wire[]): Prices => under(price(find(o, 'main')), 150, 30)
+
+/** The three days the split and candle stories play: a first buy, then two days of the main row only. */
+export async function threeDays(s: Shared, st: Story): Promise<void> {
+  await createRun(st, s.P(3))
+  await playDay(st, s.P(3), firstBuy)
+  await playDay(st, s.P(2), mainOnly)
+  await playDay(st, s.P(1), mainOnly)
+}

@@ -28,10 +28,10 @@ React UI in `apps/web`. Repo map and conventions: [`AGENTS.md`](AGENTS.md).
 ```sh
 bun install
 
-# throwaway test/dev MariaDB on 127.0.0.1:3307
+# throwaway test/dev MariaDB on 127.0.0.1:3307 (the DB tests need more than the default 151 connections)
 docker run -d --name st-mariadb-test \
   -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=st_test \
-  -p 127.0.0.1:3307:3306 mariadb:11
+  -p 127.0.0.1:3307:3306 mariadb:11 --max-connections=500
 
 cp .env.example .env   # then fill in DATABASE_URL, APP_PASSWORD, SESSION_SECRET
 ```
@@ -1235,6 +1235,10 @@ split, fix shares and price or answer "no split", and for a recorded split when 
 A dismissed or vanished calendar entry leaves the run paused: press **Resume**. While a split has no
 answer, **Resume** is refused ("TQQQ split on 2027-02-10 is not answered. Answer it on the run page
 first."). A run you had paused yourself is told too, and stays paused until you resume it.
+
+On the run's page a banner lists the orders to cancel, if there are any, under "Cancel at your
+broker, if they are still there:". The header of the page has no **Resume** while a split paused the
+run: the banner has it, once the split has no question left.
 
 A screenshot is still read for a run a split paused, and its fills wait in **Pending**. An Infinite
 Buying run books them as always; a mean-reversion or Value Rebalancing run refuses a fill dated on or
