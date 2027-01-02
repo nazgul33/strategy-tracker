@@ -1,7 +1,7 @@
 # Testing: E2E smoke, the split stories
-Scope: the operator smoke's MR and VR split stories (step 19: SHMR, SHRT, SHVR) and the split pause story over all three strategies (step 19a: SPAL).
+Scope: the operator smoke's MR and VR split stories (step 19: SHMR, SHRT, SHVR) and the split pause stories (step 19a: SPAL, SPST, SPPD, SPJP, SPOW).
 Read with: [e2e-order.md](e2e-order.md) (the step order), [e2e-mr-vr.md](e2e-mr-vr.md#the-shared-context-and-the-bot-handlers) (the shared context and the clock), [the split pause](../shared/split-pause.md), [resume](../shared/split-resume.md).
-Main code: `scripts/e2e-split-holds.ts`, `scripts/e2e-split-holds-mr.ts`, `scripts/e2e-split-holds-mr-ratio.ts`, `scripts/e2e-split-holds-vr.ts`, `scripts/e2e-split-pause.ts`, `scripts/e2e-last-steps.ts`
+Main code: `scripts/e2e-split-holds.ts`, `scripts/e2e-split-holds-mr.ts`, `scripts/e2e-split-holds-mr-ratio.ts`, `scripts/e2e-split-holds-vr.ts`, `scripts/e2e-split-pause.ts`, `scripts/e2e-split-pause-kit.ts`, `scripts/e2e-split-pause-late.ts`, `scripts/e2e-split-pause-jump.ts`, `scripts/e2e-split-pause-removed.ts`, `scripts/e2e-last-steps.ts`
 
 ## The split hold stories
 - Files: `scripts/e2e-split-holds.ts`, `scripts/e2e-split-holds-mr.ts`, `scripts/e2e-split-holds-mr-ratio.ts`, `scripts/e2e-split-holds-vr.ts`, `scripts/e2e-last-steps.ts`
@@ -19,3 +19,27 @@ Before a VR answer a story makes the cycle an hour older with one `UPDATE vr_cyc
 
 Step 19a, after step 19, whose `splitHoldFrom` it needs: an MR, a VR and an IB run on one ticker, SPAL, over 2027-12-13 to 2027-12-15, through the real HTTP app, the real jobs, the split recorder with `afterRecord` and the button handler, on a clock and a fake provider of its own; the run lists are narrowed to SPAL, and the HTTP clock and `splitHooks` are put back when it ends. Monday sets the runs up (MR 50 shares, VR cycle 1 with 100 shares, IB 20 shares, all at 40.00). Tuesday 04:30 IB sends its list and 07:30 MR's orders are planned. The day's price is 24.00, which fits no split, so nothing pauses before 10:45, when the recorder records a 2-for-1 split of the day: one message for each run (paused, the orders to cancel, how to answer), then the record's notice; `PATCH` of the MR run to `active` is 409 `split-unanswered`. MR answered on Telegram, VR on the web and IB resumed by its button each get one new list, IB's saying which list it replaces, and all three are active. The 11:00 IB pass sends nothing. [The log check](../strategies/ib/day-log.md#the-log-check) reads IB's voided list as stale in its share figures and the new one as `same`. Wednesday's 07:30 job sends no pause line.
 - Code: `scripts/e2e-split-pause.ts` (`checkSplitPause`)
+
+## The split pause kit
+- Files: `scripts/e2e-split-pause-kit.ts`
+
+What the stories of step 19a share: a `DayDeps` on a clock and a fake provider of the story's own (the last close, the price of today or none, the split it lists, and whether the recorder's request for the new terms fails), the real split recorder with `afterRecord`, the button handler, run lists narrowed to the story's ticker, and the HTTP app put on the same clock, hooks and chat until the story ends. `books` dumps the stored book rows of the runs, which a story compares before and after what must not change them. The stories run in December 2027, before the days of [step 20](e2e-confirm-checked.md), whose app clock starts on 2028-01-03 and lists every IB run.
+- Code: `scripts/e2e-split-pause-kit.ts` (`splitStory`)
+
+## SPST and SPPD: a list that comes late
+- Files: `scripts/e2e-split-pause-late.ts`
+
+SPST, an IB run, 2027-12-16 and 17: a 2-for-1 split of the Friday is recorded at 04:00 and pauses the run; Resume at 04:15 answers that the orders come with the morning job. The price of the day is still on the old share count, so the 04:30 pass sends no list and says why, 05:00 says nothing more, and at 06:00, the source right, the list goes out headed by why it is late; the books are as before the split. SPPD, an MR and an IB run, 2027-12-20 and 21: the recorder cannot read the new prices, so the split is pending; the 04:30 pass of its day pauses both, and 07:30 plans and says nothing. MR answered at 08:00 is told its orders wait for the prices, IB's Resume is refused; at 09:00 the retry records the split, IB is told to check and resume, MR gets its list, and IB gets its list after [Resume].
+- Code: `scripts/e2e-split-pause-late.ts` (`checkSplitOldPrice`, `checkSplitPending`)
+
+## SPJP: a price jump with no record
+- Files: `scripts/e2e-split-pause-jump.ts`
+
+An MR, a VR and an IB run, 2027-12-22 and 23. The second day has no price at 04:30 (IB waits), MR's orders are planned at 07:30, and at 08:00 the price is half of the close before: all three are paused, MR's and VR's messages naming the orders to cancel (IB has none out), and IB's Resume is 409 `split-unanswered`. "No split" on MR's button, 200 shares on VR's page and "no split" on IB's page each let their run go on; the books but for the stored answers are as before.
+- Code: `scripts/e2e-split-pause-jump.ts` (`checkSplitJump`)
+
+## SPOW: a split entered and removed
+- Files: `scripts/e2e-split-pause-removed.ts`
+
+Two IB runs and an MR run, 2027-12-27 and 28. A 2-for-1 entered on the first IB run pauses the other two, and that run gets no list on a price that does not fit. The other IB run is resumed and MR answered. The entry's answer is then taken back and the split removed: the other two are paused and told what they count (`split-pause-removed-ib`, `split-pause-removed-answered`), the removal writes no book, the first run gets its list, and [Resume] lets both go on.
+- Code: `scripts/e2e-split-pause-removed.ts` (`checkSplitRemoved`)
