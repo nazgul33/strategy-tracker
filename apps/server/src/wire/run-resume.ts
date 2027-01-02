@@ -7,6 +7,7 @@ import { readLocked } from '../domain/ib/runs'
 import { splitAnswerOn } from '../domain/ib/splits'
 import { buildIbSummary } from '../domain/ib/view'
 import { withRunLock } from '../domain/run-lock'
+import { pauseForSplitLocked } from '../domain/run-pause'
 import type { SplitEventRow } from '../domain/run-split-types'
 import { near } from '../domain/split-calendar'
 import { askedSplit, hasQuestion, openSplitFor, pauseRunOf, type OpenSplit, type OpenSplitDto, type SplitPauseRun } from '../domain/split-open'
@@ -58,9 +59,10 @@ async function stillDenied(repos: SplitPauseRepos, runId: number): Promise<boole
 }
 
 /**
- * Closes every open split of the run and makes the run active, unless one of them has a question: then it answers the refusal, with nothing
- * written. `sure`: he said "No split, I am sure", which answers the question of an IB run's recorded split. With another denied record left
- * it closes the confirmed one only, and the refusal names that other; the run stays paused. Inside the run lock.
+ * Closes every open split of the run and makes the run active, unless one of them has a question: then it answers the refusal. A refusal first
+ * closes the older splits with nothing to answer and gives the named one its event: the split he is shown is the oldest open one, and every press
+ * acts on it. `sure`: he said "No split, I am sure", which answers the question of an IB run's recorded split. With another denied record left
+ * it closes the confirmed one too, and the refusal names that other; the run stays paused. Inside the run lock.
  */
 async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean): Promise<ResumeAnswer | null> {
   const { repos } = deps
@@ -88,40 +90,55 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
     }
     for (const e of targets) await close(e.effectiveOn, 'resumed', split)
   }
+  /** Closes the open splits as resumed, oldest first, up to the first with a question (`confirmed`'s counts as none), which it answers. */
+  const closeUnasked = async (): Promise<OpenSplit | null> => {
+    for (let round = 0; ; round++) {
+      const { open, first: firstOn, events, answers } = await openSplitFor(repos, run, today)
+      if (open === null) return null
+      const corrections = run.strategy === 'ib' ? await repos.ibCorrectionRepo.listForRun(run.id) : []
+      if (hasQuestion(run.strategy, open, answers, corrections) && open.effectiveOn !== confirmed) return open
+      // The run stays paused, and what was closed so far stays closed.
+      if (round === MAX_ROUNDS) {
+        console.error('resume: a split is still open after the last round:', { runId: run.id, effectiveOn: open.effectiveOn, found: open.found, first: firstOn })
+        throw new Error(`resume: run ${run.id}, the split of ${open.effectiveOn} is found again after ${MAX_ROUNDS} closes`)
+      }
+      await closeAsResumed(open, firstOn!, events)
+    }
+  }
+  /** The refusal, with the named split's event: it gets it at once, so that an IB "no split" is not refused `ib-no-split-hold` until the next pass. */
+  const refuse = async (split: OpenSplit): Promise<ResumeAnswer> => {
+    const events = await repos.splitEventRepo.listForRun(run.id)
+    if (!events.some((e) => e.closedAt === null && near(e.effectiveOn, split.effectiveOn))) {
+      // MR and VR as a pass writes it. IB bare: nothing went out since the run stopped, and a day mark would say a list was voided.
+      if (run.strategy !== 'ib') await pauseForSplitLocked(repos, run, split, now)
+      else {
+        const { effectiveOn, found, numerator, denominator, seen } = split
+        await repos.splitEventRepo.open({ runId: run.id, effectiveOn, found, numerator, denominator, seen, was, hadFills: false, at: now.at })
+      }
+    }
+    return refusal(split)
+  }
 
   if (hold !== null) {
     const asked = confirmed === null ? hold : await otherQuestion(repos, run, today, confirmed)
     if (asked !== null) {
-      // Another denied record: this one is closed now, so that the next press confirms that one.
-      if (confirmed !== null && asked.found === 'recorded') {
-        const events = await repos.splitEventRepo.listForRun(run.id)
-        // It gets its event at once: `stillDenied` reads the newest, so a stale press after "Count the split" stays refused.
-        if (!events.some((e) => e.closedAt === null && near(e.effectiveOn, asked.effectiveOn))) {
-          const { effectiveOn, found, numerator, denominator, seen } = asked
-          await repos.splitEventRepo.open({ runId: run.id, effectiveOn, found, numerator, denominator, seen, was, hadFills: false, at: now.at })
-        }
-        await closeAsResumed(hold, first!, events)
+      if (confirmed !== null) {
+        // A question of another kind: nothing is changed.
+        if (asked.found !== 'recorded') return refusal(asked)
+        // Another denied record: this one is closed now, so that the next press confirms that one.
+        await closeAsResumed(hold, first!, await repos.splitEventRepo.listForRun(run.id))
       }
-      return refusal(asked)
+      await closeUnasked()
+      return refuse(asked)
     }
   } else if (confirming && !(await stillDenied(repos, run.id))) {
     const ib = (await repos.ibRunRepo.get(run.id))!
     return { kind: 'refused', code: 'split-counted', shares: await ibShares(ib, repos, now) }
   }
 
-  for (let round = 0; ; round++) {
-    const { open, first: firstOn, events, answers } = await openSplitFor(repos, run, today)
-    if (open === null) break
-    const corrections = run.strategy === 'ib' ? await repos.ibCorrectionRepo.listForRun(run.id) : []
-    // A split recorded since the first look.
-    if (hasQuestion(run.strategy, open, answers, corrections) && open.effectiveOn !== confirmed) return refusal(open)
-    // The run stays paused, and what was closed so far stays closed.
-    if (round === MAX_ROUNDS) {
-      console.error('resume: a split is still open after the last round:', { runId: run.id, effectiveOn: open.effectiveOn, found: open.found, first: firstOn })
-      throw new Error(`resume: run ${run.id}, the split of ${open.effectiveOn} is found again after ${MAX_ROUNDS} closes`)
-    }
-    await closeAsResumed(open, firstOn!, events)
-  }
+  const late = await closeUnasked()
+  // A split recorded since the first look.
+  if (late !== null) return refuse(late)
   // Open events that nothing is found for any more. Not `resumed`, which would hide a record that comes later.
   const answers = await repos.runSplitRepo.listForRun(run.id)
   const corrections = run.strategy === 'ib' ? await repos.ibCorrectionRepo.listForRun(run.id) : []
