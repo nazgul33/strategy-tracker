@@ -25,6 +25,12 @@ export interface OpenSplitDto {
   question: boolean;
 }
 
+/** A run a bulk Resume could not resume. */
+export interface FailedRunDto {
+  id: number;
+  name: string;
+}
+
 /** Why a paused run is paused; null: the owner paused it himself. */
 export type RunPauseCauseDto = 'split' | null;
 

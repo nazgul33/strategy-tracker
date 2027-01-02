@@ -149,10 +149,39 @@ describe('IbHoldBanner on a split pause', () => {
     confirm.json = { error: 'split-counted', shares: 60 };
     await h.click('No split, I am sure');
     expect(document.querySelector('[role="alert"]')!.textContent).toBe('The run already counts this split: 60 shares. Check the count and resume.');
-    confirm.json = { error: 'split-unanswered', split: openSplit({ effectiveOn: '2026-12-09', found: 'recorded' }) };
+    confirm.json = { error: 'split-unanswered', split: openSplit({ effectiveOn: '2026-12-09' }) };
     await h.click('No split, I am sure');
     expect(document.querySelector('[role="alert"]')!.textContent).toBe('SOXL split on 2026-12-09 is not answered. Answer it on this page first.');
     // the run moved on: the page reads it again after a refusal
     expect(changed).toBe(3);
+  });
+
+  it('a second denied split after "No split, I am sure" is news, not a failure', async () => {
+    await mount(DENIED);
+    confirm.status = 409;
+    confirm.json = { error: 'split-unanswered', split: openSplit({ effectiveOn: '2026-12-09', found: 'recorded', numerator: 3 }) };
+    await h.click('No split, I am sure');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(notes).toEqual([{ key: 'splitPause.oneMore', params: { ticker: 'SOXL', num: 3, den: 1, day: '2026-12-09' } }]);
+    expect(changed).toBe(1);
+  });
+
+  it('a refused count is not said about another split', async () => {
+    const rerender = (hold: OpenSplitDto) => act(async () =>
+      root.render(React.createElement(IbHoldBanner, { run: HELD, hold, books: BOOKS, today: '2026-12-09', onChanged: async () => {} })));
+    const alert = () => document.querySelector('[role="alert"]');
+    count.status = 409;
+    count.json = { error: 'ib-cycle-closed' };
+    // a later denied split
+    await rerender(DENIED);
+    await h.click('Count the split');
+    expect(alert()).not.toBeNull();
+    await rerender(openSplit({ found: 'recorded', effectiveOn: '2026-12-09' }));
+    expect(alert()).toBeNull();
+    expect(buttons()).toEqual(['Count the split', 'No split, I am sure']);
+    // the same day with nothing left to deny
+    await h.click('Count the split');
+    await rerender(openSplit({ found: 'recorded', effectiveOn: '2026-12-09', question: false }));
+    expect(alert()).toBeNull();
   });
 });

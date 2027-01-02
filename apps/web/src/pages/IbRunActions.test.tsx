@@ -157,6 +157,19 @@ describe('IbRunPage actions', () => {
     expect(detailGets).toBe(before + 1);
   });
 
+  it('Resume on a run already resumed elsewhere says so and reads the page again', async () => {
+    detail = withStatus('paused');
+    await render();
+    patch.status = 409;
+    patch.json = { error: 'invalid transition' };
+    detail = IB_DETAIL;
+    const before = detailGets;
+    await click('Resume');
+    expect(alertText()).toBe('The status of this run had changed already, so nothing was done.');
+    expect(detailGets).toBeGreaterThan(before);
+    expect(findButton('Pause')).toBeDefined();
+  });
+
   it('Resume says what became of today\'s orders', async () => {
     detail = withStatus('paused');
     patch.json = { ok: true, today: TODAY_SENT };
@@ -192,7 +205,7 @@ describe('IbRunPage actions', () => {
     await click('Close');
     await click('Confirm');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(alertText()).toBe('The request failed (invalid transition).');
+    expect(alertText()).toBe('The status of this run had changed already, so nothing was done.');
   });
 
   it('Settings opens the dialog prefilled from the run', async () => {

@@ -126,4 +126,32 @@ describe('MrRunsPage bulk actions', () => {
     await click(button('Pause'));
     expect(container.querySelector('[data-testid="bulkRefused"]')).toBeNull();
   });
+
+  it('a bulk Resume names the runs it could not resume, and one refused run in the singular', async () => {
+    restoreFetch();
+    installFetchStub([
+      {
+        method: 'POST', url: '/api/mr/runs/bulk-status',
+        json: { updated: 0, refused: [{ id: 2, name: 'Paused run', split: openSplit() }], failed: [{ id: 5, name: 'Untouched paused run' }] },
+      },
+      { url: '/api/notifications', json: { entries: [], nextBefore: null } },
+      { url: '/api/mr/runs', json: RUNS },
+    ]);
+    await tickSome();
+    await tick('Untouched paused run');
+    await click(button('Resume'));
+    expect(container.querySelector('[data-testid="bulkRefused"]')!.textContent).toBe('1 run stays paused, because its split is not answered: Paused run');
+    expect(container.querySelector('[data-testid="bulkFailed"]')!.textContent).toBe('This run could not be resumed: Untouched paused run. Try again.');
+    // the next bulk action clears both
+    await tickSome();
+    restoreFetch();
+    installFetchStub([
+      { method: 'POST', url: '/api/mr/runs/bulk-status', json: { updated: 0, failed: [{ id: 2, name: 'Paused run' }, { id: 5, name: 'Untouched paused run' }] } },
+      { url: '/api/notifications', json: { entries: [], nextBefore: null } },
+      { url: '/api/mr/runs', json: RUNS },
+    ]);
+    await click(button('Resume'));
+    expect(container.querySelector('[data-testid="bulkRefused"]')).toBeNull();
+    expect(container.querySelector('[data-testid="bulkFailed"]')!.textContent).toBe('These runs could not be resumed: Paused run, Untouched paused run. Try again.');
+  });
 });

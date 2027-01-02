@@ -65,4 +65,6 @@ export interface SplitAnswerBody {
 export interface SplitAnswerResultDto {
   answer: RunSplitAnswerDto;
   today: TodayAnswerDto;
+  /** A VR run whose current cycle was opened on the old count: its V, band and Pool stay until the next cycle. */
+  cycleKept?: true;
 }

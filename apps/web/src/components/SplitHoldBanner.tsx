@@ -88,10 +88,10 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
       {children}
     </div>
   );
-  const pauseLine = (split: SplitHoldDto) => (
-    <div className="text-sm font-medium text-warning">
+  const heading = (split: SplitHoldDto) => (
+    <h2 className="text-sm font-semibold text-warning">
       <SplitPauseLine split={split} pauseCause={causeOf(run)} />
-    </div>
+    </h2>
   );
   const answered = (a: RunSplitAnswerDto) => (
     <p data-testid="splitHoldAnswered" className="text-sm tabular-nums">{answeredText(t, a)}</p>
@@ -109,7 +109,10 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
 
   if (hold !== null && prefill !== null) {
     const give = (body: Omit<SplitAnswerBody, 'effectiveOn' | 'sharesBefore'>) =>
-      send(async () => ({ today: (await runSplitsApi.answer(runId, { effectiveOn: hold.effectiveOn, sharesBefore: prefill.sharesBefore, ...body })).today }));
+      send(async () => {
+        const { today, cycleKept } = await runSplitsApi.answer(runId, { effectiveOn: hold.effectiveOn, sharesBefore: prefill.sharesBefore, ...body });
+        return { today, cycleKept };
+      });
     const save = (figures: SplitFiguresBody) => void give({ kind: 'edited', ...figures });
     const readable = hold.numerator !== null && hold.denominator !== null && prefill.sharesAfter !== null && prefill.cashInLieuCents !== null;
     // A fill dated on or after the split has to go before a split can be answered; "No split" does not wait for it.
@@ -117,10 +120,14 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
     const denied = hold.recorded && answers.some((a) => a.kind === 'none' && nearDay(a.effectiveOn, hold.effectiveOn));
     return frame(
       <>
-        <h2 className="text-sm font-semibold text-warning">{t('splitHold.title')}</h2>
-        {pauseLine(hold)}
+        {heading(hold)}
         <p data-testid="splitHoldText" className="text-sm tabular-nums">{holdText(t, hold, run.ticker)}</p>
-        {denied && <p data-testid="splitHoldAfterNone" className="text-sm">{t('splitPause.afterNone', { shares: prefill.sharesBefore })}</p>}
+        {denied && (
+          <p data-testid="splitHoldAfterNone" className="text-sm">
+            {/* a VR count leaves out the fills dated on or after the split, so with any it is not what the run holds */}
+            {blocked ? t('splitPause.afterNoneNoCount') : t('splitPause.afterNone', { shares: prefill.sharesBefore })}
+          </p>
+        )}
         <p data-testid="splitHoldPrefill" className="text-sm tabular-nums">
           {prefill.sharesAfter !== null && prefill.cashInLieuCents !== null
             ? t('splitHold.prefill', { after: prefill.sharesAfter, before: prefill.sharesBefore, cash: centsUsd(prefill.cashInLieuCents) })
@@ -130,6 +137,8 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
         {error !== null && <ErrorNote message={error} />}
         {editing && (
           <SplitFiguresForm
+            // a split that changed under the form (read again after a 409) starts it over: old figures must not answer a new split
+            key={[hold.effectiveOn, hold.numerator, hold.denominator, prefill.sharesBefore, prefill.sharesAfter, prefill.cashInLieuCents].join('|')}
             hold={hold}
             prefill={prefill}
             busy={busy || blocked}
@@ -160,7 +169,7 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
   if (hold !== null) {
     return frame(
       <>
-        {pauseLine(hold)}
+        {heading(hold)}
         <p data-testid="splitHoldText" className="text-sm tabular-nums">{foundText(t, hold, run.ticker)}</p>
         {answer !== undefined && answered(answer)}
         {error !== null && <ErrorNote message={error} />}
@@ -193,8 +202,9 @@ function holdText(t: Translate, hold: SplitHoldDto, ticker: string): string {
 }
 
 function fillsText(t: Translate, days: FillDayDto[]): string {
-  return t('splitPause.fillsAfter', {
-    count: days.reduce((n, d) => n + d.count, 0),
+  const count = days.reduce((n, d) => n + d.count, 0);
+  return t(count === 1 ? 'splitPause.fillsAfterOne' : 'splitPause.fillsAfter', {
+    count,
     days: days.map((d) => t('splitPause.fillsDay', { count: d.count, day: isoDate(d.date) })).join(', '),
   });
 }

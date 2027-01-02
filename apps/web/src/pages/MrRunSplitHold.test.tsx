@@ -73,7 +73,7 @@ describe('MrRunPage split hold', () => {
   it('shows the banner of a held run between the actions and the stats, with the run page still there', async () => {
     await mount();
     const banner = byId('splitHoldBanner')!;
-    expect(banner.textContent).toContain('Held for a stock split');
+    expect(banner.querySelector('h2')!.textContent).toBe('Paused: split 1 for 10, not answered');
     expect(document.body.textContent).toContain('Buckets');
     const stats = document.querySelector('.grid')!;
     expect(banner.compareDocumentPosition(stats) & 4).toBeTruthy();
@@ -129,5 +129,19 @@ describe('MrRunPage split hold', () => {
     await flush();
     expect(byId('todayAnswerNote')!.textContent).toBe('New orders for today have been sent.');
     expect(byId('splitPauseStays')!.textContent).toBe(STAYS_TEXT);
+  });
+
+  it('Resume on a run already resumed elsewhere says so and reads the page again', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split' };
+    await mount(splitRoute(1, SPLIT_NOTHING));
+    patch.status = 409;
+    patch.json = { error: 'invalid transition' };
+    run = { ...RUN };
+    const before = runGets;
+    await act(async () => buttonByText('Resume').click());
+    await flush();
+    expect(alertText()).toBe('The status of this run had changed already, so nothing was done.');
+    expect(runGets).toBeGreaterThan(before);
+    expect(buttonByText('Pause')).toBeDefined();
   });
 });

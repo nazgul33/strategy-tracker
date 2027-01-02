@@ -75,7 +75,7 @@ describe('VrRunPage split hold', () => {
   it('shows the banner of a held run above the summary', async () => {
     await mount();
     const banner = byId('splitHoldBanner')!;
-    expect(banner.textContent).toContain('Held for a stock split');
+    expect(banner.querySelector('h2')!.textContent).toBe('Paused: split 1 for 10, not answered');
     expect(banner.compareDocumentPosition(byId('vrSummary')!) & 4).toBeTruthy();
   });
 
@@ -115,5 +115,19 @@ describe('VrRunPage split hold', () => {
     await act(async () => buttonByText('Resume').click());
     await flush();
     expect(byId('todayAnswerNote')!.textContent).toBe('New orders for today have been sent.');
+  });
+
+  it('Resume on a run already resumed elsewhere says so and reads the page again', async () => {
+    detail = paused;
+    await mount(splitRoute(5, SPLIT_NOTHING));
+    patch.status = 409;
+    patch.json = { error: 'invalid transition' };
+    detail = VR_DETAIL;
+    const before = detailGets;
+    await act(async () => buttonByText('Resume').click());
+    await flush();
+    expect(alertText()).toBe('The status of this run had changed already, so nothing was done.');
+    expect(detailGets).toBeGreaterThan(before);
+    expect(buttonByText('Pause')).toBeDefined();
   });
 });

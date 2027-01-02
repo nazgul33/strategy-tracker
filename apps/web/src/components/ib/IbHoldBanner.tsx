@@ -8,6 +8,7 @@ import { ibApi } from '../../api.ib';
 import type { IbBooksDto, IbRunDto } from '../../api.ib.types';
 import type { OpenSplitDto, TodayAnswerDto } from '../../api.splitpause.types';
 import { errorText } from '../../errortext';
+import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { causeOf, foundText, SplitPauseLine } from '../SplitPauseLine';
 import type { SplitNote } from '../TodayAnswerNote';
@@ -21,15 +22,20 @@ import { useCycleEndAccept } from './useCycleEndAccept';
 
 type Open = 'split' | 'manual' | 'none' | null;
 
-export function IbHoldBanner({
-  run,
-  hold,
-  books,
-  today,
-  onChanged,
-  onNote,
-  onResume,
-}: {
+/** Keyed on the split's day: what was refused or said about one split is not shown over the next. */
+export function IbHoldBanner({ hold, ...props }: Props) {
+  return hold === null ? null : <HoldBanner key={hold.effectiveOn} hold={hold} {...props} />;
+}
+
+/** "No split, I am sure" was stored, and the server names another denied split, which has its own question. */
+function nextDenied(err: unknown, ticker: string): SplitNote | null {
+  if (!(err instanceof ApiError) || err.code !== 'split-unanswered') return null;
+  const split = err.body.split as OpenSplitDto | undefined;
+  if (split?.found !== 'recorded') return null;
+  return { key: 'splitPause.oneMore', params: { ticker, num: split.numerator ?? '', den: split.denominator ?? '', day: isoDate(split.effectiveOn) } };
+}
+
+interface Props {
   run: IbRunDto;
   hold: OpenSplitDto | null;
   /** The run's books: with the split's ratio they fill "Fix shares and price". */
@@ -40,7 +46,9 @@ export function IbHoldBanner({
   /** What an answer did, for the page to show: the banner may be gone by then. */
   onNote?: (note: SplitNote) => void;
   onResume?: () => Promise<void>;
-}) {
+}
+
+function HoldBanner({ run, hold, books, today, onChanged, onNote, onResume }: Props & { hold: OpenSplitDto }) {
   const t = useT();
   const words = (err: unknown) =>
     err instanceof ApiError && (err.code === 'split-unanswered' || err.code === 'split-counted')
@@ -53,8 +61,6 @@ export function IbHoldBanner({
   // The server cannot remove the "no split" of an ended cycle: the figures are then entered by hand.
   const [countRefused, setCountRefused] = useState(false);
   const busy = confirming || acting;
-
-  if (hold === null) return null;
 
   const noteToday = (answer: TodayAnswerDto | undefined) => {
     if (answer !== undefined) onNote?.({ today: answer });
@@ -83,8 +89,22 @@ export function IbHoldBanner({
       setActing(false);
     }
   };
-  const count = () => act(async () => onNote?.({ key: 'splitPause.counted', params: { shares: (await ibApi.countSplit(run.id)).shares } }));
-  const sure = () => act(async () => noteToday(await ibApi.confirmNoSplit(run.id)));
+  const count = () =>
+    act(async () => {
+      // not inside `onNote?.(...)`: without an `onNote` that call would skip the request too
+      const { shares } = await ibApi.countSplit(run.id);
+      onNote?.({ key: 'splitPause.counted', params: { shares } });
+    });
+  const sure = () =>
+    act(async () => {
+      try {
+        noteToday(await ibApi.confirmNoSplit(run.id));
+      } catch (err) {
+        const next = nextDenied(err, run.ticker);
+        if (next === null) throw err;
+        onNote?.(next);
+      }
+    });
   const resume = async () => {
     setActing(true);
     try {
@@ -133,7 +153,7 @@ export function IbHoldBanner({
           </p>
         )}
       </div>
-      {countRefused && <ErrorNote message={t('splitPause.countRefused')} />}
+      {denied && countRefused && <ErrorNote message={t('splitPause.countRefused')} />}
       {actError !== null && <ErrorNote message={actError} />}
       <div className="flex flex-wrap gap-2">
         {asked && (

@@ -76,8 +76,8 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
       await reload();
     } catch (err) {
       setActionError(errorText(err, t, undefined, data?.ticker));
-      // The refusal means there is a split to answer: read again, so that its question shows.
-      if (err instanceof ApiError && err.code === 'split-unanswered') {
+      // A 409 says the run is not what the page shows (a split to answer, a status changed elsewhere): read it again.
+      if (err instanceof ApiError && err.status === 409) {
         rereadPanels();
         await reload();
       }

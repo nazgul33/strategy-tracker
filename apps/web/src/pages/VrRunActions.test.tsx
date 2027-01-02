@@ -121,7 +121,7 @@ describe('VrRunPage status actions', () => {
     patch.json = { error: 'invalid transition' };
     await render();
     await click('Pause');
-    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The request failed (invalid transition).');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The status of this run had changed already, so nothing was done.');
     expect(container.querySelector('h1')!.textContent).toContain('TQQQ lump sum');
   });
 
@@ -177,7 +177,7 @@ describe('VrRunPage status actions', () => {
     await click('Close');
     await click('Confirm');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The request failed (invalid transition).');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The status of this run had changed already, so nothing was done.');
   });
 
   it('Settings opens the dialog prefilled from the run', async () => {

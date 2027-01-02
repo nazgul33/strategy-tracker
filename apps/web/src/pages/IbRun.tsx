@@ -104,8 +104,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       await reloadOwn();
     } catch (err) {
       setActionError(errorText(err, t, 'ibErr', data?.run.ticker));
-      // The refusal means there is a split to answer: read again, so that its question shows.
-      if (err instanceof ApiError && err.code === 'split-unanswered') await reloadOwn();
+      // A 409 says the run is not what the page shows (a split to answer, a status changed elsewhere): read it again.
+      if (err instanceof ApiError && err.status === 409) await reloadOwn();
     } finally {
       setBusyStatus(null);
     }

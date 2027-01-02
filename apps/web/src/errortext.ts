@@ -25,6 +25,8 @@ function sharedText(t: Translate, code: string, server: boolean): string {
   if (SPLIT_CODES.includes(code)) return t(`splitErr.${code}`);
   // A closed mean-reversion run refuses every owner write on its books: the same words on every screen.
   if (code === 'run-closed') return t('fillErr.run-closed');
+  // A Pause, Resume or Close of a run whose status had changed since the page read it.
+  if (code === 'invalid transition') return t('errStatusChanged');
   return t(server ? 'errServer' : 'errRequest', { code });
 }
 

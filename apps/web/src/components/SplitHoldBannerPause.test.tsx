@@ -151,4 +151,59 @@ describe('SplitHoldBanner on a split pause', () => {
     expect(banner()).toContain('The answer stays, because the run has used it since. Resume goes on with it.');
     expect(h.changed).toBe(0);
   });
+
+  it('the pause line is the heading of the banner, with a question and without', async () => {
+    const heading = () => byId('splitHoldBanner')!.querySelector('h2')!.textContent;
+    await mount();
+    expect(heading()).toBe('Paused: split 1 for 10, not answered');
+    expect(banner()).not.toContain('Held for a stock split');
+    await h.remount();
+    setView(removedView());
+    await mount();
+    expect(heading()).toBe('Paused: split 2 for 1, check the count and resume');
+  });
+
+  it('one fill is named in the singular', async () => {
+    setView({ ...SPLIT_HELD, fillsAfter: [{ date: '2026-12-08', count: 1 }] });
+    await mount();
+    expect(byId('splitHoldFillsAfter')!.textContent).toBe(
+      '1 fill is dated on or after the split: 1 on 2026-12-08. If it was a split: delete it, answer, then book it again. "No split" works at once.',
+    );
+  });
+
+  it('a record after "no split" gives no count while fills are dated on or after the split', async () => {
+    setView({
+      ...SPLIT_HELD,
+      fillsAfter: [{ date: '2026-12-08', count: 2 }],
+      hold: hold({ found: 'recorded', recorded: true, source: 'provider', numerator: 1, denominator: 10 }),
+      answers: [splitAnswer({ runId: 7, kind: 'none', sharesAfter: null, cashInLieuCents: 0 })],
+    });
+    await mount();
+    expect(byId('splitHoldAfterNone')!.textContent).toBe('The provider now records this split. Your "no split" still stands.');
+  });
+
+  const KEPT = 'V, band and Pool of this cycle stay from the old count. The next cycle uses the new one.';
+  it.each([
+    [undefined, KEPT],
+    ['ko', '이 사이클의 V, 밴드, Pool은 이전 수량 기준 그대로입니다. 다음 사이클부터 새 수량을 씁니다.'],
+  ] as const)('an answer that keeps the cycle says so beside today\'s orders (%s)', async (lang, sentence) => {
+    h.post.json = { answer: splitAnswer({ runId: 7 }), today: { kind: 'sent', same: false }, cycleKept: true };
+    await mount(lang);
+    setView(SPLIT_NOTHING);
+    await click('splitHoldConfirm');
+    expect(byId('todayAnswerNote')).not.toBeNull();
+    expect(byId('splitCycleKept')!.textContent).toBe(sentence);
+  });
+
+  it('an answer without that field says nothing about the cycle', async () => {
+    await mount();
+    setView(SPLIT_NOTHING);
+    await click('splitHoldConfirm');
+    expect(byId('splitCycleKept')).toBeNull();
+  });
+
+  it('in Korean the No split button says what Telegram\'s says', async () => {
+    await mount('ko');
+    expect(byId('splitHoldNone')!.textContent).toBe('분할 없음');
+  });
 });

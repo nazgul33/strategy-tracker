@@ -167,7 +167,7 @@ describe('bulkSetRunStatus', () => {
       return Response.json({ updated: 2 });
     };
     const api = createApi(http, { getToken: () => null });
-    await expect(api.bulkSetRunStatus([4, 7], 'closed')).resolves.toEqual({ updated: 2, refused: [] });
+    await expect(api.bulkSetRunStatus([4, 7], 'closed')).resolves.toEqual({ updated: 2, refused: [], failed: [] });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('/api/mr/runs/bulk-status');
     expect(calls[0]!.init?.method).toBe('POST');
