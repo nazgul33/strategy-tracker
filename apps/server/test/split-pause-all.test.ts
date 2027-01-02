@@ -143,6 +143,46 @@ describe('MR, VR and IB on one ticker, through the wiring', () => {
     expect(ladders(x)).toHaveLength(1)
   })
 
+  // The recorder itself drops a pending split its refresh no longer lists; a recorded row it never removes, so that case drops the row.
+  it.each(['pending', 'recorded'] as const)('N1: recorded, dropped, recorded again by the real recorder: paused until he answers (%s)', async (first) => {
+    const x = allWorld('10:00')
+    const runs = await x.three()
+    const [mr, vr, ib] = runs
+    const allPaused = async () => expect(await Promise.all(runs.map((r) => x.status(r.id)))).toEqual(['paused', 'paused', 'paused'])
+    x.stored()
+    x.provider.close = HALVED
+    x.provider.listed = [SPLIT]
+    x.provider.refreshFails = first === 'pending'
+    await x.deps.recordSplits!('TQQQ', [SPLIT])
+    await x.look()
+    await allPaused()
+
+    x.provider.listed = []
+    x.provider.refreshFails = false
+    if (first === 'pending') {
+      x.setClock('10:00', TOMORROW)
+      x.w.f.pendingSplits[0]!.lastTriedAtMs = 0
+      await x.deps.recordSplits!('TQQQ', [])
+    } else x.w.f.priceSplits.length = 0
+    expect([x.w.f.pendingSplits, x.w.f.priceSplits]).toEqual([[], []])
+    await x.morning('07:30', TOMORROW)
+    await allPaused()
+
+    x.provider.listed = [SPLIT]
+    await x.deps.recordSplits!('TQQQ', [SPLIT])
+    expect(x.w.f.priceSplits).toHaveLength(1)
+    await x.look()
+    await allPaused()
+    // open again where it was told to be gone
+    for (const r of runs) expect((await x.events(r.id)).filter((e) => e.closedAt === null).map((e) => e.found)).toEqual(['recorded'])
+    expect(ladders(x)).toEqual([])
+    expect(await x.w.repos.orderRepo.listForRun(mr.id)).toEqual([])
+
+    for (const run of [mr, vr]) await x.req('POST', `/runs/${run.id}/split-answers`, { effectiveOn: TODAY, kind: 'edited', sharesBefore: 30, sharesAfter: 60, cashInLieuCents: 0 })
+    await x.press(`sp:r:${ib.id}:${TODAY}`)
+    expect(await Promise.all(runs.map((r) => x.status(r.id)))).toEqual(['active', 'active', 'active'])
+  })
+
   it('one pause of three fails: the other two are told, the third plans nothing and is paused by the next pass', async () => {
     const x = allWorld()
     const runs = await x.three()
