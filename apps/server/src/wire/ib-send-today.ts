@@ -18,9 +18,9 @@ const none = (why: NoOrdersWhy): TodayAnswer => ({ kind: 'none', why })
  * The ratio that puts the orders a split voided into its new terms, from the latest closed event near that split: his figures, else the event's.
  * Null, so that no figures are shown, after "No split", for a removed record, and for a list that was planned with the split already in its books.
  */
-async function voidedRatio(repos: SplitPauseRepos, runId: number, splitOn: ISODate, today: ISODate, at: number): Promise<{ numerator: number; denominator: number } | null> {
+async function voidedRatio(repos: SplitPauseRepos, runId: number, splitOn: ISODate, today: ISODate): Promise<{ numerator: number; denominator: number } | null> {
   const [events, corrections, lists] = await Promise.all([
-    repos.splitEventRepo.listForRun(runId), repos.ibCorrectionRepo.listForRun(runId), listsToCancel(repos, runId, today, at),
+    repos.splitEventRepo.listForRun(runId), repos.ibCorrectionRepo.listForRun(runId), listsToCancel(repos, runId, today),
   ])
   const event = events.filter((e) => near(e.effectiveOn, splitOn) && e.closedAt !== null).sort((a, b) => b.closedAt! - a.closedAt!)[0]
   if (event === undefined || event.found === 'removed') return null
@@ -36,9 +36,8 @@ async function voidedRatio(repos: SplitPauseRepos, runId: number, splitOn: ISODa
 /** The fill rule of a voided day: no new list while the books miss a fill of today. The rest of the day is his by hand, so he is told all of it. */
 async function fillAnswer(deps: SplitPauseDeps, run: IbRunRow, splitOn: ISODate, today: ISODate): Promise<TodayAnswer> {
   const of = { ...run, strategy: 'ib' as const }
-  const { at } = ibNowOf(deps).now
   const [fills, voided, ratio] = await Promise.all([
-    fillsOfToday(deps.repos, of, today), ordersOutOf(deps.repos, of, today, undefined, at), voidedRatio(deps.repos, run.id, splitOn, today, at),
+    fillsOfToday(deps.repos, of, today), ordersOutOf(deps.repos, of, today), voidedRatio(deps.repos, run.id, splitOn, today),
   ])
   return { kind: 'fill', fills, voided: scaleOrders(voided, ratio), numerator: ratio?.numerator ?? null, denominator: ratio?.denominator ?? null }
 }
@@ -54,8 +53,8 @@ async function dayDone(deps: SplitPauseDeps, run: IbRunRow, today: ISODate, time
 }
 
 /** Whether the list just fixed changes nothing at the broker (`sameAsListed` over `listsToCancel`); false for a day with no voided list. */
-async function sameAsVoided(repos: SplitPauseRepos, runId: number, today: ISODate, at: number): Promise<boolean> {
-  const [old, live] = await Promise.all([listsToCancel(repos, runId, today, at), repos.ibDayPlanRepo.forDates(runId, [today])])
+async function sameAsVoided(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<boolean> {
+  const [old, live] = await Promise.all([listsToCancel(repos, runId, today), repos.ibDayPlanRepo.forDates(runId, [today])])
   const orders = storedDaysOf(live)[0]?.orders
   return orders != null && sameAsListed(old, orders)
 }
@@ -77,7 +76,7 @@ export async function sendIbToday(deps: SplitPauseDeps, runId: number): Promise<
   const done = await dayDone(deps, run, now.today, now.time)
   if (done !== null) return done
   if ((await repos.priceSplitPendingRepo.list(run.ticker)).length > 0) return none('prices-pending')
-  if ((await sendIbDays(deps, run.ticker, [run], 'a resumed run')).has(runId)) return { kind: 'sent', same: await sameAsVoided(repos, runId, now.today, ibNowOf(deps).now.at) }
+  if ((await sendIbDays(deps, run.ticker, [run], 'a resumed run')).has(runId)) return { kind: 'sent', same: await sameAsVoided(repos, runId, now.today) }
   // The price look may have paused the run, and another sender may have fixed the day meanwhile.
   if ((await repos.ibRunRepo.get(runId))?.status !== 'active') return none('inactive')
   // The price request takes time, and the close may have passed meanwhile.

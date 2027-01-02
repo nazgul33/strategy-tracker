@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { ordersOf } from '../src/domain/ib/sent-orders'
-import { listsToCancel } from '../src/domain/orders-out'
 import { IB_TODAY, silence } from './ib-day-fixture'
 import { HALVED } from './ib-split-pass-fixture'
 import { NEW_LIST, secondSetup, type SecondSetup } from './ib-second-list-fixture'
@@ -141,24 +140,49 @@ describe('a cancel list names every list he may still have at the broker', () =>
     expectNames(s.sent.at(-1)!, [...third, ...second, ...first], [])
   })
 
-  test('a second list whose send never ended is not one he was told, once its row is stale', async () => {
+  for (const [after, hhmm] of [['two minutes', '11:02'], ['half an hour', '11:30']] as const) {
+    test(`the process dies during the second list's send, voided again ${after} later: it and the first are named`, async () => {
+      const s = await secondSetup()
+      await s.voided()
+      const first = await lines(s)
+      await s.resume()
+      const second = await lines(s)
+      const row = (await s.f.repos.ibDayLogRepo.latestForDate(s.runId, IB_TODAY, ['morning']))!
+      await s.f.repos.ibDayLogRepo.setDelivery(row.id, 'pending')
+      await s.amended(3, 33_333n)
+      await s.slot(hhmm)
+      expectNames(s.sent.at(-1)!, ['Cancel at the broker', ...second, ...first], [])
+      await s.req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'none' })
+      await s.resume()
+      expect(s.sent.at(-1)).toStartWith(head(s, '11:00'))
+      expectNames(s.sent.at(-1)!.split('\n').slice(0, 3).join('\n'), [...second, ...first], [])
+    })
+  }
+
+  test('a slow send of the new list, a pass and "Resend" beside it: one list, and only the older one is named', async () => {
     const s = await secondSetup()
     await s.voided()
     const first = await lines(s)
-    await s.resume()
+    const send = s.deps.send
+    let release = () => {}
+    let entered = () => {}
+    const held = new Promise<void>((done) => { release = done })
+    const sending = new Promise<void>((done) => { entered = done })
+    s.deps.send = async (...a) => { entered(); await held; return send(...a) }
+    const n = s.sent.length
+    const resumed = s.resume()
+    await sending
     const second = await lines(s)
-    const row = (await s.f.repos.ibDayLogRepo.latestForDate(s.runId, IB_TODAY, ['morning']))!
-    await s.f.repos.ibDayLogRepo.setDelivery(row.id, 'pending')
-    const named = async (hhmm: string) => (await listsToCancel(s.f.repos, s.runId, IB_TODAY, s.atEpoch(hhmm))).length
-    await s.amended(3, 33_333n)
-    await s.slot('11:05')
-    expect(await named('11:10')).toBe(1)
-    expect(await named('11:11')).toBe(2)
-    s.at('11:30')
-    await s.req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'none' })
-    await s.resume()
-    expect(s.sent.at(-1)).toStartWith(head(s, '11:00'))
-    expectNames(s.sent.at(-1)!.split('\n').slice(0, 3).join('\n'), [...second, ...first], [])
+    await s.slot('11:15')
+    const resend = s.req('POST', `/api/ib/runs/${s.runId}/resend`)
+    release()
+    expect(await resumed).toEqual(SENT)
+    expect((await resend).status).toBe(200)
+    expect(s.sent).toHaveLength(n + 2)
+    for (const text of s.sent.slice(n)) {
+      expect(text).toStartWith(head(s, '04:31'))
+      expectNames(text.split('\n')[1]!, first, second)
+    }
   })
 
   for (const [name, numerator, price] of [['with the second list\'s terms', 2, HALVED], ['with other terms than the second', 3, 33_333n]] as const) {

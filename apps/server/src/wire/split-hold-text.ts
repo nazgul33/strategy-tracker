@@ -247,10 +247,10 @@ export async function pauseMessage(i: PauseMessageInput): Promise<PauseMessage |
   let listFailed = false
   if (listed) {
     try {
-      if (run.strategy === 'ib' && await ibOrdersUnreadable(repos, run.id, now.today, now.at)) {
+      if (run.strategy === 'ib' && await ibOrdersUnreadable(repos, run.id, now.today)) {
         list.push(t('ib-day-cancelled-unreadable', lang), t('split-pause-filled', lang))
       } else {
-        const orders = await ordersOutOf(repos, run, now.today, run.strategy === 'vr' ? auto?.id : undefined, now.at)
+        const orders = await ordersOutOf(repos, run, now.today, run.strategy === 'vr' ? auto?.id : undefined)
         if (orders.length > 0) {
           list.push(t('split-pause-cancel', lang, { orders: orders.map((o) => splitOrderText(o, lang)).join(', ') }), t('split-pause-filled', lang))
         }

@@ -103,7 +103,7 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
   if ((await openSplitFor(repos, { ...run, strategy: 'ib' }, day)).open !== null) return { outcome: 'split-open' }
   const language = lang()
   const view = ordersViewOf(run, cycle, plan, bookedTakeProfitShares(parts.fills, day))
-  const chunks = renderIbOrders(again ? { ...view, again: againHead(run, await listsToCancel(repos, id, day, deps.now.at), plan.orders) } : view, language)
+  const chunks = renderIbOrders(again ? { ...view, again: againHead(run, await listsToCancel(repos, id, day), plan.orders) } : view, language)
   const at = deps.clock?.() ?? deps.now.at
   const written = partsOfPlan({ runId: id, cycleSeq: cycle.seq, plan, ref, at })
   const logId = await repos.ibDayPlanRepo.fix(written, logRow('morning', id, cycle.seq, plan, at, 'both'), { again })

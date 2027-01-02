@@ -50,9 +50,8 @@ const claimedAt = new WeakMap<object, Map<number, number>>()
 type IbCancelRow = Pick<IbDayLogRow, 'id' | 'delivery' | 'createdAt'>
 
 /**
- * Whether a row's message (a `cancelled` row, which is then sent again, or a sent one) reached nobody by `now` (epoch seconds): it reached no
- * chat, or its row is still `pending` more than `CANCEL_PENDING_STALE_SECONDS` after the later of its writing and its last claim, so no send
- * is on its way any more.
+ * Whether a `cancelled` row's message has to be sent again at `now` (epoch seconds): it reached no chat, or its row is still `pending` more
+ * than `CANCEL_PENDING_STALE_SECONDS` after the later of its writing and its last claim, so no send is on its way any more.
  */
 export function cancelUntold(repos: Pick<IbRepos, 'ibDayLogRepo'>, row: IbCancelRow, now: number): boolean {
   if (row.delivery === 'none') return true
