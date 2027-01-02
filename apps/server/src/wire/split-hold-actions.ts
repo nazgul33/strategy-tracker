@@ -3,8 +3,10 @@ import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
 import { buildSplitHoldKeyboard, buildSplitPauseKeyboard } from '@st/telegram'
 import { renderSplitHoldFigures } from '@st/telegram/split-holds'
 import { renderTodayAnswer } from '@st/telegram/split-pause'
-import { answerSplit, findSplitRun, splitView, type SplitAnswerRepos, type SplitRunRef, type SplitView } from '../domain/run-split-answer'
-import { pauseRunOf } from '../domain/split-open'
+import { answerSplit, findSplitRun, splitView, type SplitAnswerInput, type SplitAnswerRepos, type SplitRunRef, type SplitView } from '../domain/run-split-answer'
+import type { RunSplitAnswerRow } from '../domain/run-split-types'
+import { near } from '../domain/split-calendar'
+import { askedSplit, pauseRunOf, type OpenSplit } from '../domain/split-open'
 import type { SplitPauseRepos } from '../domain/split-pause-types'
 import type { TodayAnswer } from '../domain/today-answer'
 import { confirmNoSplit, countSplit, resumeRun, type SplitHooks } from './run-resume'
@@ -36,6 +38,26 @@ export async function todayAfterAnswer(repos: Parameters<typeof pauseRunOf>[0], 
 }
 
 /**
+ * `answerSplit`, and whether a VR cycle's V, band and Pool stay as worked out from the old count: the answer has figures, it took the place of a
+ * "no split", and the latest cycle started on or after the split's day. A cycle that cannot be read is logged and nothing is said of it.
+ */
+export async function answerWithCycleKept(
+  repos: SplitAnswerRepos, run: SplitRunRef, input: SplitAnswerInput, today: ISODate, at: number,
+): Promise<{ answer: RunSplitAnswerRow; cycleKept: boolean }> {
+  // read before the answer, which deletes the "no split" it replaces
+  const denied = (await repos.runSplitRepo.listForRun(run.id)).some((a) => a.kind === 'none' && near(a.effectiveOn, input.effectiveOn))
+  const answer = await answerSplit(repos, run, input, today, at)
+  if (!denied || run.strategy !== 'vr' || answer.kind === 'none') return { answer, cycleKept: false }
+  try {
+    const cycle = await repos.vrCycleRepo.latest(run.id)
+    return { answer, cycleKept: cycle !== null && cycle.startDate >= answer.effectiveOn }
+  } catch (e) {
+    console.error('split answer: the latest cycle could not be read:', run.id, String(e))
+    return { answer, cycleKept: false }
+  }
+}
+
+/**
  * What follows an answer, not known yet: a press made before `ready` is called waits and is then followed by the function given to `ready`
  * (the bot starts polling before the server has the day's dependencies, and Telegram hands it the presses it held while the server was down).
  */
@@ -45,9 +67,9 @@ export function lateAfterSplitAnswer(): { run: (runId: number) => Promise<void>;
   return { run: (runId) => ready.then((f) => f(runId)), ready: (f) => resolve(f) }
 }
 
-/** The format before the cash in lieu was part of the data: a press of it stores nothing. */
-const OLD_CONFIRM = /^sp:c:([1-9]\d*):\d{4}-\d{2}-\d{2}$/
-const PRESS = /^sp:(?:(c):(\d+):(\d{4}-\d{2}-\d{2}):(\d{1,15})|(n|r|k|s):(\d+):(\d{4}-\d{2}-\d{2}))$/
+/** The formats without the share count the button names, with or without the cash in lieu: a press of one stores nothing. */
+const OLD_CONFIRM = /^sp:c:([1-9]\d*):\d{4}-\d{2}-\d{2}(?::\d{1,15})?$/
+const PRESS = /^sp:(?:(c):(\d+):(\d{4}-\d{2}-\d{2}):(\d{1,15}):(\d{1,15})|(n|r|k|s):(\d+):(\d{4}-\d{2}-\d{2}))$/
 
 interface Reply { text: string; extra?: Record<string, unknown>; stored?: boolean }
 
@@ -72,8 +94,8 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
     return join(already, other) || t('split-hold-stale', lang)
   }
 
-  /** The reply to Confirm or No split, and whether it stored an answer. Never throws. */
-  async function answer(runId: number, day: ISODate, confirmedCash: number | null, lang: Lang): Promise<Reply> {
+  /** The reply to Confirm (`shown`: the figures its button carried) or No split (null), and whether it stored an answer. Never throws. */
+  async function answer(runId: number, day: ISODate, shown: { cash: number; shares: number } | null, lang: Lang): Promise<Reply> {
     let run: SplitRunRef | null = null
     try {
       run = await findSplitRun(repos, runId)
@@ -82,16 +104,19 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
       const view = await splitView(repos, run, deps.today())
       if (view.hold === null || view.hold.effectiveOn !== day || view.prefill === null) return { text: await settled(run, day, lang) }
       const { sharesBefore, sharesAfter, cashInLieuCents } = view.prefill
-      if (confirmedCash !== null && sharesAfter !== null && cashInLieuCents !== null && confirmedCash !== cashInLieuCents) {
+      if (shown !== null && sharesAfter !== null && cashInLieuCents !== null && (shown.cash !== cashInLieuCents || shown.shares !== sharesAfter)) {
         const labels = { confirm: t('split-hold-btn-confirm', lang), none: t('split-hold-btn-none', lang) }
         return {
           text: `${t('split-hold-figures-changed', lang)}\n${renderSplitHoldFigures({ sharesBefore, sharesAfter, cashInLieuCents }, lang)}`,
-          extra: { reply_markup: buildSplitHoldKeyboard(run.id, day, cashInLieuCents, labels) },
+          extra: { reply_markup: buildSplitHoldKeyboard(run.id, day, cashInLieuCents, sharesAfter, labels) },
         }
       }
       const input = { effectiveOn: day, sharesBefore: view.prefill.sharesBefore }
-      const row = await answerSplit(repos, run, confirmedCash === null ? { ...input, kind: 'none' } : { ...input, kind: 'confirmed', cashInLieuCents: confirmedCash }, deps.today(), Math.floor((deps.now?.() ?? new Date()).getTime() / 1000))
-      return { text: await storedAnswerText(repos, run, row, lang), stored: true }
+      const given: SplitAnswerInput = shown === null ? { ...input, kind: 'none' } : { ...input, kind: 'confirmed', cashInLieuCents: shown.cash }
+      const at = Math.floor((deps.now?.() ?? new Date()).getTime() / 1000)
+      const { answer: row, cycleKept } = await answerWithCycleKept(repos, run, given, deps.today(), at)
+      const text = await storedAnswerText(repos, run, row, lang)
+      return { text: join(text, cycleKept ? t('split-pause-cycle-kept', lang) : ''), stored: true }
     } catch (e) {
       const kind = e instanceof DomainError ? e.kind : null
       try {
@@ -123,21 +148,38 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
   const buttonsOf = (runId: number, day: ISODate, buttons: { press: 'r' | 'k' | 's'; label: string }[]) =>
     ({ reply_markup: buildSplitPauseKeyboard(runId, day, buttons) })
 
+  /** The next split that waits for [Count the split] or [No split, I am sure], with its own two buttons. */
+  const oneMore = (runId: number, ticker: string, split: Pick<OpenSplit, 'effectiveOn' | 'numerator' | 'denominator'>, lang: Lang): Reply => ({
+    text: t('split-pause-one-more', lang, { ticker, num: split.numerator ?? '', den: split.denominator ?? '', day: split.effectiveOn }),
+    extra: buttonsOf(runId, split.effectiveOn, [{ press: 'k', label: t('split-pause-btn-count', lang) }, { press: 's', label: t('split-pause-btn-sure', lang) }]),
+  })
+
+  /**
+   * IB: one of those two pressed under the message of a split that is no longer the one asked (a second tap, an older message): what waits now.
+   * Null: the press acts.
+   */
+  async function ofAnotherSplit(runId: number, day: ISODate, lang: Lang): Promise<Reply | null> {
+    const run = await pauseRunOf(repos, runId)
+    if (run?.strategy !== 'ib' || run.status !== 'paused') return null
+    const { hold } = await askedSplit(repos, run, deps.today())
+    if (hold === null || hold.found !== 'recorded' || near(hold.effectiveOn, day)) return null
+    return oneMore(runId, run.ticker, hold, lang)
+  }
+
   /** Resume, and No split, I am sure (`sure`). */
-  async function resumed(runId: number, sure: boolean, lang: Lang): Promise<Reply> {
+  async function resumed(runId: number, day: ISODate, sure: boolean, lang: Lang): Promise<Reply> {
     const result = await (sure ? confirmNoSplit : resumeRun)(deps, runId)
     if (result.kind === 'not-found') return { text: t('split-hold-stale', lang) }
     if (result.kind === 'active' || result.kind === 'closed') return { text: t(`split-pause-${result.kind}`, lang, { id: runId }) }
     const ticker = (await pauseRunOf(repos, runId))?.ticker ?? ''
     if (result.kind === 'resumed') return { text: join(t('split-pause-resumed', lang, { id: runId }), renderTodayAnswer(result.today, lang, ticker)) }
-    if (result.code === 'split-counted') return { text: t('split-pause-already-counted', lang, { shares: result.shares }) }
-    const { effectiveOn: day, found, numerator, denominator } = result.split
-    // With "No split, I am sure", a recorded split that is still open is another one he said no to.
-    if (!sure || found !== 'recorded') return { text: t('split-pause-refused', lang, { ticker, day }) }
-    return {
-      text: t('split-pause-one-more', lang, { ticker, num: numerator ?? '', den: denominator ?? '', day }),
-      extra: buttonsOf(runId, day, [{ press: 'k', label: t('split-pause-btn-count', lang) }, { press: 's', label: t('split-pause-btn-sure', lang) }]),
+    if (result.code === 'split-counted') {
+      const extra = buttonsOf(runId, day, [{ press: 'r', label: t('split-pause-btn-resume', lang) }])
+      return { text: t('split-pause-already-counted', lang, { shares: result.shares }), extra }
     }
+    // With "No split, I am sure", a recorded split that is still open is another one he said no to.
+    if (sure && result.split.found === 'recorded') return oneMore(runId, ticker, result.split, lang)
+    return { text: t('split-pause-refused', lang, { ticker, day: result.split.effectiveOn }) }
   }
 
   async function counted(runId: number, day: ISODate, lang: Lang): Promise<Reply> {
@@ -153,7 +195,9 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
 
   async function pressed(press: string, runId: number, day: ISODate, lang: Lang): Promise<Reply> {
     try {
-      return press === 'k' ? await counted(runId, day, lang) : await resumed(runId, press === 's', lang)
+      const other = press === 'r' ? null : await ofAnotherSplit(runId, day, lang)
+      if (other !== null) return other
+      return press === 'k' ? await counted(runId, day, lang) : await resumed(runId, day, press === 's', lang)
     } catch (e) {
       console.error('split pause press failed:', { runId, press }, e instanceof DomainError ? e.kind : String(e))
       return { text: t('split-hold-failed', lang) }
@@ -183,11 +227,12 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
     const m = PRESS.exec(cbData)
     if (!m) return
     const confirm = m[1] === 'c'
-    const press = confirm ? 'c' : m[5]!
-    const runId = Number(confirm ? m[2] : m[6])
+    const press = confirm ? 'c' : m[6]!
+    const runId = Number(confirm ? m[2] : m[7])
     if (!isRunId(runId)) return
-    const day = (confirm ? m[3] : m[7]) as ISODate
-    const reply = press === 'c' || press === 'n' ? await answer(runId, day, confirm ? Number(m[4]) : null, lang) : await pressed(press, runId, day, lang)
+    const day = (confirm ? m[3] : m[8]) as ISODate
+    const shown = confirm ? { cash: Number(m[4]), shares: Number(m[5]) } : null
+    const reply = press === 'c' || press === 'n' ? await answer(runId, day, shown, lang) : await pressed(press, runId, day, lang)
     const text = reply.stored ? await afterStored(runId, reply.text, lang) : reply.text
     if (reply.extra === undefined) await deps.send(chatId, text)
     else await deps.send(chatId, text, reply.extra)

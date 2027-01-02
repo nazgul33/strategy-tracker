@@ -14,14 +14,14 @@ import { ordersOf } from '../domain/ib/sent-orders'
 import { sliceOf } from '../domain/ib/slice'
 import { splitAnswerOn } from '../domain/ib/splits'
 import { buildIbSummary } from '../domain/ib/view'
-import { etTime, todayEt } from '../domain/ny-time'
+import { etTime } from '../domain/ny-time'
 import { ordersOutOf } from '../domain/orders-out'
 import { withRunLock } from '../domain/run-lock'
 import { splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/run-split-answer'
 import type { RunSplitAnswerRow, SplitEventRow } from '../domain/run-split-types'
 import { fillsAfter, prefillFor, sharesBefore, type FillDay } from '../domain/run-split-view'
 import { near } from '../domain/split-calendar'
-import { hasQuestion, openSplitDto, type OpenSplit, type SplitPauseRun } from '../domain/split-open'
+import { hasQuestion, type OpenSplit, type SplitPauseRun } from '../domain/split-open'
 import { figuresAnswer } from '../domain/split-open-find'
 import type { SplitPauseRepos, TellWhat } from '../domain/split-pause-types'
 
@@ -46,11 +46,14 @@ export function pauseRatio(s: { numerator: number | null; denominator: number | 
     : t('split-pause-ratio', lang, { num: s.numerator, den: s.denominator })
 }
 
-/** "2 fills are dated on or after the split: ...", with what to do about them. */
+/** The fills dated on or after the split, by day, with what to do about them. */
 export const pauseFillsText = (days: readonly FillDay[], lang: Lang): string => t('split-pause-fills', lang, {
-  count: days.reduce((n, d) => n + d.count, 0),
   days: days.map((d) => t('split-pause-fills-day', lang, { count: d.count, day: d.date })).join(', '),
 })
+
+/** The shares an MR or VR run counts now, over every fill and answer. */
+export const sharesNow = (repos: SplitAnswerRepos, run: SplitRunRef, answers: readonly RunSplitAnswerRow[]): Promise<number> =>
+  sharesBefore(repos, run, '9999-12-31', answers)
 
 /** The shares an IB run counts now. Takes the run lock. */
 export function ibSharesNow(repos: SplitPauseRepos, runId: number, now: NyNow): Promise<number> {
@@ -112,7 +115,7 @@ const resumeButton = (run: SplitPauseRun, event: SplitEventRow, lang: Lang) =>
   buildSplitPauseKeyboard(run.id, event.effectiveOn, [{ press: 'r', label: t('split-pause-btn-resume', lang) }])
 
 /** The event as the split it is about. */
-const splitOf = ({ effectiveOn, found, numerator, denominator, seen }: SplitEventRow): OpenSplit => ({
+export const splitOf = ({ effectiveOn, found, numerator, denominator, seen }: SplitEventRow): OpenSplit => ({
   effectiveOn, found, numerator, denominator, seen, recorded: found === 'recorded',
   source: found === 'due' ? 'calendar' : found === 'pending' ? 'pending' : found === 'removed' ? 'owner' : found === 'recorded' ? 'provider' : 'prices',
 })
@@ -120,6 +123,8 @@ const splitOf = ({ effectiveOn, found, numerator, denominator, seen }: SplitEven
 function headLine(i: PauseMessageInput): string {
   const { run, event, lang, ratioWas } = i
   const named = { ticker: run.ticker, id: run.id, name: run.name, day: event.effectiveOn, ratio: pauseRatio(event, lang) }
+  // The body says what became of the split: a head that names one would contradict it.
+  if (i.what === 'gone' || event.found === 'removed') return t('split-pause-head-plain', lang, named)
   if (ratioWas !== null) return t('split-pause-head-amended', lang, { ...named, was: pauseRatio(ratioWas, lang) })
   const { seen } = event
   if (event.found === 'jump' && seen !== null) {
@@ -165,11 +170,14 @@ async function question(i: PauseMessageInput, run: SplitRunRef, answers: readonl
   const lines: string[] = []
   const before = await sharesBefore(repos, run, day, answers)
   if (event.found === 'recorded' && answers.some((a) => a.kind === 'none' && near(a.effectiveOn, day))) {
-    lines.push(t('split-pause-after-none', lang, { ticker: run.ticker, ratio: pauseRatio(event, lang), day, shares: before }))
+    lines.push(t('split-pause-after-none', lang, { ticker: run.ticker, ratio: pauseRatio(event, lang), day, shares: await sharesNow(repos, run, answers) }))
   }
   const noSplit = t('split-pause-btn-none', lang)
   const noneOnly = buildSplitHoldNoneKeyboard(run.id, day, noSplit)
-  if (before === 0) return { lines: [...lines, t('split-pause-ask-no-shares', lang)], buttons: noneOnly, asked: true }
+  const after = await fillsAfter(repos, run, day)
+  if (before === 0) {
+    return { lines: [...lines, after.length > 0 ? pauseFillsText(after, lang) : t('split-pause-ask-no-shares', lang)], buttons: noneOnly, asked: true }
+  }
 
   const view = await splitView(repos, run, now.today)
   const prefill = view.hold?.effectiveOn === day && view.prefill !== null
@@ -177,13 +185,13 @@ async function question(i: PauseMessageInput, run: SplitRunRef, answers: readonl
     : await prefillFor(repos, run, splitOf(event), before, { answers, splits: await repos.priceSplitRepo.listForTicker(run.ticker), today: now.today })
   const known = event.found !== 'jump' && event.numerator !== null && event.denominator !== null
     && prefill.sharesAfter !== null && prefill.cashInLieuCents !== null
-  const after = await fillsAfter(repos, run, day)
   lines.push(known ? t('split-pause-ask', lang, { before }) : t('split-pause-ask-no-ratio', lang))
   if (after.length > 0) lines.push(pauseFillsText(after, lang))
-  const buttons = known && after.length === 0
-    ? buildSplitHoldKeyboard(run.id, day, prefill.cashInLieuCents!, { confirm: t('split-pause-btn-shares', lang, { shares: prefill.sharesAfter! }), none: noSplit })
-    : noneOnly
-  return { lines, buttons, asked: true }
+  if (!known || after.length > 0) return { lines, buttons: noneOnly, asked: true }
+  const [shares, cents] = [prefill.sharesAfter!, prefill.cashInLieuCents!]
+  if (cents !== 0) lines.push(t('split-pause-ask-lieu', lang, { shares, cash: formatUsd(BigInt(cents) * 100n) }))
+  const confirm = t('split-pause-btn-shares', lang, { shares })
+  return { lines, buttons: buildSplitHoldKeyboard(run.id, day, cents, shares, { confirm, none: noSplit }), asked: true }
 }
 
 async function figuresBody(i: PauseMessageInput, run: SplitRunRef): Promise<Body> {
@@ -256,39 +264,4 @@ export async function pauseMessage(i: PauseMessageInput): Promise<PauseMessage |
     ? { lines: [t('split-pause-no-shares', lang)], buttons: resumeButton(run, event, lang) }
     : run.strategy === 'ib' ? await ibBody(i) : await figuresBody(i, mrOrVr(run))
   return plain(body, list, listed, listFailed)
-}
-
-type LineState = 'ask' | 'recorded' | 'gone' | 'removed' | 'jump' | 'missing' | 'answered'
-
-/** What is left to do on the run, as its line names it; null when it gets none. */
-async function lineState(
-  repos: SplitPauseRepos, run: SplitPauseRun, events: readonly SplitEventRow[], today: ISODate,
-): Promise<{ state: LineState; split: { numerator: number | null; denominator: number | null } } | null> {
-  // A run he paused himself hears of a question only.
-  if (run.pauseCause === null) {
-    const split = await openSplitDto(repos, run, today)
-    if (split === null || !split.question) return null
-    return { state: split.found === 'jump' || split.found === 'missing' ? split.found : 'ask', split }
-  }
-  const open = events.find((e) => e.closedAt === null)
-  if (open === undefined) {
-    const last = events.at(-1)
-    return last === undefined ? null : { state: last.closedBy === 'gone' ? 'gone' : 'answered', split: last }
-  }
-  if (open.found === 'removed' || open.found === 'jump' || open.found === 'missing') return { state: open.found, split: open }
-  const answers = await repos.runSplitRepo.listForRun(run.id)
-  const corrections = run.strategy === 'ib' ? await repos.ibCorrectionRepo.listForRun(run.id) : []
-  if (hasQuestion(run.strategy, splitOf(open), answers, corrections)) return { state: 'ask', split: open }
-  return { state: run.strategy === 'ib' ? 'recorded' : 'answered', split: open }
-}
-
-/** The line of the day of a paused run that a split stops; null for any other run. It names the New York day of the pause. */
-export async function pauseLineText(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate, lang: Lang): Promise<string | null> {
-  if (run.status !== 'paused') return null
-  const events = await repos.splitEventRepo.listForRun(run.id)
-  const found = await lineState(repos, run, events, today)
-  if (found === null) return null
-  const event = events.find((e) => e.closedAt === null) ?? events.at(-1)
-  const since = event === undefined ? today : todayEt(new Date(event.openedAt * 1000))
-  return t(`split-pause-line-${found.state}`, lang, { id: run.id, name: run.name, since, ticker: run.ticker, ratio: pauseRatio(found.split, lang) })
 }

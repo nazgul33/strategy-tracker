@@ -177,7 +177,7 @@ describe('part C: the run\'s state', () => {
     await x.tell(run.id)
     expect(only(x).text).toBe(text(
       head(run.id, kind), ASK,
-      '2 fills are dated on or after the split: 1 on 2027-02-10, 1 on 2027-02-11. If it was a split: delete them on the run page, answer, then book them again. "No split" works at once.',
+      'Fills dated on or after the split: 1 on 2027-02-10, 1 on 2027-02-11. If it was a split: delete each on the run page, answer, then book each again. "No split" works at once.',
     ))
     expect(buttons(x.sent[0]!)).toEqual([`sp:n:${run.id}:2027-02-10`])
   })

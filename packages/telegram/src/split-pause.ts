@@ -38,11 +38,12 @@ function fillAnswer(a: Extract<TodayAnswerView, { kind: 'fill' }>, lang: Lang): 
   }).join(', ')
   if (a.voided.length === 0) return t('today-fill', lang, { fills, voided: '', split: '' })
   const voided = t('today-fill-voided', lang, { voided: a.voided.map((o) => splitOrderText(o, lang)).join(', ') })
-  if (a.numerator === null || a.denominator === null) return t('today-fill', lang, { fills, voided, split: '' })
-  // `then` is null with a ratio only when less than one share is left
-  const figures = a.voided.map((o) => (o.then === null || o.then.price === null
-    ? t('today-fill-new-market', lang, { shares: o.then?.shares ?? 0 })
-    : t('today-fill-new', lang, { shares: o.then.shares, price: formatUsd(o.then.price) }))).join(', ')
+  // With a ratio, `then` is null when less than one share is left: such an order is among the voided ones only.
+  const left = a.voided.flatMap((o) => (o.then === null ? [] : [o.then]))
+  if (a.numerator === null || a.denominator === null || left.length === 0) return t('today-fill', lang, { fills, voided, split: '' })
+  const figures = left.map((then) => (then.price === null
+    ? t('today-fill-new-market', lang, { shares: then.shares })
+    : t('today-fill-new', lang, { shares: then.shares, price: formatUsd(then.price) }))).join(', ')
   const split = t('today-fill-split', lang, { ratio: t('split-pause-ratio', lang, { num: a.numerator, den: a.denominator }), new: figures })
   return t('today-fill', lang, { fills, voided, split })
 }

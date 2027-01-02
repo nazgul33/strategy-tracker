@@ -32,9 +32,9 @@ describe('renderSplitHoldQuestion', () => {
 
 describe('the split hold keyboards', () => {
   test('one row, Confirm (with the cash in lieu it shows) and No split, and the data stays under 64 bytes; only No split without a ratio', () => {
-    const kb = buildSplitHoldKeyboard(7, '2027-03-15', 2500, { confirm: 'Confirm', none: 'No split' })
-    expect(kb).toEqual({ inline_keyboard: [[{ text: 'Confirm', callback_data: 'sp:c:7:2027-03-15:2500' }, { text: 'No split', callback_data: 'sp:n:7:2027-03-15' }]] })
-    const long = buildSplitHoldKeyboard(2_000_000_000, '2027-03-15', Number.MAX_SAFE_INTEGER, { confirm: 'a', none: 'b' })
+    const kb = buildSplitHoldKeyboard(7, '2027-03-15', 2500, 4, { confirm: 'Confirm', none: 'No split' })
+    expect(kb).toEqual({ inline_keyboard: [[{ text: 'Confirm', callback_data: 'sp:c:7:2027-03-15:2500:4' }, { text: 'No split', callback_data: 'sp:n:7:2027-03-15' }]] })
+    const long = buildSplitHoldKeyboard(2_000_000_000, '2027-03-15', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, { confirm: 'a', none: 'b' })
     for (const b of long.inline_keyboard[0]!) expect(Buffer.byteLength(b.callback_data)).toBeLessThan(64)
     expect(buildSplitHoldNoneKeyboard(7, '2027-03-15', 'No split')).toEqual({ inline_keyboard: [[{ text: 'No split', callback_data: 'sp:n:7:2027-03-15' }]] })
   })

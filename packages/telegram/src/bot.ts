@@ -255,13 +255,15 @@ export function buildSplitCalendarRefusalKeyboard(token: string, labels: { accep
 }
 
 /**
- * One row for a split hold question: Confirm (`sp:c:<runId>:<day>:<cents>`, the cash in lieu the question shows, which the press must find
- * unchanged) and No split (`sp:n:<runId>:<day>`); the day is the hold's split day.
+ * One row for a split hold question: Confirm (`sp:c:<runId>:<day>:<cents>:<sharesAfter>`, the cash in lieu and the share count the question
+ * shows, which the press must find unchanged) and No split (`sp:n:<runId>:<day>`); the day is the hold's split day.
  */
-export function buildSplitHoldKeyboard(runId: number, effectiveOn: string, cashInLieuCents: number, labels: { confirm: string; none: string }) {
+export function buildSplitHoldKeyboard(
+  runId: number, effectiveOn: string, cashInLieuCents: number, sharesAfter: number, labels: { confirm: string; none: string },
+) {
   return {
     inline_keyboard: [[
-      { text: labels.confirm, callback_data: `sp:c:${runId}:${effectiveOn}:${cashInLieuCents}` },
+      { text: labels.confirm, callback_data: `sp:c:${runId}:${effectiveOn}:${cashInLieuCents}:${sharesAfter}` },
       { text: labels.none, callback_data: `sp:n:${runId}:${effectiveOn}` },
     ]],
   }

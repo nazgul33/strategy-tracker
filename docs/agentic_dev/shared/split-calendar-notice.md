@@ -16,4 +16,4 @@ Main code: `apps/server/src/wire/split-calendar-notice.ts`, `apps/server/src/pip
 
 ## Removed or legacy
 - Telegram `calendar-no-run` is gone; `runsText` reads `split-recorded-none`.
-- `calendar-held` (still in the catalog, sent by nothing) named the mean reversion and VR runs a split would hold.
+- `calendar-held` named the mean reversion and VR runs a split would hold.

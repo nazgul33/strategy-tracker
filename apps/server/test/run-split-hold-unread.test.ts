@@ -20,7 +20,7 @@ const NO_RATIO = { numerator: null, denominator: null }
 const OLD_CLOSE = { price: '50000', terms: 'old' }
 const PREFILL_UNREAD = { sharesBefore: 45, close: OLD_CLOSE, sharesAfter: null, cashInLieuCents: null }
 const VIEW_UNREAD = {
-  hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar', found: 'due', seen: null },
+  hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar', found: 'due', seen: null, question: true },
   question: true, fillsAfter: [], prefill: PREFILL_UNREAD, answers: [],
 }
 const edited = { effectiveOn: DAY, kind: 'edited', sharesBefore: 45, sharesAfter: 31, cashInLieuCents: 0 }
@@ -205,7 +205,7 @@ describe('answering a hold with no ratio', () => {
     const m = await mrWorld()
     unread(m.f)
     const id = (await m.call('POST', `/runs/${m.runId}/split-answers`, { effectiveOn: DAY, kind: 'none', sharesBefore: 45 })).body.answer.id
-    expect((await m.call('DELETE', `/runs/${m.runId}/split-answers/${id}`)).status).toBe(204)
+    expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${id}`)).toEqual({ status: 200, body: { shares: 45 } })
     expect((await m.call('GET', `/runs/${m.runId}/split`)).body.hold).toMatchObject(NO_RATIO)
   })
 })

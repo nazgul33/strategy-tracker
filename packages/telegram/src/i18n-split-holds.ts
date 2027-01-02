@@ -66,15 +66,7 @@ export const SPLIT_HOLD_CATALOG = {
     en: '{strategy} run #{id} "{name}" held no shares on the split of {ticker} on {date} ({ratio}), so it was answered by itself.',
     ko: '{strategy} 런 #{id} "{name}"은(는) {date} {ticker} 분할({ratio}) 당시 보유 수량이 없어 자동으로 답했습니다.',
   },
-  'calendar-held': {
-    en: 'On {date} {list} will be held until you answer the split question.',
-    ko: '{date}에 {list} 런은 분할 질문에 답할 때까지 보류됩니다.',
-  },
   'reason-split': { en: 'the stock split', ko: '주식 분할' },
-  'split-recorded-held': {
-    en: 'MR and VR runs on it are held until you answer: {list}. Answer on Telegram or on the run\'s page.',
-    ko: 'MR과 VR 런은 답하기 전까지 보류됩니다: {list}. 텔레그램 또는 런 페이지에서 답하세요.',
-  },
   'split-recorded-answered': {
     en: 'MR and VR runs that already answered it keep their answer: {list}.',
     ko: 'MR과 VR 런 중 이미 답한 런은 그 답을 유지합니다: {list}.',

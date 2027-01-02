@@ -1,58 +1,16 @@
 // The buttons of a pause message: Resume, Count the split, No split, I am sure, and the two of the question.
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
-import type { PauseStrategy } from '../src/domain/split-open'
-import type { TodayAnswer } from '../src/domain/today-answer'
 import { makeSplitHoldActions } from '../src/wire/split-hold-actions'
-import { TODAY, buttons, tellWorld, type Sent } from './split-tell-fixture'
+import { LATE, LATE_TEXT, actionsWorld as world, k, r, s } from './split-hold-actions-fixture'
+import { TODAY, buttons, tellWorld } from './split-tell-fixture'
 
 let quiet: { mockRestore(): void }[] = []
 beforeEach(() => { quiet = [spyOn(console, 'error').mockImplementation(() => {})] })
 afterEach(() => { for (const s of quiet) s.mockRestore() })
 
 const KINDS = ['mr', 'vr', 'ib'] as const
-const LATE: TodayAnswer = { kind: 'none', why: 'after-close' }
-const LATE_TEXT = 'Too late for today\'s orders: the market has closed. The next orders come tomorrow morning.'
 const REFUSED = 'TQQQ split on 2027-02-10 is not answered. Answer it on the run page first.'
 const STAYS = 'You had paused this run yourself. It stays paused until you resume it.'
-
-function world(today: TodayAnswer = LATE, lang: 'en' | 'ko' = 'en') {
-  const x = tellWorld()
-  const calls: string[] = []
-  const actions = makeSplitHoldActions({
-    ...x.deps, lang,
-    splitHooks: {
-      look: async (ticker) => { calls.push(`look ${ticker}`) },
-      sendToday: async (runId) => { calls.push(`sendToday ${runId}`); return today },
-    },
-  })
-  const press = async (data: string): Promise<Sent[]> => {
-    const before = x.sent.length
-    await actions.onSplitHold('42', data)
-    return x.sent.slice(before)
-  }
-  const reply = async (data: string) => (await press(data)).map((s) => s.text)
-  const statusOf = async (id: number) => { const r = await x.runOf(id); return [r.status, r.pauseCause] }
-  /** A run that a split of `found` paused, with its open event. */
-  const stopped = async (kind: PauseStrategy, found: 'recorded' | 'due' = 'recorded') => {
-    const run = await x.run(kind)
-    if (found === 'recorded') x.w.recorded()
-    else x.w.due()
-    await x.open(run.id, { found })
-    return run
-  }
-  /** IB, recorded after his "no split". */
-  const denied = async () => {
-    const run = await x.run('ib')
-    x.w.correction(run.id, 'none', TODAY)
-    x.w.recorded()
-    await x.open(run.id)
-    return run
-  }
-  return { x, calls, actions, press, reply, statusOf, stopped, denied }
-}
-const r = (runId: number) => `sp:r:${runId}:${TODAY}`
-const k = (runId: number) => `sp:k:${runId}:${TODAY}`
-const s = (runId: number) => `sp:s:${runId}:${TODAY}`
 
 describe('Resume', () => {
   test.each(KINDS)('resumes a %s run and the reply ends with today\'s answer', async (kind) => {
@@ -115,7 +73,7 @@ describe('the old buttons of a question', () => {
   test.each(['mr', 'vr'] as const)('Confirm answers, resumes a %s run and says what was sent', async (kind) => {
     const w = world()
     const run = await w.stopped(kind)
-    const [text] = await w.reply(`sp:c:${run.id}:${TODAY}:0`)
+    const [text] = await w.reply(`sp:c:${run.id}:${TODAY}:0:60`)
     expect(text).toContain('Shares after: 60 (from 30)')
     expect(text).toEndWith(`\n${LATE_TEXT}`)
     expect(await w.statusOf(run.id)).toEqual(['active', null])
@@ -146,8 +104,9 @@ describe('the old buttons of a question', () => {
   test('an old confirm button stores nothing and names the question that is open', async () => {
     const w = world()
     const run = await w.stopped('mr', 'due')
-    expect(await w.reply(`sp:c:${run.id}:2027-01-20:0`)).toEqual([REFUSED])
+    expect(await w.reply(`sp:c:${run.id}:2027-01-20:0:60`)).toEqual([REFUSED])
     expect(await w.reply(`sp:c:${run.id}:${TODAY}`)).toEqual([REFUSED])
+    expect(await w.reply(`sp:c:${run.id}:${TODAY}:0`)).toEqual([REFUSED])
     expect(w.x.w.f.runSplits.answers).toEqual([])
     expect(await w.statusOf(run.id)).toEqual(['paused', 'split'])
   })
@@ -156,7 +115,7 @@ describe('the old buttons of a question', () => {
     const w = world()
     const run = await w.stopped('mr')
     await w.x.w.repos.runRepo.updateStatus(run.id, 'closed')
-    expect(await w.reply(`sp:c:${run.id}:${TODAY}:0`)).toEqual([`Run ${run.id} is closed.`])
+    expect(await w.reply(`sp:c:${run.id}:${TODAY}:0:60`)).toEqual([`Run ${run.id} is closed.`])
     expect(w.x.w.f.runSplits.answers).toEqual([])
   })
 
@@ -164,8 +123,8 @@ describe('the old buttons of a question', () => {
     const w = world()
     const run = await w.stopped('vr')
     await w.x.w.repos.vrFillRepo.insert({ runId: run.id, side: 'buy', shares: 1, price: 600_000n, fee: 0, filledOn: TODAY, source: 'manual' })
-    expect(await w.reply(`sp:c:${run.id}:${TODAY}:0`)).toEqual([
-      '1 fills are dated on or after the split: 1 on 2027-02-10. If it was a split: delete them on the run page, answer, then book them again. "No split" works at once.',
+    expect(await w.reply(`sp:c:${run.id}:${TODAY}:0:60`)).toEqual([
+      'Fills dated on or after the split: 1 on 2027-02-10. If it was a split: delete each on the run page, answer, then book each again. "No split" works at once.',
     ])
     expect(w.x.w.f.runSplits.answers).toEqual([])
   })

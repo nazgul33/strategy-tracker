@@ -20,7 +20,7 @@ async function setup(kind: 'mr' | 'vr' = 'mr', lang: 'en' | 'ko' = 'en') {
     afterSplitAnswer: async (runId) => { after.push(runId) },
   })
   const press = (data: string) => actions.onSplitHold('c1', data)
-  return { w, sent, extras, after, press, data: (k: 'c' | 'n', cents = 2500) => `sp:${k}:${w.runId}:${DAY}${k === 'c' ? `:${cents}` : ''}`, answers: () => w.f.runSplits.answers }
+  return { w, sent, extras, after, press, data: (k: 'c' | 'n', cents = 2500, shares = 4) => `sp:${k}:${w.runId}:${DAY}${k === 'c' ? `:${cents}:${shares}` : ''}`, answers: () => w.f.runSplits.answers }
 }
 
 describe('makeSplitHoldActions', () => {
@@ -51,7 +51,7 @@ describe('makeSplitHoldActions', () => {
     const s = await setup()
     await s.press(s.data('c', 1200))
     expect(s.answers()).toEqual([])
-    expect(s.extras).toEqual([{ reply_markup: buildSplitHoldKeyboard(s.w.runId, DAY, 2500, { confirm: 'Confirm', none: 'No split' }) }])
+    expect(s.extras).toEqual([{ reply_markup: buildSplitHoldKeyboard(s.w.runId, DAY, 2500, 4, { confirm: 'Confirm', none: 'No split' }) }])
     expect(s.sent[0]![1]).toStartWith('The figures changed since this question was sent.')
   })
 
@@ -107,8 +107,8 @@ describe('makeSplitHoldActions', () => {
 
   test('a button of another day names the open question, of a run that is gone says out of date, of a closed run that it is closed', async () => {
     const s = await setup()
-    await s.press(`sp:c:${s.w.runId}:2026-12-09:2500`)
-    await s.press(`sp:c:987654:${DAY}:2500`)
+    await s.press(`sp:c:${s.w.runId}:2026-12-09:2500:4`)
+    await s.press(`sp:c:987654:${DAY}:2500:4`)
     s.w.f.runs.find((r) => r.id === s.w.runId)!.status = 'closed'
     await s.press(s.data('c'))
     expect(s.sent.map(([, text]) => text)).toEqual([UNANSWERED, t('split-hold-stale', 'en'), `Run ${s.w.runId} is closed.`])
@@ -120,14 +120,14 @@ describe('makeSplitHoldActions', () => {
     const s = await setup()
     await s.w.f.repos.fillRepo.insert({ runId: s.w.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 100_000n, fee: 0, filledOn: DAY, source: 'manual' })
     await s.press(s.data('c'))
-    expect(s.sent[0]![1]).toStartWith(`1 fills are dated on or after the split: 1 on ${DAY}.`)
+    expect(s.sent[0]![1]).toStartWith(`Fills dated on or after the split: 1 on ${DAY}.`)
     expect(s.answers()).toEqual([])
     expect(s.after).toEqual([])
   })
 
   test('malformed data replies nothing and writes nothing', async () => {
     const s = await setup()
-    for (const bad of ['sp:', 'sp:x:1:2026-12-08', 'sp:c:abc:2026-12-08:0', 'sp:c:1:2026-12-8:0', 'sp:c:1:2026-12-08:-5', 'sp:c:1:2026-12-08:1.5', 'sp:n:1:2026-12-08:0', 'sp:c:1:2026-12-08:0:extra', `sp:c:${s.w.runId}`]) await s.press(bad)
+    for (const bad of ['sp:', 'sp:x:1:2026-12-08', 'sp:c:abc:2026-12-08:0:4', 'sp:c:1:2026-12-8:0:4', 'sp:c:1:2026-12-08:-5:4', 'sp:c:1:2026-12-08:1.5:4', 'sp:c:1:2026-12-08:0:-4', 'sp:n:1:2026-12-08:0', 'sp:c:1:2026-12-08:0:4:extra', `sp:c:${s.w.runId}`]) await s.press(bad)
     expect(s.sent).toEqual([])
     expect(s.answers()).toEqual([])
     expect(s.after).toEqual([])
@@ -199,7 +199,7 @@ describe('the old 4-field press', () => {
   test('an id below 1 is dropped without a reply, as a malformed press is', async () => {
     const s = await setup()
     await s.press(`sp:c:0:${DAY}`)
-    await s.press(`sp:c:0:${DAY}:0`)
+    await s.press(`sp:c:0:${DAY}:0:4`)
     expect(s.sent).toEqual([])
     expect(s.answers()).toEqual([])
     await s.press(`sp:c:${s.w.runId}:${DAY}`)

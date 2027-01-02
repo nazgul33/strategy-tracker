@@ -109,4 +109,6 @@ export const LIST = {
 export const cancelLines = (list: string): string[] => [
   `Cancel at the broker, if they are still there: ${list}.`, 'If one of them has filled already, book that fill first.',
 ]
+/** The head of a message whose own line says what became of the split. */
+export const plainHead = (id: number, kind: PauseStrategy): string => `Run ${id} "${kind}-TQQQ" is paused.`
 export const head = (id: number, kind: PauseStrategy, ratio = '2 for 1'): string => `TQQQ split ${ratio} on 2027-02-10. Run ${id} "${kind}-TQQQ" is paused.`

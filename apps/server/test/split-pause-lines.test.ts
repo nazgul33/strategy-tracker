@@ -25,8 +25,13 @@ function world(instant: string = MORNING) {
   return { x, lines }
 }
 const line = (id: number, kind: PauseStrategy, what: string, since = TODAY) => `Run ${id} "${kind}-TQQQ" is paused since ${since}: ${what}`
+/** The line of a run he paused himself: the day of his pause is not kept, so no day is named. */
+const own = (id: number, kind: PauseStrategy, what: string) => `Run ${id} "${kind}-TQQQ" is paused: ${what}`
 
 const ASK = 'TQQQ split 2 for 1. Answer on the run page how many shares you hold.'
+const ASK_IB = 'TQQQ split 2 for 1. Enter the split, or answer "no split", on the run page.'
+const DENIED_IB = 'TQQQ split 2 for 1 is recorded after your "no split". On the run page, press Count the split or No split, I am sure.'
+const ask = (kind: PauseStrategy) => (kind === 'ib' ? ASK_IB : ASK)
 const pause = async (x: TellWorld, kind: PauseStrategy) => (kind === 'ib'
   ? x.w.repos.ibRunRepo.updateStatus(x.w.f.ib.runs.at(-1)!.id, 'paused', null)
   : (kind === 'mr' ? x.w.repos.runRepo : x.w.repos.vrRunRepo).updateStatus((kind === 'mr' ? x.w.f.runs : x.w.f.vr.runs).at(-1)!.id, 'paused'))
@@ -47,7 +52,7 @@ describe('sendPauseLines', () => {
     const answered = 'answered. Resume it when you want it to go on.'
     const sent = await lines()
     expect(sent).toHaveLength(6)
-    expect(sent).toEqual(expect.arrayContaining(runs.flatMap(({ kind, open, closed }) => [line(open.id, kind, ASK), line(closed.id, kind, answered)])))
+    expect(sent).toEqual(expect.arrayContaining(runs.flatMap(({ kind, open, closed }) => [line(open.id, kind, ask(kind)), line(closed.id, kind, answered)])))
     expect(x.w.f.notifications.map((n) => n.runId)).toEqual(expect.arrayContaining(runs.flatMap((r) => [r.open.id, r.closed.id])))
     expect(x.sent.every((s) => s.extra === undefined)).toBe(true)
   })
@@ -58,7 +63,7 @@ describe('sendPauseLines', () => {
     await pause(x, kind)
     expect(await lines()).toEqual([])
     x.w.due()
-    expect(await lines()).toEqual([line(run.id, kind, ASK)])
+    expect(await lines()).toEqual([own(run.id, kind, ask(kind))])
   })
 
   test('an active run and a closed run get none', async () => {
@@ -73,7 +78,7 @@ describe('sendPauseLines', () => {
 
   test.each([
     ['ask', 'mr', 'due', null, ASK],
-    ['ask', 'ib', 'pending', null, ASK],
+    ['ask', 'ib', 'pending', null, ASK_IB],
     ['ask with no ratio', 'vr', 'due', 'no-ratio', 'TQQQ split (ratio unknown). Answer on the run page how many shares you hold.'],
     ['recorded', 'ib', 'recorded', null, 'the split is recorded: check the count and resume.'],
     ['removed', 'mr', 'removed', null, 'the split you entered was removed: check the count and resume.'],
@@ -95,12 +100,22 @@ describe('sendPauseLines', () => {
     expect(await lines()).toEqual([line(run.id, kind, 'the expected split is gone: resume.')])
   })
 
-  test('IB, recorded after his "no split": a question', async () => {
+  test('IB, recorded after his "no split": the two presses', async () => {
     const { x, lines } = world()
     const run = await x.run('ib')
     x.w.correction(run.id, 'none', TODAY)
+    x.w.recorded()
     await x.open(run.id)
-    expect(await lines()).toEqual([line(run.id, 'ib', ASK)])
+    expect(await lines()).toEqual([line(run.id, 'ib', DENIED_IB)])
+  })
+
+  test('IB he paused himself, recorded after his "no split": the two presses, and no day', async () => {
+    const { x, lines } = world()
+    const run = await x.run('ib')
+    await pause(x, 'ib')
+    x.w.correction(run.id, 'none', TODAY)
+    x.w.recorded()
+    expect(await lines()).toEqual([own(run.id, 'ib', DENIED_IB)])
   })
 
   test('the Korean line has no placeholder left', async () => {

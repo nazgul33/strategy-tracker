@@ -40,7 +40,7 @@ describe('renderTodayAnswer', () => {
     ['not-trading', 'The market is closed today. The next orders come on the next trading morning.'],
     ['before-morning', 'Today\'s orders come with the 07:30 message.'],
     ['no-price', 'There is no price of today yet. The orders follow when there is one.'],
-    ['no-close', 'There is no last close yet. The orders follow when there is one.'],
+    ['no-close', 'There is no last close yet, so no orders go out now. Run the morning pipeline again once there is one.'],
     ['prices-pending', 'Answered. The orders follow when the prices of TQQQ are corrected.'],
     ['deleted-fills', 'You deleted fills to answer. Book them again. The next orders come tomorrow morning.'],
     ['own-pause', 'You paused this run today after its orders went out. The next orders come tomorrow morning.'],
@@ -87,7 +87,13 @@ describe('renderTodayAnswer', () => {
       ],
     }), 'en')
     expect(text).toContain('SELL 30 @ 66.00 (waiting in Pending)')
-    expect(text).toContain('SELL market 30, BUY limit 1 @ 61.20. The split is 2 for 1: 60 shares, 0 shares.')
+    expect(text).toContain('SELL market 30, BUY limit 1 @ 61.20. The split is 2 for 1: 60 shares.')
+    expect(text).not.toContain(', 0 shares')
+  })
+
+  test('when no order has a share left, only the voided orders are listed', () => {
+    const voided = [{ side: 'buy' as const, type: 'limit' as const, shares: 1, price: 612_000n, then: null }]
+    expect(renderTodayAnswer(fill({ voided, numerator: 1, denominator: 10 }), 'en')).toBe(`${start} Voided, at the old prices: BUY limit 1 @ 61.20.${end}`)
   })
 
   test('in Korean with no placeholder left', () => {

@@ -4,7 +4,7 @@ import type { PauseStrategy } from '../src/domain/split-open'
 import { cancelAgain } from '../src/wire/ib-day-cancel'
 import { openSplitEvents } from '../src/wire/split-events'
 import { tellSplitEvent } from '../src/wire/split-tell'
-import { LIST, NOW, TODAY, buttons, cancelLines, epoch, head, labels, tellWorld, type TellWorld } from './split-tell-fixture'
+import { LIST, NOW, TODAY, buttons, cancelLines, epoch, head, plainHead, labels, tellWorld, type TellWorld } from './split-tell-fixture'
 
 let quiet: { mockRestore(): void }[] = []
 beforeEach(() => { quiet = [spyOn(console, 'error').mockImplementation(() => {}), spyOn(console, 'log').mockImplementation(() => {})] })
@@ -151,7 +151,7 @@ describe('tellSplitEvent through the passes', () => {
     await pass(other.x)
     await pass(other.x)
     expect(other.x.sent).toHaveLength(2)
-    expect(other.x.sent[1]!.text).toBe(`${head(other.run.id, kind)}\nThe expected split of TQQQ is gone. Resume the run.`)
+    expect(other.x.sent[1]!.text).toBe(`${plainHead(other.run.id, kind)}\nThe expected split of TQQQ is gone. Resume the run.`)
     expect(buttons(other.x.sent[1]!)).toEqual([`sp:r:${other.run.id}:${TODAY}`])
   })
 

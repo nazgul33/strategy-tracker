@@ -37,6 +37,7 @@ export const SPLIT_PAUSE_CATALOG = {
     en: 'The split of {ticker} on {day} is {ratio} now, not {was}. Run {id} "{name}" is paused.',
     ko: '{day} {ticker} 분할 비율이 {was}이(가) 아니라 {ratio}(으)로 바뀌었습니다. 런 {id} "{name}"은(는) 일시정지 상태입니다.',
   },
+  'split-pause-head-plain': { en: 'Run {id} "{name}" is paused.', ko: '런 {id} "{name}"을(를) 일시정지했습니다.' },
   'split-pause-stays': { en: 'You had paused this run yourself. It stays paused until you resume it.', ko: '직접 일시정지한 런입니다. 재개할 때까지 일시정지 상태로 남습니다.' },
   'split-pause-cancel': { en: 'Cancel at the broker, if they are still there: {orders}.', ko: '증권사에 아직 남아 있으면 취소하세요: {orders}.' },
   'split-pause-filled': { en: 'If one of them has filled already, book that fill first.', ko: '이미 체결된 주문이 있으면 그 체결을 먼저 기록하세요.' },
@@ -48,6 +49,11 @@ export const SPLIT_PAUSE_CATALOG = {
     en: 'You held {before} shares. How many do you hold now? Other numbers: on the run page.',
     ko: '{before}주를 보유하고 있었습니다. 지금은 몇 주입니까? 다른 수량은 런 페이지에서 입력하세요.',
   },
+  'split-pause-ask-lieu': {
+    en: 'With {shares} shares, an estimated ${cash} cash in lieu is booked too.',
+    ko: '{shares}주로 답하면 현금 정산 ${cash}(추정)도 함께 기록됩니다.',
+  },
+  'split-pause-cycle-kept': { en: 'V, band and Pool stay from the old count.', ko: 'V, 밴드, Pool은 이전 수량 기준 그대로입니다.' },
   'split-pause-ask-no-ratio': {
     en: 'If it was a split, enter the ratio and your share count on the run page. If not, press No split.',
     ko: '분할이었다면 런 페이지에서 비율과 보유 수량을 입력하세요. 아니면 "분할 없음"을 누르세요.',
@@ -66,8 +72,8 @@ export const SPLIT_PAUSE_CATALOG = {
   },
   'split-pause-ib-enter': { en: 'Enter the split, or answer "no split", on the run page.', ko: '런 페이지에서 분할을 입력하거나 "분할 없음"으로 답하세요.' },
   'split-pause-fills': {
-    en: '{count} fills are dated on or after the split: {days}. If it was a split: delete them on the run page, answer, then book them again. "No split" works at once.',
-    ko: '분할일 이후 날짜의 체결이 {count}건 있습니다: {days}. 분할이었다면 런 페이지에서 삭제하고 답한 뒤 다시 기록하세요. "분할 없음"은 바로 할 수 있습니다.',
+    en: 'Fills dated on or after the split: {days}. If it was a split: delete each on the run page, answer, then book each again. "No split" works at once.',
+    ko: '분할일 이후 날짜의 체결: {days}. 분할이었다면 런 페이지에서 삭제하고 답한 뒤 다시 기록하세요. "분할 없음"은 바로 할 수 있습니다.',
   },
   'split-pause-fills-day': { en: '{count} on {day}', ko: '{day} {count}건' },
   'split-pause-after-none': {
@@ -85,33 +91,42 @@ export const SPLIT_PAUSE_CATALOG = {
     ko: '다른 런에서 입력한 {day} 분할이 삭제되었습니다. 이 런은 그 분할을 반영했습니다. {shares}주라는 답은 그대로입니다. 맞으면 재개하고, 아니면 런 페이지에서 답을 취소하세요.',
   },
   'split-pause-line-ask': {
-    en: 'Run {id} "{name}" is paused since {since}: {ticker} split {ratio}. Answer on the run page how many shares you hold.',
-    ko: '런 {id} "{name}"은(는) {since}부터 일시정지: {ticker} {ratio} 분할. 런 페이지에서 보유 수량을 답하세요.',
+    en: 'Run {id} "{name}" is paused{since}: {ticker} split {ratio}. Answer on the run page how many shares you hold.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: {ticker} {ratio} 분할. 런 페이지에서 보유 수량을 답하세요.',
+  },
+  'split-pause-line-ask-ib': {
+    en: 'Run {id} "{name}" is paused{since}: {ticker} split {ratio}. Enter the split, or answer "no split", on the run page.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: {ticker} {ratio} 분할. 런 페이지에서 분할을 입력하거나 "분할 없음"으로 답하세요.',
+  },
+  'split-pause-line-denied-ib': {
+    en: 'Run {id} "{name}" is paused{since}: {ticker} split {ratio} is recorded after your "no split". On the run page, press Count the split or No split, I am sure.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: "분할 없음" 이후 {ticker} {ratio} 분할이 기록되었습니다. 런 페이지에서 "분할 반영" 또는 "분할 없음, 확실합니다"를 누르세요.',
   },
   'split-pause-line-recorded': {
-    en: 'Run {id} "{name}" is paused since {since}: the split is recorded: check the count and resume.',
-    ko: '런 {id} "{name}"은(는) {since}부터 일시정지: 분할이 기록되었습니다. 수량을 확인하고 재개하세요.',
+    en: 'Run {id} "{name}" is paused{since}: the split is recorded: check the count and resume.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: 분할이 기록되었습니다. 수량을 확인하고 재개하세요.',
   },
   'split-pause-line-gone': {
-    en: 'Run {id} "{name}" is paused since {since}: the expected split is gone: resume.',
-    ko: '런 {id} "{name}"은(는) {since}부터 일시정지: 예정되었던 분할이 사라졌습니다. 재개하세요.',
+    en: 'Run {id} "{name}" is paused{since}: the expected split is gone: resume.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: 예정되었던 분할이 사라졌습니다. 재개하세요.',
   },
   'split-pause-line-removed': {
-    en: 'Run {id} "{name}" is paused since {since}: the split you entered was removed: check the count and resume.',
-    ko: '런 {id} "{name}"은(는) {since}부터 일시정지: 입력한 분할이 삭제되었습니다. 수량을 확인하고 재개하세요.',
+    en: 'Run {id} "{name}" is paused{since}: the split you entered was removed: check the count and resume.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: 입력한 분할이 삭제되었습니다. 수량을 확인하고 재개하세요.',
   },
   'split-pause-line-jump': {
-    en: 'Run {id} "{name}" is paused since {since}: {ticker} moved like a split. Answer on the run page.',
-    ko: '런 {id} "{name}"은(는) {since}부터 일시정지: {ticker} 가격이 분할처럼 움직였습니다. 런 페이지에서 답하세요.',
+    en: 'Run {id} "{name}" is paused{since}: {ticker} moved like a split. Answer on the run page.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: {ticker} 가격이 분할처럼 움직였습니다. 런 페이지에서 답하세요.',
   },
   'split-pause-line-missing': {
-    en: 'Run {id} "{name}" is paused since {since}: the last closes of {ticker} are missing. Enter the split, or answer "no split", on the run page.',
-    ko: '런 {id} "{name}"은(는) {since}부터 일시정지: {ticker}의 최근 종가가 없습니다. 런 페이지에서 분할을 입력하거나 "분할 없음"으로 답하세요.',
+    en: 'Run {id} "{name}" is paused{since}: the last closes of {ticker} are missing. Enter the split, or answer "no split", on the run page.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: {ticker}의 최근 종가가 없습니다. 런 페이지에서 분할을 입력하거나 "분할 없음"으로 답하세요.',
   },
   'split-pause-line-answered': {
-    en: 'Run {id} "{name}" is paused since {since}: answered. Resume it when you want it to go on.',
-    ko: '런 {id} "{name}"은(는) {since}부터 일시정지: 답했습니다. 계속하려면 재개하세요.',
+    en: 'Run {id} "{name}" is paused{since}: answered. Resume it when you want it to go on.',
+    ko: '런 {id} "{name}"은(는) {since}일시정지: 답했습니다. 계속하려면 재개하세요.',
   },
+  'split-pause-since': { en: ' since {day}', ko: '{day}부터 ' },
   'split-pause-status': { en: 'Run {id} "{name}" ({ticker}): {line}', ko: '런 {id} "{name}" ({ticker}): {line}' },
   'split-pause-refused': {
     en: '{ticker} split on {day} is not answered. Answer it on the run page first.',
@@ -127,10 +142,6 @@ export const SPLIT_PAUSE_CATALOG = {
   'split-pause-count-refused': {
     en: 'The cycle has ended since, so the "no split" cannot be removed. Enter today\'s shares and average by hand on the run page.',
     ko: '그 뒤에 사이클이 끝나 "분할 없음"을 삭제할 수 없습니다. 런 페이지에서 오늘의 수량과 평단가를 직접 입력하세요.',
-  },
-  'split-pause-answer-stays': {
-    en: 'The answer stays, because the run has used it since. Resume goes on with it.',
-    ko: '런이 그 답을 이미 사용했으므로 답은 남습니다. 재개하면 그 답으로 이어집니다.',
   },
   'split-pause-btn-resume': { en: 'Resume', ko: '재개' },
   'split-pause-btn-none': { en: 'No split', ko: '분할 없음' },
@@ -157,7 +168,10 @@ export const SPLIT_PAUSE_CATALOG = {
   },
   'today-before-morning': { en: 'Today\'s orders come with the 07:30 message.', ko: '오늘 주문은 07:30 메시지로 옵니다.' },
   'today-no-price': { en: 'There is no price of today yet. The orders follow when there is one.', ko: '아직 오늘 가격이 없습니다. 가격이 생기면 주문을 보냅니다.' },
-  'today-no-close': { en: 'There is no last close yet. The orders follow when there is one.', ko: '아직 최근 종가가 없습니다. 종가가 생기면 주문을 보냅니다.' },
+  'today-no-close': {
+    en: 'There is no last close yet, so no orders go out now. Run the morning pipeline again once there is one.',
+    ko: '아직 최근 종가가 없어 지금은 주문을 보내지 않습니다. 종가가 생기면 아침 파이프라인을 다시 실행하세요.',
+  },
   'today-prices-pending': { en: 'Answered. The orders follow when the prices of {ticker} are corrected.', ko: '답했습니다. {ticker} 가격이 정정되면 주문을 보냅니다.' },
   'today-ticker-unnamed': { en: 'the ticker', ko: '이 종목' },
   'today-deleted-fills': {

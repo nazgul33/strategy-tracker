@@ -1,7 +1,7 @@
 // The table of section 8 of the split pause design as far as the message goes: one test per row of part A. Parts B and C: `split-tell-parts.test.ts`.
 import { describe, expect, test } from 'bun:test'
 import {
-  JUMP, JUMP_TEXT, LIST, NOW, TODAY, buttons, cancelLines, epoch, head, labels, tellWorld, type TellWorld,
+  JUMP, JUMP_TEXT, LIST, NOW, PREV, TODAY, buttons, cancelLines, epoch, head, labels, plainHead, tellWorld, type TellWorld,
 } from './split-tell-fixture'
 
 const AT = epoch(NOW)
@@ -42,7 +42,7 @@ describe('part A: MR and VR', () => {
     const { x, run } = await seeded('mr', 'recorded')
     await x.tell(run.id)
     expect(only(x).text).toBe(text(head(run.id, 'mr'), ...cancelLines(LIST.mr), ASK))
-    expect(buttons(x.sent[0]!)).toEqual([`sp:c:${run.id}:2027-02-10:0`, `sp:n:${run.id}:2027-02-10`])
+    expect(buttons(x.sent[0]!)).toEqual([`sp:c:${run.id}:2027-02-10:0:60`, `sp:n:${run.id}:2027-02-10`])
     expect(labels(x.sent[0]!)).toEqual(['60 shares', 'No split'])
     expect(await x.eventOf(run.id)).toMatchObject({ toldAt: AT, askedAt: AT })
   })
@@ -55,7 +55,7 @@ describe('part A: MR and VR', () => {
     const { x, run } = await seeded(kind, found)
     await x.tell(run.id)
     expect(only(x).text).toBe(text(head(run.id, kind), ...cancelLines(LIST[kind]), ASK))
-    expect(buttons(x.sent[0]!)).toEqual([`sp:c:${run.id}:2027-02-10:0`, `sp:n:${run.id}:2027-02-10`])
+    expect(buttons(x.sent[0]!)).toEqual([`sp:c:${run.id}:2027-02-10:0:60`, `sp:n:${run.id}:2027-02-10`])
   })
 
   test.each([['row 3', 'mr'], ['row 11', 'vr']] as const)('%s: a calendar entry whose ratio cannot be read has no figures', async (_row, kind) => {
@@ -84,14 +84,14 @@ describe('part A: MR and VR', () => {
     await x.open(run.id, kind === 'mr' ? { voidMrDay: TODAY } : {})
     await x.tell(run.id)
     expect(only(x).text).toBe(text(head(run.id, kind), ...cancelLines(LIST[kind]), ASK))
-    expect(buttons(x.sent[0]!)).toEqual([`sp:c:${run.id}:2027-02-10:0`, `sp:n:${run.id}:2027-02-10`])
+    expect(buttons(x.sent[0]!)).toEqual([`sp:c:${run.id}:2027-02-10:0:60`, `sp:n:${run.id}:2027-02-10`])
   })
 
   test.each([['row 6: MR', 'mr'], ['row 14: VR', 'vr']] as const)('%s, his split removed before it was answered: gone', async (_name, kind) => {
     const { x, run } = await seeded(kind, 'due')
     await x.w.repos.splitEventRepo.close(run.id, TODAY, { closedBy: 'gone', at: AT })
     await x.tell(run.id, 'gone')
-    expect(only(x).text).toBe(text(head(run.id, kind), 'The expected split of TQQQ is gone. Resume the run.'))
+    expect(only(x).text).toBe(text(plainHead(run.id, kind), 'The expected split of TQQQ is gone. Resume the run.'))
     expect(buttons(x.sent[0]!)).toEqual([`sp:r:${run.id}:2027-02-10`])
     expect(labels(x.sent[0]!)).toEqual(['Resume'])
   })
@@ -103,9 +103,10 @@ describe('part A: MR and VR', () => {
     x.w.answer(run.id)
     await x.open(run.id, { found: 'removed', ...(kind === 'mr' ? { voidMrDay: TODAY } : {}) })
     await x.tell(run.id)
-    const list = kind === 'mr' ? LIST.mr : only(x).text.split('\n')[1]!.slice('Cancel at the broker, if they are still there: '.length, -1)
+    // VR: the ladder read through the answer of 60 shares, with both lots doubled
+    const list = kind === 'mr' ? LIST.mr : 'BUY limit 10 @ 33.00, SELL limit 30 @ 35.00'
     expect(only(x).text).toBe(text(
-      head(run.id, kind), ...cancelLines(list),
+      plainHead(run.id, kind), ...cancelLines(list),
       'The split of 2027-02-10 that you entered on another run was removed. This run counted it. Your answer of 60 shares stands. If it is right, resume. If not, take the answer back on the run page.',
     ))
     expect(buttons(x.sent[0]!)).toEqual([`sp:r:${run.id}:2027-02-10`])
@@ -135,7 +136,45 @@ describe('part A: MR and VR', () => {
     await x.tell(run.id)
     expect(only(x).text).toBe(text(head(run.id, kind), ...cancelLines(LIST[kind]), afterNone('2 for 1', 30), ASK))
     expect(labels(x.sent[0]!)).toEqual(['60 shares', 'No split'])
-    expect(buttons(x.sent[0]!)).toEqual([`sp:c:${run.id}:2027-02-10:0`, `sp:n:${run.id}:2027-02-10`])
+    expect(buttons(x.sent[0]!)).toEqual([`sp:c:${run.id}:2027-02-10:0:60`, `sp:n:${run.id}:2027-02-10`])
+  })
+})
+
+describe('the question of an MR or VR run', () => {
+  /** A VR run that bought its first 7 shares on the split's day. */
+  async function boughtOnTheDay(denied: boolean) {
+    const x = tellWorld()
+    const run = await x.run('vr', 0)
+    await x.w.repos.vrFillRepo.insert({ runId: run.id, side: 'buy', shares: 7, price: 600_000n, fee: 0, filledOn: TODAY, source: 'manual' })
+    if (denied) x.w.answer(run.id, { kind: 'none', sharesAfter: null, sharesBefore: 0 })
+    x.w.recorded()
+    await x.open(run.id)
+    await x.tell(run.id)
+    return { x, run }
+  }
+  const FILLS = 'Fills dated on or after the split: 1 on 2027-02-10. If it was a split: delete each on the run page, answer, then book each again. "No split" works at once.'
+
+  test('no shares before the split but fills on its day: the fills and their steps, not "holds no shares"', async () => {
+    const { x, run } = await boughtOnTheDay(false)
+    expect(only(x).text).toBe(text(head(run.id, 'vr'), FILLS))
+    expect(labels(x.sent[0]!)).toEqual(['No split'])
+  })
+
+  test('the same after "no split": the run counts the shares of those fills', async () => {
+    const { x, run } = await boughtOnTheDay(true)
+    expect(only(x).text).toBe(text(head(run.id, 'vr'), afterNone('2 for 1', 7), FILLS))
+  })
+
+  test.each(['mr', 'vr'] as const)('cash in lieu that the button of a %s run books is said before the press', async (kind) => {
+    const x = tellWorld()
+    const run = await x.run(kind)
+    x.w.close(PREV, 1_000_000n)
+    x.w.recorded(TODAY, 1, 4)
+    await x.open(run.id, { numerator: 1, denominator: 4 })
+    await x.tell(run.id)
+    expect(only(x).text).toBe(text(head(run.id, kind, '1 for 4'), ASK, 'With 7 shares, an estimated $50.00 cash in lieu is booked too.'))
+    expect(labels(x.sent[0]!)).toEqual(['7 shares', 'No split'])
+    expect(buttons(x.sent[0]!)[0]).toBe(`sp:c:${run.id}:2027-02-10:5000:7`)
   })
 })
 
@@ -207,7 +246,7 @@ describe('part A: IB', () => {
     await x.open(run.id, { found: 'removed' })
     await x.tell(run.id)
     expect(only(x).text).toBe(text(
-      head(run.id, 'ib'), ...cancelLines(LIST.ib),
+      plainHead(run.id, 'ib'), ...cancelLines(LIST.ib),
       'The split of 2027-02-10 that you entered on another run was removed. This run counted it: 60 shares. It counts 30 shares now. Check the count.',
     ))
     expect(buttons(x.sent[0]!)).toEqual([`sp:r:${run.id}:2027-02-10`])
