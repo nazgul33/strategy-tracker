@@ -115,6 +115,31 @@ describe('IB status routes with a split', () => {
     }
   })
 
+  it('"Split as assumed" on a run its split paused answers it and resumes in one press', async () => {
+    const s = await ibSplitWorld()
+    s.record()
+    await s.x.pass()
+    expect(await s.state(s.run.id)).toEqual(['paused', 'split'])
+    s.calls.length = 0
+    const res = await correct(s, s.run.id, { kind: 'split', effectiveOn: TODAY })
+    expect([res.status, res.body.today]).toEqual([201, SENT])
+    expect(await s.state(s.run.id)).toEqual(['active', null])
+    expect([await s.openEvents(s.run.id), await s.openHolds(s.run.id)]).toEqual([[], []])
+    expect(sendsOf(s)).toEqual([`sendToday ${s.run.id}`])
+  })
+
+  it('"Split as assumed" on a run he paused himself answers the split and leaves his pause', async () => {
+    const s = await ibSplitWorld()
+    await patch(s, s.run.id, 'paused')
+    s.record()
+    await s.x.pass()
+    s.calls.length = 0
+    const res = await correct(s, s.run.id, { kind: 'split', effectiveOn: TODAY })
+    expect([res.status, 'today' in res.body]).toEqual([201, false])
+    expect(await s.state(s.run.id)).toEqual(['paused', null])
+    expect(sendsOf(s)).toEqual([])
+  })
+
   it('an entry that wakes nothing carries no today: a run he paused himself, and an active one', async () => {
     const paused = await ibSplitWorld()
     await patch(paused, paused.run.id, 'paused')
