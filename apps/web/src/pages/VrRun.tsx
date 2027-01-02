@@ -12,6 +12,7 @@ import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
+import { bannerOwnsResume } from '../components/SplitPauseParts';
 import { RunSplitNote, type SplitNote } from '../components/TodayAnswerNote';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
 import { VrCashPanel } from '../components/vr/VrCashPanel';
@@ -50,6 +51,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [actionError, setActionError] = useState<string | null>(null);
   // What became of the last split answer or Resume: held here, because the banner that asks is remounted by an answer.
   const [splitNote, setSplitNote] = useState<SplitNote | null>(null);
+  const [splitUnread, setSplitUnread] = useState(false);
   const [showClose, setShowClose] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -103,6 +105,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
   const { run } = data;
   const closed = run.status === 'closed';
+  const resumeInBanner = !splitUnread && bannerOwnsResume(run, data.splitHold);
   const panelProps = { runId: id, costPpm: run.costPpm, today: data.today, onChanged: () => void reload() };
 
   return root(
@@ -119,7 +122,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {runActions(run.status).map((action) =>
+          {runActions(run.status).filter((action) => !(action === 'resume' && resumeInBanner)).map((action) =>
             action === 'close' ? (
               <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => setShowClose(true)}>
                 {t('actionClose')}
@@ -157,6 +160,8 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         key={panelKey}
         runId={id}
         run={run}
+        splitHold={data.splitHold}
+        onReadFailed={setSplitUnread}
         closed={closed}
         onNote={setSplitNote}
         onResume={() => setStatus('active')}
@@ -174,7 +179,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <VrSummary detail={data} />
       </Card>
       <Card>
-        <VrLadders detail={data} />
+        <VrLadders detail={data} listed={!splitUnread} />
       </Card>
 
       <div className="flex flex-wrap gap-1">

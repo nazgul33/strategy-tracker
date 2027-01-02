@@ -26,6 +26,7 @@ import { MrRunTabBar } from '../components/mr/RunTabs';
 import { useMrRunTabs } from '../components/mr/useRunTabs';
 import { MrFoldCard } from '../components/mr/FoldCard';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
+import { bannerOwnsResume } from '../components/SplitPauseParts';
 import { RunSplitNote, type SplitNote } from '../components/TodayAnswerNote';
 import { Button, Card, ErrorNote, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
@@ -44,6 +45,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
   const [actionError, setActionError] = useState<string | null>(null);
   // What became of the last split answer or Resume: held here, because the banner that asks is remounted by an answer.
   const [splitNote, setSplitNote] = useState<SplitNote | null>(null);
+  const [splitUnread, setSplitUnread] = useState(false);
   const [showClose, setShowClose] = useState(false);
   const [showPool, setShowPool] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -126,6 +128,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
         onAddFill={() => void addFill.openFill()}
         onUpload={broker === null ? () => setUploadOpen(true) : undefined}
         runClosed={runClosed}
+        resumeInBanner={!splitUnread && bannerOwnsResume(run, run.splitHold)}
       />
 
       {actionError !== null && <ErrorNote message={actionError} />}
@@ -136,6 +139,8 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
         key={panelKey}
         runId={id}
         run={run}
+        splitHold={run.splitHold}
+        onReadFailed={setSplitUnread}
         closed={runClosed}
         onNote={setSplitNote}
         onResume={() => setStatus('active')}

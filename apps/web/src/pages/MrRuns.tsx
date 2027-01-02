@@ -104,7 +104,7 @@ export function MrRunsPage() {
       const { updated, refused, failed, noOrders } = await api.bulkSetRunStatus(ids, status);
       setSelected(new Set());
       await reload();
-      setBulkResult(t('bulkDone', { count: updated }));
+      setBulkResult(t(updated === 1 ? 'bulkDoneOne' : 'bulkDone', { count: updated }));
       setBulkRefused(refused);
       setBulkFailed(failed);
       setBulkNoOrders(noOrders);
@@ -182,6 +182,11 @@ export function MrRunsPage() {
             <ErrorNote message={error} />
             <Button onClick={() => void reload()}>{t('retry')}</Button>
           </div>
+        ) : data?.length && runs.length === 0 ? (
+          <EmptyNote>
+            <p className="mb-2">{t('runEmptyFilter')}</p>
+            <Button onClick={() => changeFilter('all')}>{t('runShowAll', { count: data.length })}</Button>
+          </EmptyNote>
         ) : runs.length === 0 ? (
           <EmptyNote>{t('runEmpty')}</EmptyNote>
         ) : (

@@ -2,6 +2,8 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import type { RunSplitViewDto } from '../api.runsplits.types';
+import type { OpenSplitDto } from '../api.splitpause.types';
 import { alertText, buttonByText, byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
@@ -104,14 +106,70 @@ describe('MrRunPage split hold', () => {
     run = { ...RUN, status: 'paused', pauseCause: 'split' };
     const split = splitRoute(1, SPLIT_NOTHING);
     await mount(split);
-    expect(byId('splitHoldBanner')).toBeNull();
+    expect(byId('splitHoldConfirm')).toBeNull();
     patch.status = 409;
     patch.json = { error: 'split-unanswered', split: openSplit() };
     split.json = SPLIT_HELD;
     await act(async () => buttonByText('Resume').click());
     await flush();
     expect(alertText()).toBe('QQQ split on 2026-12-08 is not answered. Answer it on this page first.');
-    expect(byId('splitHoldBanner')).not.toBeNull();
+    expect(byId('splitHoldConfirm')).not.toBeNull();
+  });
+
+  /** Every Resume of the page, as where it is. */
+  const resumes = () => [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Resume')
+    .map((b) => (b.closest('[data-testid="splitHoldBanner"]') ? 'banner' : 'header'));
+
+  const ONE_RESUME: [string, 'split' | null, OpenSplitDto | null, RunSplitViewDto, ('banner' | 'header')[]][] = [
+    ['not answered', 'split', openSplit(), SPLIT_HELD, []],
+    ['answered by itself', 'split', null, { ...SPLIT_NOTHING, answers: [splitAnswer({ kind: 'auto' })] }, ['banner']],
+    ['with a removed split', 'split', openSplit({ found: 'removed', question: false }), { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed' as const, question: false } }, ['banner']],
+    ['he paused himself, not answered', null, openSplit(), SPLIT_HELD, []],
+    ['he paused himself, answered', null, null, SPLIT_NOTHING, ['header']],
+  ];
+  it.each(ONE_RESUME)('one Resume: a run %s', async (_name, pauseCause, splitHold, view, shown) => {
+    run = { ...RUN, status: 'paused', pauseCause, splitHold };
+    await mount(splitRoute(1, view));
+    expect(resumes()).toEqual(shown);
+    expect(buttonByText('Close')).toBeDefined();
+  });
+
+  it('the banner\'s Resume resumes, says what became of today\'s orders, and the banner reads the split again', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit({ found: 'removed', question: false }) };
+    const split = splitRoute(1, { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed', question: false } });
+    await mount(split);
+    run = { ...RUN, splitHold: null };
+    split.json = SPLIT_NOTHING;
+    await act(async () => byId('splitHoldResume')!.click());
+    await flush();
+    expect(calls.map((c) => [c.method, c.url, c.body])).toContainEqual(['PATCH', '/api/mr/runs/1', { status: 'active' }]);
+    expect(byId('todayAnswerNote')!.textContent).toBe('New orders for today have been sent.');
+    expect(byId('splitHoldBanner')).toBeNull();
+    expect(resumes()).toEqual([]);
+  });
+
+  it('a split that shows when the page is looked at again is read by the banner, and the header keeps no Resume', async () => {
+    const split = splitRoute(1, SPLIT_NOTHING);
+    await mount(split);
+    expect(byId('splitHoldBanner')).toBeNull();
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit() };
+    split.json = SPLIT_HELD;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(byId('splitHoldConfirm')).not.toBeNull();
+    expect(resumes()).toEqual([]);
+  });
+
+  it('a split view that cannot be read leaves the header its Resume, until a Retry reads it', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: null };
+    const split = splitRoute(1, SPLIT_NOTHING);
+    split.status = 500;
+    await mount(split);
+    expect(resumes()).toEqual(['header']);
+    split.status = 200;
+    await act(async () => byId('splitHoldRetry')!.click());
+    await flush();
+    expect(resumes()).toEqual(['banner']);
   });
 
   it('Resume and an answer say what became of today\'s orders', async () => {

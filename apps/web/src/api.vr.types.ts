@@ -94,6 +94,8 @@ export interface VrRunDetailDto {
   /** The shares the book should hold against the shares the cycle opened with; null when they agree. */
   cycleDrift: { expectedShares: number; openShares: number } | null;
   pendingCount: number;
+  /** the run's open split, or null */
+  splitHold?: OpenSplitDto | null;
 }
 
 export interface VrFillDto {

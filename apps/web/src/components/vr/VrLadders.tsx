@@ -1,7 +1,8 @@
-// The buy instruction, a waiting note, or the two ladder tables of the current cycle.
+// The buy instruction, a waiting note, or the two ladder tables of the current cycle (none while a split is open).
 import type { VrRunDetailDto, VrRungDto } from '../../api.vr.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
+import { causeOf, SplitPauseLine } from '../SplitPauseLine';
 import { EmptyNote, TableWrap, Td, Th } from '../ui';
 import { readPriceUsd } from '../pending/pendingText';
 
@@ -36,7 +37,8 @@ function LadderSide({ testId, title, rungs, total }: { testId: string; title: st
   );
 }
 
-export function VrLadders({ detail }: { detail: VrRunDetailDto }) {
+/** `listed`: the split banner above is read, so it can be named as listing the rungs to cancel. */
+export function VrLadders({ detail, listed }: { detail: VrRunDetailDto; listed: boolean }) {
   const t = useT();
   const { buyInstruction, lastClose, books, cycle, ladder } = detail;
 
@@ -71,6 +73,14 @@ export function VrLadders({ detail }: { detail: VrRunDetailDto }) {
       <p data-testid="vrLadderNextCycle" className="text-sm text-muted-foreground">
         {t('vr.ladderNextCycle')}
       </p>
+    );
+  }
+  // rungs of before an open split are not live
+  if (detail.splitHold && ladder.buy.length + ladder.sell.length > 0) {
+    return (
+      <div data-testid="vrLadderOnSplit" className="text-sm text-muted-foreground">
+        {detail.splitHold.question && listed ? t('vr.ladderOnSplit') : <SplitPauseLine split={detail.splitHold} pauseCause={causeOf(detail.run)} />}
+      </div>
     );
   }
   return (

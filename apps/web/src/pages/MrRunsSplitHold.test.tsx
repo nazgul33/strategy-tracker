@@ -72,6 +72,21 @@ describe('MrRunsPage split pause line', () => {
     expect(rows[0]!.textContent).toContain('Active');
   });
 
+  it('a run paused by a split with nothing open says to resume it', async () => {
+    await mount([
+      { ...RUN, status: 'paused', splitHold: null, pauseCause: 'split' },
+      { ...RUN, id: 2, status: 'paused', splitHold: null, pauseCause: null },
+    ]);
+    // the list opens on Active runs
+    const filter = container.querySelector('select') as HTMLSelectElement;
+    await act(async () => {
+      filter.value = 'all';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(badge(1)!.textContent).toBe('Paused by a split, nothing left to answer: resume it');
+    expect(badge(2)).toBeNull();
+  });
+
   it('a split whose ratio could not be read is not worded null:null', async () => {
     await mount([{ ...RUN, splitHold: UNREAD }]);
     expect(badge(1)!.textContent).toBe('Paused: a split, not answered');

@@ -32,6 +32,7 @@ describe('SplitHoldBanner', () => {
     );
     expect(byId('splitHoldConfirm')).toBeNull();
     setView(SPLIT_NOTHING);
+    h.run = { ticker: 'SOXL', status: 'active', pauseCause: null };
     await click('splitHoldTakeBack');
     expect([...h.calls]).toEqual([{ method: 'DELETE', url: '/api/runs/7/split-answers/3', body: {} }]);
     expect(h.changed).toBe(1);
@@ -54,6 +55,8 @@ describe('SplitHoldBanner', () => {
     ['no hold and no answer: renders nothing', () => []],
     ['answered more than 30 days ago: nothing', () => [splitAnswer({ runId: 7, createdAtMs: Date.now() - 31 * 86_400_000 })]],
   ])('%s', async (_name, answers) => {
+    // a run no split paused
+    h.run = { ticker: 'SOXL', status: 'active', pauseCause: null };
     setView({ hold: null, fillsAfter: [], prefill: null, answers: answers() });
     await mount();
     expect(byId('splitHoldBanner')).toBeNull();
