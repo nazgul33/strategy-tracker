@@ -109,6 +109,33 @@ describe('MrRunsPage', () => {
     await flush();
   };
 
+  const choose = (value: string) => act(async () => {
+    const filter = container.querySelector('select') as HTMLSelectElement;
+    filter.value = value;
+    filter.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  it('a filter that hides every run says so and shows them all on one press', async () => {
+    await choose('paused');
+    expect(container.textContent).toContain('No runs with this status.');
+    expect(container.textContent).not.toContain('No runs yet.');
+    const all = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Show all (1)');
+    await act(async () => all!.click());
+    expect((container.querySelector('select') as HTMLSelectElement).value).toBe('all');
+    expect(container.querySelector('tbody')!.textContent).toContain('Test run');
+  });
+
+  it('with no run at all it says there are none yet, and offers no filter button', async () => {
+    restoreFetch();
+    installFetchStub([{ url: '/api/notifications', json: page }, { url: '/api/mr/runs', json: [] }]);
+    await act(async () => root.render(null));
+    await act(async () => root.render(d(MrRunsPage)));
+    await flush();
+    expect(container.textContent).toContain('No runs yet.');
+    expect(container.textContent).not.toContain('No runs with this status.');
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent!.startsWith('Show all'))).toBe(false);
+  });
+
   it('shows the System notices panel under the runs table', () => {
     expect(container.textContent).toContain('System notices');
     expect(container.textContent).toContain(REMINDER);

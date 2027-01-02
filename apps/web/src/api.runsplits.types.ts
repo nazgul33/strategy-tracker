@@ -1,5 +1,5 @@
 // Wire shapes of the split hold routes of the MR and VR runs (apps/server/src/http/routes/run-splits.ts). Cents are integers.
-import type { OpenSplitDto, TodayAnswerDto } from './api.splitpause.types';
+import type { CancelListDto, OpenSplitDto, TodayAnswerDto } from './api.splitpause.types';
 
 export type RunSplitAnswerKind = 'confirmed' | 'edited' | 'none' | 'auto';
 
@@ -49,6 +49,8 @@ export interface RunSplitViewDto {
   fillsAfter: FillDayDto[];
   prefill: SplitPrefillDto | null;
   answers: RunSplitAnswerDto[];
+  /** The orders to cancel at the broker, of a paused run a split stopped; null: there is none to name. */
+  cancel: CancelListDto | null;
 }
 
 /** Every kind sends `sharesBefore` from the pre-fill; `edited` also sends both figures and the ratio (`numerator` after, `denominator` before). */

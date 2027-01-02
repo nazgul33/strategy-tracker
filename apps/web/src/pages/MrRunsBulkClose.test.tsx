@@ -118,7 +118,7 @@ describe('MrRunsPage bulk actions', () => {
     await click(button('Resume'));
     const text = container.querySelector('[data-testid="bulkRefused"]')!.textContent;
     expect(text).toBe('2 runs stay paused, because their split is not answered: Paused run, Untouched paused run');
-    expect(container.textContent).toContain('1 runs updated');
+    expect(container.textContent).toContain('1 run updated');
   });
 
   it('a bulk Resume says each reason for no orders once, with its runs', async () => {
@@ -144,6 +144,18 @@ describe('MrRunsPage bulk actions', () => {
       'There is no last close yet, so no orders go out now. Run the morning pipeline again once there is one. (Paused run, Third run)',
       'No new orders go out now. See the run page. (Untouched paused run)',
     ]);
+  });
+
+  it('more than one run updated is counted in the plural', async () => {
+    restoreFetch();
+    installFetchStub([
+      { method: 'POST', url: '/api/mr/runs/bulk-status', json: { updated: 2 } },
+      { url: '/api/notifications', json: { entries: [], nextBefore: null } },
+      { url: '/api/mr/runs', json: RUNS },
+    ]);
+    await tickSome();
+    await click(button('Pause'));
+    expect(container.textContent).toContain('2 runs updated');
   });
 
   it('a bulk answer without refused runs shows no such line', async () => {

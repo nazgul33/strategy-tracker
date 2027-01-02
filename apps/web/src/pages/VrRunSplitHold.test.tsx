@@ -2,10 +2,12 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { failGets, holdGets, installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { SPLIT_DAY, SPLIT_HELD, SPLIT_NOTHING, splitAnswer, splitRoute } from '../testing/runSplits';
-import { openSplit, TODAY_SENT } from '../testing/splitPause';
+import type { RunSplitViewDto } from '../api.runsplits.types';
+import type { OpenSplitDto } from '../api.splitpause.types';
+import { CANCEL_LIST, openSplit, STAYS_TEXT, TODAY_SENT } from '../testing/splitPause';
 import { VR_DETAIL } from '../testing/vr';
 import { alertText, buttonByText, byId } from '../testing/dom';
 import { flush } from '../testing/flush';
@@ -37,6 +39,11 @@ describe('VrRunPage split hold', () => {
   let detail: unknown = VR_DETAIL;
   const patch = { method: 'PATCH' as const, url: '/api/vr/runs/5', status: 200, json: { ok: true, today: TODAY_SENT } as unknown };
   const paused = { ...VR_DETAIL, run: { ...VR_DETAIL.run, status: 'paused' as const } };
+  /** A run its split paused: the detail's `splitHold` is the open split. */
+  const pausedBy = (pauseCause: 'split' | null, splitHold: OpenSplitDto | null) => ({ ...VR_DETAIL, run: { ...paused.run, pauseCause }, splitHold });
+  const resumes = () => [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Resume')
+    .map((b) => (b.closest('[data-testid="splitHoldBanner"]') ? 'banner' : 'header'));
+  const stat = (label: string) => [...byId('vrSummary')!.querySelectorAll('div.grid > div')].find((el) => el.firstElementChild!.textContent === label)!;
 
   const mount = async (split = splitRoute(5, SPLIT_HELD)) => {
     calls = installFetchStub([
@@ -129,5 +136,219 @@ describe('VrRunPage split hold', () => {
     expect(alertText()).toBe('The status of this run had changed already, so nothing was done.');
     expect(detailGets).toBeGreaterThan(before);
     expect(buttonByText('Pause')).toBeDefined();
+  });
+
+  const ONE_RESUME: [string, 'split' | null, OpenSplitDto | null, RunSplitViewDto, ('banner' | 'header')[]][] = [
+    ['not answered', 'split', openSplit(), SPLIT_HELD, []],
+    ['answered by itself', 'split', null, { ...SPLIT_NOTHING, answers: [splitAnswer({ runId: 5, kind: 'auto' })] }, ['banner']],
+    ['he paused himself, not answered', null, openSplit(), SPLIT_HELD, []],
+    ['he paused himself, answered', null, null, SPLIT_NOTHING, ['header']],
+  ];
+  it.each(ONE_RESUME)('one Resume: a run %s', async (_name, pauseCause, splitHold, view, shown) => {
+    detail = pausedBy(pauseCause, splitHold);
+    await mount(splitRoute(5, view));
+    expect(resumes()).toEqual(shown);
+    expect(buttonByText('Close')).toBeDefined();
+  });
+
+  it('a split view that cannot be read leaves the header its Resume', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5);
+    split.status = 500;
+    await mount(split);
+    expect(resumes()).toEqual(['header']);
+    expect(byId('splitHoldRetry')).not.toBeNull();
+  });
+
+  it('the banner\'s Resume resumes the run', async () => {
+    detail = pausedBy('split', null);
+    await mount(splitRoute(5, SPLIT_NOTHING));
+    detail = VR_DETAIL;
+    await act(async () => byId('splitHoldResume')!.click());
+    await flush();
+    expect(calls.map((c) => [c.method, c.url, c.body])).toContainEqual(['PATCH', '/api/vr/runs/5', { status: 'active' }]);
+    expect(byId('splitHoldBanner')).toBeNull();
+    expect(byId('todayAnswerNote')).not.toBeNull();
+  });
+
+  const LISTED = 'The ladder waits for your answer. The rungs that were out are listed above: cancel them at your broker.';
+  const NOT_ANSWERED = 'Paused: split 2 for 1, not answered';
+  const ladder = () => byId('vrLadderOnSplit')!.textContent;
+
+  it('with a split open there is no Value, no Profit and no ladder', async () => {
+    detail = pausedBy('split', openSplit());
+    await mount(splitRoute(5, { ...SPLIT_HELD, cancel: CANCEL_LIST }));
+    expect(stat('Value').textContent).toBe('Value—Not counted while a split is open');
+    expect(stat('Profit').textContent).toBe('Profit—');
+    expect(stat('Profit').innerHTML).not.toContain('text-positive');
+    expect(ladder()).toBe(LISTED);
+    expect(byId('vrBuyLadder')).toBeNull();
+    expect(byId('vrSellLadder')).toBeNull();
+  });
+
+  it('the ladder card does not say "listed above" under a banner with no list', async () => {
+    detail = pausedBy('split', openSplit());
+    await mount(splitRoute(5, SPLIT_HELD));
+    expect(ladder()).toBe(NOT_ANSWERED);
+  });
+
+  it('the ladder card does not say "listed above" while the banner is read, nor when it cannot be', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5, { ...SPLIT_HELD, cancel: CANCEL_LIST });
+    split.status = 500;
+    await mount(split);
+    expect(ladder()).toBe(NOT_ANSWERED);
+    split.status = 200;
+    const release = holdGets('/api/runs/5/split');
+    await act(async () => byId('splitHoldRetry')!.click());
+    await flush();
+    expect(ladder()).toBe(NOT_ANSWERED);
+    release();
+    await flush();
+    expect(ladder()).toBe(LISTED);
+  });
+
+  it('without an open split the figures and the ladders are there', async () => {
+    detail = pausedBy('split', null);
+    await mount(splitRoute(5, SPLIT_NOTHING));
+    expect(stat('Value').textContent).not.toContain('—');
+    expect(byId('vrBuyLadder')).not.toBeNull();
+    expect(byId('vrLadderOnSplit')).toBeNull();
+  });
+
+  it.each([
+    ['no rung left', { ladder: { ...VR_DETAIL.ladder, buy: [], sell: [] } }],
+    ['no cycle yet', { cycle: null }],
+    ['a buy to make', { books: { ...VR_DETAIL.books, shares: 0 }, buyInstruction: { shares: 100, targetCents: 400_000 } }],
+    ['no close for the first buy', { books: { ...VR_DETAIL.books, shares: 0 }, buyInstruction: null }],
+  ] as const)('with a split open the card says nothing else: %s', async (_name, over) => {
+    detail = { ...pausedBy('split', openSplit()), ...over };
+    await mount();
+    expect(ladder()).toBe(NOT_ANSWERED);
+    for (const id of ['vrBuyInstruction', 'vrBuyPending', 'vrLadderNextCycle', 'vrBuyLadder']) expect(byId(id)).toBeNull();
+  });
+
+  /** The run after an answer: one its split paused goes on, one he paused himself waits for him. */
+  const answeredRun = (pauseCause: 'split' | null) => (pauseCause === 'split' ? VR_DETAIL : pausedBy(null, null));
+
+  it.each([
+    ['split', []],
+    [null, ['header']],
+  ] as const)('a slow re-read after an answer never shows the run as still paused (cause %s)', async (pauseCause, shown) => {
+    detail = pausedBy(pauseCause, openSplit());
+    const split = splitRoute(5, SPLIT_HELD);
+    await mount(split);
+    detail = answeredRun(pauseCause);
+    split.json = { ...SPLIT_NOTHING, answers: [splitAnswer({ runId: 5 })] };
+    const release = holdGets('/api/vr/runs/5');
+    await act(async () => byId('splitHoldNone')!.click());
+    await flush();
+    expect(byId('splitHoldBanner')!.textContent).not.toContain('nothing left to answer');
+    expect(byId('splitHoldResume')).toBeNull();
+    release();
+    await flush();
+    expect(byId('splitHoldAnswered')).not.toBeNull();
+    expect(resumes()).toEqual([...shown]);
+  });
+
+  it.each([
+    ['split', []],
+    [null, ['header']],
+  ] as const)('a failed re-read after an answer shows the error with Retry and no Resume (cause %s)', async (pauseCause, shown) => {
+    detail = pausedBy(pauseCause, openSplit());
+    const split = splitRoute(5, SPLIT_HELD);
+    await mount(split);
+    detail = answeredRun(pauseCause);
+    split.json = { ...SPLIT_NOTHING, answers: [splitAnswer({ runId: 5 })] };
+    const heal = failGets('/api/vr/runs/5');
+    await act(async () => byId('splitHoldNone')!.click());
+    await flush();
+    expect(byId('runReadError')).not.toBeNull();
+    expect(byId('splitHoldAnswered')).not.toBeNull();
+    expect(byId('splitHoldBanner')!.textContent).not.toContain('nothing left to answer');
+    expect(resumes()).toEqual([]);
+    heal();
+    await act(async () => byId('runReadError')!.querySelector('button')!.click());
+    await flush();
+    expect(byId('runReadError')).toBeNull();
+    expect(resumes()).toEqual([...shown]);
+  });
+
+  const REMOVED = { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed' as const, question: false } };
+  const press = async (id: string) => {
+    await act(async () => byId(id)!.click());
+    await flush();
+  };
+  const bannerText = () => byId('splitHoldBanner')?.textContent ?? '';
+
+  it('a failed re-read after a Resume leaves no "resume it" with the list from before', async () => {
+    detail = pausedBy('split', null);
+    const split = splitRoute(5, { ...SPLIT_NOTHING, cancel: CANCEL_LIST });
+    await mount(split);
+    split.json = SPLIT_NOTHING;
+    failGets('/api/vr/runs/5');
+    await press('splitHoldResume');
+    expect(byId('runReadError')).not.toBeNull();
+    expect(bannerText()).not.toContain('nothing left to answer');
+    expect(byId('cancelOrders')).toBeNull();
+    expect(resumes()).toEqual([]);
+  });
+
+  it('a refused Resume with a slow re-read does not word the run as it was over what is read now', async () => {
+    detail = pausedBy('split', openSplit({ found: 'removed', question: false }));
+    const split = splitRoute(5, REMOVED);
+    await mount(split);
+    // resumed elsewhere
+    detail = VR_DETAIL;
+    split.json = SPLIT_NOTHING;
+    patch.status = 409;
+    patch.json = { error: 'invalid transition' };
+    const release = holdGets('/api/vr/runs/5');
+    await press('splitHoldResume');
+    expect(bannerText()).not.toContain('nothing left to answer');
+    release();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
+  it('a tab press after an answer given elsewhere reads the run before the banner', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5, SPLIT_HELD);
+    await mount(split);
+    detail = VR_DETAIL;
+    split.json = SPLIT_NOTHING;
+    const release = holdGets('/api/vr/runs/5');
+    await press('vrTab-fills');
+    expect(bannerText()).not.toContain('nothing left to answer');
+    release();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
+  it('after an answer with a failed re-read the ladder card does not say the split is still unanswered', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5, SPLIT_HELD);
+    await mount(split);
+    expect(byId('vrLadderOnSplit')).not.toBeNull();
+    split.json = { ...SPLIT_NOTHING, answers: [splitAnswer({ runId: 5 })] };
+    const heal = failGets('/api/vr/runs/5');
+    await press('splitHoldNone');
+    expect(byId('splitHoldAnswered')).not.toBeNull();
+    expect(byId('vrLadderOnSplit')).toBeNull();
+    detail = VR_DETAIL;
+    heal();
+    await act(async () => byId('runReadError')!.querySelector('button')!.click());
+    await flush();
+    expect(byId('vrBuyLadder')).not.toBeNull();
+  });
+
+  it('a split closed between the page\'s read and the banner\'s: a tab press gives the header its Resume', async () => {
+    detail = pausedBy(null, openSplit());
+    await mount(splitRoute(5, SPLIT_NOTHING));
+    expect(resumes()).toEqual([]);
+    detail = pausedBy(null, null);
+    await act(async () => byId('vrTab-fills')!.click());
+    await flush();
+    expect(resumes()).toEqual(['header']);
   });
 });

@@ -9,6 +9,7 @@ const VIEW: RunSplitViewDto = {
   fillsAfter: [],
   prefill: { sharesBefore: 45, close: { price: '50000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 2500 },
   answers: [],
+  cancel: null,
 };
 
 function recorder(status = 200, body: unknown = VIEW) {

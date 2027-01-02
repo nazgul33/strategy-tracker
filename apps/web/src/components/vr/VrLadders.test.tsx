@@ -33,7 +33,7 @@ describe('VrLadders', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
-  const render = (detail: VrRunDetailDto) => act(async () => root.render(d(VrLadders, { detail })));
+  const render = (detail: VrRunDetailDto) => act(async () => root.render(d(VrLadders, { detail, listed: true })));
   const only = (shown: string) => {
     for (const id of ['vrClosedNoOrders', 'vrBuyInstruction', 'vrBuyPending', 'vrLadderNextCycle', 'vrBuyLadder', 'vrSellLadder']) {
       if (id === shown || (shown === 'ladders' && (id === 'vrBuyLadder' || id === 'vrSellLadder'))) {

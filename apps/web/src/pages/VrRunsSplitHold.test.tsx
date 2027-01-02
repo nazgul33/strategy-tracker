@@ -51,4 +51,34 @@ describe('VrRunsPage split pause line', () => {
     expect(badge.textContent).toBe('Paused: split 1 for 10, not answered');
     expect(document.querySelector('[data-testid="splitHoldBadge-6"]')).toBeNull();
   });
+
+  it('a run paused by a split with nothing open says to resume it', async () => {
+    installFetchStub([{
+      url: '/api/vr/runs',
+      json: [
+        { ...VR_SUMMARY, status: 'paused', pauseCause: 'split', splitHold: null },
+        { ...VR_SUMMARY_FRESH, pauseCause: null, splitHold: null },
+      ],
+    }]);
+    await act(async () => root.render(d(VrRunsPage)));
+    await flush();
+    expect(document.querySelector('[data-testid="splitHoldBadge-5"]')!.textContent).toBe('Paused by a split, nothing left to answer: resume it');
+    // he paused this one himself
+    expect(document.querySelector('[data-testid="splitHoldBadge-6"]')).toBeNull();
+  });
+
+  it('a run with shares and an open split has no Value', async () => {
+    const value = (row: number) => document.querySelectorAll('tbody tr')[row]!.querySelectorAll('td')[5]!.textContent;
+    installFetchStub([{
+      url: '/api/vr/runs',
+      json: [
+        { ...VR_SUMMARY, status: 'paused', pauseCause: 'split', splitHold: openSplit() },
+        { ...VR_SUMMARY_FRESH, valueCents: 0, splitHold: openSplit() },
+        { ...VR_SUMMARY, id: 7, splitHold: null },
+      ],
+    }]);
+    await act(async () => root.render(d(VrRunsPage)));
+    await flush();
+    expect([value(0), value(1), value(2)]).toEqual(['—', '$0.00', '$9,098.46']);
+  });
 });

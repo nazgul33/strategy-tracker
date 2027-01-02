@@ -16,6 +16,7 @@ export function MrRunHeader({
   onAddFill,
   onUpload,
   runClosed = false,
+  resumeInBanner = false,
 }: {
   run: Pick<RunDetailDto, 'name' | 'ticker' | 'status' | 'strategyKey' | 'costPpm' | 'poolCents' | 'createdAt'>;
   busyStatus: RunStatus | null;
@@ -29,6 +30,8 @@ export function MrRunHeader({
   onUpload?: () => void;
   /** A closed run is a record: the server refuses a manual fill and a pinned screenshot, so Add fill and Upload screenshot are not offered. */
   runClosed?: boolean;
+  /** The split banner offers Resume, so the header does not. */
+  resumeInBanner?: boolean;
 }) {
   const t = useT();
   const stamp = useStamp();
@@ -47,7 +50,7 @@ export function MrRunHeader({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={onEditPool}>{t('poolEdit')}</Button>
-        {runActions(run.status).map((action) =>
+        {runActions(run.status).filter((action) => !(action === 'resume' && resumeInBanner)).map((action) =>
           action === 'close' ? (
             <Button key={action} variant="danger" onClick={onAskClose}>
               {t('actionClose')}

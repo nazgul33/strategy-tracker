@@ -16,7 +16,7 @@ Scope: what every strategy uses.
 | [split-calendar-notice.md](split-calendar-notice.md) | The notice after every read: announcement, held runs, gone. | `apps/server/src/wire/split-calendar-notice.ts` |
 | [split-calendar-refusal.md](split-calendar-refusal.md) | Refusing an answer that lacks most listed entries: state, question, read queue. | `apps/server/src/pipeline/split-calendar.ts` |
 | [split-decisions.md](split-decisions.md) | A hold's explanation (`calendar`, `lagging`), the board's decisions, `GET /api/split-calendar`, the decision route, messages. | `apps/server/src/domain/split-decisions.ts` |
-| [split-decisions-web.md](split-decisions-web.md) | The Settings frame's board read, the waiting count and banner, "Needs your decision", restart dialog, split table. | `apps/web/src/components/SplitDecisions.tsx` |
+| [split-decisions-web.md](split-decisions-web.md) | The Settings frame's board read, waiting count and banner, "Needs your decision", restart dialog, split table. | `apps/web/src/components/SplitDecisions.tsx` |
 | [runs-and-locks.md](runs-and-locks.md) | `strategy_runs`, run status and its transitions, `runRepo` (MR only), `withRunLock`, `withRunLocks`, the server lock (one server per database) | `apps/server/src/domain/run-lock.ts` |
 | [capture-and-bot.md](capture-and-bot.md) | The bot, the parked-photo queue, the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
 | [capture-routing.md](capture-routing.md) | Routing a screenshot, the vision read and its limits, the account answer, `maskTop`, stored screenshots | `apps/server/src/wire/capture-route.ts` |
@@ -24,8 +24,8 @@ Scope: what every strategy uses.
 | [capture-masking.md](capture-masking.md) | Masking before storing: the Telegram mask call, the web read's account answer, `not-checked`, `maskScreenshots`, the `mask` record | `apps/server/src/wire/capture-mask.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
 | [vision-review.md](vision-review.md) | The Vision review page and card, its routes, the entry shape | `apps/web/src/pages/VisionReview.tsx` |
-| [vision-samples.md](vision-samples.md) | Test samples: the popup (warning, drawing tool), marking, masking by hand, the pull's list, a sample's way into the repo | `apps/server/src/http/routes/vision-samples.ts` |
-| [vision-records.md](vision-records.md) | The tables `vision_calls`, `capture_reads`, `vision_reviews`, the capture columns they add, their repositories, what migration 0052 moved. | `apps/server/src/db/schema-vision.ts` |
+| [vision-samples.md](vision-samples.md) | Test samples: popup, marking, masking by hand, the pull, into the repo | `apps/server/src/http/routes/vision-samples.ts` |
+| [vision-records.md](vision-records.md) | Tables `vision_calls`, `capture_reads`, `vision_reviews`, the capture columns they add, their repositories, what migration 0052 moved. | `apps/server/src/db/schema-vision.ts` |
 | [notices.md](notices.md) | `broadcastNotice`, the `notifications` table, the global feed route, the System notices panel | `apps/server/src/wire/broadcast.ts` |
 | [prices-and-closes.md](prices-and-closes.md) | `price_history`, the last-close fetch, the bar cache and `bar_coverage`, the price provider's limits | `apps/server/src/pipeline/close.ts` |
 | [close-jobs.md](close-jobs.md) | The close jobs' tickers, morning catch-up, evening close job, a close that never comes. | `apps/server/src/pipeline/close-catchup.ts` |
@@ -36,6 +36,7 @@ Scope: what every strategy uses.
 | [run-split-holds-books.md](run-split-holds-books.md) | An answer on a MR or VR run's books: MR's state adjustment, the split gate on fills, VR's reading. | `apps/server/src/domain/split-gate.ts` |
 | [run-split-holds-answer.md](run-split-holds-answer.md) | Answering a split hold: its refusals, the automatic answer, the take-back, the split routes. | `apps/server/src/domain/run-split-answer.ts` |
 | [run-split-holds-web.md](run-split-holds-web.md) | Open split on the web: client, banners, status cell. | `apps/web/src/components/SplitHoldBanner.tsx` |
+| [split-pause-web-parts.md](split-pause-web-parts.md) | Cancel list, Resume. | `apps/web/src/components/SplitPauseParts.tsx` |
 | [run-split-holds-jobs.md](run-split-holds-jobs.md) | A split stop's buttons, `/status` lines, jobs. | `apps/server/src/wire/split-hooks.ts` |
 | [split-pause.md](split-pause.md) | The split that stops a run, `run_split_events`, the pause. | `apps/server/src/db/repos-split-events.ts` |
 | [split-resume.md](split-resume.md) | Resume and today's orders. | `apps/server/src/wire/run-resume.ts` |
@@ -43,9 +44,9 @@ Scope: what every strategy uses.
 | [pending-review-web.md](pending-review-web.md) | The review view on the web: ticks, buttons, outcomes, footer, confirm step, press, asks. | `apps/web/src/components/pending/PendingReview.tsx` |
 | [pending-review-web-result.md](pending-review-web-result.md) | A press's result and popup. | `apps/web/src/components/pending/ConfirmCheckedAlert.tsx` |
 | [pending-review-layout.md](pending-review-layout.md) | The review view's layouts; accessibility. | `apps/web/src/components/pending/useNarrow.ts` |
-| [pending-web.md](pending-web.md) | The Pending tabs' shared parts: list read, one action at a time, keep question, row links, edit dialog. | `apps/web/src/components/pending/usePendingActions.ts` |
+| [pending-web.md](pending-web.md) | Pending tabs' shared parts: list read, one action at a time, keep question, row links, edit dialog. | `apps/web/src/components/pending/usePendingActions.ts` |
 | [dashboard.md](dashboard.md) | The Dashboard page and `GET /api/dashboard` | `apps/server/src/domain/dashboard.ts` |
-| [jobs.md](jobs.md) | Every cron job (time, function, owning topic); start-up; reminder, December nudge, calendar cross-check, manual trigger | `apps/server/src/pipeline/wire.ts` |
+| [jobs.md](jobs.md) | Every cron job; start-up; reminder, December nudge, calendar cross-check, manual trigger | `apps/server/src/pipeline/wire.ts` |
 | [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when it takes effect), vision test and list, default cost, Settings form and save rule | `apps/server/src/http/routes/settings.ts` |
 | [web-shell.md](web-shell.md) | Addresses, menu, sign-in, catalogs, theme, worded errors, dialogs, display time zone, ET on event times | `apps/web/src/routes.ts` |
 | [timestamps.md](timestamps.md) | Stored timestamps are UTC: session, wire stamps, writers and readers. | `apps/server/src/db/client.ts` |

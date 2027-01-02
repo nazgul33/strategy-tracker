@@ -1,56 +1,80 @@
 // What became of today's orders after an answer or a Resume, in the words of the Telegram replies, and the note a run page keeps
 // of it (the banners that ask are remounted after every answer).
+import { Fragment } from 'react';
+
 import type { RunDto } from '../api';
-import type { OutOrderDto, TodayAnswerDto } from '../api.splitpause.types';
+import type { TodayAnswerDto } from '../api.splitpause.types';
 import type { Translate } from '../errortext';
-import { priceUsd } from '../format';
+import { ET, isoDate } from '../format';
 import { useT } from '../i18n';
+import { OrderLines, orderPrice, splitOrderText, type SplitOrder } from './SplitPauseParts';
 
 /** The note of a run page: today's answer, or a line of its own (a take-back, a count). `openOn`: shown only while the run's open split is that day's. */
 export type SplitNote =
   | { today: TodayAnswerDto; cycleKept?: boolean }
   | { key: string; params?: Record<string, string | number>; openOn?: string };
 
-const price = (myriadths: string): string => priceUsd(myriadths).replace('$', '');
+type FillAnswer = Extract<TodayAnswerDto, { kind: 'fill' }>;
 
-function orderText(t: Translate, o: Pick<OutOrderDto, 'side' | 'type' | 'shares' | 'price'>): string {
-  const head = `${t(`splitPause.side.${o.side}`)} ${t(`splitPause.type.${o.type}`)} ${o.shares}`;
-  return o.price === null ? head : `${head} @ ${price(o.price)}`;
-}
-
-function fillText(t: Translate, answer: Extract<TodayAnswerDto, { kind: 'fill' }>): string {
+/** Today's fill in its parts: a run page shows the orders as lists, a runs list writes the parts as one sentence. */
+function fillParts(t: Translate, answer: FillAnswer): { head: string; lists: { label: string; orders: SplitOrder[] }[]; tail: string } {
   const { voided, numerator, denominator } = answer;
   const fills = answer.fills
     .map((f) => {
-      const fill = `${t(`splitPause.side.${f.side}`)} ${f.shares} @ ${price(f.price)}`;
+      const fill = `${t(`splitPause.side.${f.side}`)} ${f.shares} @ ${orderPrice(f.price)}`;
       return f.waiting ? t('splitPause.today.fill.waiting', { fill }) : fill;
     })
     .join(', ');
-  const parts = [t('splitPause.today.fill.head', { fills })];
+  const lists: { label: string; orders: SplitOrder[] }[] = [];
   if (voided.length > 0) {
-    parts.push(t('splitPause.today.fill.voided', { voided: voided.map((o) => orderText(t, o)).join(', ') }));
+    lists.push({ label: t('splitPause.today.fill.voidedLabel'), orders: voided });
     // With a ratio, `then` is null when less than one share is left: such an order has no new order to list.
     const left = voided.flatMap((o) => (o.then === null ? [] : [{ ...o, ...o.then }]));
     if (numerator !== null && denominator !== null && left.length > 0) {
-      const figures = left.map((o) => orderText(t, o)).join(', ');
-      parts.push(t('splitPause.today.fill.split', { ratio: t('splitPause.ratio', { num: numerator, den: denominator }), new: figures }));
+      lists.push({ label: t('splitPause.today.fill.splitLabel', { ratio: t('splitPause.ratio', { num: numerator, den: denominator }) }), orders: left });
     }
   }
-  parts.push(t('splitPause.today.fill.tail'));
-  return parts.join(' ');
+  return { head: t('splitPause.today.fill.head', { fills }), lists, tail: t('splitPause.today.fill.tail') };
+}
+
+/** The list this answer's new orders replace: the New York time it was fixed, and the day both are of. */
+interface Replaced {
+  time: string;
+  date: string;
 }
 
 /** Null: there is nothing to say (a run that is not active). `page`: how the sentence names the run's page. */
-function todayText(t: Translate, answer: TodayAnswerDto, ticker: string, page: string): string | null {
-  if (answer.kind === 'sent') return t(answer.same ? 'splitPause.today.same' : 'splitPause.today.sent');
-  if (answer.kind === 'fill') return fillText(t, answer);
+function todayText(t: Translate, answer: TodayAnswerDto, ticker: string, page: string, replaced?: Replaced): string | null {
+  if (answer.kind === 'sent') {
+    if (answer.same) return t('splitPause.today.same');
+    return replaced === undefined ? t('splitPause.today.sent') : t('splitPause.today.sentReplaces', { time: replaced.time, date: isoDate(replaced.date) });
+  }
+  if (answer.kind === 'fill') {
+    const { head, lists, tail } = fillParts(t, answer);
+    return [head, ...lists.map((l) => `${l.label} ${l.orders.map((o) => splitOrderText(t, o)).join(', ')}.`), tail].join(' ');
+  }
   return answer.why === 'inactive' ? null : t(`splitPause.today.${answer.why}`, { ticker, page });
 }
 
 /** The note on the run's own page. */
-export function TodayAnswerNote({ answer, ticker }: { answer: TodayAnswerDto; ticker: string }) {
+export function TodayAnswerNote({ answer, ticker, replaced }: { answer: TodayAnswerDto; ticker: string; replaced?: Replaced }) {
   const t = useT();
-  const text = todayText(t, answer, ticker, t('splitPause.page.this'));
+  if (answer.kind === 'fill') {
+    const { head, lists, tail } = fillParts(t, answer);
+    return (
+      <div data-testid="todayAnswerNote" role="status" className="space-y-1 text-sm">
+        <p>{head}</p>
+        {lists.map((l) => (
+          <Fragment key={l.label}>
+            <p>{l.label}</p>
+            <OrderLines orders={l.orders} />
+          </Fragment>
+        ))}
+        <p>{tail}</p>
+      </div>
+    );
+  }
+  const text = todayText(t, answer, ticker, t('splitPause.page.this'), replaced);
   return text === null ? null : (
     <p data-testid="todayAnswerNote" role="status" className="text-sm">
       {text}
@@ -74,15 +98,25 @@ export function TodayAnswerGroups({ runs }: { runs: { name: string; ticker: stri
   ));
 }
 
+interface RunSplitNoteProps {
+  note: SplitNote | null;
+  run: Pick<RunDto, 'ticker' | 'status' | 'pauseCause'>;
+  openOn?: string;
+  /** IB: the New York time (`HH:MM`) of the list that today's new orders replace, and `today`, the day of both. */
+  replacesAt?: string | null;
+  today?: string;
+}
+
 /** A run that is still paused after the answer, and that no split paused, is one the owner paused himself: the note says so. */
-export function RunSplitNote({ note, run, openOn }: { note: SplitNote | null; run: Pick<RunDto, 'ticker' | 'status' | 'pauseCause'>; openOn?: string }) {
+export function RunSplitNote({ note, run, openOn, replacesAt, today }: RunSplitNoteProps) {
   const t = useT();
   if (note === null || ('openOn' in note && note.openOn !== openOn)) return null;
+  const replaced = replacesAt && today ? { time: `${replacesAt} ${ET}`, date: today } : undefined;
   return (
     <div className="space-y-1">
       {'today' in note ? (
         <>
-          <TodayAnswerNote answer={note.today} ticker={run.ticker} />
+          <TodayAnswerNote answer={note.today} ticker={run.ticker} replaced={replaced} />
           {note.cycleKept && (
             <p data-testid="splitCycleKept" role="status" className="text-sm">
               {t('splitPause.cycleKept')}

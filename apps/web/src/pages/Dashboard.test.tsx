@@ -192,6 +192,16 @@ describe('DashboardPage', () => {
     expect(q('dashUnreadable-mean-reversion')).toBeNull();
   });
 
+  it('says no split line for a paused run whose books cannot be read: whether a split is open is not known', async () => {
+    const bad: DashboardRowDto = {
+      id: 8, name: 'Broken VR', ticker: 'SOXL', status: 'paused', pauseCause: 'split', splitHold: null, shares: 0, close: null, closeDate: null,
+      closeMark: null, stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable',
+    };
+    dash.body = body([mrGroup, { ...vrGroup, incomplete: true, runs: [bad] }, ibGroup]);
+    await render();
+    expect(cells(row(VR, 8))[2]).toBe('Paused');
+  });
+
   it('shows the closes hint with a closes date, and a warning note next to the date only when the closes are behind', async () => {
     await render();
     expect(text('dashClosesHint')).toBe(HINT);

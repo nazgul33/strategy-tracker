@@ -4,6 +4,7 @@
 import { afterEach, beforeEach } from 'bun:test';
 import type { RunDto } from '../api';
 import type { RunSplitViewDto } from '../api.runsplits.types';
+import type { OpenSplitDto } from '../api.splitpause.types';
 import type { SplitNote } from '../components/TodayAnswerNote';
 import { byId, inputByTestId, setInputValue } from './dom';
 import { installFetchStub, restoreFetch } from './fetchStub';
@@ -28,6 +29,10 @@ export async function splitHoldHarness() {
     /** The run as the page has it; set it before `mount`. */
     run: undefined as unknown as Pick<RunDto, 'ticker' | 'status' | 'pauseCause'>,
     resumed: 0,
+    /** The run as the page's re-read after an answer has it; the page has `run` until then. */
+    reread: undefined as Pick<RunDto, 'ticker' | 'status' | 'pauseCause'> | undefined,
+    /** The open split as the page's own read has it. */
+    splitHold: undefined as OpenSplitDto | undefined,
     /** GETs of the banner's own read (`/api/runs/7/split`) since the hooks ran. */
     viewGets: 0,
     view: undefined as unknown as Route,
@@ -47,11 +52,13 @@ export async function splitHoldHarness() {
             key,
             runId: 7,
             run: h.run,
+            splitHold: h.splitHold,
             closed,
             onNote: setNote,
             onResume: async () => void (h.resumed += 1),
             onChanged: async () => {
               h.changed += 1;
+              h.run = h.reread ?? h.run;
               setKey((k) => k + 1);
             },
           }),
@@ -85,6 +92,8 @@ export async function splitHoldHarness() {
         h.calls = installFetchStub([h.post, h.del, h.view]);
         h.changed = 0;
         h.resumed = 0;
+        h.splitHold = undefined;
+        h.reread = undefined;
         h.run = { ticker: 'SOXL', status: 'paused', pauseCause: 'split' };
         h.viewGets = 0;
         const inner = globalThis.fetch;

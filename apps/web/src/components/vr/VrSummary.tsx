@@ -5,12 +5,13 @@ import { useT } from '../../i18n';
 import { pnlBadgeTone, toneFor } from '../../viewmodels';
 import { Stat } from '../ui';
 import { readPriceUsd } from '../pending/pendingText';
-import { formulaLabelKey } from './vrText';
+import { formulaLabelKey, unvaluedOnSplit } from './vrText';
 
 export function VrSummary({ detail }: { detail: VrRunDetailDto }) {
   const t = useT();
   const { cycle: c, books: b } = detail;
   const inputs = c ?? detail.run.settings;
+  const unvalued = unvaluedOnSplit(detail.splitHold, b.shares);
 
   return (
     <div data-testid="vrSummary" className="space-y-3">
@@ -40,18 +41,20 @@ export function VrSummary({ detail }: { detail: VrRunDetailDto }) {
         />
         <Stat
           label={t('vr.colValue')}
-          value={centsUsd(b.valueCents)}
+          value={centsUsd(unvalued ? null : b.valueCents)}
           sub={
-            detail.lastClose === null
-              ? undefined
-              : t('vr.valueAt', { close: readPriceUsd(detail.lastClose.close), date: isoDate(detail.lastClose.date) })
+            unvalued
+              ? t('vr.valueOnSplit')
+              : detail.lastClose === null
+                ? undefined
+                : t('vr.valueAt', { close: readPriceUsd(detail.lastClose.close), date: isoDate(detail.lastClose.date) })
           }
         />
         <Stat label={t('vr.netInvested')} value={centsUsd(b.netInvestedCents)} />
         <Stat
           label={t('vr.profit')}
-          value={signedCentsUsd(b.profitCents)}
-          tone={pnlBadgeTone(toneFor(b.profitCents))}
+          value={signedCentsUsd(unvalued ? null : b.profitCents)}
+          tone={pnlBadgeTone(toneFor(unvalued ? null : b.profitCents))}
         />
         <Stat label={t('vr.avgCost')} value={priceUsd(b.avgCost)} />
       </div>

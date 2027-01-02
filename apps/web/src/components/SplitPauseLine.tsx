@@ -30,15 +30,24 @@ export function foundText(t: Translate, split: OpenSplitDto, ticker: string): st
   });
 }
 
-/** `pauseCause` null: the owner paused the run himself, so no answer resumes it. A run that is not paused passes none. */
-export function SplitPauseLine({ split, pauseCause }: { split: OpenSplitDto; pauseCause?: RunPauseCauseDto }) {
+function lineText(t: Translate, split: OpenSplitDto | null): string {
+  if (split === null) return t('splitPause.line.resume');
+  const kind = split.question ? 'ask' : 'check';
+  return split.numerator === null || split.denominator === null
+    ? t(`splitPause.line.${kind}NoRatio`)
+    : t(`splitPause.line.${kind}`, { num: split.numerator, den: split.denominator });
+}
+
+/**
+ * `split` null: a run its split paused with none open any more. `pauseCause` null: the owner paused the run himself, so no answer
+ * resumes it; a run that is not paused passes none.
+ */
+export function SplitPauseLine({ split, pauseCause }: { split: OpenSplitDto | null; pauseCause?: RunPauseCauseDto }) {
   const t = useT();
-  const known = split.numerator !== null && split.denominator !== null;
-  const key = `splitPause.line.${split.question ? 'ask' : 'check'}${known ? '' : 'NoRatio'}`;
   return (
     <>
       <span data-testid="splitPauseLine" className="block">
-        {t(key, known ? { num: split.numerator!, den: split.denominator! } : {})}
+        {lineText(t, split)}
       </span>
       {pauseCause === null && (
         <span data-testid="splitPauseStays" className="block">

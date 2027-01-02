@@ -1,14 +1,16 @@
-// The open split of an MR or VR run (GET /api/runs/:id/split). While there is a question: how the split was found, the pre-fill and the
-// answers (Confirm, absent while the split has no ratio; Edit figures with the ratio; No split). With nothing left to answer: the
-// answer given, Take back and Resume. Without an open split: a recent answer with Take back, otherwise nothing.
+// The open split of an MR or VR run (GET /api/runs/:id/split). While there is a question: how the split was found, what to cancel, the
+// pre-fill and the answers (Confirm, absent while the split has no ratio; Edit figures with the ratio; No split). With nothing left to
+// answer: how it was found, the answer given, what to cancel, Resume and Take back. Paused by a split with none open: the same without
+// the finding. Else a recent answer with Take back, or nothing.
 import { prevTradingDay } from '@st/calendar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ApiError } from '../api';
 import type { RunDto } from '../api';
 import { runSplitsApi } from '../api.runsplits';
-import type { FillDayDto, RunSplitAnswerDto, SplitAnswerBody, SplitHoldDto } from '../api.runsplits.types';
+import type { FillDayDto, RunSplitAnswerDto, SplitAnswerBody, SplitHoldDto, SplitPrefillDto } from '../api.runsplits.types';
+import type { OpenSplitDto } from '../api.splitpause.types';
 import { errorText, type Translate } from '../errortext';
 import { centsUsd, isoDate } from '../format';
 import { useT } from '../i18n';
@@ -16,6 +18,7 @@ import { ratioWords } from '../splitratio';
 import { useAsync } from './hooks';
 import { SplitFiguresForm, type SplitFiguresBody } from './SplitFiguresForm';
 import { causeOf, foundText, SplitPauseLine } from './SplitPauseLine';
+import { bannerOwnsResume, CancelOrders, SplitResume } from './SplitPauseParts';
 import type { SplitNote } from './TodayAnswerNote';
 import { Button, ErrorNote } from './ui';
 
@@ -37,6 +40,16 @@ function nearDay(a: string, b: string): boolean {
 interface SplitHoldBannerProps {
   runId: number;
   run: Pick<RunDto, 'ticker' | 'status' | 'pauseCause'>;
+  /** The open split as the page's own read of the run has it: a change of it, or of the run's status, reads the banner's view again. */
+  splitHold?: OpenSplitDto | null;
+  /** The view could not be read, so the banner has no Resume to offer and the page's header keeps its own. */
+  onReadFailed?: (failed: boolean) => void;
+  /** Whether the banner shows a list of orders to cancel, for what else on the page points at it. */
+  onListed?: (listed: boolean) => void;
+  /** The page's own read of the run failed, so the run it has may be older than what the banner read. */
+  stale?: boolean;
+  /** An answer was refused because the run moved: the page reads it again. */
+  onMoved?: () => Promise<void>;
   /** A closed run's answer is history; it has no Take back (the server refuses it too). */
   closed?: boolean;
   onChanged: () => void | Promise<void>;
@@ -45,15 +58,26 @@ interface SplitHoldBannerProps {
   onResume: () => Promise<void>;
 }
 
-export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote, onResume }: SplitHoldBannerProps) {
+export function SplitHoldBanner(
+  { runId, run, splitHold, closed = false, stale = false, onReadFailed, onListed, onMoved, onChanged, onNote, onResume }: SplitHoldBannerProps,
+) {
   const t = useT();
-  const { data, error: loadError, reload } = useAsync(() => runSplitsApi.get(runId), [runId]);
+  const { data, error: loadError, loading, reload } = useAsync(() => runSplitsApi.get(runId), [runId, run.status, run.pauseCause, splitHold]);
+  const failed = loadError !== undefined;
+  useEffect(() => onReadFailed?.(failed), [failed, onReadFailed]);
+  // not the old view while it is read again: it would be worded for the run as it was
+  const view = failed || loading ? undefined : data;
+  const paused = run.status === 'paused';
+  // an older run may say "paused" after an answer resumed it: then only a list of orders, which comes with a paused run, says it still is
+  const nothingOpen = view?.hold === null && paused && run.pauseCause === 'split' && (!stale || Boolean(view.cancel));
+  const listed = (view?.cancel?.orders.length ?? 0) > 0 && (view!.hold !== null || nothingOpen);
+  useEffect(() => onListed?.(listed), [listed, onListed]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
 
   // A request that works leaves the next read to the page: `onChanged` reads the run and remounts this banner (the pages key it).
-  // A refusal that says the run's state moved (409) is followed by a read here, so the pre-fill and the hold shown are current.
+  // A refusal that says the run's state moved (409) is followed by a read of the run and one here, so that what is shown is current.
   const send = async (request: () => Promise<SplitNote>) => {
     setBusy(true);
     setError(null);
@@ -64,31 +88,35 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
     } catch (err) {
       const stays = err instanceof ApiError && err.code === 'split-answer-used' && run.status === 'paused';
       setError(stays ? t('splitPause.answerStays') : errorText(err, t, 'splitErr', run.ticker));
-      if (err instanceof ApiError && err.status === 409) await reload();
-    } finally {
-      setBusy(false);
-    }
-  };
-  const resume = async () => {
-    setBusy(true);
-    try {
-      await onResume();
+      if (err instanceof ApiError && err.status === 409) {
+        await onMoved?.();
+        await reload();
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  if (loadError !== undefined && data === undefined) return <ErrorNote message={loadError} />;
-  if (data === undefined) return null;
+  if (failed) {
+    return (
+      <div className="flex items-center gap-3">
+        <ErrorNote message={loadError} />
+        <Button data-testid="splitHoldRetry" onClick={() => void reload()}>{t('retry')}</Button>
+      </div>
+    );
+  }
+  if (view === undefined) return null;
 
-  const { hold, fillsAfter, prefill, answers } = data;
+  const { hold, fillsAfter, prefill, answers, cancel } = view;
   const answer = answers.at(-1);
+  const recent = answer !== undefined && Date.now() - answer.createdAtMs <= ANSWER_DAYS * DAY_MS ? answer : undefined;
+  const ownsResume = bannerOwnsResume(run, splitHold);
   const frame = (children: ReactNode) => (
     <div data-testid="splitHoldBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
       {children}
     </div>
   );
-  const heading = (split: SplitHoldDto) => (
+  const heading = (split: SplitHoldDto | null) => (
     <h2 className="text-sm font-semibold text-warning">
       <SplitPauseLine split={split} pauseCause={causeOf(run)} />
     </h2>
@@ -96,15 +124,24 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
   const answered = (a: RunSplitAnswerDto) => (
     <p data-testid="splitHoldAnswered" className="text-sm tabular-nums">{answeredText(t, a)}</p>
   );
-  const takeBack = (a: RunSplitAnswerDto) =>
+  const takeBack = (a: RunSplitAnswerDto, off = false) =>
     !closed && (
       <Button
         data-testid="splitHoldTakeBack"
-        disabled={busy}
+        disabled={busy || off}
         onClick={() => void send(async () => ({ key: 'splitPause.takenBack', params: { shares: await runSplitsApi.takeBack(runId, a.id) } }))}
       >
         {t('splitHold.takeBack')}
       </Button>
+    );
+
+  const resumeAndTakeBack = (a: RunSplitAnswerDto | undefined) =>
+    ownsResume ? (
+      <SplitResume testId="splitHoldResume" onResume={onResume} disabled={busy}>
+        {(resuming) => a !== undefined && takeBack(a, resuming)}
+      </SplitResume>
+    ) : (
+      a !== undefined && takeBack(a)
     );
 
   if (hold !== null && prefill !== null) {
@@ -128,11 +165,11 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
             {blocked ? t('splitPause.afterNoneNoCount') : t('splitPause.afterNone', { shares: prefill.sharesBefore })}
           </p>
         )}
-        <p data-testid="splitHoldPrefill" className="text-sm tabular-nums">
-          {prefill.sharesAfter !== null && prefill.cashInLieuCents !== null
-            ? t('splitHold.prefill', { after: prefill.sharesAfter, before: prefill.sharesBefore, cash: centsUsd(prefill.cashInLieuCents) })
-            : t('splitHold.prefillUnread', { before: prefill.sharesBefore })}
-        </p>
+        <CancelOrders list={cancel} />
+        {/* with no shares and such fills, the fills line says it all: nothing can be confirmed before they are gone */}
+        {!(blocked && prefill.sharesBefore === 0) && (
+          <p data-testid="splitHoldPrefill" className="text-sm tabular-nums">{prefillText(t, prefill, readable)}</p>
+        )}
         {blocked && <p data-testid="splitHoldFillsAfter" className="text-sm text-warning">{fillsText(t, fillsAfter)}</p>}
         {error !== null && <ErrorNote message={error} />}
         {editing && (
@@ -172,25 +209,31 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
         {heading(hold)}
         <p data-testid="splitHoldText" className="text-sm tabular-nums">{foundText(t, hold, run.ticker)}</p>
         {answer !== undefined && answered(answer)}
+        <CancelOrders list={cancel} />
         {error !== null && <ErrorNote message={error} />}
-        <div className="flex flex-wrap gap-2">
-          {run.status === 'paused' && (
-            <Button variant="primary" data-testid="splitHoldResume" disabled={busy} onClick={() => void resume()}>
-              {t('splitPause.btn.resume')}
-            </Button>
-          )}
-          {answer !== undefined && takeBack(answer)}
-        </div>
+        {resumeAndTakeBack(answer)}
       </>,
     );
   }
 
-  if (answer === undefined || Date.now() - answer.createdAtMs > ANSWER_DAYS * DAY_MS) return null;
+  if (nothingOpen) {
+    return frame(
+      <>
+        {heading(null)}
+        {recent !== undefined && answered(recent)}
+        <CancelOrders list={cancel} />
+        {error !== null && <ErrorNote message={error} />}
+        {resumeAndTakeBack(recent)}
+      </>,
+    );
+  }
+
+  if (recent === undefined) return null;
   return frame(
     <>
-      {answered(answer)}
+      {answered(recent)}
       {error !== null && <ErrorNote message={error} />}
-      {takeBack(answer)}
+      {takeBack(recent)}
     </>,
   );
 }
@@ -199,6 +242,15 @@ export function SplitHoldBanner({ runId, run, closed = false, onChanged, onNote,
 function holdText(t: Translate, hold: SplitHoldDto, ticker: string): string {
   if (hold.found !== 'recorded' || hold.source !== 'owner') return foundText(t, hold, ticker);
   return t('splitHold.text.owner', { ratio: ratioOf(t, hold), date: isoDate(hold.effectiveOn) });
+}
+
+/** What the figures become; a run with no shares has none, and says what is left to do. */
+function prefillText(t: Translate, prefill: SplitPrefillDto, readable: boolean): string {
+  if (prefill.sharesBefore === 0) return t(readable ? 'splitHold.noShares' : 'splitHold.noSharesNoRatio');
+  const { sharesAfter: after, sharesBefore: before, cashInLieuCents: cash } = prefill;
+  return after !== null && cash !== null
+    ? t('splitHold.prefill', { after, before, cash: centsUsd(cash) })
+    : t('splitHold.prefillUnread', { before });
 }
 
 function fillsText(t: Translate, days: FillDayDto[]): string {

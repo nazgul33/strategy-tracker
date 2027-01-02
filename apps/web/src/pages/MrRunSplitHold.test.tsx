@@ -2,14 +2,16 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import type { RunSplitViewDto } from '../api.runsplits.types';
+import type { OpenSplitDto } from '../api.splitpause.types';
 import { alertText, buttonByText, byId } from '../testing/dom';
-import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { failGets, holdGets, installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { MrRunHost } from '../testing/mrRunHost';
 import { RUN, runDetailRoutes } from '../testing/runDetail';
 import { SPLIT_DAY, SPLIT_HELD, SPLIT_NOTHING, splitAnswer, splitRoute } from '../testing/runSplits';
-import { openSplit, STAYS_TEXT, TODAY_SENT } from '../testing/splitPause';
+import { CANCEL_LINES, CANCEL_LIST, openSplit, STAYS_TEXT, TODAY_SENT } from '../testing/splitPause';
 import { countGets } from '../testing/upload';
 
 GlobalRegistrator.register();
@@ -39,11 +41,13 @@ describe('MrRunPage split hold', () => {
   let run: Record<string, unknown> = RUN;
   const patch = { method: 'PATCH' as const, url: '/api/mr/runs/1', status: 200, json: { ok: true, today: TODAY_SENT } as unknown };
 
+  const post = { method: 'POST' as const, url: '/api/runs/1/split-answers', status: 201, json: {} as unknown };
+
   const mount = async (split = splitRoute(1, SPLIT_HELD)) => {
     calls = installFetchStub([
       split,
       patch,
-      { method: 'POST', url: '/api/runs/1/split-answers', status: 201, json: { answer: splitAnswer({ runId: 1 }), today: TODAY_SENT } },
+      post,
       ...runDetailRoutes(() => {
         runGets += 1;
         return run;
@@ -58,6 +62,8 @@ describe('MrRunPage split hold', () => {
     run = RUN;
     patch.status = 200;
     patch.json = { ok: true, today: TODAY_SENT };
+    post.status = 201;
+    post.json = { answer: splitAnswer({ runId: 1 }), today: TODAY_SENT };
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -104,14 +110,219 @@ describe('MrRunPage split hold', () => {
     run = { ...RUN, status: 'paused', pauseCause: 'split' };
     const split = splitRoute(1, SPLIT_NOTHING);
     await mount(split);
-    expect(byId('splitHoldBanner')).toBeNull();
+    expect(byId('splitHoldConfirm')).toBeNull();
     patch.status = 409;
     patch.json = { error: 'split-unanswered', split: openSplit() };
     split.json = SPLIT_HELD;
     await act(async () => buttonByText('Resume').click());
     await flush();
     expect(alertText()).toBe('QQQ split on 2026-12-08 is not answered. Answer it on this page first.');
-    expect(byId('splitHoldBanner')).not.toBeNull();
+    expect(byId('splitHoldConfirm')).not.toBeNull();
+  });
+
+  /** Every Resume of the page, as where it is. */
+  const resumes = () => [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Resume')
+    .map((b) => (b.closest('[data-testid="splitHoldBanner"]') ? 'banner' : 'header'));
+
+  const ONE_RESUME: [string, 'split' | null, OpenSplitDto | null, RunSplitViewDto, ('banner' | 'header')[]][] = [
+    ['not answered', 'split', openSplit(), SPLIT_HELD, []],
+    ['answered by itself', 'split', null, { ...SPLIT_NOTHING, answers: [splitAnswer({ kind: 'auto' })] }, ['banner']],
+    ['with a removed split', 'split', openSplit({ found: 'removed', question: false }), { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed' as const, question: false } }, ['banner']],
+    ['he paused himself, not answered', null, openSplit(), SPLIT_HELD, []],
+    ['he paused himself, answered', null, null, SPLIT_NOTHING, ['header']],
+  ];
+  it.each(ONE_RESUME)('one Resume: a run %s', async (_name, pauseCause, splitHold, view, shown) => {
+    run = { ...RUN, status: 'paused', pauseCause, splitHold };
+    await mount(splitRoute(1, view));
+    expect(resumes()).toEqual(shown);
+    expect(buttonByText('Close')).toBeDefined();
+  });
+
+  const bannerText = () => byId('splitHoldBanner')?.textContent ?? '';
+  const RESUME_IT = 'nothing left to answer';
+  const press = async (id: string) => {
+    await act(async () => byId(id)!.click());
+    await flush();
+  };
+
+  /** The run after an answer: one its split paused goes on, one he paused himself waits for him. */
+  const answeredRun = (pauseCause: 'split' | null) =>
+    pauseCause === 'split' ? { ...RUN, splitHold: null } : { ...RUN, status: 'paused', pauseCause, splitHold: null };
+
+  it.each([
+    ['split', []],
+    [null, ['header']],
+  ] as const)('a slow re-read after an answer never shows the run as still paused (cause %s)', async (pauseCause, shown) => {
+    run = { ...RUN, status: 'paused', pauseCause, splitHold: openSplit() };
+    const split = splitRoute(1, SPLIT_HELD);
+    await mount(split);
+    run = answeredRun(pauseCause);
+    split.json = { ...SPLIT_NOTHING, answers: [splitAnswer({ runId: 1 })] };
+    const release = holdGets('/api/mr/runs/1');
+    await press('splitHoldConfirm');
+    expect(byId('todayAnswerNote')!.textContent).toContain('New orders for today have been sent.');
+    expect(bannerText()).not.toContain(RESUME_IT);
+    expect(byId('splitHoldResume')).toBeNull();
+    release();
+    await flush();
+    expect(byId('splitHoldAnswered')).not.toBeNull();
+    expect(resumes()).toEqual([...shown]);
+  });
+
+  it.each([
+    ['split', []],
+    [null, ['header']],
+  ] as const)('a failed re-read after an answer shows the error with Retry and no Resume (cause %s)', async (pauseCause, shown) => {
+    run = { ...RUN, status: 'paused', pauseCause, splitHold: openSplit() };
+    const split = splitRoute(1, SPLIT_HELD);
+    await mount(split);
+    run = answeredRun(pauseCause);
+    split.json = { ...SPLIT_NOTHING, answers: [splitAnswer({ runId: 1 })] };
+    const heal = failGets('/api/mr/runs/1');
+    await press('splitHoldConfirm');
+    expect(byId('runReadError')).not.toBeNull();
+    expect(byId('splitHoldAnswered')).not.toBeNull();
+    expect(bannerText()).not.toContain(RESUME_IT);
+    expect(bannerText()).not.toContain(STAYS_TEXT);
+    expect(resumes()).toEqual([]);
+    heal();
+    await act(async () => byId('runReadError')!.querySelector('button')!.click());
+    await flush();
+    expect(byId('runReadError')).toBeNull();
+    expect(resumes()).toEqual([...shown]);
+  });
+
+  it('a failed look at the page keeps the orders to cancel and the Resume that the banner read with them', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: null };
+    await mount(splitRoute(1, { ...SPLIT_NOTHING, cancel: CANCEL_LIST }));
+    failGets('/api/mr/runs/1');
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(byId('runReadError')).not.toBeNull();
+    expect([...byId('cancelOrders')!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(CANCEL_LINES);
+    expect(resumes()).toEqual(['banner']);
+  });
+
+  it.each([
+    ['split', []],
+    [null, ['header']],
+  ] as const)('an answer refused because the run moved reads the run again (cause %s)', async (pauseCause, shown) => {
+    run = { ...RUN, status: 'paused', pauseCause, splitHold: openSplit() };
+    const split = splitRoute(1, SPLIT_HELD);
+    await mount(split);
+    // answered elsewhere
+    run = answeredRun(pauseCause);
+    split.json = { ...SPLIT_NOTHING, answers: [splitAnswer({ runId: 1 })] };
+    post.status = 409;
+    post.json = { error: 'split-stale' };
+    await press('splitHoldConfirm');
+    expect(byId('splitHoldConfirm')).toBeNull();
+    expect(bannerText()).not.toContain(RESUME_IT);
+    expect(alertText()).not.toBe('');
+    expect(resumes()).toEqual([...shown]);
+  });
+
+  it('a split closed between the page\'s read and the banner\'s: the next look at the page gives the header its Resume', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: null, splitHold: openSplit() };
+    await mount(splitRoute(1, SPLIT_NOTHING));
+    expect(resumes()).toEqual([]);
+    run = { ...RUN, status: 'paused', pauseCause: null, splitHold: null };
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(resumes()).toEqual(['header']);
+  });
+
+  it('a removed split that only the banner has read yet adds no second Resume', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: null, splitHold: null };
+    await mount(splitRoute(1, { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed', question: false } }));
+    expect(byId('splitHoldText')).not.toBeNull();
+    expect(resumes()).toEqual(['header']);
+  });
+
+  const REMOVED = { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed' as const, question: false } };
+
+  it('a failed re-read after a Resume leaves no "resume it" with the list from before', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: null };
+    const split = splitRoute(1, { ...SPLIT_NOTHING, cancel: CANCEL_LIST });
+    await mount(split);
+    split.json = SPLIT_NOTHING;
+    failGets('/api/mr/runs/1');
+    await press('splitHoldResume');
+    expect(byId('runReadError')).not.toBeNull();
+    expect(byId('todayAnswerNote')).not.toBeNull();
+    expect(bannerText()).not.toContain(RESUME_IT);
+    expect(byId('cancelOrders')).toBeNull();
+    expect(resumes()).toEqual([]);
+  });
+
+  it('a refused Resume with a slow re-read does not word the run as it was over what is read now', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit({ found: 'removed', question: false }) };
+    const split = splitRoute(1, REMOVED);
+    await mount(split);
+    // resumed elsewhere
+    run = { ...RUN, splitHold: null };
+    split.json = SPLIT_NOTHING;
+    patch.status = 409;
+    patch.json = { error: 'invalid transition' };
+    const release = holdGets('/api/mr/runs/1');
+    await press('splitHoldResume');
+    expect(bannerText()).not.toContain(RESUME_IT);
+    release();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
+  it('a tab press after an answer given elsewhere reads the run before the banner', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit() };
+    const split = splitRoute(1, SPLIT_HELD);
+    await mount(split);
+    run = { ...RUN, splitHold: null };
+    split.json = SPLIT_NOTHING;
+    const release = holdGets('/api/mr/runs/1');
+    await act(async () => buttonByText('Fills').click());
+    await flush();
+    expect(bannerText()).not.toContain(RESUME_IT);
+    release();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
+  it('the banner\'s Resume resumes, says what became of today\'s orders, and the banner reads the split again', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit({ found: 'removed', question: false }) };
+    const split = splitRoute(1, { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed', question: false } });
+    await mount(split);
+    run = { ...RUN, splitHold: null };
+    split.json = SPLIT_NOTHING;
+    await act(async () => byId('splitHoldResume')!.click());
+    await flush();
+    expect(calls.map((c) => [c.method, c.url, c.body])).toContainEqual(['PATCH', '/api/mr/runs/1', { status: 'active' }]);
+    expect(byId('todayAnswerNote')!.textContent).toBe('New orders for today have been sent.');
+    expect(byId('splitHoldBanner')).toBeNull();
+    expect(resumes()).toEqual([]);
+  });
+
+  it('a split that shows when the page is looked at again is read by the banner, and the header keeps no Resume', async () => {
+    const split = splitRoute(1, SPLIT_NOTHING);
+    await mount(split);
+    expect(byId('splitHoldBanner')).toBeNull();
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit() };
+    split.json = SPLIT_HELD;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(byId('splitHoldConfirm')).not.toBeNull();
+    expect(resumes()).toEqual([]);
+  });
+
+  it('a split view that cannot be read leaves the header its Resume, until a Retry reads it', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: null };
+    const split = splitRoute(1, SPLIT_NOTHING);
+    split.status = 500;
+    await mount(split);
+    expect(resumes()).toEqual(['header']);
+    split.status = 200;
+    await act(async () => byId('splitHoldRetry')!.click());
+    await flush();
+    expect(resumes()).toEqual(['banner']);
   });
 
   it('Resume and an answer say what became of today\'s orders', async () => {

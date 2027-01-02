@@ -72,6 +72,20 @@ export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]): Asy
 }
 
 /**
+ * The one order of a run page after anything that changed, or may have changed, its run: `reread` reads the run (`reload`) and only
+ * then raises `bannerKey`, which the page keys its split banner on, so the banner is never mounted over the run as it was. `reload`
+ * resolves for a failed read too: the banner then reads its own view again, under the page's error.
+ */
+export function useRereadRun(reload: () => Promise<void>): { bannerKey: number; reread: () => Promise<void> } {
+  const [bannerKey, setBannerKey] = useState(0);
+  const reread = useCallback(async () => {
+    await reload();
+    setBannerKey((k) => k + 1);
+  }, [reload]);
+  return { bannerKey, reread };
+}
+
+/**
  * A ref that is true while the component is mounted. When a subtree is deleted, React 18 runs a parent's effect cleanups
  * before its children's, so a child that reports on unmount (the upload popup's `onClose`) finds its host already marked
  * as gone and the host can skip re-reading a page that is going away.

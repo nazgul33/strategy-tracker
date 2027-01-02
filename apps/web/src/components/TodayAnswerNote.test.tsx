@@ -9,7 +9,7 @@ GlobalRegistrator.register();
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
-const { RunSplitNote, TodayAnswerNote } = await import('./TodayAnswerNote');
+const { RunSplitNote, TodayAnswerGroups, TodayAnswerNote } = await import('./TodayAnswerNote');
 const { LangProvider } = await import('../i18n');
 
 const d = React.createElement;
@@ -26,6 +26,8 @@ afterAll(() => {
 
 const FILL_HEAD = 'You have a fill of today: SELL 30 @ 66.00. The books count it from tomorrow, so the app makes no new list today.';
 const FILL_TAIL = 'Place by hand what you still want today. The next orders come tomorrow morning.';
+const VOIDED = 'Voided, at the old prices:';
+const SPLIT = 'The split is 2 for 1:';
 
 describe('TodayAnswerNote', () => {
   let container: HTMLDivElement;
@@ -36,6 +38,14 @@ describe('TodayAnswerNote', () => {
     await act(async () => root.render(null));
     await act(async () => root.render(d(LangProvider, null, d(TodayAnswerNote, { answer, ticker: 'TQQQ' }))));
     return container.textContent ?? '';
+  };
+
+  /** The fill note as it is laid out: a paragraph's text, or the lines of a list. */
+  const blocks = async (answer: TodayAnswerDto, lang?: 'ko') => {
+    await note(answer, lang);
+    return [...container.querySelector('[data-testid="todayAnswerNote"]')!.children].map((el) =>
+      el.tagName === 'UL' ? [...el.children].map((li) => li.textContent) : el.textContent,
+    );
   };
 
   beforeEach(() => {
@@ -74,29 +84,37 @@ describe('TodayAnswerNote', () => {
     for (const [code, text] of Object.entries(why)) expect(await note({ kind: 'none', why: code as keyof typeof why })).toBe(text);
     // no text of their own: nothing is shown
     expect(await note({ kind: 'none', why: 'inactive' })).toBe('');
+  });
 
-    expect(await note(TODAY_FILL)).toBe(
-      `${FILL_HEAD} Voided, at the old prices: BUY LOC 14 @ 61.20. The split is 2 for 1: BUY LOC 28 @ 30.60. ${FILL_TAIL}`,
-    );
+  it('today\'s fill on a run page: the voided orders and the ones after the split are two lists', async () => {
+    expect(await blocks(TODAY_FILL)).toEqual([FILL_HEAD, VOIDED, ['BUY LOC 14 @ 61.20'], SPLIT, ['BUY LOC 28 @ 30.60'], FILL_TAIL]);
   });
 
   it('the new orders, written as the voided ones, as Telegram says them', async () => {
     const fill = TODAY_FILL as Extract<TodayAnswerDto, { kind: 'fill' }>;
     // no new figures with a ratio: less than one share is left, so there is no new order to list
-    expect(await note({ ...fill, voided: [BUY_LOC, SELL_LIMIT] })).toBe(
-      `${FILL_HEAD} Voided, at the old prices: BUY LOC 14 @ 61.20, SELL limit 30 @ 66.00. The split is 2 for 1: BUY LOC 28 @ 30.60. ${FILL_TAIL}`,
-    );
-    // none left at all: no sentence about the split
-    expect(await note({ ...fill, voided: [SELL_LIMIT] })).toBe(`${FILL_HEAD} Voided, at the old prices: SELL limit 30 @ 66.00. ${FILL_TAIL}`);
-    // without a ratio there is no split sentence
-    expect(await note({ ...fill, voided: [SELL_LIMIT], numerator: null, denominator: null })).toBe(
-      `${FILL_HEAD} Voided, at the old prices: SELL limit 30 @ 66.00. ${FILL_TAIL}`,
-    );
-    // nothing voided: neither sentence
-    expect(await note({ ...fill, voided: [] })).toBe(`${FILL_HEAD} ${FILL_TAIL}`);
+    expect(await blocks({ ...fill, voided: [BUY_LOC, SELL_LIMIT] })).toEqual([
+      FILL_HEAD, VOIDED, ['BUY LOC 14 @ 61.20', 'SELL limit 30 @ 66.00'], SPLIT, ['BUY LOC 28 @ 30.60'], FILL_TAIL,
+    ]);
+    // none left at all: no word of the split
+    expect(await blocks({ ...fill, voided: [SELL_LIMIT] })).toEqual([FILL_HEAD, VOIDED, ['SELL limit 30 @ 66.00'], FILL_TAIL]);
+    // without a ratio there is none either
+    expect(await blocks({ ...fill, voided: [SELL_LIMIT], numerator: null, denominator: null })).toEqual([FILL_HEAD, VOIDED, ['SELL limit 30 @ 66.00'], FILL_TAIL]);
+    // nothing voided: neither list
+    expect(await blocks({ ...fill, voided: [] })).toEqual([FILL_HEAD, FILL_TAIL]);
     // a market order has no price; a stop has one
-    expect(await note({ ...fill, voided: [{ side: 'sell', type: 'market', shares: 3, price: null, then: { shares: 6, price: null } }] }))
-      .toContain('Voided, at the old prices: SELL market 3. The split is 2 for 1: SELL market 6.');
+    expect(await blocks({ ...fill, voided: [{ side: 'sell', type: 'market', shares: 3, price: null, then: { shares: 6, price: null } }] }))
+      .toEqual([FILL_HEAD, VOIDED, ['SELL market 3'], SPLIT, ['SELL market 6'], FILL_TAIL]);
+  });
+
+  it('a runs list keeps one sentence for each reason, today\'s fill included', async () => {
+    const fill = TODAY_FILL as Extract<TodayAnswerDto, { kind: 'fill' }>;
+    const today: TodayAnswerDto = { ...fill, voided: [BUY_LOC, SELL_LIMIT] };
+    await act(async () => root.render(d(LangProvider, null, d(TodayAnswerGroups, { runs: [{ name: 'A', ticker: 'TQQQ', today }] }))));
+    expect(container.textContent).toBe(
+      `${FILL_HEAD} ${VOIDED} BUY LOC 14 @ 61.20, SELL limit 30 @ 66.00. ${SPLIT} BUY LOC 28 @ 30.60. ${FILL_TAIL} (A)`,
+    );
+    expect(container.querySelector('ul')).toBeNull();
   });
 
   it('a fill that waits for his confirmation is not worded as booked', async () => {
@@ -130,13 +148,35 @@ describe('TodayAnswerNote', () => {
       failed: '런은 이어지지만 오늘 주문을 보내지 못했습니다. 이 페이지를 확인하세요.',
     } as const;
     for (const [code, text] of Object.entries(why)) expect(await note({ kind: 'none', why: code as keyof typeof why }, 'ko')).toBe(text);
-    expect(await note(TODAY_FILL, 'ko')).toBe(
-      '오늘 체결이 있습니다: 매도 30 @ 66.00. 장부에는 내일부터 반영되므로 오늘은 새 주문 목록을 만들지 않습니다. 취소 대상(분할 전 가격): 매수 LOC 14 @ 61.20. 분할 비율 2대 1: 매수 LOC 28 @ 30.60. 오늘 넣을 주문은 직접 넣으세요. 다음 주문은 내일 아침에 옵니다.',
-    );
+    expect(await blocks(TODAY_FILL, 'ko')).toEqual([
+      '오늘 체결이 있습니다: 매도 30 @ 66.00. 장부에는 내일부터 반영되므로 오늘은 새 주문 목록을 만들지 않습니다.',
+      '취소 대상(분할 전 가격):', ['매수 LOC 14 @ 61.20'], '분할 비율 2대 1:', ['매수 LOC 28 @ 30.60'],
+      '오늘 넣을 주문은 직접 넣으세요. 다음 주문은 내일 아침에 옵니다.',
+    ]);
   });
 });
 
 describe('RunSplitNote', () => {
+  it('a new list that replaces one names the old list to cancel first', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const run = { ticker: 'SOXL', status: 'active', pauseCause: null } as const;
+    const shown = async (today: TodayAnswerDto, props: { replacesAt?: string | null; today?: string }) => {
+      await act(async () => root.render(d(LangProvider, null, d(RunSplitNote, { note: { today }, run, ...props }))));
+      return container.textContent;
+    };
+    const sent = 'New orders for today have been sent.';
+    const replacing = 'New orders for today have been sent. They replace the list of 04:30 ET: cancel that one first, see "Orders for 2026-12-29" below.';
+    // the server sends the New York time with no zone
+    const of = { replacesAt: '04:30', today: '2026-12-29' };
+    expect(await shown({ kind: 'sent', same: false }, of)).toBe(replacing);
+    // the same orders: nothing to cancel first
+    expect(await shown({ kind: 'sent', same: true }, of)).toBe('Nothing changed. Place again only what you cancelled.');
+    expect(await shown({ kind: 'sent', same: false }, { replacesAt: null, today: '2026-12-29' })).toBe(sent);
+    expect(await shown({ kind: 'sent', same: false }, {})).toBe(sent);
+    await act(async () => root.unmount());
+  });
+
   it('words the next denied split in both languages', async () => {
     const container = document.createElement('div');
     const root = createRoot(container);

@@ -13,9 +13,11 @@ const LANGS: Lang[] = ['en', 'ko'];
 
 const SAME: [web: string, telegram: keyof typeof telegram][] = [
   ['splitHold.none', 'split-pause-btn-none'],
+  ['splitHold.noShares', 'split-pause-ask-no-shares-ratio'],
   ['splitPause.btn.count', 'split-pause-btn-count'],
   ['splitPause.btn.resume', 'split-pause-btn-resume'],
   ['splitPause.btn.sure', 'split-pause-btn-sure'],
+  ['splitPause.cancel.filled', 'split-pause-filled'],
   ['splitPause.countRefused', 'split-pause-count-refused'],
   ['splitPause.counted', 'split-pause-counted'],
   ['splitPause.cycleKept', 'split-pause-cycle-kept'],
@@ -35,9 +37,9 @@ const SAME: [web: string, telegram: keyof typeof telegram][] = [
   ['splitPause.type.market', 'split-pause-type-market'],
   ['splitPause.type.stop', 'split-pause-type-stop'],
   ['splitPause.today.fill.waiting', 'today-fill-waiting'],
-  // every reason Telegram words; `sent` is the web's own (Telegram sends the orders themselves)
+  // every reason Telegram words; `sent` and `sentReplaces` are the web's own (Telegram sends the orders themselves)
   ...Object.keys(en)
-    .filter((k) => k.startsWith('splitPause.today.') && !k.startsWith('splitPause.today.fill.') && k !== 'splitPause.today.sent')
+    .filter((k) => k.startsWith('splitPause.today.') && !k.startsWith('splitPause.today.fill.') && !k.startsWith('splitPause.today.sent'))
     .map((k): [string, keyof typeof telegram] => [k, `today-${k.slice('splitPause.today.'.length)}` as keyof typeof telegram]),
 ];
 
@@ -71,14 +73,26 @@ describe('split pause: the web and Telegram', () => {
     for (const lang of LANGS) expect(WEB[lang]['ib.cancelled.split']).toEndWith(` ${ibDay['ib-day-cancelled-end'][lang]}`);
   });
 
-  it('today\'s fill: the web\'s four parts make Telegram\'s sentence', () => {
+  it('today\'s fill: the web\'s four parts make Telegram\'s sentence, its orders listed after each label', () => {
     for (const lang of LANGS) {
       const w = WEB[lang];
-      const joined = `${w['splitPause.today.fill.head']} ${w['splitPause.today.fill.voided']} ${w['splitPause.today.fill.split']} ${w['splitPause.today.fill.tail']}`;
+      const joined = `${w['splitPause.today.fill.head']} ${w['splitPause.today.fill.voidedLabel']} {voided}. ${w['splitPause.today.fill.splitLabel']} {new}. ${w['splitPause.today.fill.tail']}`;
       expect(joined).toBe(
         but(telegram['today-fill'][lang], ['{voided}', telegram['today-fill-voided'][lang]], ['{split}', telegram['today-fill-split'][lang]]),
       );
     }
+  });
+
+  it('what to cancel: the pause message\'s words, "your broker" for "the broker", the orders listed under them', () => {
+    expect(WEB.en['splitPause.cancel.lead']).toBe(but(telegram['split-pause-cancel'].en, [' {orders}.', ''], ['the broker', 'your broker']));
+    expect(WEB.ko['splitPause.cancel.lead']).toBe(but(telegram['split-pause-cancel'].ko, [' {orders}.', '']));
+    for (const lang of LANGS) expect(WEB[lang]['splitPause.cancel.unreadable']).toBe(ibDay['ib-day-cancelled-unreadable'][lang]);
+  });
+
+  it('a run with no shares and no ratio: the ratio is entered under Edit figures, on the page he is on', () => {
+    const { en: tgEn, ko: tgKo } = telegram['split-pause-ask-no-shares'];
+    expect(WEB.en['splitHold.noSharesNoRatio']).toBe(but(tgEn, ['on the run page', 'under Edit figures']));
+    expect(WEB.ko['splitHold.noSharesNoRatio']).toBe(but(tgKo, ['런 페이지에서', '수치 수정에서']));
   });
 
   it('IB\'s count and what to do with it are one Telegram line', () => {

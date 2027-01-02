@@ -53,6 +53,8 @@ describe('SplitHoldBanner', () => {
     await mount();
     expect(h.viewGets).toBe(1);
     setView(SPLIT_NOTHING);
+    // the answer resumes the run
+    h.reread = { ticker: 'SOXL', status: 'active', pauseCause: null };
     await click('splitHoldConfirm');
     expect(posts()).toEqual([
       { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 2500 } },

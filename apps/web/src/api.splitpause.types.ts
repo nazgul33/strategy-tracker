@@ -43,6 +43,12 @@ export interface OutOrderDto {
   then: { shares: number; price: string | null } | null;
 }
 
+/** What of a run may still be at the broker after a split paused it; `unreadable`: the stored orders cannot be read back, so there are none. */
+export interface CancelListDto {
+  orders: OutOrderDto[];
+  unreadable: boolean;
+}
+
 export type NoOrdersWhyDto =
   | 'after-close' | 'not-trading' | 'before-morning' | 'no-price' | 'no-more-passes' | 'no-close' | 'prices-pending' | 'deleted-fills'
   | 'already-out' | 'own-pause' | 'step-due' | 'split-open' | 'blocked' | 'ladder-stands' | 'inactive' | 'failed';

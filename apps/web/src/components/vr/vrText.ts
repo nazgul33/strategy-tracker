@@ -1,4 +1,5 @@
 // Pure VR text helpers shared by the create form, the settings dialog and the run page.
+import type { OpenSplitDto } from '../../api.splitpause.types';
 import type { VrFormula, VrSettingsDto } from '../../api.vr.types';
 import { isPercentText, percentTextToPpm, ppmToPercentText } from '../../gaps';
 import { usdToCents } from '../../usd';
@@ -7,6 +8,9 @@ export const VR_TICKER_RE = /^[A-Za-z.]{1,10}$/;
 export const VR_MAX_NAME = 128;
 /** The largest amount in cents the server stores (a signed 32-bit INT). */
 export const VR_MAX_CENTS = 2_147_483_647;
+
+/** With a split open a run's shares and the stored close may not be in the same terms, so the shares are not valued (the Dashboard's rule). */
+export const unvaluedOnSplit = (splitHold: OpenSplitDto | null | undefined, shares: number): boolean => Boolean(splitHold) && shares > 0;
 
 export function formulaLabelKey(f: VrFormula): string {
   return f === 'basic' ? 'vr.formulaBasic' : 'vr.formulaSkill';
