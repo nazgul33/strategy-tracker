@@ -65,6 +65,11 @@ The plan is then `blocked` `split-merge`, `split-books` or `split-jump` with no 
 - Tests: `apps/server/test/ib-split-block.test.ts`, `apps/server/test/ib-plan-split-block.test.ts`, `apps/server/test/ib-log-check-split.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 3)
 
+## The web answers a jump
+`IbJumpBanner` (on the run page) shows while the plan is `split-jump` and the run has no `splitHold` (with one, the [hold's banner](#the-holds-view) offers the answers): `ib.jump.text`, the words of the daily message `ib-no-orders-jump` with both prices; "No split" (one press, a `none` correction dated the block's `effectiveOn`) and "Enter split ratio" (`IbSplitDialog` filled in with that day and the block's ratio). A refused press reads the run again and keeps the refusal's sentence on the page. The jump block carries `effectiveOn` for this; one read back from an older log row has none.
+- Code: `apps/web/src/components/ib/IbJumpBanner.tsx` (`IbJumpBanner`), `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`), `apps/server/src/domain/ib/log-check.ts` (`loggedSplitBlock`)
+- Tests: `apps/web/src/components/ib/IbJumpBanner.test.tsx`, `apps/web/src/pages/IbRunSplitJump.test.tsx`, `scripts/split-pause-texts.test.ts`
+
 ## The books block and ib-split-answer-first
 `splitBooksFault` holds when the latest cycle's booked entries fail the books check with the assumed split corrections counted while the same entries with only the stored corrections pass it; it names the oldest unanswered split and the fault. It is null for an earlier cycle (nothing is assumed there) and when the books fail without the assumed splits too (that failure is the entries' own).
 
@@ -110,4 +115,5 @@ See `docs/superpowers/followups/2026-12-05-ib-splits-followups.md` ("Known limit
 - A "no split" on the day of an older cycle's recorded split is kept as a `resumed` close, which matches any record within three trading days at the same ratio: when the provider later moves the record's date into the current cycle, the run stays active and nobody is told, although this cycle counts a split of that day.
 - A run can be paused once more than needed after a removed record on one day, when a standing calendar entry on another day was answered with a `manual` correction and later goes away; there is nothing to answer, and one resume clears it.
 - The web IB pages still read `holdReason` and the old hold view, which the server does not send: until the web follows, they take every run for a held one (the "Split check" badge, no Resume button, the hold banner with the wrong fields).
-- A run blocked `split-jump` but not paused has no "No split" button on the web run page, though [the route takes the answer](#which-answer-covers-a-hold) and the day's message names it (the page's button is in the hold banner, which needs `splitHold`); "fix shares and price" is refused `ib-manual-not-split`.
+- A run blocked `split-jump` but not paused has no "fix shares and price" (422 `ib-manual-not-split`): it is answered by "no split" or by entering the split.
+- A "no split" on a run no pass skipped today sends no orders itself: the next pass does, so one given after the day's last pass leaves them on the run page only.

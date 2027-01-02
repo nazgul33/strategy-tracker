@@ -95,6 +95,10 @@ Each reads the run again, and the buttons stay off until it has. After any of th
 - Tests: `apps/web/src/components/ib/IbExpectedSplitBanner.test.tsx`, `apps/web/src/pages/IbRunExpectedSplit.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` ("The web")
 
+## The price-jump banner
+A run not paused, its plan `split-jump`, no `splitHold`: [answered here](split-holds.md#the-web-answers-a-jump).
+- Code: `apps/web/src/components/ib/IbJumpBanner.tsx` (`IbJumpBanner`)
+
 ## The IB Pending page
 `#/ib/pending` (`IbPendingPage`) lists, from the runs list, every IB run with either of [the counts](pending.md#the-counts) above 0, closed ones included (a run closed on a day whose orders went out keeps that day assumed): its name and ticker, a link to `#/ib/<id>?tab=pending`, and the lines `ib.pendingRunLine` and `ib.waitingRunLine`. The days are settled and the rows confirmed on the run's Pending tab. "Nothing is waiting: ..." (`ib.pendingPage.empty`) when no run has either. Its "Upload screenshot" hands the screenshot in for the strategy `ib`; after an upload, or "Go to pending", the page reads the runs again.
 - Code: `apps/web/src/pages/IbPending.tsx` (`IbPendingPage`)

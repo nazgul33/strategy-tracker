@@ -12,10 +12,11 @@ import { splitStates } from './splits'
 export type IbSplitBlock =
   | { kind: 'merge'; ownerOn: ISODate; providerOn: ISODate; ratioNum: number; ratioDen: number }
   | { kind: 'books'; effectiveOn: ISODate; ratioNum: number; ratioDen: number; fault: string }
-  | { kind: 'jump'; ratioNum: number; ratioDen: number; lastClose: bigint; price: bigint }
+  /** `effectiveOn`, the jump's day, is what an answer is dated; a block read back from a log row may carry none. */
+  | { kind: 'jump'; effectiveOn?: ISODate; ratioNum: number; ratioDen: number; lastClose: bigint; price: bigint }
 
 /** The wire form of a block: its prices are decimal strings. */
-export type IbSplitBlockDto = Exclude<IbSplitBlock, { kind: 'jump' }> | { kind: 'jump'; ratioNum: number; ratioDen: number; lastClose: string; price: string }
+export type IbSplitBlockDto = Exclude<IbSplitBlock, { kind: 'jump' }> | { kind: 'jump'; effectiveOn?: ISODate; ratioNum: number; ratioDen: number; lastClose: string; price: string }
 
 export interface IbSplitBooksFault { effectiveOn: ISODate; ratioNum: number; ratioDen: number; fault: string }
 
@@ -59,5 +60,5 @@ export function splitBlockFor(parts: IbParts, storedRef: IbRefPriceRow | null, d
   const jump = date === today ? openJumpOf(parts, storedRef, today) : null
   if (jump === null) return null
   const { ratioNum, ratioDen, before, after } = jump.seen
-  return { kind: 'jump', ratioNum, ratioDen, lastClose: before, price: after }
+  return { kind: 'jump', effectiveOn: jump.effectiveOn, ratioNum, ratioDen, lastClose: before, price: after }
 }

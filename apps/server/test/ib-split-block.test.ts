@@ -84,7 +84,7 @@ describe('splitBlockFor', () => {
 
     const flat = await setup()
     const parts = await flat.parts()
-    expect(splitBlockFor(parts, JUMP, IB_TODAY, IB_TODAY)).toEqual({ kind: 'jump', ratioNum: 2, ratioDen: 1, lastClose: 1_000_000n, price: 505_000n })
+    expect(splitBlockFor(parts, JUMP, IB_TODAY, IB_TODAY)).toEqual({ kind: 'jump', effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1, lastClose: 1_000_000n, price: 505_000n })
     expect(splitBlockFor(parts, NO_BAND, IB_TODAY, IB_TODAY)).toBeNull()
     expect(splitBlockFor(parts, null, IB_TODAY, IB_TODAY)).toBeNull()
   })
@@ -101,7 +101,7 @@ describe('the jump block', () => {
   const price = (value: bigint): IbRefPriceRow => ({ ...NO_BAND, price: value })
   /** The block of IB_TODAY's plan with `value` stored for the day. */
   const blockAt = async (s: Awaited<ReturnType<typeof setup>>, value: bigint) => splitBlockFor(await s.parts(), price(value), IB_TODAY, IB_TODAY)
-  const TWO_FOR_ONE = { kind: 'jump' as const, ratioNum: 2, ratioDen: 1, lastClose: 1_000_000n, price: 505_000n }
+  const TWO_FOR_ONE = { kind: 'jump' as const, effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1, lastClose: 1_000_000n, price: 505_000n }
 
   test('for a run with shares the jump block is what splitJumpOf gave', async () => {
     const s = await setup()
@@ -112,7 +112,7 @@ describe('the jump block', () => {
     const got = []
     for (const [value] of pairs) got.push([value, await blockAt(s, value)])
     expect(got).toEqual(pairs.map(([value, ratio]) => [
-      value, ratio === null ? null : { kind: 'jump', ratioNum: ratio[0], ratioDen: ratio[1], lastClose: 1_000_000n, price: value },
+      value, ratio === null ? null : { kind: 'jump', effectiveOn: IB_TODAY, ratioNum: ratio[0], ratioDen: ratio[1], lastClose: 1_000_000n, price: value },
     ]))
   })
 
@@ -120,7 +120,7 @@ describe('the jump block', () => {
     const s = await setup()
     await seedCloses(s.f, 'TQQQ', [['2026-12-04', 2_000_000n]])
     expect(splitBlockFor(await s.parts(), null, IB_TODAY, IB_TODAY))
-      .toEqual({ kind: 'jump', ratioNum: 2, ratioDen: 1, lastClose: 2_000_000n, price: 1_000_000n })
+      .toEqual({ kind: 'jump', effectiveOn: IB_PREV, ratioNum: 2, ratioDen: 1, lastClose: 2_000_000n, price: 1_000_000n })
   })
 
   test('the plan of another day than today has none', async () => {

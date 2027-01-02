@@ -59,7 +59,7 @@ export function loggedSplitBlock(state: unknown): IbSplitBlock | null {
   if (!whole(b.ratioNum) || !whole(b.ratioDen)) return null
   if (b.kind === 'merge') return day(b.ownerOn) && day(b.providerOn) ? { kind: 'merge', ownerOn: b.ownerOn, providerOn: b.providerOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen } : null
   if (b.kind === 'books') return day(b.effectiveOn) && typeof b.fault === 'string' ? { kind: 'books', effectiveOn: b.effectiveOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen, fault: b.fault } : null
-  if (b.kind === 'jump') return price(b.lastClose) && price(b.price) ? { kind: 'jump', ratioNum: b.ratioNum, ratioDen: b.ratioDen, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : null
+  if (b.kind === 'jump') return price(b.lastClose) && price(b.price) ? { kind: 'jump', ...(day(b.effectiveOn) ? { effectiveOn: b.effectiveOn } : {}), ratioNum: b.ratioNum, ratioDen: b.ratioDen, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : null
   return null
 }
 

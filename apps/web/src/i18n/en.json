@@ -482,6 +482,7 @@
   "ib.invalidSharesLarge": "Enter at most 2,147,483,647 shares.",
   "ib.invalidTakeProfit": "The take-profit must be a percent above 0 and at most 500, with at most 4 decimals.",
   "ib.invalidVolatility": "The accepted volatility range must be a percent above 0 and below 100, with at most 4 decimals.",
+  "ib.jump.text": "No orders today ({date}): prices moved like a stock split ({before} → {after}), and the run is not paused for it. If it was a split, enter it. If it was not, answer \"No split\".",
   "ib.ladderCoverHint": "How far below the reference price the buy ladder reaches, as a percent.",
   "ib.ladderCoverLabel": "Ladder cover (%)",
   "ib.ladderRowsHint": "At most 30 rows. 0 means no ladder.",
