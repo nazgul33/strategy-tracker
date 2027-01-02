@@ -56,7 +56,11 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
       const { today: answer, paused } = (sent ?? {}) as { today?: TodayAnswerDto; paused?: OpenSplitDto };
       if (answer !== undefined) onNote?.({ today: answer });
       // A removal with the split still standing for the run: the run is paused on it, and the open-split banner asks.
-      if (paused !== undefined) onNote?.({ key: 'splitPause.ib.stillOnCalendar', params: { date: isoDate(paused.effectiveOn) }, openOn: paused.effectiveOn });
+      if (paused !== undefined) {
+        // A jump is a price move, which no calendar lists.
+        const key = paused.found === 'jump' ? 'splitPause.ib.stillJump' : 'splitPause.ib.stillOnCalendar';
+        onNote?.({ key, params: { date: isoDate(paused.effectiveOn) }, openOn: paused.effectiveOn });
+      }
       return true;
     });
   };

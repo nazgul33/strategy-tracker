@@ -8,7 +8,7 @@ import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
 import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
-import { openSplit, TODAY_SENT } from '../testing/splitPause';
+import { JUMP_SPLIT, openSplit, TODAY_SENT } from '../testing/splitPause';
 
 GlobalRegistrator.register();
 
@@ -176,9 +176,11 @@ describe('IbRunPage actions', () => {
   });
 
   it.each([
-    [undefined, 'The split is still on the calendar for 2026-12-08. The run is paused until you answer it below.'],
-    ['ko', '분할이 아직 캘린더에 2026-12-08자로 올라 있습니다. 아래에서 답할 때까지 런은 일시정지 상태입니다.'],
-  ])('removing an entered split the calendar still lists shows the note over the banner, until it is answered (%s)', async (lang, sentence) => {
+    [undefined, openSplit(), 'The split is still on the calendar for 2026-12-08. The run is paused until you answer it below.'],
+    ['ko', openSplit(), '분할이 아직 캘린더에 2026-12-08자로 올라 있습니다. 아래에서 답할 때까지 런은 일시정지 상태입니다.'],
+    [undefined, JUMP_SPLIT, 'The price still looks like a split on 2026-12-08. The run is paused until you answer it below.'],
+    ['ko', JUMP_SPLIT, '가격이 여전히 2026-12-08자 분할처럼 보입니다. 아래에서 답할 때까지 런은 일시정지 상태입니다.'],
+  ])('removing an entered split that still stands shows the note over the banner, until it is answered (%s, case %#)', async (lang, standing, sentence) => {
     if (lang) localStorage.setItem('st-lang', lang);
     const note = () => document.querySelector('[data-testid="splitNote"]')?.textContent;
     const pressId = async (id: string) => {
@@ -189,8 +191,8 @@ describe('IbRunPage actions', () => {
     await act(async () => root.render(d(LangProvider, null, d(IbRunPage, { id: 5 }))));
     await flush();
     del.status = 200;
-    del.json = { paused: openSplit() };
-    detail = ibRunDetail({ status: 'paused', pauseCause: 'split' }, { splitHold: openSplit() });
+    del.json = { paused: standing };
+    detail = ibRunDetail({ status: 'paused', pauseCause: 'split' }, { splitHold: standing });
     await pressId('ibSplitRemove-2026-12-08');
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].at(-1)!.click());
     await flush();

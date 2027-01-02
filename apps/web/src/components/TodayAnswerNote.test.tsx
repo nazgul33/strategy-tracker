@@ -80,10 +80,12 @@ describe('TodayAnswerNote', () => {
 
   it('the new figures of each voided order, as Telegram says them', async () => {
     const fill = TODAY_FILL as Extract<TodayAnswerDto, { kind: 'fill' }>;
-    // no new figures with a ratio: less than one share is left
-    expect(await note({ ...fill, voided: [BUY_LOC, SELL_LIMIT] })).toContain(
-      'Voided, at the old prices: BUY LOC 14 @ 61.20, SELL limit 30 @ 66.00. The split is 2 for 1: 28 shares at 30.60, 0 shares.',
+    // no new figures with a ratio: less than one share is left, so there is no new order to list
+    expect(await note({ ...fill, voided: [BUY_LOC, SELL_LIMIT] })).toBe(
+      `${FILL_HEAD} Voided, at the old prices: BUY LOC 14 @ 61.20, SELL limit 30 @ 66.00. The split is 2 for 1: 28 shares at 30.60. ${FILL_TAIL}`,
     );
+    // none left at all: no sentence about the split
+    expect(await note({ ...fill, voided: [SELL_LIMIT] })).toBe(`${FILL_HEAD} Voided, at the old prices: SELL limit 30 @ 66.00. ${FILL_TAIL}`);
     // without a ratio there is no split sentence
     expect(await note({ ...fill, voided: [SELL_LIMIT], numerator: null, denominator: null })).toBe(
       `${FILL_HEAD} Voided, at the old prices: SELL limit 30 @ 66.00. ${FILL_TAIL}`,

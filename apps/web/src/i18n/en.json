@@ -1597,6 +1597,7 @@
   "splitPause.found.recorded": "The provider records a split of {ticker}, {ratio}, on {day}.",
   "splitPause.found.removed": "The split of {day} was removed on another run. This run counted it. Check the count, then resume.",
   "splitPause.ib.enterOrNone": "Enter the split, or answer \"no split\".",
+  "splitPause.ib.stillJump": "The price still looks like a split on {date}. The run is paused until you answer it below.",
   "splitPause.ib.stillOnCalendar": "The split is still on the calendar for {date}. The run is paused until you answer it below.",
   "splitPause.line.ask": "Paused: split {num} for {den}, not answered",
   "splitPause.line.askNoRatio": "Paused: a split, not answered",
