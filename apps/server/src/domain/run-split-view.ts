@@ -3,6 +3,7 @@ import { vrBooks } from '@st/strategies/value-rebalancing'
 import { heldShares } from './mr/split'
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { FillRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRepo } from './repo-types'
+import type { RunPauseCause } from './repo-types'
 import type { HeldSplit, SplitHoldRun } from './run-split-hold'
 import { closeOfPrefill, closeThroughAnswers, splitPrefill } from './run-split-prefill'
 import type { RunSplitAnswerRow, RunSplitRepo, SplitEventRepo } from './run-split-types'
@@ -12,7 +13,9 @@ import { vrSplitsOf } from './vr/split-read'
 import { toEngineFill } from './vr/view'
 
 /** A run of either strategy the split routes work on: `id` is the `strategy_runs` id. */
-export interface SplitRunRef { id: number; strategy: 'mr' | 'vr'; ticker: string; status: SplitHoldRun['status']; createdAt: string }
+export interface SplitRunRef {
+  id: number; strategy: 'mr' | 'vr'; ticker: string; status: SplitHoldRun['status']; pauseCause: RunPauseCause | null; createdAt: string
+}
 
 export interface SplitAnswerRepos extends Omit<OpenSplitRepos, 'runSplitRepo' | 'splitEventRepo' | 'priceHistoryRepo'> {
   splitEventRepo: Pick<SplitEventRepo, 'listForRun' | 'put'>
@@ -46,9 +49,9 @@ export interface FillDay { date: ISODate; count: number }
 /** The run with this `strategy_runs` id, mean reversion first, then Value Rebalancing; null when it is neither. */
 export async function findSplitRun(repos: Pick<SplitAnswerRepos, 'runRepo' | 'vrRunRepo'>, runId: number): Promise<SplitRunRef | null> {
   const mr = await repos.runRepo.get(runId)
-  if (mr) return { id: mr.id, strategy: 'mr', ticker: mr.ticker, status: mr.status, createdAt: mr.createdAt }
+  if (mr) return { id: mr.id, strategy: 'mr', ticker: mr.ticker, status: mr.status, pauseCause: mr.pauseCause, createdAt: mr.createdAt }
   const vr = await repos.vrRunRepo.get(runId)
-  return vr ? { id: vr.id, strategy: 'vr', ticker: vr.ticker, status: vr.status, createdAt: vr.createdAt } : null
+  return vr ? { id: vr.id, strategy: 'vr', ticker: vr.ticker, status: vr.status, pauseCause: vr.pauseCause, createdAt: vr.createdAt } : null
 }
 
 /** The ids and days of the run's fills, and the creation time of each when its strategy keeps one (Value Rebalancing only). */

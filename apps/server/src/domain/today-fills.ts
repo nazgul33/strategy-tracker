@@ -18,9 +18,14 @@ async function rowsOf(repos: SplitPauseRepos, { id, strategy }: Pick<SplitPauseR
   return Promise.all([repos.ibFillRepo.listForRun(id), repos.ibPendingRepo.listForRun(id, 'pending')])
 }
 
+/** An IB run's fills are read from its own two repos alone. */
+type IbFills = Pick<SplitPauseRepos, 'ibFillRepo' | 'ibPendingRepo'>
+
 /** The run's fills dated `today`: the booked ones, then those that wait in Pending. */
-export async function fillsOfToday(repos: SplitPauseRepos, run: Pick<SplitPauseRun, 'id' | 'strategy'>, today: ISODate): Promise<TodayFill[]> {
-  const [booked, waiting] = await rowsOf(repos, run)
+export function fillsOfToday(repos: IbFills, run: { id: number; strategy: 'ib' }, today: ISODate): Promise<TodayFill[]>
+export function fillsOfToday(repos: SplitPauseRepos, run: Pick<SplitPauseRun, 'id' | 'strategy'>, today: ISODate): Promise<TodayFill[]>
+export async function fillsOfToday(repos: IbFills, run: Pick<SplitPauseRun, 'id' | 'strategy'>, today: ISODate): Promise<TodayFill[]> {
+  const [booked, waiting] = await rowsOf(repos as SplitPauseRepos, run)
   const of = (rows: Dated[], isWaiting: boolean): TodayFill[] => rows.filter((r) => r.filledOn === today)
     .map((r) => ({ side: r.side, shares: r.shares, price: r.price, waiting: isWaiting }))
   return [...of(booked, false), ...of(waiting, true)]

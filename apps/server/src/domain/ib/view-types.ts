@@ -13,6 +13,7 @@ import type { IbLastSettleView } from './settle-undo'
 import type { IbSplitBlock } from './split-block'
 import type { IbAssumedSplitView, IbSplitMismatchView } from './split-views'
 import type { IbCycleView } from './view-cycles'
+import type { OutOrder } from '../today-answer'
 
 export interface IbRunView {
   id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
@@ -103,7 +104,14 @@ export interface IbRunDetail {
   undelivered: boolean
   /** The outside calendar called today closed and the active run has no "The market is open" mark, no close part and no cancel mark for today. */
   marketClosed: boolean
+  /** `dayCancelView`'s: today's lists that a split voided; null with none. */
+  dayCancel: IbDayCancelView | null
 }
+/**
+ * `orders`: what may still be at the broker (none when `same`); `unreadable`: a stored list cannot be read, so they are not all of it.
+ * `replacesAt`: the New York time of the list a new one replaced, null while no new list stands. `fillToday`: a fill of today is booked or waits.
+ */
+export interface IbDayCancelView { orders: OutOrder[]; unreadable: boolean; replacesAt: string | null; same: boolean; fillToday: boolean }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
   pendingCount: number

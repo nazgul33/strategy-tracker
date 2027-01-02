@@ -10,7 +10,7 @@ describe('GET /api/runs/:id/split', () => {
     expect(res.status).toBe(200)
     expect(res.body).toEqual({
       hold: { effectiveOn: DAY, numerator: 1, denominator: 10, recorded: false, source: 'calendar', found: 'due', seen: null, question: true },
-      fillsAfter: [], prefill: PREFILL, answers: [],
+      fillsAfter: [], prefill: PREFILL, answers: [], cancel: null,
     })
   })
 

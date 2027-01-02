@@ -3,7 +3,9 @@ import { broadcastNotice } from '../../wire/broadcast'
 import { Hono, type Context } from 'hono'
 import { DomainError } from '@st/core'
 import { MAX_SPLIT_PART } from '@st/market-data'
-import { findSplitRun, splitView, takeBackSplit, type SplitAnswerInput } from '../../domain/run-split-answer'
+import { findSplitRun, splitView, takeBackSplit, type SplitAnswerInput, type SplitRunRef, type SplitView } from '../../domain/run-split-answer'
+import { nyNowOf } from '../../domain/ib/order-day'
+import { cancelListOf, type CancelList } from '../../domain/orders-out'
 import type { RunSplitAnswerRow } from '../../domain/run-split-types'
 import { fillsAfter } from '../../domain/run-split-view'
 import { answerWithCycleKept, todayAfterAnswer } from '../../wire/split-hold-actions'
@@ -58,12 +60,19 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
   }
 
+  /** What the page of a run a split stopped tells him to cancel; null when there is nothing to say. */
+  const cancelOf = async (run: SplitRunRef, hold: SplitView['hold']): Promise<CancelList | null> => {
+    if (run.status !== 'paused' || (hold === null && run.pauseCause !== 'split')) return null
+    const list = await cancelListOf(deps.repos, run, nyNowOf(deps))
+    return list.orders.length > 0 || list.unreadable ? list : null
+  }
+
   r.get('/runs/:id/split', async (c) => {
     const run = await runOf(c.req.param('id'))
     if (!run) return c.json({ error: 'not found' }, 404)
     const { question, ...view } = await splitView(deps.repos, run, deps.today())
     const hold = view.hold === null ? null : { ...view.hold, question }
-    return c.json(jsonBig({ ...view, hold, answers: view.answers.map(answerDto) }))
+    return c.json(jsonBig({ ...view, hold, answers: view.answers.map(answerDto), cancel: await cancelOf(run, view.hold) }))
   })
 
   r.post('/runs/:id/split-answers', async (c) => {

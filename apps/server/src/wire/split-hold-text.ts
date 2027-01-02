@@ -13,7 +13,7 @@ import { ordersOf } from '../domain/ib/sent-orders'
 import { sliceOf } from '../domain/ib/slice'
 import { splitAnswerOn } from '../domain/ib/splits'
 import { etTime } from '../domain/ny-time'
-import { cancelReachedHim, ibOrdersUnreadable, ordersOutOf } from '../domain/orders-out'
+import { autoAnswer, cancelListOf, cancelReachedHim, ordersStand } from '../domain/orders-out'
 import { withRunLock } from '../domain/run-lock'
 import { splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/run-split-answer'
 import type { RunSplitAnswerRow, SplitEventRow } from '../domain/run-split-types'
@@ -200,13 +200,6 @@ async function figuresBody(i: PauseMessageInput, run: SplitRunRef): Promise<Body
 
 const mrOrVr = (run: SplitPauseRun): SplitRunRef => ({ ...run, strategy: run.strategy as SplitRunRef['strategy'] })
 
-/** The answer by itself of a run that held no shares, which closed the event; undefined for every other closed event. */
-async function autoAnswer(i: PauseMessageInput): Promise<RunSplitAnswerRow | undefined> {
-  const { repos, run, event } = i
-  if (run.strategy === 'ib' || run.status !== 'paused' || event.closedBy !== 'answered') return undefined
-  return (await repos.runSplitRepo.listForRun(run.id)).find((a) => a.kind === 'auto' && near(a.effectiveOn, event.effectiveOn))
-}
-
 /** What the run's event owes the owner now, as one message; null for nothing. */
 export async function pauseMessage(i: PauseMessageInput): Promise<PauseMessage | null> {
   const { repos, run, event, what, lang, now } = i
@@ -232,25 +225,22 @@ export async function pauseMessage(i: PauseMessageInput): Promise<PauseMessage |
     const answers = await repos.runSplitRepo.listForRun(run.id)
     return hasQuestion(run.strategy, splitOf(event), answers, []) ? plain(await question(i, mrOrVr(run), answers)) : null
   }
-  const auto = open ? undefined : await autoAnswer(i)
+  const auto = open ? undefined : await autoAnswer(repos, run, event)
   if (!open && auto === undefined) return null
 
-  // MR's orders are for one day; VR's rungs stand at any hour; an IB run he paused himself has none to hear of.
+  // An IB run he paused himself has none to hear of.
   const ownPause = stays.length > 0
   // An IB day whose cancel message reached him (a removed split sends it just before this one) is not listed again.
   const told = run.strategy === 'ib' && await cancelReachedHim(repos, run.id, now.today)
-  const listed = run.strategy === 'vr' || (orderDay(now) === now.today && (run.strategy === 'mr' || !(ownPause || told)))
+  const listed = ordersStand(run.strategy, now) && !(run.strategy === 'ib' && (ownPause || told))
   const list: string[] = []
   let listFailed = false
   if (listed) {
     try {
-      if (run.strategy === 'ib' && await ibOrdersUnreadable(repos, run.id, now.today)) {
-        list.push(t('ib-day-cancelled-unreadable', lang), t('split-pause-filled', lang))
-      } else {
-        const orders = await ordersOutOf(repos, run, now.today, run.strategy === 'vr' ? auto?.id : undefined)
-        if (orders.length > 0) {
-          list.push(t('split-pause-cancel', lang, { orders: orders.map((o) => splitOrderText(o, lang)).join(', ') }), t('split-pause-filled', lang))
-        }
+      const { orders, unreadable } = await cancelListOf(repos, run, now, event)
+      if (unreadable) list.push(t('ib-day-cancelled-unreadable', lang), t('split-pause-filled', lang))
+      else if (orders.length > 0) {
+        list.push(t('split-pause-cancel', lang, { orders: orders.map((o) => splitOrderText(o, lang)).join(', ') }), t('split-pause-filled', lang))
       }
     } catch (e) {
       listFailed = true

@@ -8,6 +8,7 @@ import { markCancelledLocked, type IbCancelLogged } from './cancel-day'
 import { asOfDay, refuseClosed } from './closed'
 import { closedForRun } from './closed-answer'
 import { ensureCycle } from './cycles'
+import { dayCancelView } from './day-cancel-view'
 import { closeFixedOf, dayStateOf, mayFixAgain, type IbAgainRepos } from './day-plan'
 import { dayDelivery } from './delivery'
 import { endedNoFunds, endedNow } from './entry'
@@ -28,7 +29,9 @@ export interface IbReadDeps { repos: IbLoadRepos; now: NyNow; clock?: () => numb
 /** What the order day's plan is read through (`readForPlan`): the run's reads, `mayFixAgain`'s and the recorder's pending splits (`priceSplitPendingRepo`). */
 export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & IbAgainRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
 /** What the run page and the runs list read: the plan's deps, the count of waiting screenshot rows, the run's "The market is open" mark and the open split. */
-export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibPendingRepo' | 'ibDayNoticeRepo'> }
+export interface IbViewDeps extends IbPlanDeps {
+  repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibPendingRepo' | 'ibDayNoticeRepo' | 'ibDayLogRepo'>
+}
 
 const openSplitOf = (run: IbRunRow, deps: IbViewDeps) => openSplitDto(deps.repos, { ...run, strategy: 'ib' }, deps.now.today)
 
@@ -72,7 +75,8 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
     // the order day is past today once today's close has passed: a press has nothing to start then
     const marketClosed = read.parts.run.status === 'active' && read.target === today && (await closedForRun(deps.repos, run.id, today))
       && !closeFixedOf(await dayStateOf(deps.repos, run.id, today, deps.now.time))
-    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold })
+    const dayCancel = await dayCancelView(deps.repos, read.parts.run, deps.now)
+    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold, dayCancel })
   })
 }
 

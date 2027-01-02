@@ -89,7 +89,7 @@ describe('a split pauses every run on its ticker', () => {
     x.w.recorded('2027-01-20', 3, 1)
     x.w.recorded()
     await x.pass()
-    const ref = { id: run.id, strategy: 'mr' as const, ticker: 'TQQQ', status: 'paused' as const, createdAt: run.createdAt }
+    const ref = { id: run.id, strategy: 'mr' as const, ticker: 'TQQQ', status: 'paused' as const, pauseCause: 'split' as const, createdAt: run.createdAt }
     await answerSplit(x.w.repos, ref, { effectiveOn: '2027-01-20', kind: 'none', sharesBefore: 30 }, TODAY, 5)
     expect(await x.status(run)).toEqual(['active'])
     await x.pass()
