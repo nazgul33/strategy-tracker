@@ -138,6 +138,11 @@ export async function checkSplitPause(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     c.ok(said.length === 4 && said[3]!.text === notice, `then the record's notice, and nothing else: ${JSON.stringify(said.slice(3).map((s) => s.text))}`)
     const statuses = async () => Promise.all([`/mr/runs/${mr}`, `/vr/runs/${vr}`, `/ib/runs/${ib}`].map(async (path) => { const body = await get(path); const run = body.run ?? body; return `${run.status} ${run.pauseCause}` }))
     c.ok(same(await statuses(), ['paused split', 'paused split', 'paused split']), `all three are paused for the split: ${JSON.stringify(await statuses())}`)
+    interface Listed { side: OrderView['side']; type: OrderView['type']; shares: number; price: string | null }
+    const named = (orders: Listed[]) => orders.map((o) => orderText(o.side, o.type, o.shares, o.price)).join(', ')
+    const views = [(await get(`/runs/${mr}/split`)).cancel, (await get(`/runs/${vr}/split`)).cancel, (await get(`/ib/runs/${ib}`)).dayCancel] as ({ orders: Listed[]; unreadable: boolean } | null)[]
+    c.ok(views.every((v, i) => v !== null && !v.unreadable && expected[i]!.text.split('\n')[1] === t('split-pause-cancel', 'en', { orders: named(v.orders) })),
+      `the page of each run names the orders its pause message named: ${JSON.stringify(views)}`)
     const early = await c.req('PATCH', `/mr/runs/${mr}`, { status: 'active' }, c.token)
     c.ok(early.status === 409 && (await jsonOf(early)).error === 'split-unanswered', `PATCH status active of the MR run -> 409 split-unanswered: ${early.status}`)
 
@@ -164,6 +169,9 @@ export async function checkSplitPause(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     const ibList = about(mark)
     c.ok(replies.length === 2 && replies[1] === t('split-pause-resumed', 'en', { id: ib }) && ibList.length === 1 && ibList[0]!.text.startsWith(t('ib-again-head', 'en', { ticker: TICKER, id: ib, time: '04:30' })) && ibList[0]!.text.includes('They replace the list of'),
       `IB, [Resume]: one new list, which says that it replaces the one of 04:30: ${JSON.stringify([replies[1], ibList.map((s) => s.text.slice(0, 200))])}`)
+    const replaced = (await get(`/ib/runs/${ib}`)).dayCancel as { orders: Listed[]; replacesAt: string | null; same: boolean } | null
+    c.ok(replaced !== null && replaced.replacesAt === '04:30' && !replaced.same && ibList[0]!.text.split('\n')[1] === t('ib-again-cancel', 'en', { orders: named(replaced.orders) }),
+      `the IB page then names the replaced list of 04:30 and the orders its head names: ${JSON.stringify(replaced)}`)
     c.ok(same(await statuses(), ['active null', 'active null', 'active null']), `all three run again: ${JSON.stringify(await statuses())}`)
 
     // ---- the later passes have nothing to add
