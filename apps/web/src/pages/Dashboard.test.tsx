@@ -176,7 +176,7 @@ describe('DashboardPage', () => {
   it('a run whose books cannot be read shows its identity and a worded error, and the total is marked incomplete', async () => {
     const bad: DashboardRowDto = {
       id: 8, name: 'Broken VR', ticker: 'SOXL', status: 'active', shares: 0, close: null, closeDate: null, closeMark: null,
-      stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable',
+      stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable', blocked: null,
     };
     dash.body = body([mrGroup, { ...vrGroup, incomplete: true, runs: [TQQQ_VR, bad] }, ibGroup]);
     await render();
@@ -192,10 +192,20 @@ describe('DashboardPage', () => {
     expect(q('dashUnreadable-mean-reversion')).toBeNull();
   });
 
+  it('says under "Active" why today\'s price blocks an IB run, and nothing of a run that cannot be read', async () => {
+    const blocked: DashboardRowDto = { ...NVDA_IB, blocked: 'price-old-terms' };
+    const bad: DashboardRowDto = { ...NVDA_IB, id: 302, blocked: 'split-jump', stockCents: null, cashCents: 0, valueCents: 0, shares: 0, error: 'books-unreadable' };
+    dash.body = body([mrGroup, vrGroup, { ...ibFull, runs: [blocked, bad] }]);
+    await render();
+    expect(cells(row(IB, 301))[2]).toBe("ActiveNo orders yet for this day: today's price does not fit the split this run counts.");
+    expect(cells(row(IB, 302))[2]).toBe('Active');
+    expect(cells(row(MR, 1))[2]).toBe('Active');
+  });
+
   it('says no split line for a paused run whose books cannot be read: whether a split is open is not known', async () => {
     const bad: DashboardRowDto = {
       id: 8, name: 'Broken VR', ticker: 'SOXL', status: 'paused', pauseCause: 'split', splitHold: null, shares: 0, close: null, closeDate: null,
-      closeMark: null, stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable',
+      closeMark: null, stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable', blocked: null,
     };
     dash.body = body([mrGroup, { ...vrGroup, incomplete: true, runs: [bad] }, ibGroup]);
     await render();

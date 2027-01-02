@@ -43,6 +43,9 @@ export interface OutOrderDto {
   then: { shares: number; price: string | null } | null;
 }
 
+/** Why today's price blocks the orders of an active IB run. */
+export type RowBlockDto = 'split-jump' | 'price-old-terms';
+
 /** What of a run may still be at the broker after a split paused it; `unreadable`: the stored orders cannot be read back, so there are none. */
 export interface CancelListDto {
   orders: OutOrderDto[];

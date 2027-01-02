@@ -9,7 +9,9 @@ import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
+import { bannerOwnsResume } from '../SplitPauseParts';
 import { Button, EmptyNote, ErrorNote, SectionTitle } from '../ui';
+import { IbAgainNote, IbVoidedDayNote } from './IbDayCancelNote';
 import { IbExplain } from './IbExplain';
 import { IbOrderTable } from './IbOrderTable';
 import { earlyNote, earlyOnPlanDay, notCountedYetText } from './ibSeenText';
@@ -21,6 +23,8 @@ export interface IbOrdersPanelProps {
   onChanged: () => void;
   /** The page shows the not-counted-yet line elsewhere (the Pending tab, with "Edit and book"): the panel leaves it out. */
   hideNotCountedYet?: boolean;
+  /** The run is being read again, or that read failed: what comes next for a voided day may have happened. */
+  stale?: boolean;
 }
 
 interface Note {
@@ -38,9 +42,9 @@ const MARKET_KEY: Record<IbMarketOutcome, string> = {
 const sameOrder = (a: IbOrderDto, b: IbOrderDto): boolean =>
   a.side === b.side && a.type === b.type && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
 
-export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: IbOrdersPanelProps) {
+export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false, stale = false }: IbOrdersPanelProps) {
   const t = useT();
-  const { plan, fixed, run } = detail;
+  const { plan, fixed, run, dayCancel, splitHold } = detail;
   const cancelled = fixed?.cancelled ?? null;
   // Once a part is fixed the panel is about what was sent, whether or not the plan is blocked now. A cancelled day has no orders.
   const sentDay = cancelled === null && fixed !== null && fixed.parts.length > 0 ? fixed : null;
@@ -92,11 +96,8 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
 
   let ordersArea: ReactNode;
   if (cancelled !== null) {
-    ordersArea = (
-      <p data-testid={noneSent ? 'ibCancelledNone' : 'ibCancelled'} role="status" className="text-sm text-warning">
-        {t(noneSent ? 'ib.cancelled.none' : `ib.cancelled.${cancelled.cause}`)}
-      </p>
-    );
+    const banner = splitHold !== null || bannerOwnsResume(run, splitHold);
+    ordersArea = <IbVoidedDayNote cancelled={cancelled} noneSent={noneSent} dayCancel={dayCancel} run={run} banner={banner} stale={stale} />;
   } else if (sentDay === null && plan.blocked !== null) {
     ordersArea = (
       <p data-testid="ibBlocked" className="text-sm">
@@ -149,6 +150,7 @@ export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: 
           {listed !== null && listed.length > 0 && warningLine('ibOrdersStay', t('ib.ordersStay'))}
         </>
       )}
+      {cancelled === null && dayCancel !== null && dayCancel.replacesAt !== null && <IbAgainNote dayCancel={dayCancel} noOrders={listed?.length === 0} />}
       {ordersArea}
       {apart !== null && (
         <p data-testid="ibEarlyNote" className="text-sm text-muted-foreground">

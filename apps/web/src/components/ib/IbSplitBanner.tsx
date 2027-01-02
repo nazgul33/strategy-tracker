@@ -27,6 +27,10 @@ interface IbSplitBannerProps {
   lastClose?: string | null;
   /** A closed run's record takes no removal of an owner's split. */
   closed?: boolean;
+  /** The run is paused and the banner above owns Resume: no primary button here. */
+  paused?: boolean;
+  /** The banner above shows that Resume; `answersDay`: the split whose "Split as assumed" resumes the run as well. */
+  resumeAbove?: { answersDay: string | null } | null;
   /** Reads the run again; the banner stays busy until it has resolved. */
   onChanged: () => Promise<void>;
   /** What an answer that resumed the run did about today's orders. */
@@ -38,7 +42,8 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
   return props.splits.length === 0 ? null : <AssumedSplits {...props} />;
 }
 
-function AssumedSplits({ runId, splits, block = null, today, lastClose = null, closed = false, onChanged, onNote }: IbSplitBannerProps) {
+function AssumedSplits(props: IbSplitBannerProps) {
+  const { runId, splits, block = null, today, lastClose = null, closed = false, paused = false, resumeAbove = null, onChanged, onNote } = props;
   const t = useT();
   // A button's name with its split's date, so that two splits' buttons differ for a screen reader.
   const named = (label: string, date: string) => t('ib.splitAssumed.named', { label, date });
@@ -118,11 +123,17 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
             <p data-testid={`ibSplitText-${s.effectiveOn}`} className="text-sm tabular-nums">
               {assumedSplitText(t, s)}
             </p>
+            {resumeAbove !== null && (
+              <p data-testid={`ibSplitPaused-${s.effectiveOn}`} className="text-sm">
+                {/* a second assumed split stays open after the first answer, and the run with it */}
+                {t(!breaks && splits.length === 1 && resumeAbove.answersDay === s.effectiveOn ? 'ib.splitAssumed.whilePaused' : 'ib.splitAssumed.whilePausedOnly')}
+              </p>
+            )}
             {open === null && error !== null && sentFor === s.effectiveOn && <ErrorNote message={error} />}
             <div className="flex flex-wrap gap-2">
               {!breaks && (
                 <Button
-                  variant="primary"
+                  variant={paused ? 'secondary' : 'primary'}
                   data-testid={`ibSplitAsAssumed-${s.effectiveOn}`}
                   aria-label={named(t('ib.splitAssumed.confirm'), s.effectiveOn)}
                   disabled={busy}

@@ -1,7 +1,8 @@
 // The open split of an MR or VR run (GET /api/runs/:id/split). While there is a question: how the split was found, what to cancel, the
 // pre-fill and the answers (Confirm, absent while the split has no ratio; Edit figures with the ratio; No split). With nothing left to
 // answer: how it was found, the answer given, what to cancel, Resume and Take back. Paused by a split with none open: the same without
-// the finding. Else a recent answer with Take back, or nothing.
+// the finding. Else a recent answer with Take back, or nothing. While the run is read again: how it was found, what to cancel and a
+// refusal's words only.
 import { prevTradingDay } from '@st/calendar';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -48,6 +49,8 @@ interface SplitHoldBannerProps {
   onListed?: (listed: boolean) => void;
   /** The page's own read of the run failed, so the run it has may be older than what the banner read. */
   stale?: boolean;
+  /** The page is reading the run again: what the banner has may have been done. */
+  rereading?: boolean;
   /** An answer was refused because the run moved: the page reads it again. */
   onMoved?: () => Promise<void>;
   /** A closed run's answer is history; it has no Take back (the server refuses it too). */
@@ -59,7 +62,7 @@ interface SplitHoldBannerProps {
 }
 
 export function SplitHoldBanner(
-  { runId, run, splitHold, closed = false, stale = false, onReadFailed, onListed, onMoved, onChanged, onNote, onResume }: SplitHoldBannerProps,
+  { runId, run, splitHold, closed = false, stale = false, rereading = false, onReadFailed, onListed, onMoved, onChanged, onNote, onResume }: SplitHoldBannerProps,
 ) {
   const t = useT();
   const { data, error: loadError, loading, reload } = useAsync(() => runSplitsApi.get(runId), [runId, run.status, run.pauseCause, splitHold]);
@@ -143,6 +146,21 @@ export function SplitHoldBanner(
     ) : (
       a !== undefined && takeBack(a)
     );
+
+  // Read again by the page, or here after a refusal (`busy` with its words up): only what stays true is left.
+  if (rereading || (busy && error !== null)) {
+    // a removal's sentence, and that of a split he entered himself, ask him to act
+    const found = hold !== null && hold.source !== 'owner' ? hold : null;
+    const orders = (hold !== null || nothingOpen) && (cancel?.unreadable || (cancel?.orders.length ?? 0) > 0) ? cancel : null;
+    if (found === null && orders === null && error === null) return null;
+    return frame(
+      <>
+        {found !== null && <p data-testid="splitHoldText" className="text-sm tabular-nums">{foundText(t, found, run.ticker)}</p>}
+        <CancelOrders list={orders} />
+        {error !== null && <ErrorNote message={error} />}
+      </>,
+    );
+  }
 
   if (hold !== null && prefill !== null) {
     const give = (body: Omit<SplitAnswerBody, 'effectiveOn' | 'sharesBefore'>) =>

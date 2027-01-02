@@ -120,6 +120,20 @@ describe('a day whose list was replaced', () => {
   })
 })
 
+describe('"Split as assumed" on a day the split voided', () => {
+  test('one press resumes the paused run and fixes the list that replaces the voided one', async () => {
+    const s = await secondSetup()
+    await s.voided()
+    expect((await s.f.repos.ibRunRepo.get(s.runId))!.status).toBe('paused')
+    const res = await s.req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'split', effectiveOn: IB_TODAY })
+    expect(res).toMatchObject({ status: 201, body: { today: { kind: 'sent', same: false } } })
+    expect((await s.f.repos.ibRunRepo.get(s.runId))!.status).toBe('active')
+    const got = (await dayCancel(s))!
+    expect(got.replacesAt).toMatch(/^\d\d:\d\d$/)
+    expect(got.orders.length).toBeGreaterThan(0)
+  })
+})
+
 describe('no dayCancel', () => {
   test('an ordinary day', async () => {
     const s = await secondSetup()

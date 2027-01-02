@@ -109,13 +109,23 @@ describe('SplitHoldBanner on a split pause', () => {
     expect(buttons()).toEqual(['Confirm', 'Edit figures', 'No split']);
   });
 
-  it('after an answer the page says what became of today\'s orders, and that a run he paused stays paused', async () => {
+  it('an answer for a run he paused himself says that it stays paused, and nothing about orders', async () => {
+    h.run = { ticker: 'SOXL', status: 'paused', pauseCause: null };
+    await mount();
+    h.post.json = { answer: splitAnswer({ runId: 7 }), today: { kind: 'none', why: 'inactive' } };
+    setView(SPLIT_NOTHING);
+    await click('splitHoldNone');
+    expect(byId('todayAnswerNote')).toBeNull();
+    expect(byId('splitPauseStays')!.textContent).toBe(STAYS_TEXT);
+  });
+
+  it('orders that went out are never told beside "you had paused this run": the run on screen is the one from before', async () => {
     h.run = { ticker: 'SOXL', status: 'paused', pauseCause: null };
     await mount();
     setView(SPLIT_NOTHING);
     await click('splitHoldNone');
     expect(byId('todayAnswerNote')!.textContent).toBe('New orders for today have been sent.');
-    expect(byId('splitPauseStays')!.textContent).toBe(STAYS_TEXT);
+    expect(byId('splitPauseStays')).toBeNull();
   });
 
   it('removed after an answer: Resume, and the take-back, which shows the count', async () => {

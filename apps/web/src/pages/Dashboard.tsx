@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ApiError } from '../api';
 import { dashboardApi, type DashboardGroupDto, type DashboardRowDto, type DashboardStrategy } from '../api.dashboard';
 import { useAsync } from '../components/hooks';
+import { blockedText } from '../components/ib/ibText';
 import { readPriceUsd } from '../components/pending/pendingText';
 import { RunStatusCell } from '../components/RunStatusCell';
 import { Button, Card, EmptyNote, ErrorNote, Spinner, TableWrap, Td, Th } from '../components/ui';
@@ -144,7 +145,13 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
                     <span className="font-mono">{r.ticker}</span>
                   </Td>
                   <Td>
-                    <RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} pauseCause={r.error === undefined ? r.pauseCause : undefined} />
+                    <RunStatusCell
+                      id={r.id}
+                      status={r.status}
+                      splitHold={r.splitHold}
+                      pauseCause={r.error === undefined ? r.pauseCause : undefined}
+                      note={r.error === undefined && r.blocked ? blockedText(t, r.blocked) : null}
+                    />
                   </Td>
                   {r.error === undefined ? <FigureCells row={r} view={view} strategy={g.strategy} /> : (
                     <Td colSpan={6} className="text-warning">

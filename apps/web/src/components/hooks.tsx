@@ -16,7 +16,7 @@ export interface AsyncData<T> {
   /** the caught value behind `error`; undefined after a success */
   failure: unknown;
   loading: boolean;
-  /** re-fetch (silent: keeps previous data on screen) */
+  /** re-fetch (silent: keeps previous data on screen); resolves once this read, or a newer one that overtook it, has ended */
   reload: () => Promise<void>;
 }
 
@@ -35,34 +35,38 @@ export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]): Asy
   fnRef.current = fn;
 
   const latest = useRef(0);
+  // The newest call's promise. An overtaken call resolves with it, so that whoever awaits a read never goes on with older data.
+  const newest = useRef<Promise<void>>(Promise.resolve());
 
   // Only the latest call (a dependency change or a reload) may touch the state; an older or post-unmount outcome is dropped.
-  const load = useCallback(
-    async (silent: boolean) => {
-      const mine = ++latest.current;
+  const load = useCallback((silent: boolean): Promise<void> => {
+    const mine = ++latest.current;
+    const read = async (): Promise<void> => {
       if (!silent) setLoading(true);
       try {
         const value = await fnRef.current();
-        if (mine !== latest.current) return;
+        if (mine !== latest.current) return newest.current;
         setData(value);
         setFailed(false);
         setFailure(undefined);
       } catch (e) {
-        if (mine !== latest.current) return;
+        if (mine !== latest.current) return newest.current;
         handleUnauthorized(e);
         setFailed(true);
         setFailure(e);
       }
       setLoading(false);
-    },
-    [],
-  );
+    };
+    newest.current = read();
+    return newest.current;
+  }, []);
 
   const key = JSON.stringify(deps);
   useEffect(() => {
     void load(false);
     return () => {
       latest.current += 1;
+      newest.current = Promise.resolve();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, key]);
@@ -73,16 +77,20 @@ export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]): Asy
 
 /**
  * The one order of a run page after anything that changed, or may have changed, its run: `reread` reads the run (`reload`) and only
- * then raises `bannerKey`, which the page keys its split banner on, so the banner is never mounted over the run as it was. `reload`
- * resolves for a failed read too: the banner then reads its own view again, under the page's error.
+ * then raises `bannerKey`, which an MR or VR page keys its split banner on, so the banner is never mounted over the run as it was.
+ * `rereading` is true until then: what the page shows may have been done, and its split banner and cards say only what stays true.
+ * `reload` resolves for a failed read too: the banner then reads its own view again, under the page's error.
  */
-export function useRereadRun(reload: () => Promise<void>): { bannerKey: number; reread: () => Promise<void> } {
+export function useRereadRun(reload: () => Promise<void>): { bannerKey: number; rereading: boolean; reread: () => Promise<void> } {
   const [bannerKey, setBannerKey] = useState(0);
+  const [rereading, setRereading] = useState(false);
   const reread = useCallback(async () => {
+    setRereading(true);
     await reload();
+    setRereading(false);
     setBannerKey((k) => k + 1);
   }, [reload]);
-  return { bannerKey, reread };
+  return { bannerKey, rereading, reread };
 }
 
 /**

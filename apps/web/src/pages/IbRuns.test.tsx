@@ -111,6 +111,14 @@ describe('IbRunsPage', () => {
     expect(cells(first!)[1]).toBe('Active');
   });
 
+  it('says under "Active" why today\'s price blocks a run\'s orders', async () => {
+    list.body = [{ ...IB_SUMMARY, blocked: 'split-jump' }, { ...IB_SUMMARY_REVERSE, blocked: 'price-old-terms' }];
+    await render();
+    const [jump, old] = [...container.querySelectorAll('tbody tr')];
+    expect(cells(jump!)[1]).toBe("ActiveNo orders for this day: today's price moved like a stock split.");
+    expect(cells(old!)[1]).toBe("ActiveNo orders yet for this day: today's price does not fit the split this run counts.");
+  });
+
   it('shows a badge with the days to settle on a run with open assumed days, linked to its Pending tab, and on no other', async () => {
     list.body = [{ ...IB_SUMMARY, pendingCount: 3 }, { ...IB_SUMMARY_REVERSE, pendingCount: 1 }, { ...IB_SUMMARY_REVERSE, id: 8, pendingCount: 0 }];
     await render();
