@@ -83,18 +83,16 @@ describe('the head of a new list of the day', () => {
     ])
   })
 
-  test('the same orders say so first, with no cancel line and the fill line on its own', () => {
+  test('the same orders say so, with no word of a new list or a cancel, and the fill line on its own', () => {
     expect(renderIbAgainHead({ ...head, same: true }, 'en').split('\n')).toEqual([
       'Nothing changed. Place again only what you cancelled.',
-      'New orders for today, SOXL, run 7. They replace the list of 04:31.',
-      'If one of the old orders has filled, do not place the new list. Book the fill, and place by hand what you still want today.',
+      'If one of them has filled, do not place the others again. Book the fill, and place by hand what you still want today.',
     ])
     expect(renderIbAgainHead({ ...head, same: true }, 'ko').split('\n')).toEqual([
       t('today-same', 'ko'),
-      '오늘의 새 주문입니다: SOXL, 런 7. 04:31에 만든 주문 목록을 대체합니다.',
-      '이전 주문 중 이미 체결된 것이 있으면 새 목록을 주문하지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
+      '그중 이미 체결된 주문이 있으면 나머지를 다시 넣지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
     ])
-    expect(renderIbAgainHead({ ...head, same: true, voided: [] }, 'en').split('\n')).toHaveLength(2)
+    expect(renderIbAgainHead({ ...head, same: true, voided: [] }, 'en').split('\n')).toHaveLength(1)
   })
 
   test('unreadable and empty old lists', () => {

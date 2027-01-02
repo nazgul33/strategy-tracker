@@ -63,8 +63,8 @@ export const IB_DAY_CATALOG = {
     ko: '그중 이미 체결된 주문이 있으면 새 목록을 주문하지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
   },
   'ib-again-filled-same': {
-    en: 'If one of the old orders has filled, do not place the new list. Book the fill, and place by hand what you still want today.',
-    ko: '이전 주문 중 이미 체결된 것이 있으면 새 목록을 주문하지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
+    en: 'If one of them has filled, do not place the others again. Book the fill, and place by hand what you still want today.',
+    ko: '그중 이미 체결된 주문이 있으면 나머지를 다시 넣지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
   },
   // The head of a skip line that says no list went out yet, and what stands for it on a voided day that may be fixed again.
   'ib-skipped-lead': { en: 'No orders yet today ({date}):', ko: '오늘({date}) 주문이 아직 나가지 않았습니다:' },
