@@ -11,6 +11,7 @@ import type { ISODate } from '../packages/calendar/src/index'
 import { roundDiv } from '../packages/core/src/money'
 import { ibBooks, splitBand, type IbCorrection, type IbCycleParams } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
+import { splitOrderText } from '../packages/telegram/src/split-pause'
 import { renderSplitRecorded } from '../packages/telegram/src/splits'
 import { makeIbActions } from '../apps/server/src/wire/ib-actions'
 import { jsonOf } from './e2e-ctx'
@@ -267,8 +268,12 @@ export async function checkSplitHolds(k: IbKit, cycle2: IbCycleParams): Promise<
   c.ok(back.status === 204 && removed.status === 200 && stopped.effectiveOn === last && stopped.found === 'jump' && same(await splitRows(k), recorded) && (await k.detail()).books.shares === held.shares,
     `the answer taken back and DELETE /splits/${last} -> 200 paused: the owner's split is gone, ${held.shares} sh again, and the jump pauses the run at once`)
   const [cancel, asked] = k.httpSent.slice(webRemove)
-  c.ok(cancel === cancelText(k, today, sent14, { cause: 'split', splitOn: last }) && asked!.startsWith(holdText[0]!) && asked!.endsWith(holdText[1]!),
-    'the removal cancels the orders sent today and asks about the jump again')
+  // The take-profit is named first, then the day's other orders as the message had them.
+  const out = [...sent14.filter((o) => o.type === 'limit'), ...sent14.filter((o) => o.type !== 'limit')]
+    .map((o) => splitOrderText({ side: o.side as 'buy' | 'sell', type: o.type as 'loc' | 'limit', shares: o.shares, price: BigInt(o.price!) }, 'en')).join(', ')
+  const askedAgain = [holdText[0], t('split-pause-cancel', 'en', { orders: out }), t('split-pause-filled', 'en'), holdText[1]].join('\n')
+  c.ok(cancel === cancelText(k, today, sent14, { cause: 'split', splitOn: last }) && asked === askedAgain,
+    `the removal cancels the orders sent today and asks about the jump again, naming them: ${JSON.stringify(asked)}`)
   c.ok(k.httpSent.length === webRemove + 2, `the removal stops the run for the jump only: the answered split of ${D(8)} stays closed`)
   const second = await pass(k, today, '05:00')
   c.ok(second.counts.sent === 0 && second.msgs.length === 0 && (await k.detail()).run.status === 'paused', 'the 05:00 pass sends nothing for the run, which is still paused')

@@ -10,6 +10,7 @@ Agent docs: [the split pause](../../agentic_dev/shared/split-pause.md), [resume]
 From [shared/run-split-holds.md](../../agentic_dev/shared/run-split-holds.md#known-limits).
 
 - A take-back's state, ledger and cancel writes, and the cancel and the save of `planMrToday`, are not one transaction (an answer's are): a crash between them leaves a difference between the state and the ledger that Recalc repairs (it books the difference as an `adjust` ledger row). The pause message can repeat once after a crash between send and mark.
+- An MR or VR answer closes one event only: with two open events for one split (two unanswered jumps five trading days apart and a record between them) the run is paused once more after the answer, with a message that asks nothing; one Resume clears it.
 
 ### Mean reversion: today's orders again
 From [strategies/mr/engine-morning.md](../../agentic_dev/strategies/mr/engine-morning.md#known-limits).

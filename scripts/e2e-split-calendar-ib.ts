@@ -96,11 +96,12 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
     c.ok(blocked.run.status === 'paused' && blocked.run.pauseCause === 'split' && blocked.plan.blocked === 'paused' && blocked.plan.orders.length === 0
       && blocked.splitHold?.effectiveOn === d3 && blocked.splitHold.found === 'due' && blocked.splitHold.numerator === 2 && blocked.splitHold.denominator === 1,
     `the run page: paused for the split of the calendar's entry, no orders: ${JSON.stringify(blocked.splitHold)}`)
-    c.ok(same(await dayRows(k, d3), ['paused']), 'one paused row is written for the morning')
+    const held = await repos.ibHoldRepo.listForRun(id)
+    c.ok(same(await dayRows(k, d3), ['paused']) && held.length === 1 && held[0]!.toDate === null, 'one paused row and one open hold are written for the morning')
 
     // ---- 4. 07:00: the pause stands, nothing more is sent
     const last = await pass(k, d3, '07:00', true)
-    c.ok(last.counts === 'idle' && last.msgs.length === 0 && same(await dayRows(k, d3), ['paused']), `the 07:00 pass counts the run paused and sends nothing: ${JSON.stringify(last.msgs)}`)
+    c.ok(last.counts === 'idle' && last.msgs.length === 0 && same(await dayRows(k, d3), ['paused']), `the 07:00 pass has nothing left to do for the paused run: it is idle and sends nothing, and the day keeps its one paused row: ${JSON.stringify(last.msgs)}`)
 
     // ---- 5. "Resend" and Resume are refused, and a settle sends nothing, while the split is not answered
     k.clock(d3, '10:00')
@@ -127,7 +128,7 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
     const orders = k.texts().slice(before + 2)
     c.ok(resumed.status === 200 && same((await jsonOf(resumed)).today, { kind: 'sent', same: false }) && orders.length === 1 && orders[0]!.includes(head(name, 'IBSX', d3)), `PATCH status active -> 200: the orders of ${d3} are sent once`)
     c.ok(orders[0]!.includes(t('ib-assumed-split-how', 'en')) && JSON.stringify((k.extras.at(-1)!.extra as any).reply_markup.inline_keyboard).includes(`ib:s:${id}:${d3}`), 'the orders show the split as assumed, with its button')
-    c.ok(same(await dayRows(k, d3), ['morning', 'paused']) && (await repos.ibHoldRepo.listForRun(id)).every((h) => h.toDate !== null), 'the day has its paused row and one morning row, and no hold is open')
+    c.ok(same(await dayRows(k, d3), ['morning', 'paused']) && same((await repos.ibHoldRepo.listForRun(id)).map((h) => h.toDate === null), [false]), 'the day has its paused row and one morning row, and its one hold is closed')
     const live = await k.detail()
     c.ok(live.plan.blocked === null && live.plan.provisional === false && live.plan.ref.source === 'premarket' && live.plan.orders.length > 0 && live.splitHold === null && live.sent === 'same',
       'the run page: not blocked, final (the pre-market reference), orders as sent')
@@ -189,8 +190,8 @@ async function ownerEnters(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
     c.ok(open.run.status === 'active' && open.splitHold === null && open.plan.blocked === null && open.plan.expectedSplit === null && open.plan.provisional === false && open.plan.orders.length > 0 && open.sent === 'same' && open.plan.assumedSplits.length === 0,
       'the run page: not blocked, the orders shown, and sent')
     const orders = k.texts().slice(texts0)
-    c.ok(orders.length === 1 && orders[0]!.includes(head(name, 'IBSY', d3)) && same(await dayRows(k, d3), ['morning', 'paused']) && (await repos.ibHoldRepo.listForRun(id)).every((h) => h.toDate !== null),
-      'the split entered by hand sends the orders once at once: one orders message, a morning row after the paused one, and no hold is open')
+    c.ok(orders.length === 1 && orders[0]!.includes(head(name, 'IBSY', d3)) && same(await dayRows(k, d3), ['morning', 'paused']) && same((await repos.ibHoldRepo.listForRun(id)).map((h) => h.toDate === null), [false]),
+      'the split entered by hand sends the orders once at once: one orders message, a morning row after the paused one, and its one hold is closed')
     c.ok(entryOf(await jsonOf(await c.req('GET', '/split-calendar', undefined, c.token)), 'IBSY', d3)?.state === 'owner', 'GET /api/split-calendar: the entry is answered by the owner')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'closed' })).status === 200, 'the run of IBSY is closed')
   } finally {
