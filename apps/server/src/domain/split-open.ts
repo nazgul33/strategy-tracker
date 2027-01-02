@@ -4,7 +4,7 @@ import type { IbCorrectionRepo, IbCycleRepo, IbRefPriceRepo, IbRunRepo } from '.
 import type { PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, RunRepo, RunStatus, SplitCalendarRepo } from './repo-types'
 import type { RunPauseCause, RunSplitAnswerRow, RunSplitRepo, SplitEventRepo, SplitEventRow, SplitFound } from './run-split-types'
 import { SPLIT_HOLD_FROM, SPLIT_PAUSE_FROM } from './run-split-types'
-import { findOpenSplit, hasQuestion, type FindSplit, type OpenSplit, type PauseStrategy } from './split-open-find'
+import { findOpenGroup, findOpenSplit, hasQuestion, type FindSplit, type OpenSplit, type PauseStrategy } from './split-open-find'
 import { jumpClosesFrom, jumpOn, type JumpSeen } from './split-jump'
 import type { VrRunRepo } from './vr/repo-types'
 
@@ -29,7 +29,12 @@ export interface OpenSplitRepos {
   ibCycleRepo: Pick<IbCycleRepo, 'latest'>
 }
 
-export interface OpenSplitRead { open: OpenSplit | null; events: SplitEventRow[]; answers: RunSplitAnswerRow[]; splits: PriceSplitRow[] }
+export interface OpenSplitRead {
+  open: OpenSplit | null
+  /** The day of the first finding of `open`, null without one: a close of it writes the events of `eventsOfSplit` for this day. */
+  first: ISODate | null
+  events: SplitEventRow[]; answers: RunSplitAnswerRow[]; splits: PriceSplitRow[]
+}
 
 export interface OpenSplitDto {
   effectiveOn: ISODate; found: SplitFound; numerator: number | null; denominator: number | null; seen: JumpSeen | null
@@ -58,13 +63,17 @@ async function readSplits(repos: OpenSplitRepos, run: SplitRunKey, today: ISODat
 /** The oldest split of the run's ticker that applies to it and is not closed for it. Reads only. Null for a closed run. */
 export async function openSplitFor(repos: OpenSplitRepos, run: SplitRunKey, today: ISODate): Promise<OpenSplitRead> {
   const read = await readSplits(repos, run, today)
-  return { open: findOpenSplit(read), events: read.events, answers: read.answers, splits: read.splits }
+  const found = findOpenGroup(read)
+  return { open: found?.split ?? null, first: found?.first ?? null, events: read.events, answers: read.answers, splits: read.splits }
 }
 
 /** The oldest open split that has a question, which holds the run's fills; a split with nothing to answer does not hide a later one. */
-export async function askedSplit(repos: OpenSplitRepos, run: SplitRunKey, today: ISODate): Promise<{ hold: OpenSplit | null; answers: RunSplitAnswerRow[] }> {
+export async function askedSplit(
+  repos: OpenSplitRepos, run: SplitRunKey, today: ISODate,
+): Promise<{ hold: OpenSplit | null; first: ISODate | null; answers: RunSplitAnswerRow[] }> {
   const read = await readSplits(repos, run, today)
-  return { hold: findOpenSplit(read, (s) => hasQuestion(run.strategy, s, read.answers, read.corrections)), answers: read.answers }
+  const found = findOpenGroup(read, (s) => hasQuestion(run.strategy, s, read.answers, read.corrections))
+  return { hold: found?.split ?? null, first: found?.first ?? null, answers: read.answers }
 }
 
 /**

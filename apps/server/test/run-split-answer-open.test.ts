@@ -43,6 +43,16 @@ describe.each(['mr', 'vr'] as const)('answering a split of a %s run', (kind) => 
     expect(await held(w, run.id)).toBe(60)
   })
 
+  // The record speaks three days after the first finding of its split, so the event past those days counts for nothing of it.
+  test('"no split" closes the split by an event that counts for it, not by one that is only near the record', async () => {
+    const { w, run, answer } = await start()
+    w.pending('2027-02-01')
+    w.recorded('2027-02-04')
+    w.event(run.id, { effectiveOn: '2027-02-08' })
+    await answer({ effectiveOn: '2027-02-04' })
+    expect(await w.find(run)).toBeNull()
+  })
+
   test('an answer does not wake a run he had paused', async () => {
     const { w, run, row, answer } = await start(30, { pauseCause: null })
     w.pending()

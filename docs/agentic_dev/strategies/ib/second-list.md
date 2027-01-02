@@ -42,6 +42,6 @@ The voided parts stay stored. The [opened day](cycle-view.md#get-apiibrunsidcycl
 - Tests: `apps/server/test/http-ib-cycles-voided.test.ts`, `apps/server/test/ib-log-check-second-list.test.ts`
 
 ## Known limits
-- `fill` is worked out on each read: when he discards the waiting Pending row later that day, the next pass sends the new list, although the reply said there would be none today: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`.
-- A `fill` answer after the ratio of a split was amended shows no figures when a named list was planned on the earlier ratio: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`.
-- A voided day that may be fixed again but waits to be settled, has no funds or has no close: the run page shows the void line, not that reason: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`.
+- `fill` is worked out on each read: when he discards the waiting Pending row later that day, the next pass sends the new list, although the reply said there would be none today: [followups](../../../superpowers/followups/2027-01-01-platforms-pr4-p1a-split-pause-followups.md).
+- A `fill` answer after the ratio of a split was amended shows no figures when a named list was planned on the earlier ratio: [followups](../../../superpowers/followups/2027-01-01-platforms-pr4-p1a-split-pause-followups.md).
+- A voided day that may be fixed again but waits to be settled, has no funds or has no close: the run page shows the void line, not that reason: [followups](../../../superpowers/followups/2027-01-01-platforms-pr4-p1a-split-pause-followups.md).

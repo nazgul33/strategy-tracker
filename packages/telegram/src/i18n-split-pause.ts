@@ -63,8 +63,8 @@ export const SPLIT_PAUSE_CATALOG = {
     ko: '이 런은 보유 수량이 없습니다. 런 페이지에서 비율을 입력하거나 "분할 없음"을 누르세요.',
   },
   'split-pause-no-shares': {
-    en: 'The run held no shares, so there is nothing to answer. Resume it when you want it to go on.',
-    ko: '이 런은 보유 수량이 없어 답할 것이 없습니다. 계속하려면 재개하세요.',
+    en: 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.',
+    ko: '이 런은 지금 0주로 계산하므로 답할 것이 없습니다. 계속하려면 재개하세요.',
   },
   'split-pause-ib-recorded': {
     en: 'The run counts {shares} shares now. Compare with the broker, then resume.',

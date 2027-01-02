@@ -1,6 +1,6 @@
 import type { MsgEntry } from './i18n'
 
-/** The texts of the MR and VR split pause: the question and its buttons, the replies, the digest and notice lines, and what a Yes on a fill says when the run is held for a split or has answered one. */
+/** The texts of an MR and VR split answer: the buttons, the replies and the notice lines, and what a Yes on a fill says when the run is held for a split or has answered one. */
 export const SPLIT_HOLD_CATALOG = {
   'confirm-err-split-held': {
     en: 'This run is held for a stock split: answer the split question first (on Telegram or the run page), then confirm this fill.',
@@ -10,18 +10,11 @@ export const SPLIT_HOLD_CATALOG = {
     en: 'This run already answered the split and this fill is dated before it: take the answer back on the run page, book the fill, then answer again.',
     ko: '이 런은 이미 분할에 답했고 이 체결은 분할 이전 날짜입니다. 런 페이지에서 답을 취소하고 체결을 기록한 뒤 다시 답하세요.',
   },
-  'split-hold-question': {
-    en: '{ticker} {numerator}-for-{denominator} on {date} ({source})\n{strategy} run #{id} "{name}" is held until you answer.\nShares after: {after} (from {before})   Cash in lieu: {cash}   (estimated)\nTo edit the figures, open the run\'s page.',
-    ko: '{ticker} {numerator}대 {denominator} 분할, {date} ({source})\n{strategy} 런 #{id} "{name}"은(는) 답할 때까지 보류됩니다.\n분할 후 수량: {after}주 ({before}주에서)   현금 정산: {cash}   (추정)\n수치를 고치려면 런 페이지를 여세요.',
-  },
   'split-hold-ratio-unknown': { en: 'ratio unknown', ko: '비율을 알 수 없음' },
   'split-hold-ratio-needed': {
     en: 'This split has no ratio yet, so Confirm cannot answer it. Answer on the run\'s page with the ratio, or press No split.',
     ko: '이 분할은 비율을 알 수 없어 확인으로 답할 수 없습니다. 런 페이지에서 비율을 입력해 답하거나 "분할 없음"을 누르세요.',
   },
-  'split-hold-source-calendar': { en: 'Nasdaq calendar', ko: 'Nasdaq 캘린더' },
-  'split-hold-source-provider': { en: 'provider', ko: '가격 제공처' },
-  'split-hold-source-owner': { en: 'entered by hand', ko: '직접 입력' },
   'split-hold-btn-confirm': { en: 'Confirm', ko: '확인' },
   'split-hold-btn-none': { en: 'No split', ko: '분할 없음' },
   'split-hold-answered': {
@@ -54,10 +47,6 @@ export const SPLIT_HOLD_CATALOG = {
     ko: '이 질문을 보낸 뒤 수치가 바뀌었습니다.',
   },
   'split-hold-failed': { en: 'That did not work. Answer on the run\'s page.', ko: '처리하지 못했습니다. 런 페이지에서 답하세요.' },
-  'split-hold-digest-line': {
-    en: '{strategy} run #{id} "{name}" ({ticker}) is held for the split of {date} ({ratio}). Answer on Telegram or the run\'s page.',
-    ko: '{strategy} 런 #{id} "{name}" ({ticker})은(는) {date} 분할({ratio})로 보류 중입니다. 텔레그램 또는 런 페이지에서 답하세요.',
-  },
   'reason-split': { en: 'the stock split', ko: '주식 분할' },
   'split-recorded-answered': {
     en: 'MR and VR runs that already answered it keep their answer: {list}.',

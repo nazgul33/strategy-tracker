@@ -4,13 +4,13 @@
  * before day 1 and on day 1, 5.00 on day 2, 4.00 on day 3; the pre-market prices: 10.00 on day 1, none at 04:30 on day 2 (5.02 from 05:00) and 4.00 on day 3.
  *   day 1      the first buy is sent on the pre-market price; 100 shares are typed at 10.00
  *   day 2      04:30: no price, so no orders (the day is skipped `no-price` and held); 05:00: the pre-market price 5.02 against the last close 10.00
- *              holds the run (hold trigger `premarket`), one message with no cancel line, nothing being out; the owner answers "no split" (dated
- *              the hold's own day), which sends the day's first orders on 5.02; a split entered for that day is refused while the "no split" stands
- *              (409 `ib-split-answer-exists`) and replaces it when asked to, which cancels the day; "Resend" answers 409; the split's answer is
- *              taken back and "fix shares and price" books 199 shares with 5.02 of cash for the fraction
+ *              pauses the run (hold trigger `premarket`), one message with no cancel line, nothing being out; the owner answers "no split" (dated
+ *              the jump's own day), which sends the day's first orders on 5.02; a split entered for that day is refused while the "no split" stands
+ *              (409 `ib-split-answer-exists`) and replaces it when asked to, which cancels those orders and sends a new list; "Resend" sends that
+ *              one again; the split's answer is taken back and "fix shares and price" books 199 shares with 5.02 of cash for the fraction, which is
+ *              told once; the day is settled as nothing filled
  *   day 3      the pre-market price 4.00 is 4/5 of the last close 5.00: the orders go out and one `ib-split-fraction` message says what it may be
- * The story books nothing after day 1 but the corrections, and settles day 3 as nothing filled (`k.settle`), so that none of its orders is assumed.
- * Day 2 was cancelled: it takes no settle (422 `ib-day-not-assumed`) and its void orders never reach the books.
+ * The story books nothing after day 1 but the corrections, and settles days 2 and 3 as nothing filled, so that none of their orders is assumed.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { IbRemark } from '../packages/strategies/src/infinite-buying'
@@ -20,7 +20,7 @@ import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { runIbMorning, type IbMorningResult } from '../apps/server/src/pipeline/ib-day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { orderLine, partsOf, sentOf } from './e2e-ib-assumed-kit'
-import { cancelText, checkOrders, checkVoidDay, kindsOf, markOf, partsText } from './e2e-ib-day-kit'
+import { booksChanged, cancelText, checkOrders, kindsOf, markOf, partsText } from './e2e-ib-day-kit'
 import { fillsOf, marksOf } from './e2e-ib-capture-kit'
 import { F } from './e2e-ib-fills-kit'
 import { makeIbKit, px, SPLITS, usd, type IbKit } from './e2e-ib-kit'
@@ -39,6 +39,8 @@ const line = (side: 'buy' | 'sell', kind: 'main' | 'quarter' | 'take-profit', sh
  * capped at 1.15 x 5.02 and the 10 sh of the main row take in the 7 ladder rows at or above the cap; both sells are above the range (6.52).
  * Day 3 (199 sh at 5.00, cash 100502c, price 4.00): 20 sh at 4.99, a quarter of 49 at 5.00, and the 150 at 5.75, above the range (5.20).
  */
+// Day 2 on the split books (200 sh at 5.00, cash 100000c, price 5.02): 20 sh at 4.99, a quarter of 50 at 5.00, the 150 at 5.75.
+const DAY_2_SPLIT = [line('buy', 'main', 20, '4.99'), line('sell', 'quarter', 50, '5.00'), line('sell', 'take-profit', 150, '5.75')]
 const DAY_2 = [line('buy', 'main', 17, '5.77', 'big-number'), line('sell', 'quarter', 25, '10.00', 'above-range'), line('sell', 'take-profit', 75, '11.50', 'above-range')]
 const DAY_3 = [line('buy', 'main', 20, '4.99'), line('sell', 'quarter', 49, '5.00'), line('sell', 'take-profit', 150, '5.75', 'above-range')]
 const days: ISODate[] = [nextTradingDay(F(9))]
@@ -46,6 +48,7 @@ while (days.length < 3) days.push(nextTradingDay(days.at(-1)!))
 /** The n-th trading day of the story (1 to 3), from the one after the fills step's last. */
 export const M = (n: number): ISODate => days[n - 1]!
 
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 const head = (date: ISODate): string => t('ib-orders-head', 'en', { name: SM_NAME, ticker: SM, date, cycle: 1 })
 
 /**
@@ -105,16 +108,15 @@ async function jumpHold(k: IbKit, http: HttpDeps, pre: Record<string, string>): 
   const held = await morning(k, http, M(2), false, '05:00')
   const detail = await k.detail()
   const holds = await k.repos.ibHoldRepo.listForRun(id)
-  c.ok(held.counts.sent === 0 && held.counts.paused === 0 && held.counts.skipped === 0 && held.counts.failed === 0,
-    `day 2, 05:00: the pass counts nothing, the hold is the price step's: ${JSON.stringify(held.counts)}`)
-  c.ok(detail.run.holdReason === 'split-suspected' && detail.run.status === 'paused' && detail.splitHold.trigger === 'premarket' && detail.splitHold.splitOn === M(2),
-    `the run reads holdReason split-suspected and its hold trigger premarket, for ${M(2)}`)
+  c.ok(held.counts.sent === 0 && held.counts.paused === 1 && held.counts.skipped === 0 && held.counts.failed === 0, `day 2, 05:00: the jump test pauses the run, and the pass counts it paused: ${JSON.stringify(held.counts)}`)
+  c.ok(detail.run.status === 'paused' && detail.run.pauseCause === 'split' && detail.splitHold?.found === 'jump' && detail.splitHold.effectiveOn === M(2) && detail.splitHold.seen.ratioNum === 2 && detail.splitHold.seen.ratioDen === 1,
+    `the run is paused for a jump on ${M(2)} that fits a 2:1 split`)
   const mine = holds.filter((h) => h.toDate === null)
   c.ok(mine.length === 1 && mine[0]!.splitTrigger === 'premarket' && mine[0]!.priceBefore === usd('10.00') && mine[0]!.priceAfter === usd('5.02'),
     `ib_holds has one open hold: trigger premarket, ${px(usd('10.00'))} -> ${px(usd('5.02'))}`)
   const expected = [
     t('split-pause-head-jump', 'en', {
-      ticker: SM, id, name: SM_NAME, before: px(usd('10.00')), beforeOn: M(1), after: px(usd('5.02')), afterOn: M(2), ratio: '2 for 1', day: M(2),
+      ticker: SM, id, name: SM_NAME, before: '10.00', beforeOn: M(1), after: '5.02', afterOn: `${M(2)}, 04:30`, ratio: '2 for 1', day: M(2),
     }),
     t('split-pause-ib-enter', 'en'),
   ]
@@ -122,25 +124,25 @@ async function jumpHold(k: IbKit, http: HttpDeps, pre: Record<string, string>): 
   c.ok((await partsOf(k, M(2))).length === 0 && (await markOf(k, M(2))) === null && (await kindsOf(k, M(2))) === 'paused,skipped', 'day 2 has no sent row, no part and no cancel mark: only the skipped row and the row of the hold')
 }
 
-/** "No split" for the hold (dated the hold's day), then a split for that day replaces it; the 06:00 pass raises nothing. */
+/** "No split" for the jump (dated its day), then a split for that day replaces it; the 06:00 pass raises nothing. */
 async function noSplitThenSplit(k: IbKit, http: HttpDeps): Promise<{ splitId: number }> {
   const { c } = k
   const runs = `/ib/runs/${k.state.id}`
-  const sentBefore = k.httpSent.length
+  const [textsBefore, sentBefore] = [k.texts().length, k.httpSent.length]
   const none = await k.send('POST', `${runs}/corrections`, { kind: 'none' })
-  const first = k.httpSent.slice(sentBefore)
-  const noneId = (await jsonOf(none)).id as number
+  const first = k.texts().slice(textsBefore)
+  const { id: noneId, today } = await jsonOf(none)
   const answered = await k.detail()
   const corrections = (await k.get(`${runs}/corrections`)) as any[]
   c.ok(none.status === 201 && corrections.length === 1 && corrections[0].kind === 'none' && corrections[0].effectiveOn === M(2)
-    && answered.run.status === 'active' && answered.run.holdReason === null && answered.plan.provisional === false && answered.plan.ref.price === usd('5.02').toString() && answered.books.shares === 100,
+    && answered.run.status === 'active' && answered.splitHold === null && answered.plan.provisional === false && answered.plan.ref.price === usd('5.02').toString() && answered.books.shares === 100,
   `"no split" with no date -> 201, dated ${M(2)}: the run is active and its plan is final on ${px(usd('5.02'))} with 100 sh`)
-  c.ok(first.length === 1 && first[0]!.includes(head(M(2))), `the answer sends the day's first orders once: ${JSON.stringify(first)}`)
+  c.ok(today.kind === 'sent' && first.length === 1 && first[0]!.includes(head(M(2))) && k.httpSent.length === sentBefore, `the answer sends the day's first orders once: ${JSON.stringify(first)}`)
   await checkOrders(k, M(2), first[0]!, DAY_2)
   const parts = await partsText(k, M(2))
   const orders = await sentOf(k, M(2))
   const six = await morning(k, http, M(2), false, '06:00')
-  c.ok(six.msgs.length === 0 && (await k.detail()).run.status === 'active', `the 06:00 pass raises no hold and sends nothing: ${JSON.stringify(six.counts)}`)
+  c.ok(six.msgs.length === 0 && (await k.detail()).run.status === 'active', `the 06:00 pass pauses nothing and sends nothing: ${JSON.stringify(six.counts)}`)
 
   clock(http, M(2), '10:00')
   const body = { effectiveOn: M(2), ratioNum: 2, ratioDen: 1 }
@@ -149,23 +151,23 @@ async function noSplitThenSplit(k: IbKit, http: HttpDeps): Promise<{ splitId: nu
   const stored = (await k.get(`${runs}/corrections`)) as any[]
   c.ok(refused.status === 409 && refusal.error === 'ib-split-answer-exists' && refusal.answer.kind === 'none' && refusal.answer.id === noneId && stored.length === 1 && stored[0].kind === 'none',
     `POST /splits 2:1 dated ${M(2)} -> 409 ib-split-answer-exists naming the "no split" (#${noneId}); nothing is written`)
-  const refusedSent = k.httpSent.length - first.length
   const ownerRows = (await k.repos.priceSplitRepo.listForTicker(SM)).filter((s) => s.source === 'owner')
-  c.ok(refusedSent === sentBefore && ownerRows.length === 0, `the refused split sends nothing, and no owner's split row is stored for ${SM}: ${refusedSent - sentBefore} sent, ${ownerRows.length} owner rows`)
-  const beforeReplace = k.httpSent.length
+  c.ok(k.httpSent.length === sentBefore && k.texts().length === textsBefore + 1 && ownerRows.length === 0, `the refused split sends nothing, and no owner's split row is stored for ${SM}`)
   const replaced = await k.send('POST', `${runs}/splits`, { ...body, replaceAnswer: noneId })
   const result = await jsonOf(replaced)
   const after = (await k.get(`${runs}/corrections`)) as any[]
   const split = await k.detail()
   c.ok(replaced.status === 201 && result.applied === true && result.replaced === noneId && after.length === 1 && after[0].kind === 'split' && after[0].id === result.id && split.books.shares === 200,
     `the same post with replaceAnswer ${noneId} -> 201 { applied, replaced }: no "no split" is left, the books hold ${split.books.shares} sh`)
-  const cancel = k.httpSent.slice(beforeReplace)
-  const mark = await markOf(k, M(2))
-  c.ok(cancel.length === 1 && cancel[0] === cancelText(k, M(2), orders, { cause: 'split', splitOn: M(2) }) && mark?.by.cause === 'split' && mark.by.splitOn === M(2)
-    && (await partsText(k, M(2))) === parts && split.plan.blocked === 'cancelled' && split.plan.orders.length === 0 && split.sent === 'none' && (await kindsOf(k, M(2))) === 'cancelled,morning,paused,skipped',
-  `the split cancels the day: one message, whole, with the orders to cancel; the parts are as sent and the plan has no orders: ${cancel[0]}`)
+  const [cancel, again] = k.httpSent.slice(sentBefore)
+  const againHead = t('ib-again-head', 'en', { ticker: SM, id: k.state.id, time: '05:00' })
+  c.ok(k.httpSent.length === sentBefore + 2 && cancel === cancelText(k, M(2), orders, { cause: 'split', splitOn: M(2) }) && again!.startsWith(againHead),
+    `the split cancels the day's orders and sends a new list, which says it replaces the one of 05:00: ${cancel}`)
+  await checkOrders(k, M(2), again!, DAY_2_SPLIT)
+  c.ok((await markOf(k, M(2))) === null && (await partsText(k, M(2))) !== parts && split.plan.blocked === null && split.sent === 'same' && (await kindsOf(k, M(2))) === 'cancelled,morning,morning,paused,skipped',
+    'no cancel mark is left: the day is the new list, which the run page says is sent')
   const resent = await sendOnce(k, 'POST', `${runs}/resend`)
-  c.ok(resent.status === 409 && resent.body.error === 'ib-nothing-to-send' && resent.msgs.length === 0, `"Resend" -> 409 ib-nothing-to-send, nothing sent: ${resent.status} ${JSON.stringify(resent.msgs)}`)
+  c.ok(resent.status === 200 && resent.msgs.length === 1 && resent.msgs[0]!.startsWith(againHead), `"Resend" -> 200, the new list again with its head`)
   return { splitId: result.id as number }
 }
 
@@ -183,12 +185,10 @@ async function fixWithCash(k: IbKit, http: HttpDeps, owner: { splitId: number })
   c.ok(back.status === 204 && fix.status === 201 && after.books.shares === 199 && after.books.cashCents === before.books.cashCents + FRACTION_CENTS && after.plan.t === before.plan.t,
     `the answer taken back, then "fix shares and price" with 5.02 for the fraction -> 201: ${after.books.shares} sh, cash ${before.books.cashCents} -> ${after.books.cashCents}c, T ${after.plan.t} unchanged`)
   c.ok(rows.length === 1 && rows[0].kind === 'manual' && rows[0].amountCents === FRACTION_CENTS, `the Corrections tab's row carries the cash: ${JSON.stringify(rows.map((r) => [r.kind, r.amountCents]))}`)
-  c.ok(k.httpSent.length === sentBefore && after.plan.blocked === 'cancelled' && (await partsText(k, M(2))) === parts, 'neither sends anything: the day stays cancelled and its parts as sent')
+  c.ok(same(k.httpSent.slice(sentBefore), [booksChanged(k, M(2))]) && (await partsText(k, M(2))) === parts, 'one notice says the list sent no longer matches the books; it stays as sent')
   clock(http, M(2), '17:10')
   const settled = await k.send('PUT', `${runs}/assumed/${M(2)}`, { fills: [] })
-  const refusal = await jsonOf(settled)
-  c.ok(settled.status === 422 && refusal.error === 'ib-day-not-assumed' && (await fillsOf(k)).length === 1 && (await marksOf(k)).length === 0,
-    `a settle of the cancelled day -> 422 ib-day-not-assumed, nothing written: ${settled.status} ${JSON.stringify(refusal)}`)
+  c.ok(settled.status === 201 && (await fillsOf(k)).length === 1 && (await marksOf(k)).length === 1, `the day is settled as nothing filled -> 201, no fill is booked: ${settled.status}`)
   return { shares: 199, cashCents: after.books.cashCents as number }
 }
 
@@ -201,13 +201,13 @@ async function fractionNotice(k: IbKit, http: HttpDeps, books: { shares: number;
   c.ok(day3.counts.sent === 1 && day3.counts.paused === 0 && day3.msgs.length === 2 && orders.length === 1 && day3.msgs.filter((m) => m === fraction).length === 1,
     `day 3: the orders go out and one notice says it may be a 5-for-4 split: ${JSON.stringify(day3.counts)}`)
   await checkOrders(k, M(3), orders[0]!, DAY_3)
-  await checkVoidDay(k, M(2), books, 'above-range')
   const again = await morning(k, http, M(3), false, '05:00')
   const detail = await k.detail()
-  c.ok(again.msgs.length === 0 && again.counts.sent === 0 && detail.run.status === 'active' && detail.run.holdReason === null, 'the 05:00 pass sends no second notice')
+  c.ok(again.msgs.length === 0 && again.counts.sent === 0 && detail.run.status === 'active' && detail.splitHold === null, 'the 05:00 pass sends no second notice')
   await k.evening(M(3))
   await k.settle(M(3))
-  await checkVoidDay(k, M(2), books, 'above-range')
+  const held = await k.detail()
+  c.ok(held.books.shares === books.shares && held.books.cashCents === books.cashCents, `days 2 and 3 are booked as nothing filled: ${held.books.shares} sh, cash ${held.books.cashCents}c`)
   const closed = await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })
   c.ok(closed.status === 200 && (await k.detail()).run.status === 'closed', 'the run is closed')
 }

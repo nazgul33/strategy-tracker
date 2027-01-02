@@ -3,7 +3,8 @@ import { loadIbParts } from '../src/domain/ib/load'
 import type { IbRefPriceRow } from '../src/domain/ib/repo-types'
 import { splitBlockFor, splitBooksFault } from '../src/domain/ib/split-block'
 import { makeFakes } from './http-fakes'
-import { addIbRun, IB_PREV, IB_TODAY, ibFill, noneCorrection, seedCloses } from './ib-day-fixture'
+import { addIbRun, IB_PREV, IB_TODAY, ibFill, noneCorrection, seedCloses, silence } from './ib-day-fixture'
+import { secondSetup } from './ib-second-list-fixture'
 
 const SPLIT_DAY = '2026-12-08'
 const ORDER_DAY = '2026-12-11'
@@ -103,7 +104,7 @@ describe('the jump block', () => {
   const blockAt = async (s: Awaited<ReturnType<typeof setup>>, value: bigint) => splitBlockFor(await s.parts(), price(value), IB_TODAY, IB_TODAY)
   const TWO_FOR_ONE = { kind: 'jump' as const, effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1, lastClose: 1_000_000n, price: 505_000n }
 
-  test('for a run with shares the jump block is what splitJumpOf gave', async () => {
+  test('for a run with shares the jump block carries the last close and the price', async () => {
     const s = await setup()
     const pairs: [bigint, [number, number] | null][] = [
       [505_000n, [2, 1]], [500_000n, [2, 1]], [575_000n, [2, 1]], [576_000n, null], [424_000n, null],
@@ -159,5 +160,24 @@ describe('the jump block', () => {
     const s = await setup()
     await s.owner(IB_TODAY, 2, 1)
     expect(await blockAt(s, 505_000n)).toBeNull()
+  })
+
+  // Skipped, a fault not fixed yet: with the split day's stored price still in old terms, the note's "No split" denies the recorded split and sends a list on the old count.
+  test.skip('"No split" on the note of a day with a recorded split does not deny that split', async () => {
+    const restore = silence()
+    try {
+      const s = await secondSetup()
+      await s.pass('04:31')
+      await s.f.repos.priceSplitRepo.recordGroup('TQQQ', [{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }], [], '2026-12-04')
+      await s.slot('10:45')
+      s.at('11:00')
+      await s.req('PATCH', `/api/ib/runs/${s.runId}`, { status: 'active' })
+      const sent = s.sent.length
+      await s.req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'none', effectiveOn: IB_TODAY })
+      expect((await s.req('GET', `/api/ib/runs/${s.runId}`)).body.books.shares).toBe(20)
+      expect(s.sent.slice(sent)).toEqual([])
+    } finally {
+      restore()
+    }
   })
 })

@@ -46,6 +46,12 @@ async function vrOut(repos: SplitPauseRepos, runId: number, followedAnswerId?: n
 /** `pending` does not count: the send may never have finished. A null is an old row, read as delivered. */
 const reachedHim = (delivery: IbDelivery | null): boolean => delivery !== 'none' && delivery !== 'pending'
 
+/** Whether the day is marked cancelled and the message that says which orders to cancel reached him (`reachedHim`). */
+export async function cancelReachedHim(repos: Pick<IbRepos, 'ibDayCancelRepo' | 'ibDayLogRepo'>, runId: number, day: ISODate): Promise<boolean> {
+  const [mark, row] = await Promise.all([repos.ibDayCancelRepo.get(runId, day), repos.ibDayLogRepo.latestForDate(runId, day, ['cancelled'])])
+  return mark !== null && row !== null && reachedHim(row.delivery)
+}
+
 const fixedFrom = (parts: readonly IbDayPartFull[]): number => Math.min(...parts.map((p) => p.fixedAt))
 
 /**

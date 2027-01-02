@@ -6,7 +6,8 @@
  *   day 0  the run is created, the first buy is sent and 4 sh are typed at 40.00 (the day is settled by fills)
  *   day 1  the orders are fixed in two parts and sent once; a fill typed for day 0 gets the one plain notice; "Resend" sends the stored orders again;
  *          a restart's backfill writes nothing; after the close the day is settled as nothing filled
- *   day 2  the orders are on the new books; a split recorded at 10:00 cancels the day: "Resend" answers 409
+ *   day 2  the orders are on the new books; a split recorded at 10:00 pauses the run, which cancels the day: "Resend" answers 409; after the close
+ *          the owner presses Resume
  *   day 3  the orders are on the split books; the owner pauses at 11:00, which cancels the day, and resumes at 11:30: nothing more is sent
  *   day 4  the orders of days 2 and 3 are in no books; a settings save that moves a ladder price is told once, a second one not again; after the close
  *          the day is settled as nothing filled
@@ -16,6 +17,7 @@
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { IbCorrection, IbCycleParams } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
+import { splitOrderText } from '../packages/telegram/src/split-pause'
 import { renderSplitRecorded } from '../packages/telegram/src/splits'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
@@ -97,7 +99,7 @@ const voidBlock = (k: IbKit, cause: 'split' | 'pause', day: ISODate): string =>
 
 export async function checkIbFinalDay(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[]): Promise<void> {
   const splits: Record<string, { numerator: number; denominator: number }> = {}
-  const k = makeIbKit(c, dayDeps, http, sent, { ticker: FD, name: NAME, closes: CLOSES, highs: HIGHS, pre: PRE, splits, afterSplit: true })
+  const k = makeIbKit(c, dayDeps, http, sent, { ticker: FD, name: NAME, closes: CLOSES, highs: HIGHS, pre: PRE, splits })
   k.install()
   try {
     await setUp(k, http)
@@ -184,21 +186,34 @@ async function splitDay(k: IbKit, http: HttpDeps, splits: Record<string, { numer
   await k.recordReported(day)
   const notice = renderSplitRecorded({
     ticker: FD, effectiveOn: day, numerator: 5, denominator: 4, replacedOwner: false, refreshed: true,
-    ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, older: [],
+    ib: [], ibAnswered: [], ibMismatch: [], held: [], paused: [{ id, name: NAME }], answerDiffers: [], nearOwnerSplit: null, older: [],
   }, 'en')
   const recorded = recording()
+  // The take-profit is named first, then the day's other orders as the message had them.
+  const out = [...orders.filter((o) => o.type === 'limit'), ...orders.filter((o) => o.type !== 'limit')]
+    .map((o) => splitOrderText({ side: o.side as 'buy' | 'sell', type: o.type as 'loc' | 'limit', shares: o.shares, price: BigInt(o.price!) }, 'en')).join(', ')
+  const asked = [
+    t('split-pause-head', 'en', { ticker: FD, ratio: t('split-pause-ratio', 'en', { num: 5, den: 4 }), day, id, name: NAME }),
+    t('split-pause-cancel', 'en', { orders: out }), t('split-pause-filled', 'en'), t('split-pause-ib-recorded', 'en', { shares: 10 }),
+  ].join('\n')
   const mark = await markOf(k, day)
   const cancelled = await k.detail()
-  c.ok(same(recorded, { web: [], job: [notice, cancelText(k, day, orders, { cause: 'split', splitOn: day })] }) && mark?.by.cause === 'split' && mark.by.splitOn === day
-    && (await partsText(k, day)) === parts && cancelled.books.shares === 10 && cancelled.plan.blocked === 'cancelled' && cancelled.plan.orders.length === 0 && cancelled.sent === 'none'
+  c.ok(same(recorded, { web: [], job: [asked, notice] }) && cancelled.run.status === 'paused' && mark?.by.cause === 'split' && mark.by.splitOn === day
+    && (await partsText(k, day)) === parts && cancelled.books.shares === 10 && cancelled.plan.blocked === 'paused' && cancelled.plan.orders.length === 0 && cancelled.sent === 'none'
     && (await kindsOf(k, day)) === 'cancelled,morning',
-  `10:00: the 5-for-4 split is told, then the cancel message, whole; the day is marked, its parts are as sent and it has no orders: ${JSON.stringify(recorded)}`)
+  `10:00: the 5-for-4 split pauses the run: the message with the orders to cancel, whole, then the notice; the day is marked, its parts are as sent and it has no orders: ${JSON.stringify(recorded)}`)
   c.ok((await ordersBlock(k)) === voidBlock(k, 'split', day), '/orders says the orders of the day are void after a split')
 
   const again = sentSince(k)
   const resent = await k.send('POST', `/ib/runs/${id}/resend`)
   c.ok(resent.status === 409 && same(await jsonOf(resent), { error: 'ib-nothing-to-send' }) && same(again(), NOTHING) && (await partsText(k, day)) === parts, '"Resend" -> 409 ib-nothing-to-send, nothing sent')
   await k.evening(day)
+  clock(http, day, '17:10')
+  const resuming = sentSince(k)
+  const resumed = await k.send('PATCH', `/ib/runs/${id}`, { status: 'active' })
+  const answer = await jsonOf(resumed)
+  c.ok(resumed.status === 200 && same(answer.today, { kind: 'none', why: 'after-close' }) && same(resuming(), NOTHING) && (await k.detail()).run.status === 'active',
+    `Resume at 17:10 -> 200: the run goes on and the closed day gets nothing: ${JSON.stringify(answer)}`)
 }
 
 /** Day 3: the orders on the split books, then the owner's pause and resume. */

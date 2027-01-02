@@ -9,7 +9,7 @@ const AT = epoch(NOW)
 const ASK = 'You held 30 shares. How many do you hold now? Other numbers: on the run page.'
 const NO_RATIO = 'If it was a split, enter the ratio and your share count on the run page. If not, press No split.'
 const NO_SHARES_ASK = 'The run holds no shares. Enter the ratio on the run page, or press No split.'
-const NO_SHARES = 'The run held no shares, so there is nothing to answer. Resume it when you want it to go on.'
+const NO_SHARES = 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.'
 const ENTER = 'Enter the split, or answer "no split", on the run page.'
 const STAYS = 'You had paused this run yourself. It stays paused until you resume it.'
 const counts = (n: number) => `The run counts ${n} shares now. Compare with the broker, then resume.`
@@ -163,6 +163,16 @@ describe('part C: the run\'s state', () => {
   test.each(FINDINGS)('row 44: IB with no shares, %s', async (found) => {
     const { run, message } = await at(NOW, 'ib', found, { shares: 0 })
     expect(message.text).toBe(text(headOf(found, run.id, 'ib'), ...cancelLines(LIST.ib), found === 'jump' ? ENTER : NO_SHARES))
+  })
+
+  test('IB whose 9 shares a 1 for 10 split rounds to none: it counts none now, which is not "held none"', async () => {
+    const x = tellWorld()
+    const run = await x.run('ib', 9)
+    x.w.recorded(TODAY, 1, 10)
+    await x.open(run.id, { numerator: 1, denominator: 10 })
+    await x.tell(run.id)
+    expect(only(x).text).toBe(text(head(run.id, 'ib', '1 for 10'), NO_SHARES))
+    expect(buttons(x.sent[0]!)).toEqual([`sp:r:${run.id}:2027-02-10`])
   })
 
   test.each(['mr', 'vr'] as const)('fills on the split\'s day add the steps, and "No split" stays (%s)', async (kind) => {

@@ -60,6 +60,8 @@ export function calendarDeps(repos: ReturnType<typeof getRepos>, list: FakeList)
 export const advance = (ticker: string, numerator: number, denominator: number, date: ISODate, runs: string): string =>
   t('calendar-split', 'en', { ticker, numerator, denominator, date, runs }).trim()
 
+/** The sentences of the runs of an advance notice on a ticker whose runs the entry will pause on its day. */
+export const runsPaused = (list: string, date: ISODate): string => `${runsOn(list)} ${t('calendar-paused', 'en', { date, list })}`
 export const noRun = (): string => t('split-recorded-none', 'en')
 export const runsOn = (list: string): string => t('calendar-runs', 'en', { list })
 export const goneText = (ticker: string, date: ISODate): string => t('calendar-split-gone', 'en', { ticker, date })

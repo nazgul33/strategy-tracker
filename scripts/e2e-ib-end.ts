@@ -2,7 +2,7 @@
  * The second half of the Infinite Buying e2e step (see e2e-ib.ts): the days from day 7 on. The split steps themselves live in e2e-ib-splits.ts.
  *   Day 8: the provider reports a 2-for-1 split, which the run assumes and the owner answers. Day 9: the orders on the split books, a resend, and all
  *   shares sold. Day 10 opens cycle 2 with the pool capped at 2000.00: the dashboard, a refused oversell, and cycle 1 as a record.
- *   Days 11 to 14: a split entered by hand, which cancels day 12's orders, and a split hold (two more closes halve).
+ *   Days 11 to 14: a split entered by hand, which replaces day 12's orders with a new list, and a pause for a price jump (two more closes halve).
  *   Day 14: paused after its orders, which are void, and resumed; day 15 sends orders again; paused after that close, and closed on day 16.
  */
 import { nextTradingDay } from '../packages/calendar/src/index'
@@ -34,7 +34,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const day9: any = await k.job(D(9))
   const msgs9 = k.texts().slice(sentBefore)
   const post = k.at(D(9))
-  c.ok(day9.sent === 1 && day9.paused === 0 && day9.failed === 0 && msgs9.length === 1 && msgs9[0]!.includes(head(D(9), 1)) && k.extras.length === 1, `day 9: the split is recorded and answered, so the job sends the orders, with no button: ${JSON.stringify(day9)}`)
+  c.ok(day9.sent === 1 && day9.paused === 0 && day9.failed === 0 && msgs9.length === 1 && msgs9[0]!.includes(head(D(9), 1)) && k.extras.length === 2, `day 9: the split is recorded and answered, so the job sends the orders, with no button: ${JSON.stringify(day9)}`)
   c.ok(k.normalLines(D(9), false).every((l) => msgs9[0]!.includes(l)), `the message has the orders of the doubled position: ${k.normalLines(D(9), false).join(' | ')}`)
   const settled = (await k.detail()).plan
   c.ok(settled.provisional === false && settled.ref.source === 'premarket' && settled.ref.price === usd(k.PRE[D(9)]!).toString() && settled.assumedSplits.length === 0, 'the detail is final, at the pre-market price, with nothing assumed')
@@ -98,21 +98,14 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   await ordinaryMorning(k, D(11), 2)
   await k.settle(D(11))
   await checkSplitByHand(k, cycle2)
-  await checkCycleOneClosed(k, [{ effectiveOn: D(11), ratioNum: 3, ratioDen: 2, afterClose: false }], ['cancelled'])
-  // Day 12 was cancelled: it is no assumed day, so there is nothing to settle for it.
-  k.clock(D(12), '17:10')
-  const kept = async () => JSON.stringify([await k.get(`${runs}/fills`), await k.repos.ibSettledDayRepo.listForRun(id)])
-  const unsettled12 = await kept()
-  const refused12 = await k.send('PUT', `${runs}/assumed/${D(12)}`, { fills: [] })
-  c.ok(refused12.status === 422 && (await jsonOf(refused12)).error === 'ib-day-not-assumed' && (await kept()) === unsettled12,
-    `PUT /api/ib/runs/:id/assumed/${D(12)} for the cancelled day -> 422 ib-day-not-assumed, nothing written`)
+  await checkCycleOneClosed(k, [{ effectiveOn: D(11), ratioNum: 3, ratioDen: 2, afterClose: false }], ['changed', 'cancelled'])
+  // Day 12's new list is not booked either: settled as nothing filled.
+  await k.settle(D(12))
   const books2 = () => booksOn(cycle2, k.ledger.second, k.ledger.secondCorrections)
   await ordinaryMorning(k, D(13), 2)
   await checkOrders(k, D(13), k.texts().at(-1)!, linesOn(books2(), true))
-  await checkVoidDay(k, D(12), books2().b, 'above-range')
   await k.settle(D(13))
   k.clock(D(13), '17:10')
-  await checkVoidDay(k, D(12), books2().b, 'above-range')
   await checkSplitHolds(k, cycle2)
 
   // ---- 13. paused after the orders went out, resumed the same day ------------------------
@@ -130,6 +123,13 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const resend14 = await k.send('POST', `${runs}/resend`, {})
   c.ok(resume.status === 200 && same14.counts.sent === 0 && same14.counts.failed === 0 && same14.msgs.length === 0 && resend14.status === 409 && (await jsonOf(resend14)).error === 'ib-nothing-to-send'
     && k.httpSent.length === webPause + 1 && (await partsText(k, D(14))) === parts14, 'resumed the same day: a pass sends nothing for it and "Resend" answers 409 ib-nothing-to-send')
+
+  // The day is void: it is no assumed day.
+  const kept = async () => JSON.stringify([await k.get(`${runs}/fills`), await k.repos.ibSettledDayRepo.listForRun(id)])
+  const unsettled14 = await kept()
+  const refused14 = await k.send('PUT', `${runs}/assumed/${D(14)}`, { fills: [] })
+  c.ok(refused14.status === 422 && (await jsonOf(refused14)).error === 'ib-day-not-assumed' && (await kept()) === unsettled14,
+    `PUT /api/ib/runs/:id/assumed/${D(14)} for the cancelled day -> 422 ib-day-not-assumed, nothing written`)
 
   // The next trading morning plans as usual, without the void orders. Day 14's close would have filled its buys.
   k.CLOSE[D(14)] = '1.80'

@@ -195,10 +195,12 @@ private chat with its owner; group chats are not supported (blocking, see below,
 per member):
 
 - `/status` — your active runs (mean reversion with held buckets and cash); `/orders` — today's open
-  orders, grouped by run; `/help`, `/start`. A paused Value Rebalancing or Infinite Buying run is
-  listed too, marked as paused (an Infinite Buying one with "Paused: no orders go out." or "Paused
-  for a possible split: answer it on the run page."); a paused mean-reversion run and closed runs
-  are not listed.
+  orders, grouped by run; `/help`, `/start`. Both start with one line for each paused run, of any
+  strategy, that a split paused or that has a split to answer, such as "Run 12 "TQQQ base" (TQQQ):
+  Paused: split 2 for 1, not answered". A paused Value Rebalancing or Infinite Buying run is also
+  listed in its own place: a Value Rebalancing one is marked as paused, and an Infinite Buying one
+  that you paused yourself reads "Paused: no orders go out.". Otherwise a paused mean-reversion run
+  and closed runs are not listed.
 - Send a fill screenshot (mPOP) as a photo. To pick the run explicitly, caption it with the run id
   as the first word: `12 …`, `#12 …`, or `/capture 12 …`. With no run number the bot asks which
   strategy the screenshot is for (see "The bot asks first" below); its fills are then matched by
@@ -338,7 +340,7 @@ first. A cycle that looks finished while a day before its end is still assumed w
 starts the next cycle, and its orders are sent to you.
 
 A paused run with days to settle gets one 04:30 line each trading morning ("... paused, so no orders
-go out today. 3 days wait to be settled on the run page."); no orders go out for it. A closed run is
+go out while it is paused. 3 days wait to be settled on the run page."). A closed run is
 a record: its figures freeze as of the day it was closed, nothing dated after that day can be booked,
 and splits after it are only listed on the Cycles tab, not assumed. It takes no cash, settings or
 owner's split change, and a closed run cannot be reopened (the close dialog says so). A waiting
@@ -507,18 +509,30 @@ is not repeated by the next run or after a restart, and a send that Telegram fai
 again.
 
 **The orders of a day are final.** They are made once, from 04:30 New York on (later when something
-held the day back), and no second version is sent: what you placed stands, and **Resend to
-Telegram** repeats those same orders. When the books change afterwards (a settle, a typed fill, a
-settings save, corrected prices or candles) you get one message a day for the run: "The orders sent
-today (2026-12-10) no longer match the books. They stay as sent, nothing is sent again; changes apply
-from the next trading morning. Check them at your broker." When a stock split voids orders already
-out, or you pause the run before the close, the message says "Cancel at your broker the orders sent
-today (2026-12-10):" and lists them: cancel them there. A price that moved like a split, with none
-reported, pauses the run until you answer, and that message lists the orders under "Cancel these
-orders at your broker:". Either way nothing more is sent for that day, even if you resume the run. If
-an order filled before you cancelled it, add it on the Fills tab (**Add fill**) or confirm its
-screenshot row: nothing is assumed for a cancelled day. Closing a run sends no cancel message: its
+held the day back), and no second version is sent, with one exception after a split (below): what you
+placed stands, and **Resend to Telegram** repeats those same orders. When the books change afterwards
+(a settle, a typed fill, a settings save, corrected prices or candles) you get one message a day for
+the run: "The orders sent today (2026-12-10) no longer match the books. They stay as sent, nothing is
+sent again; changes apply from the next trading morning. Check them at your broker." When you pause
+the run before the close, the message says "Cancel at your broker the orders sent today
+(2026-12-10):" and lists them: cancel them there. Nothing more is sent for that day, even if you
+resume the run. A split that voids orders already out lists them too: in the pause message ("Cancel at
+the broker, if they are still there: ..."; see "What the Telegram messages say"), or, when you enter
+or remove a split on the run's own page, under "Cancel at your broker the orders sent today
+(...)". If an order filled before you cancelled it, add it on the Fills tab (**Add fill**) or confirm
+its screenshot row: nothing is assumed for a cancelled day. Closing a run sends no cancel message: its
 page says to cancel the orders.
+
+**The new list after a split.** When a split voided the day's orders and you have answered it or
+pressed **Resume** before the close, the day gets one new list. It starts "New orders for today, TQQQ,
+run 12. They replace the list of 04:31.", then "Cancel first, if they are still at the broker: ..."
+with the old orders, and "If one of those has filled, do not place the new list. Book the fill, and
+place by hand what you still want today." So cancel the old list's orders before you place the new
+ones. When the new orders are the old ones, it starts "Nothing changed. Place again only what you
+cancelled." and asks you to cancel nothing. On a day with a fill of today, booked or waiting in
+Pending, no new list is made: the reply to your answer names the fill ("You have a fill of today:
+...") and the voided orders, and what you still want today you place by hand. With no price of today
+yet, the next pass of the 04:30 job sends the list. A day you voided by pausing gets none.
 
 The orders are made on the position before today's fills, so they list a take-profit even when it has
 already filled. A message that shows them after that (orders that went out late in the day, or
@@ -607,12 +621,14 @@ Yesterday's close is never stored as a day's reference, and no orders are made w
 day: when there is none at 04:30, you get one message ("No orders yet today ... there is no price of
 today for this ticker."), the day is held and the run waits. The first pass of the 04:30 job that
 finds a price (05:00, 06:00, then every half hour from 07:00 to 15:00) sends the orders; so does the
-send that follows when a held-back day is freed (a split recorded or answered, a calendar entry gone
-or dismissed), when a price is stored or can be fetched then. A day that never gets one does not
+send that follows when a held-back day is freed (a split answered or a **Resume**, and, for a run no
+split paused, a split recorded or a calendar entry gone or dismissed), when a price is stored or can
+be fetched then. A day that never gets one does not
 count toward reverse mode. The run page shows "No orders for this day yet", with no **Resend to
 Telegram** until orders went out; in the evening this is how the next trading day looks. A price that
-looks like a stock split pauses the runs that hold shares. The run page and the check after a settle
-only read the stored price, they never store one. A ticker whose candles are stopped has no candle of
+looks like a stock split pauses every run on the ticker (see "A split pauses every run" under "Split
+calendar"). The run page and the check after a settle only read the stored price, they never store
+one. A ticker whose candles are stopped has no candle of
 the day: it waits for the provider's price.
 The Telegram line says "pre-market price" for a price of the pre-market.
 
@@ -1112,37 +1128,39 @@ of Settings, to **Accept the new list** (it is read again and used as it is) or 
 
 **The calendar never records a split.** Only the price provider's report of a split records it (the
 stored prices of the ticker and its stored candles are then adjusted, see "Bar-cache caveat" and "Price
-candles"), or a split you enter by hand on an Infinite Buying run. The calendar tells you ahead, makes
-the Infinite Buying orders wait, holds mean-reversion and Value Rebalancing runs, tells the candle
-collector which factor to look for, says what a stopped ticker waits for, and decides what you are
-asked. An entry whose row the list stops showing
+candles"), or a split you enter by hand on an Infinite Buying run. The calendar tells you ahead, pauses
+the runs on the ticker on the split's day, makes the orders of an Infinite Buying run wait, tells the
+candle collector which factor to look for, says what a stopped ticker waits for, and decides what you
+are asked. An entry whose row the list stops showing
 twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is ignored.
 
 - **Entries and the advance message.** Every row of the list is stored, tracked ticker or not. For a
   ticker you track (a ticker of an active or paused run, on your list of extra tickers, or used by an
   Infinite Buying simulation in the last 60 days) you get one message when its entry appears, if it
   is dated today or later: "Split calendar: TQQQ 2-for-1 on 2026-12-15. Runs on this ticker:
-  #3 My run. On 2026-12-15 #3 My run will be held until you answer the split question." (with no
+  #3 My run. On 2026-12-15 #3 My run will be paused until you answer or press Resume." (with no
   active or paused run on the ticker, the second sentence reads "No active or paused run trades it.";
   a ratio the app cannot read is shown as the list's own text: "Split calendar: X lists a split on
   2026-12-15 whose ratio could not be read ("2 : 15.5x").", followed by the same runs sentence and
-  last sentence). The last sentence names the mean-reversion and Value Rebalancing runs on the ticker
-  that were created (New York date) before the day the split holds them from (the entry's day, or the
-  next trading day when that is a weekend or a holiday), the runs the split will hold; with no such run it is left
+  last sentence). The last sentence names the runs on the ticker, of every strategy, that were
+  created (New York date) before the day the split pauses them (the entry's day, or the next trading
+  day when that is a weekend or a holiday), the runs the split will pause; with no such run it is left
   out. Its date is that day.
   The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
   for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
   was announced is no longer on the list, one message says so ("Split calendar: the split of X listed for
-  2026-12-15 is no longer on the list."). An entry that turns gone on a morning it blocked an Infinite
-  Buying run unblocks the run: the read sends the orders that had not gone out yet that day by itself,
+  2026-12-15 is no longer on the list."). A run the entry had paused stays paused: you get "The
+  expected split of X is gone. Resume the run." An entry that turns gone on a morning it blocked an
+  Infinite Buying run that it had not paused (see "An Infinite Buying run on a split morning")
+  unblocks the run: the read sends the orders that had not gone out yet that day by itself,
   as their own message before the gone message, and the gone message then ends with "The orders of #3
   My run that had not gone out yet today were sent." (only the first gone entry of a ticker in one read
   carries it, and the 20:15 read, after the close, sends no orders). An entry that comes back on the
   list after it was gone is announced again, and told gone again if it goes again. A split the
   calendar lists for a ticker you do not track is stored and never told.
-  Mean-reversion and Value Rebalancing runs on the ticker are held for the split from its day until
-  you answer it (see "A mean-reversion or Value Rebalancing run on a split" below): the message names
-  their runs, as the split announcement does.
+  The runs on the ticker are paused for the split on its day until you answer it or press
+  **Resume** (see "A split pauses every run" below): the message names them, as the split
+  announcement does.
 - **Needs your decision.** The Market data section of the Settings page has a list of what only you can
   decide, above the table of price candles (not shown while it is empty). Nothing is stored for the list
   itself: it is worked out every time the page asks, and every item has a Telegram message that tells
@@ -1177,7 +1195,7 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   ET" and, when the last read is more than two days old, "The calendar could not be read for more than
   two days; this list may be out of date.". **Dismiss** is on an entry that is upcoming, waiting or
   answered on a run, or whose state is *Needs your decision* with an open *not seen* item (you need not
-  wait for an item: the message of an Infinite Buying run offers it on the first morning), **Take back**
+  wait for an item), **Take back**
   on a dismissed one. A "fix shares and price" correction on one Infinite Buying run unblocks that run
   only; a split you enter on a run is recorded for the ticker, so when it is within three trading days
   of the entry's day it answers the entry for every run. When an active or paused run has a split or a
@@ -1194,36 +1212,78 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   "This split is not on the split calendar." when the calendar was read within two days and lists no
   entry of the ticker near that day (a gone or dismissed entry counts as listed, since the calendar did
   list it). Of a split dated more than 120 days before today it says nothing: the calendar does not
-  reach back that far.
+  reach back that far. The message also names the runs on the ticker that the split pauses, under
+  "Paused until you answer: ..." and "Paused until you press Resume: ...".
+
+**A split pauses every run.** On the split's day (the next trading day when that day is a weekend or a
+holiday), or as soon as the app finds it later, every run on the ticker is paused: mean reversion,
+Value Rebalancing and Infinite Buying, with screenshots or with a Meritz account (level **Manual**),
+also a run that holds no shares. What pauses them: a split the provider reports (also while its prices
+are not corrected yet), a split you entered by hand on an Infinite Buying run, an open entry of the
+split calendar, and prices one trading day apart that fit a split (2-for-1 to 100-for-1 or the
+reverse, within 15%); for Infinite Buying also missing last closes. Removing a split you entered
+pauses the other runs that counted it once more. A gone or dismissed entry pauses nothing, and a run
+created on or after the split's day (New York date) is not paused.
+
+Only you resume such a run: no recorded split, price or job does. For mean reversion and Value
+Rebalancing your answer to the question resumes it, and where the message asks nothing you press
+**Resume**. An Infinite Buying run goes on when you enter the
+split, fix shares and price or answer "no split", and for a recorded split when you press **Resume**.
+A dismissed or vanished calendar entry leaves the run paused: press **Resume**. While a split has no
+answer, **Resume** is refused ("TQQQ split on 2027-02-10 is not answered. Answer it on the run page
+first."). A run you had paused yourself is told too, and stays paused until you resume it.
+
+A screenshot is still read for a run a split paused, and its fills wait in **Pending**. An Infinite
+Buying run books them as always; a mean-reversion or Value Rebalancing run refuses a fill dated on or
+after the split's day until you answer.
 
 ### An Infinite Buying run on a split morning
 
-A run is *blocked by an expected split* while its ticker has a calendar entry that is dated today or
-earlier and on or after the day the run started, that no recorded split (the provider's or yours, within
-three trading days) answers, and that the run has no correction of its own to cover (a split or a "fix
-shares and price" correction dated on or after the entry's day). An entry whose ratio cannot be read
-blocks too, and there is no time limit. While a run is blocked nothing makes orders for it: not the
-04:30 job, not the orders that go out after "Filled as assumed", "Edit and book", **Confirm checked**
-or a typed fill. Orders that went out before the entry appeared stay, and "Resend to Telegram" still
-repeats them; with none out, the run's page does not offer the button. If the split is then recorded,
-or you enter it, before the close and that changes the books, the day is cancelled and you are told to
-cancel those orders. The first pass
-of the job that finds it blocked (normally 04:30) records a skipped, held day for the run (it does not
-count toward reverse mode; the run is not paused) and sends one message: "X (TICKER): the split calendar
-lists 2-for-1 for 2026-12-15 and the price provider has not reported it, so no orders were sent yet.
-They go out by themselves once the provider reports the split, and at once when you dismiss the calendar
-entry on the run's page (if it is wrong), enter the split or fix shares and price there." (it goes on to
-say until when the app keeps trying, and that a day on which the orders never go out is held). The later
-passes (05:00, 06:00, then every half hour) ask the price provider again, which records a split it
-reports, and say nothing while the run stays blocked; the last pass of the day says once that the orders
-never went out. The same happens every later morning while the run is blocked. The day's price (from
-the pre-market or the regular session, else the close of the day's newest finished candle) is stored
-as its reference price when one is available, and the orders that follow are made on it.
+A split pauses an Infinite Buying run like any other (above). Its books count a recorded split by
+themselves (the split is *assumed* until you answer it), so for a recorded split the message says "The
+run counts 60 shares now. Compare with the broker, then resume." with **Resume**; after that, answer
+the split on the run's page or with "Split as assumed" under the next orders message. For a split that
+is not recorded it says "Enter the split, or answer "no split", on the run page." A run already held
+for a suspected split when the server first starts with the split pause counts as paused by that
+split, and gets the daily line; a split dated before that day pauses no Infinite Buying run.
 
-The run's page shows a banner saying the same and three ways out: **Enter the split** (the dialog opens
-with the calendar's day and ratio filled in), **Fix shares and price**, and **The calendar is wrong:
-dismiss**. After any of them the day's orders go out at once, by themselves, to every allowed chat
-(until the close). When the provider reports the split before the close of that day, the split is
+A split the calendar lists is *expected* while its entry is dated today or earlier and on or after the
+day the run started, no recorded split (the provider's or yours, within three trading days) answers
+it, and the run has no correction of its own to cover it (a split or a "fix shares and price"
+correction dated on or after the entry's day, or a "no split" within three trading days of it). An
+entry whose ratio cannot be read counts too, and there is no time limit. On the run's page, **Enter
+split ratio**, **Fix shares and price** and **No split** each resume the run and send the day's orders
+at once (until the close). If the calendar is wrong, dismiss the entry on Settings > Market data and
+then press **Resume** ("The expected split of TQQQ is gone. Resume the run."). When the provider
+records the split first, you get "The split of TQQQ is recorded. Check the count and resume.", and
+nothing goes out until you press **Resume**. Orders that had already gone out that day are listed in
+the pause message, to cancel. With no price of today when you answer, the day waits, and the next
+pass of the job that finds one sends the orders.
+
+A run the split does not pause, one created on or after the split's day (say, that very morning) or
+whose entry is dated before the server first started with the split pause, still waits with its orders
+while the split is expected: it is *blocked by an expected split*. While it is, nothing makes orders
+for it: not the 04:30 job, not the orders that go out after "Filled as assumed", "Edit and book",
+**Confirm checked** or a typed fill. Orders that went out before the entry appeared stay, and "Resend
+to Telegram" still repeats them; with none out, the run's page does not offer the button. If the split
+is then recorded, or you enter it, before the close and that changes the books, the day is cancelled
+and you are told to cancel those orders. The first pass of the job that finds it blocked (normally
+04:30) records a skipped, held day for the run (it does not count toward reverse mode) and sends one
+message: "X (TICKER): the split calendar lists 2-for-1 for 2026-12-15 and the price provider has not
+reported it, so no orders were sent yet. They go out by themselves once the provider reports the split,
+and at once when you dismiss the calendar entry on the run's page (if it is wrong), enter the split or
+fix shares and price there." (it goes on to say until when the app keeps trying, and that a day on
+which the orders never go out is held). The later passes (05:00, 06:00, then every half hour) ask the
+price provider again, which records a split it reports, and say nothing while the run stays blocked;
+the last pass of the day says once that the orders never went out. The same happens every later morning
+while the run is blocked. The day's price (from the pre-market or the regular session, else the close
+of the day's newest finished candle) is stored as its reference price when one is available, and the
+orders that follow are made on it.
+
+Such a run's page shows a banner saying the same and three ways out: **Enter the split** (the dialog
+opens with the calendar's day and ratio filled in), **Fix shares and price**, and **The calendar is
+wrong: dismiss**. After any of them the day's orders go out at once, by themselves, to every allowed
+chat (until the close). When the provider reports the split before the close of that day, the split is
 recorded and announced, and then the orders go out by themselves, once, to every allowed chat, with the
 split shown as assumed as on any morning after a recorded split (a run that has been sent since is left
 alone, so a second record sends nothing). When the split is recorded after the close, nothing goes out
@@ -1233,57 +1293,66 @@ the day waits for a price, and the next pass of the job that finds one sends the
 
 ### A mean-reversion or Value Rebalancing run on a split
 
-Unlike an Infinite Buying run, which assumes the split, a mean-reversion or Value Rebalancing run is
-*held* for a split until you answer it. A run is held from the split's day (the next trading day when
-that day is a weekend or a holiday) when the ticker has a recorded split, the provider's or one you
-entered by hand, or an open entry on the split calendar. A gone or dismissed entry holds nothing, and a
-run created on or after the split's day (New York date) is not held. A paused run is held like an active one. A split
-dated before `splitHoldFrom` holds no run: the first start after this update stores that day, so the
-splits from before it are never asked about.
+Unlike an Infinite Buying run, which counts a recorded split by itself, a mean-reversion or Value
+Rebalancing run changes its books only by your answer. A split pauses it (above) until you answer it.
+A split dated before `splitHoldFrom` pauses no such run: the first start after this update stores that
+day, so the splits from before it are never asked about.
 
-A held mean-reversion run plans nothing, and a held Value Rebalancing run takes no cycle step. Each
-morning an active held run gets one line saying it is held; a paused one is only asked. A fill dated
-on or after the split's day is refused (typed, confirmed from Pending or answered Yes on Telegram),
-and a pending row stays pending.
+While the question is open the run plans nothing, and a Value Rebalancing run takes no cycle step. A
+fill dated on or after the split's day is refused (typed, confirmed from Pending or answered Yes on
+Telegram), and a pending row stays pending.
 
-The app answers by itself when the run held no shares before the split's day, has no fill dated on or
-after it and has nothing waiting to be booked. It tells you in one message and asks nothing.
+The app answers by itself when the ratio is known, the run held no shares before the split's day, has
+no fill dated on or after it and has nothing waiting to be booked. The run stays paused, and the
+message says "The run counts no shares now, so there is nothing to answer. Resume it when you want it
+to go on." A split that only the prices show is always asked.
 
-Otherwise the app asks once for each run and split, on Telegram, at 07:30 or when the split is
-recorded: the split and where it came from (Nasdaq calendar, provider or entered by hand), the run,
-"Shares after: 100 (from 50)   Cash in lieu: $12.40   (estimated)" and "To edit the figures, open the
-run's page." The buttons are **Confirm** (answers with those figures) and **No split**. When the ratio
-cannot be read, the question has **No split** only, and the figures are entered on the run's page.
+Otherwise the pause message asks: "You held 30 shares. How many do you hold now? Other numbers: on the
+run page.", with the buttons **60 shares** (the split's own figure) and **No split**. When that figure
+books cash in lieu, a line says so: "With 60 shares, an estimated $12.40 cash in lieu is booked too."
+When the ratio is not known (it cannot be read, or the split was only seen in the prices) it asks "If
+it was a split, enter the ratio and your share count on the run page. If not, press No split.". A run
+that held no shares and is still asked reads "The run holds no shares. Enter the ratio on the run page,
+or press No split." With fills dated on or after the split's day it names them, and only **No split** is
+offered: "Fills dated on or after the split: 1 on 2027-02-10. If it was a split: delete each on the
+run page, answer, then book each again. "No split" works at once."
 
-The run's page shows a banner, "Held for a stock split", with the split, where it came from and the same
-figures, and the buttons **Confirm**, **Edit figures** and **No split** (no **Confirm** when the ratio
-cannot be read, no **Edit figures** for a run that holds no shares). Edit figures opens the ratio (After
-: Before), the shares after and the cash in lieu; changing the ratio fills the other two again. Once
-answered, the banner is one line with the figures you answered and **Take back**, for 30 days. Only the
-newest answer can be taken back, and only while nothing has changed since: a fill, a mean-reversion pool
-edit, a new Value Rebalancing cycle or a mean-reversion order of an earlier day, dated on or after the
-day you answered, stops it (today's open orders are cancelled by the take-back).
+The run's page shows a banner headed "Paused: split 2 for 1, not answered", with how the split was
+found and the figures, and the buttons **Confirm**, **Edit figures** and **No split** (no **Confirm**
+when the ratio cannot be read, no **Edit figures** for a run that held no shares and whose ratio is
+known). Edit figures opens the ratio (After : Before), the shares after and the cash in lieu; changing
+the ratio fills the other two again. Once answered, the banner is one line with the figures you
+answered and **Take back**, for 30 days. Only the newest answer can be taken back, and only while
+nothing has changed since: a fill, a mean-reversion pool edit, a new Value Rebalancing cycle or a
+mean-reversion order of an earlier day, dated on or after the day you answered, stops it. A take-back
+pauses the run again: a mean-reversion run's open orders of today are cancelled, and for a Value
+Rebalancing run a message says that the ladder sent after the answer no longer applies.
 
 An answer changes the books once: a mean-reversion run's buckets are adjusted and the cash in lieu
 is added to its cash; a Value Rebalancing run reads its cycles and fills through the answers, and no
-cycle is rewritten. Then the day is planned again (a mean-reversion run's open orders of the day are
-cancelled and new ones sent, on a trading day between 07:30 and the close; otherwise the next morning
-plans) or the ladder is sent again (Value Rebalancing). After **No split**, orders already sent for
-the day stand, and the ladder is not sent again unless the run's next cycle is due.
+cycle is rewritten. The run then goes on (a run you had paused yourself stays paused), and the reply
+says what became of today's orders. A mean-reversion run gets new orders on a trading day from 07:30
+to the close; otherwise the next morning plans. A Value Rebalancing run gets its ladder again, and
+when a cycle step is due the step makes the new one. After **No split** the old orders stand again:
+they are sent again, starting "Nothing changed. Place again only what you cancelled." With a fill of
+today, booked or waiting, no new list or ladder is made (after **No split** the old orders stand all
+the same): the reply names the fill and the orders you may have, with their figures after the split
+("You have a fill of today: ...").
 
-A held run is listed in `/status` and `/orders` ("MR run #7 "soxl-mr" (SOXL): held for the split of
-2027-03-15.") and has a "Split hold" badge on the run lists.
+A run a split paused is listed in `/status` and `/orders` ("Run 7 "soxl-mr" (SOXL): Paused: split 2 for
+1, not answered"), and the run lists and the Dashboard show that line under its status.
 
 ### What the Telegram messages say
 
 A message that asks for a decision has buttons for it, or says where to make it (the Settings page,
 "Needs your decision", or the run's page), or both; the app has no link to itself. In English
-(the Korean texts are in `packages/telegram/src/i18n-split-calendar.ts`, `i18n-split-holds.ts`,
-`i18n-split-recorded.ts`, `i18n-price-bars.ts` and `i18n-ib.ts`):
+(the Korean texts are in `packages/telegram/src/i18n-split-calendar.ts`, `i18n-split-pause.ts`,
+`i18n-split-holds.ts`, `i18n-split-recorded.ts`, `i18n-price-bars.ts`, `i18n-ib.ts` and
+`i18n-ib-day.ts`):
 
 - A split appears on the calendar for a ticker you track: "Split calendar: X 5-for-4 on 2026-12-15.
-  Runs on this ticker: #3 My run. On 2026-12-15 #3 My run will be held until you answer the split
-  question." Once per entry; again as "Split calendar: the split of X listed for 2026-12-15 is no
+  Runs on this ticker: #3 My run. On 2026-12-15 #3 My run will be paused until you answer or press
+  Resume." Once per entry; again as "Split calendar: the split of X listed for 2026-12-15 is no
   longer on the list." if it is gone (ending with "The orders of #3 My run that had not gone out yet
   today were sent." when that read sent the orders of Infinite Buying runs on the ticker).
 - A stop that nothing explains: "Price candles for X are not being stored: the provider's prices changed
@@ -1301,7 +1370,42 @@ A message that asks for a decision has buttons for it, or says where to make it 
 - A stop that is explained is told in the daily message only: "Price candles for X wait for a split to be
   recorded or for the provider's candles to follow it. Nothing to do." When its explanation runs out it
   becomes the decision above and is told once.
-- The Infinite Buying split morning (normally 04:30): the message above, naming the run's page.
+- A split pauses a run: one message for each run, for example for a mean-reversion run:
+
+  > TQQQ split 2 for 1 on 2027-02-10. Run 12 "TQQQ base" is paused.
+  > Cancel at the broker, if they are still there: BUY LOC 14 @ 61.20, SELL LOC 30 @ 66.00.
+  > If one of them has filled already, book that fill first.
+  > You held 30 shares. How many do you hold now? Other numbers: on the run page.
+
+  with the buttons **60 shares** and **No split**. It asks you to cancel the listed orders (if one has
+  filled, book that fill first), then to answer. Mean reversion's orders are listed until the close,
+  Value Rebalancing's ladder at any hour, Infinite Buying's until the close (not for a run you had
+  paused yourself, nor when a message has told you to cancel them already, as after you remove a
+  split you entered). After the close and before 19:50 an Infinite Buying run's message names a sell
+  limit that can still fill: "Your sell limit 30 @ 66.00 can be live until 19:50. If it fills, book
+  the fill first." An Infinite Buying run's message ends with "The run counts 60 shares now. Compare
+  with the broker, then resume." (**Resume**) or "Enter the split, or answer "no split", on the run
+  page."
+- Its first line says how the split was found. Seen in the prices: "A price check compared TQQQ 120.10
+  (close of 2027-02-09) with 60.40 (2027-02-10, 04:31). That fits a split of 2 for 1. It can also be
+  a real fall. Look at your share count at the broker. Run 12 "TQQQ base" is paused." Missing closes:
+  "The last closes of TQQQ (2027-02-09, 2027-02-10) are missing. That happens around a split. Run 12
+  "TQQQ base" is paused." A changed ratio: "The split of TQQQ on 2027-02-10 is 3 for 1 now, not 2 for
+  1. Run 12 "TQQQ base" is paused."
+- A split recorded after your "No split": "The provider now records TQQQ 2 for 1 on 2027-02-10. Your
+  "no split" still stands: the run counts 30 shares." Infinite Buying offers **Count the split** and
+  **No split, I am sure**; mean reversion and Value Rebalancing ask the question again.
+- A split you entered on another run and removed: "The split of 2027-02-10 that you entered on another
+  run was removed. This run counted it: 60 shares. It counts 30 shares now. Check the count." (an
+  Infinite Buying run), or "... This run counted it. Your answer of 60 shares stands. If it is right,
+  resume. If not, take the answer back on the run page." (a run you had answered), each with
+  **Resume**.
+- Once a day at 07:30, Monday to Friday, holidays too, each run a split paused gets one line saying
+  what is left to do, such as "Run 12 "TQQQ base" is paused since 2027-02-10: TQQQ split 2 for 1.
+  Answer on the run page how many shares you hold." (also: "... the split is recorded: check the count
+  and resume.", "... the expected split is gone: resume."). A run you paused yourself gets the line,
+  without the date, while its split has a question. No line follows on the day a pause message reached
+  you; a server that was down at 07:30 sends it with a later pass of the 04:30 job.
 
 ### What the calendar cannot do
 
@@ -1352,15 +1456,15 @@ Mon–Fri only; the split calendar read, the candle removal check and the split 
 
 | When (ET) | Job |
 | --- | --- |
-| 07:30 Mon–Fri | Morning pipeline: digest with buy/sell LOCs, forced sells, notices. On an NYSE holiday it sends a "market closed" note instead of a digest. After mean reversion and VR, the close catch-up re-checks the previous trading day's close of every ticker held only by paused runs and of an Infinite Buying run closed that day, and fetches any close missing among the last five trading days. One line names the tickers still missing a recent close; a ticker with no close for six trading days gets one final line, then nothing more while it is still fetched. |
-| 04:30, 05:00, 06:00, then every half hour 07:00–14:30, and 15:00, Mon–Fri | Infinite Buying morning passes: the day's orders, and retries for runs not yet served (see the Infinite Buying sections above). |
+| 07:30 Mon–Fri | Morning pipeline: digest with buy/sell LOCs, forced sells, notices. On an NYSE holiday it sends a "market closed" note instead of a digest. After mean reversion and VR, the close catch-up re-checks the previous trading day's close of every ticker held only by paused runs and of an Infinite Buying run closed that day, and fetches any close missing among the last five trading days. One line names the tickers still missing a recent close; a ticker with no close for six trading days gets one final line, then nothing more while it is still fetched. It first pauses the runs a split stops, and at its end sends the daily line of the paused runs (see "What the Telegram messages say"), that line on a holiday too. |
+| 04:30, 05:00, 06:00, then every half hour 07:00–14:30, and 15:00, Mon–Fri | Infinite Buying morning passes: the day's orders, and retries for runs not yet served (see the Infinite Buying sections above). They also pause the runs of every strategy that a split stops. |
 | 09:45 every day | Removal check of unused price candles (see "Price candles"). |
 | 10:45 every day | Split check: asks the price provider for the last 92 days of splits of each collected ticker, so that a split reaches the books also when no price request reports it. |
 | 16:05 Mon–Fri | Fill-capture reminder (skipped on market holidays). |
 | 16:20 and 20:10 Mon–Fri | Broker account reads (see [Broker accounts](#broker-accounts)): skipped on market holidays. |
 | 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker and for the ticker of an Infinite Buying run closed that day (skipped on market holidays). The 19:00 run sends one line naming the tickers whose close of the day is still missing (one missing for more than five trading days is left out). The only other messages are those that follow a stock split recorded with it — see the bar-cache caveat below. |
 | 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays). Its messages: the once-a-day notice described under "Price candles", new decisions described under "Split calendar", what follows a stock split it records and, for Infinite Buying runs, the take-profit line and the notice that the day's orders no longer match the books (both under "The take-profit during the day"). |
-| 04:15, 12:15, 20:15 every day, weekends too | Split calendar read: Nasdaq.com's list of announced splits (see "Split calendar"). Its messages: the advance and "no longer on the list" messages, the decision messages, the question about a refused list and what follows it, and the Infinite Buying orders that a vanished entry had held back. |
+| 04:15, 12:15, 20:15 every day, weekends too | Split calendar read: Nasdaq.com's list of announced splits (see "Split calendar"). Its messages: the advance and "no longer on the list" messages, the decision messages, the question about a refused list and what follows it, the pause messages of the splits it brings, and the Infinite Buying orders that a vanished entry had held back. |
 | Dec 1, 08:00 | Calendar-maintenance nudge (see caveat below). |
 
 Every close request also stores the finished days missing from its ten-day answer, and never overwrites
@@ -1423,11 +1527,12 @@ across while refreshing stored bars for another one, or while filling a gap in t
 when it is at most ten trading days old or falls inside a current Infinite Buying cycle, and is
 otherwise recorded quietly (one that replaces a split you entered, or corrects a recorded ratio, is
 always announced). One with no stored price before it is announced only when such a cycle assumes it.
-Infinite Buying runs assume the split until you answer it on the run page; mean-reversion and Value
-Rebalancing runs are held until you answer it (see "A mean-reversion or Value Rebalancing run on a
-split"). If the refresh fails, the split is not recorded, the close counts as missing and a price
-request at least an hour later tries again. Until it is recorded, no Infinite Buying orders go out for
-the ticker, also on a morning when the provider cannot be reached.
+A split pauses every run on the ticker (see "A split pauses every run" under "Split calendar"): an
+Infinite Buying run assumes a recorded split until you answer it on the run page, a mean-reversion or
+Value Rebalancing run changes only by your answer. If the refresh fails, the split is not recorded, the
+close counts as missing and a price request at least an hour later tries again. Until it is recorded,
+the runs on the ticker are paused for it and no Infinite Buying orders go out for the ticker, also on a
+morning when the provider cannot be reached.
 
 A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
 as yours and changes no stored price; the run reads the earlier closes through it. It cannot be
