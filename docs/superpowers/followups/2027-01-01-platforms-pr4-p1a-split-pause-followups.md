@@ -50,7 +50,6 @@ From [strategies/ib/day-cancel.md](../../agentic_dev/strategies/ib/day-cancel.md
 From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.md#a-price-from-before-a-recorded-split).
 
 - A real move of a split's size on the split's day is asked for again at each look and stays blocked. After the last pass no later pass asks, and he places the orders by hand (a Resume or an answer before the close still asks).
-- The head of a late list is read from the day's `old-price` row, so a further list of the same day (the late one voided and sent again) has it too, and its "No new orders went out earlier today" is then untrue.
 - The price in the `old-price` row of a Resume's `blocked` answer is not in any message: the head of the list names it all the same, and the run page showed it.
 - The test is less sure for a small ratio: for 5 for 4 the middle is about 11% from either side, so a real move of that size blocks a right price or passes a stale one.
 - A real move of the size of a split on a counted split's day (about 42% or more) blocks a right price.

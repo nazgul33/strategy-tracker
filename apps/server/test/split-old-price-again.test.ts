@@ -317,6 +317,20 @@ describe('why a list comes late, read from what is stored', () => {
     expect((await detail(x, run.id)).lateList).toBeUndefined()
   })
 
+  it('a further list of the day, the late one voided, has the "cancel first" head alone', async () => {
+    const { x, run } = await toldBlocked()
+    x.provider.price = HALVED
+    await pass(x, '12:00')
+    expect([newLists(x).length, anyLate(x).length]).toEqual([1, 1])
+    // the provider amends the ratio: the late list is voided, and a further one goes out on the price in the new terms
+    x.setClock('12:10')
+    await record(x, { ...SPLIT, numerator: 3 }, 402_000n)
+    await resume(x, run.id, '12:15')
+    await pass(x, '12:30')
+    expect([newLists(x).length, anyLate(x).length]).toEqual([2, 1])
+    expect((await detail(x, run.id)).lateList).toBeUndefined()
+  })
+
   it('a first list of the day, with none to cancel, has the head too', async () => {
     const x = allWorld()
     const run = await x.run('ib')

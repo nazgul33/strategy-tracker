@@ -28,11 +28,11 @@ export { checkReverseFits, IbBadInput, parseIbCreate, parseIbSettings, parseIbSe
 
 /** `clock`: the writer's clock, read when a day's parts are fixed (`fixDayLocked`) or a `resend` row is written (`logStoredDay`); absent, the read clock's `now.at` stands. */
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow; clock?: () => number }
-/** What the order day's plan is read through (`readForPlan`): the run's reads, `mayFixAgain`'s and the recorder's pending splits (`priceSplitPendingRepo`). */
-export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & IbAgainRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
+/** What the order day's plan is read through (`readForPlan`): the run's reads, `mayFixAgain`'s and the recorder's pending splits (`priceSplitPendingRepo`). `ibDayNoticeRepo`: for a day that is voided. */
+export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & IbAgainRepos & Pick<IbRepos, 'ibDayNoticeRepo'> & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
 /** What the run page and the runs list read: the plan's deps, the count of waiting screenshot rows, the run's "The market is open" mark and the open split. */
 export interface IbViewDeps extends IbPlanDeps {
-  repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibPendingRepo' | 'ibDayNoticeRepo' | 'ibDayLogRepo'>
+  repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibPendingRepo' | 'ibDayLogRepo'>
 }
 
 const openSplitOf = (run: IbRunRow, deps: IbViewDeps) => openSplitDto(deps.repos, { ...run, strategy: 'ib' }, deps.now.today)
