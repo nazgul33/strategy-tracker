@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
-import type { SplitHoldRepos } from '../run-split-hold'
+import type { OpenSplitRepos } from '../split-open'
 import { dropImageIfDone, imageRuleDeps } from '../vision-records'
 import { isBrokerRow, pendingEvidence, readOf, type BrokerEvidenceRepo } from '../pending-evidence'
 import type { CaptureReadRepo } from '../vision-records-types'
@@ -12,7 +12,7 @@ import type { NewVrFill, VrPendingRow, VrRepos } from './repo-types'
 import { captureIdsOf } from '../capture-ids'
 
 export interface VrPendingDeps {
-  repos: Pick<VrRepos, 'vrRunRepo' | 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo' | 'vrCaptureShownRepo'> & SplitHoldRepos & {
+  repos: Pick<VrRepos, 'vrRunRepo' | 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo' | 'vrCaptureShownRepo'> & OpenSplitRepos & {
     captureImageRepo: {
       deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>>; keptIds(ids: number[]): Promise<Set<number>>
       isKept(captureId: number): Promise<boolean>; isSample(captureId: number): Promise<boolean>

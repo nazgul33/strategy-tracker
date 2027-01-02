@@ -6,7 +6,7 @@ import { buildVrDetail, buildVrSummary, cashView, fillView, lastCloseOf, toEngin
 import { FAKE_CREATED_AT } from './booking-fakes'
 
 const run: VrRunRow = {
-  id: 1, strategyKey: 'value-rebalancing', ticker: 'TQQQ', name: 'vr', costPpm: 700, status: 'active', createdAt: FAKE_CREATED_AT,
+  id: 1, strategyKey: 'value-rebalancing', ticker: 'TQQQ', name: 'vr', costPpm: 700, status: 'active', pauseCause: null, createdAt: FAKE_CREATED_AT,
   ...DEFAULT_VR_SETTINGS, initialVCents: 500_000,
 }
 const cycle: VrCycleRow = {
@@ -64,7 +64,7 @@ describe('buildVrDetail', () => {
   test('the run view carries the settings and nothing of the row internals', () => {
     const r = detail([earlier()]).run
     expect(r).toEqual({
-      id: 1, name: 'vr', ticker: 'TQQQ', status: 'active', costPpm: 700, createdAt: FAKE_CREATED_AT, initialVCents: 500_000,
+      id: 1, name: 'vr', ticker: 'TQQQ', status: 'active', pauseCause: null, costPpm: 700, createdAt: FAKE_CREATED_AT, initialVCents: 500_000,
       settings: { g: 10, formula: 'skill', bandPpm: 150_000, spendLimitPpm: 500_000, cycleDepositCents: 0 },
     })
   })

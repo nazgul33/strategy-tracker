@@ -116,7 +116,7 @@ describe('loadDashboard: infinite buying', () => {
     await f.repos.ibSettledDayRepo.mark(id, '2026-11-24', 'manual')
     expect((await load()).groups[2].runs[0]).toMatchObject({ id, waiting: 1 })
     // A paused run is waiting too; a closed one is not listed.
-    await f.repos.ibRunRepo.updateStatus(id, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(id, 'paused')
     expect((await load()).groups[2].runs[0]).toMatchObject({ id, status: 'paused', waiting: 1 })
     await f.repos.ibSettledDayRepo.mark(id, '2026-11-25', 'manual')
     expect((await load()).groups[2].runs[0]).toMatchObject({ id, waiting: 0 })
@@ -143,7 +143,7 @@ describe('loadDashboard: infinite buying', () => {
     await f.repos.ibPendingRepo.reject(id, a!, decideReject(id, a!))
     expect(await load()).toEqual([[id, 2], [other, 1]])
     // A paused run counts them too.
-    await f.repos.ibRunRepo.updateStatus(id, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(id, 'paused')
     expect(await load()).toEqual([[id, 2], [other, 1]])
     await f.repos.ibSettledDayRepo.mark(id, '2026-11-25', 'manual')
     await f.repos.ibPendingRepo.reject(id, b!, decideReject(id, b!))
@@ -167,12 +167,68 @@ describe('loadDashboard: infinite buying', () => {
     const paused = await f.repos.ibRunRepo.create(ibInput('P'))
     const closed = await f.repos.ibRunRepo.create(ibInput('C'))
     const live = await f.repos.ibRunRepo.create(ibInput('L'))
-    await f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
-    await f.repos.ibRunRepo.updateStatus(closed, 'closed', null)
+    await f.repos.ibRunRepo.updateStatus(paused, 'paused')
+    await f.repos.ibRunRepo.updateStatus(closed, 'closed')
     const before = JSON.stringify([f.ib.cycles, f.ib.fills, f.ib.holds, f.ib.logs], (_k, v) => (typeof v === 'bigint' ? String(v) : v))
     const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(d.groups[2].runs.map((r) => [r.id, r.status])).toEqual([[paused, 'paused'], [live, 'active']])
     expect(d.groups[2].runs[0]).toMatchObject({ shares: 0, stockCents: 0, cashCents: 200_000, valueCents: 200_000 })
     expect(JSON.stringify([f.ib.cycles, f.ib.fills, f.ib.holds, f.ib.logs], (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(before)
+  })
+})
+
+describe('loadDashboard: a plan a price of today blocks', () => {
+  const FRIDAY = '2026-11-27'
+  /** An IB run with 9 shares and the close of the trading day before Friday, and Friday's price. */
+  async function priced(price: bigint) {
+    const f = makeFakes()
+    const id = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 200_000), ticker: 'TQQQ', name: 'I', costPpm: 0, startDate: '2026-11-02' })
+    f.ib.runs[0]!.createdAt = '2026-11-02 12:00:00'
+    await f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 9, price: 110_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
+    await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 120_000n }])
+    await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: FRIDAY, price, source: 'premarket' })
+    const owner = (effectiveOn: string) => f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn, numerator: 2, denominator: 1 })
+    const blockedOf = async (orderDay = FRIDAY) => (await loadDashboard({ repos: f.repos, today: FRIDAY, expectedClose: EXPECTED, ibAssumeBefore: orderDay })).groups[2].runs[0]!.blocked
+    return { f, id, owner, blockedOf }
+  }
+
+  test('a jump of today: split-jump', async () => {
+    expect(await (await priced(60_000n)).blockedOf()).toBe('split-jump')
+  })
+
+  test('a counted split of today and a price from before it: price-old-terms', async () => {
+    const s = await priced(120_000n)
+    await s.owner(FRIDAY)
+    expect(await s.blockedOf()).toBe('price-old-terms')
+  })
+
+  type Priced = Awaited<ReturnType<typeof priced>>
+  test.each<[string, (s: Priced) => Promise<unknown>]>([
+    ['a cancelled day', (s) => s.f.repos.ibDayCancelRepo.put(s.id, FRIDAY, { cause: 'pause' })],
+    ['a split the provider reported that is not recorded', (s) => s.f.repos.priceSplitPendingRepo.put([{ ticker: 'TQQQ', effectiveOn: FRIDAY, numerator: 2, denominator: 1, quiet: false }])],
+    ['a split the calendar lists', (s) => s.f.repos.splitCalendarRepo.applyAnswer('nasdaq', FRIDAY, [{ symbol: 'TQQQ', effectiveOn: FRIDAY, numerator: 2, denominator: 1, ratioText: '2 : 1' }])],
+  ])('where the run page gives another reason first, the row names none: %s', async (_, first) => {
+    const s = await priced(60_000n)
+    await first(s)
+    expect(await s.blockedOf()).toBeNull()
+  })
+
+  test('after the close the order day is the next one, which today\'s price does not block: null', async () => {
+    const MONDAY = '2026-11-30'
+    expect(await (await priced(60_000n)).blockedOf(MONDAY)).toBeNull()
+    const old = await priced(120_000n)
+    await old.owner(FRIDAY)
+    expect(await old.blockedOf(MONDAY)).toBeNull()
+  })
+
+  test('a paused run, a pair of splits to merge and an ordinary price: null', async () => {
+    const paused = await priced(60_000n)
+    await paused.f.repos.ibRunRepo.updateStatus(paused.id, 'paused')
+    expect(await paused.blockedOf()).toBeNull()
+    const merge = await priced(60_000n)
+    await merge.owner('2026-11-25')
+    await merge.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRIDAY, numerator: 2, denominator: 1 }, [])
+    expect(await merge.blockedOf()).toBeNull()
+    expect(await (await priced(120_000n)).blockedOf()).toBeNull()
   })
 })

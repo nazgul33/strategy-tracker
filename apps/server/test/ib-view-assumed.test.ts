@@ -46,7 +46,7 @@ describe('the plan with assumed days', () => {
     expect(own.some((x) => x.code.startsWith('assumed-'))).toBe(false)
 
     // Paused: no orders, and the assumed days are still said.
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     expect((await detailOf(s)).plan).toMatchObject({ blocked: 'paused', orders: [], assumedDays: views, notCountedYet: null, explain: steps })
   })
 
@@ -128,7 +128,7 @@ describe('the run detail and summary with assumed days', () => {
 
   it('a paused run whose orders went out that morning, with no cancel mark, is held against no plan', async () => {
     const s = await tuesdaySent()
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     const d = await detailOf(s)
     expect(d).toMatchObject({ sent: 'same', plan: { blocked: 'paused', orders: [] } })
     expect(JSON.parse(s.f.ib.logs.at(-1)!.ordersJson).length).toBeGreaterThan(0)
@@ -136,7 +136,7 @@ describe('the run detail and summary with assumed days', () => {
 
   it('a blocked plan with nothing sent for its day is none', async () => {
     const s = await monday()
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     expect(await detailOf(s)).toMatchObject({ sent: 'none', plan: { blocked: 'paused' } })
   })
 

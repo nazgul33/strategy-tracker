@@ -1,7 +1,6 @@
 import type { ISODate } from '@st/core'
 import { roundDiv } from '@st/core/money'
-import { prevTradingDay } from '@st/calendar'
-import { formatT, ibBooks, ibCloseAt, splitBand, type IbMorning } from '@st/strategies/infinite-buying'
+import { formatT, ibBooks, ibCloseAt, type IbMorning } from '@st/strategies/infinite-buying'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
 import { settledByFills, warnDays } from './assumed-views'
 import { cashLanding } from './cash-rule'
@@ -15,19 +14,19 @@ import { fillDay, orderDay, type NyNow } from './order-day'
 import { reverseView } from './reverse-view'
 import { lastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
-import { holdSplitOn, openSplitHold } from './split-hold-rule'
 import type { IbSplitBlock } from './split-block'
+import type { OpenSplitDto } from '../split-open'
 import { planFor } from './view-plan'
 import { cycleViewOf } from './view-cycles'
-import type { IbBooksView, IbFixedDay, IbRunDetail, IbRunSummary, IbRunView, IbSplitHoldView } from './view-types'
+import type { IbBooksView, IbDayCancelView, IbFixedDay, IbRunDetail, IbRunSummary, IbRunView } from './view-types'
 
 export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
 export { planFor, planView, type IbPlanSite } from './view-plan'
-export type { IbBooksView, IbFixedDay, IbFixedPart, IbPlanView, IbRunDetail, IbRunSummary, IbRunView, IbSplitHoldView } from './view-types'
+export type { IbBooksView, IbFixedDay, IbFixedPart, IbPlanView, IbRunDetail, IbRunSummary, IbRunView } from './view-types'
 
 export function runView(r: IbRunRow): IbRunView {
   return {
-    id: r.id, name: r.name, ticker: r.ticker, status: r.status, costPpm: r.costPpm, createdAt: r.createdAt, holdReason: r.holdReason, assumeFrom: r.assumeFrom, closedOn: r.closedOn,
+    id: r.id, name: r.name, ticker: r.ticker, status: r.status, costPpm: r.costPpm, createdAt: r.createdAt, pauseCause: r.pauseCause, assumeFrom: r.assumeFrom, closedOn: r.closedOn,
     settings: {
       splits: r.splits, poolCents: r.poolCents, volatilityPpm: r.volatilityPpm, takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType,
       acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm, midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
@@ -59,26 +58,6 @@ function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate, a: IbAss
   }
 }
 
-/**
- * The open hold as its row tells it: a `closes` or `missing` hold names the two days before its own and the prices it saw; a `premarket` hold
- * names the last close's day and the hold's own day with the two prices it compared; a hold with no trigger (stored before the evidence was
- * kept) reads the closes stored now.
- */
-function splitHoldView(parts: IbParts): IbSplitHoldView | null {
-  if (parts.run.holdReason === null) return null
-  const hold = openSplitHold(parts.holds)
-  if (!hold) return { prevDate: null, prevClose: null, lastDate: null, lastClose: null, suggested: null, trigger: null, splitOn: null }
-  const trigger = hold.splitTrigger ?? null
-  const splitOn = holdSplitOn(hold)
-  const prevDate = prevTradingDay(splitOn)
-  const view = (prevClose: bigint | null, lastClose: bigint | null): IbSplitHoldView => ({
-    prevDate, prevClose, lastDate: splitOn, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose), trigger, splitOn,
-  })
-  if (trigger !== null) return view(hold.priceBefore ?? null, hold.priceAfter ?? null)
-  const closeOn = (d: ISODate) => parts.closes.find((c) => c.date === d)?.close ?? null
-  return view(closeOn(prevDate), closeOn(splitOn))
-}
-
 /** The wire's `sent`: `none` with no part fixed for the plan's day or with the day cancelled, else whether `fixed.differs` names a part. */
 export function sentOf(fixed: IbFixedDay | null): IbRunDetail['sent'] {
   if (fixed === null || fixed.parts.length === 0 || fixed.cancelled !== null) return 'none'
@@ -93,6 +72,8 @@ export function buildIbDetail(i: {
   /** `readForPlan`'s; absent: no cancel mark. */ cancelled?: boolean
   /** The part rows and the cancel mark of the order day. */ stored: { rows: readonly IbDayPartRow[]; cancel: IbDayCancelRow | null }
   /** `IbRunDetail.marketClosed`; absent: false. */ marketClosed?: boolean
+  /** `openSplitDto` of the run; absent: none. */ splitHold?: OpenSplitDto | null
+  /** `dayCancelView`'s; absent: none. */ dayCancel?: IbDayCancelView | null
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -117,16 +98,17 @@ export function buildIbDetail(i: {
   const fixed = fixedDayOf(i.stored.rows, i.stored.cancel, plan.date, parts.run.status === 'active' ? { plan, cycleSeq: cycle.seq } : null)
   return {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate, lastClose, cycle: cycleViewOf(parts, cycle),
-    books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
+    books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: i.splitHold ?? null,
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentOf(fixed), fixed, warnDays: warnDays(parts, cycle, a, judged),
     settledByFills: settledByFills(parts, cycle, judged),
     reverse: reverseView(parts, cycle, target, endedNow(i.morning, i.waiting ?? false, i.settle ?? null)),
     cashAdjustable: parts.run.status !== 'closed' && cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
     lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false, marketClosed: i.marketClosed ?? false,
+    dayCancel: i.dayCancel ?? null,
   }
 }
 
-export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waitingCount: number }): IbRunSummary {
+export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waitingCount: number }): Omit<IbRunSummary, 'splitHold' | 'blocked'> {
   const a = assumption(i.parts, i.cycle)
   const books = booksView(i.parts, i.cycle, i.morning.date, a)
   return {

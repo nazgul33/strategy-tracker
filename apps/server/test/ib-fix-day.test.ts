@@ -4,7 +4,7 @@ import { ordersOf } from '../src/domain/ib/sent-orders'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { nyInstant } from '../src/sim/ib-sim-prices'
-import { sendWaitingOrders } from '../src/wire/ib-waiting-send'
+import { sendIbDays } from '../src/wire/ib-waiting-send'
 import { IB_TODAY, silence } from './ib-day-fixture'
 import { fixedDay, holdingDay } from './ib-plan-fixture'
 
@@ -50,7 +50,7 @@ test('a pass and the waiting orders sender on one day write one set of parts and
   const { f, run, deps, after, sent } = day
   const restore = silence()
   try {
-    await Promise.all([runIbMorning(deps, { kind: 'early' }), sendWaitingOrders(after, 'TQQQ', [run], 'a recorded split')])
+    await Promise.all([runIbMorning(deps, { kind: 'early' }), sendIbDays(after, 'TQQQ', [run], 'a recorded split')])
   } finally {
     restore()
   }
@@ -85,7 +85,7 @@ test('a cancelled day and a paused run are not fixed', async () => {
   const other = await holdingDay()
   await f.repos.ibDayCancelRepo.put(runId, IB_TODAY, { cause: 'split', splitOn: IB_TODAY })
   expect((await fixDay(runId, IB_TODAY, () => 'en', plans)).outcome).toBe('cancelled')
-  await other.f.repos.ibRunRepo.updateStatus(other.runId, 'paused', null)
+  await other.f.repos.ibRunRepo.updateStatus(other.runId, 'paused')
   expect((await fixDay(other.runId, IB_TODAY, () => 'en', other.plans)).outcome).toBe('inactive')
   expect([f.ib.plans, other.f.ib.plans, f.ib.logs]).toEqual([[], [], []])
 })

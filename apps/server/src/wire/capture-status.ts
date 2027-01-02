@@ -6,7 +6,7 @@ import type { LangSource } from '@st/telegram/i18n';
 import { nyNowOf, orderDay } from '../domain/ib/order-day';
 import type { CaptureDeps } from './capture-types';
 import { sendBlocks } from './send-blocks';
-import { splitHoldStatusLines } from './split-hold-status';
+import { openSplitStatusLines } from './split-hold-status';
 import { ibOrdersBlocks, ibStatusBlocks } from './ib-status';
 import { vrOrdersBlocks, vrStatusBlocks } from './vr-status';
 
@@ -15,7 +15,7 @@ export function makeStatusHandlers(deps: CaptureDeps, langSource: LangSource) {
     const lang = langOf(langSource);
     const runs = (await deps.repos.runRepo.list()).filter((r) => r.status === 'active');
     const today = deps.today();
-    const blocks: string[] = await splitHoldStatusLines(deps.repos, today, lang);
+    const blocks: string[] = await openSplitStatusLines(deps.repos, today, lang);
     for (const run of runs) {
       const st = ageState(await deps.repos.bucketRepo.loadState(run.id), today);
       const lines = [
@@ -46,7 +46,7 @@ export function makeStatusHandlers(deps: CaptureDeps, langSource: LangSource) {
     const lang = langOf(langSource);
     const date = deps.today();
     const orders = await deps.repos.orderRepo.listOpenForDate(date);
-    const blocks: string[] = await splitHoldStatusLines(deps.repos, date, lang);
+    const blocks: string[] = await openSplitStatusLines(deps.repos, date, lang);
     if (orders.length > 0) {
       const tickerOf = new Map((await deps.repos.runRepo.list()).map((r) => [r.id, r.ticker]));
       const byRun = new Map<number, string[]>();

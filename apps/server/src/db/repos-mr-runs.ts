@@ -11,7 +11,7 @@ const runColumns = {
   id: s.strategyRuns.id, strategyKey: s.strategyRuns.strategyKey, ticker: s.strategyRuns.ticker, name: s.strategyRuns.name,
   poolCents: s.mrRuns.poolCents, costPpm: s.strategyRuns.costPpm,
   buyGapPpm: s.mrRuns.buyGapPpm, sellGapPpm: s.mrRuns.sellGapPpm, cutLossPpm: s.mrRuns.cutLossPpm,
-  status: s.strategyRuns.status, stateJson: s.mrRuns.stateJson, createdAt: s.strategyRuns.createdAt,
+  status: s.strategyRuns.status, pauseCause: s.strategyRuns.pauseCause, stateJson: s.mrRuns.stateJson, createdAt: s.strategyRuns.createdAt,
 }
 
 /** Writes a run's state (the JSON and the bucket rows) on a connection or inside a transaction. */
@@ -68,11 +68,11 @@ export function getMrRunRepos(db: DbOrTx) {
       }
     },
     async updateStatus(id: number, status: RunStatus): Promise<void> {
-      await db.update(s.strategyRuns).set({ status }).where(and(eq(s.strategyRuns.id, id), hasMrRow()))
+      await db.update(s.strategyRuns).set({ status, pauseCause: null }).where(and(eq(s.strategyRuns.id, id), hasMrRow()))
     },
     async updateStatusMany(ids: number[], from: RunStatus[], to: RunStatus): Promise<number> {
       if (ids.length === 0 || from.length === 0) return 0
-      const [res] = await db.update(s.strategyRuns).set({ status: to })
+      const [res] = await db.update(s.strategyRuns).set({ status: to, pauseCause: null })
         .where(and(inArray(s.strategyRuns.id, ids), inArray(s.strategyRuns.status, from), hasMrRow()))
       return res.affectedRows
     },

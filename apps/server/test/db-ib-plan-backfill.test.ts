@@ -62,7 +62,7 @@ describeIf('db integration: ib day plan backfill', () => {
 
   test("a closed run's old day gets its parts", async () => {
     const id = await repos.ibRunRepo.create(ibRunInput('BACKFILL', `backfill-${Math.random()}`))
-    await repos.ibRunRepo.updateStatus(id, 'closed', null)
+    await repos.ibRunRepo.updateStatus(id, 'closed')
     const { own, row } = setup(id)
     await repos.ibDayLogRepo.insert(row('2026-12-07'))
     expect(await backfillDayPlans(own, () => {})).toBe(2)

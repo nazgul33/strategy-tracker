@@ -5,7 +5,7 @@ import { addRun } from './ib-owner-split-fixture'
 import { answer, answerDays, days, depsOf, merge, OWNER_ON, PAIR, paired, PROVIDER_ON, sell, SPLIT } from './ib-split-merge-fixture'
 
 // Decision 6, R1: a closed run counts for the pair up to its close date; the merge reads it as of that date.
-const closeOn = (s: IbSetup, id: number, day: string) => s.f.repos.ibRunRepo.updateStatus(id, 'closed', null, day)
+const closeOn = (s: IbSetup, id: number, day: string) => s.f.repos.ibRunRepo.updateStatus(id, 'closed', day)
 const merged = (s: IbSetup) => autoMergeSplit(depsOf(s), SPLIT)
 const untouched = (s: IbSetup) => expect(days(s)).toEqual([[OWNER_ON, 'owner'], [PROVIDER_ON, 'provider']])
 

@@ -104,7 +104,7 @@ describe('dismissing an expected split', () => {
     const restore = silence()
     try {
       const t = await skippedRun()
-      await t.s.f.repos.ibRunRepo.updateStatus(t.s.runId, 'paused', null)
+      await t.s.f.repos.ibRunRepo.updateStatus(t.s.runId, 'paused')
       expect((await t.decide(t.entry().id, 'dismiss')).status).toBe(200)
       expect(kinds(t.s)).toEqual(['skipped'])
       expect(t.s.f.ib.holds).toHaveLength(1)

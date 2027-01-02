@@ -1,4 +1,5 @@
 import { ibReplay, reverseFits, scheduleFixedOn, type IbOrder } from '@st/strategies/infinite-buying'
+import { utcStampDate } from '../../db/utc-stamp'
 import { assumption, type IbAssumption } from './assumed'
 import { endsOnAssumption, waitingClose } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
@@ -46,20 +47,22 @@ function loggedExpectedSplit(state: any): IbExpectedSplit | null {
 }
 
 /**
- * The block a logged row's state holds when its `blocked` is `split-merge`, `split-books` or `split-jump` (the prices of a jump are decimal
- * strings and come back as bigints); null for any other row, a block of another kind than the blocked state and a block that cannot be read.
+ * The block a logged row's state holds when its `blocked` is `split-merge`, `split-books`, `split-jump` or `price-old-terms` (the prices of the
+ * last two are decimal strings and come back as bigints); null for any other row, a block of another kind than the blocked state and a block
+ * that cannot be read.
  */
 export function loggedSplitBlock(state: unknown): IbSplitBlock | null {
   const s = state as { blocked?: unknown; splitBlock?: any } | null
   const b = s?.splitBlock
-  if (typeof s?.blocked !== 'string' || typeof b !== 'object' || b === null || s.blocked !== `split-${b.kind}`) return null
+  if (typeof s?.blocked !== 'string' || typeof b !== 'object' || b === null || s.blocked !== (b.kind === 'price-old-terms' ? b.kind : `split-${b.kind}`)) return null
   const whole = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0
   const day = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
   const price = (v: unknown): v is string => typeof v === 'string' && /^\d+$/.test(v) && BigInt(v) > 0n
   if (!whole(b.ratioNum) || !whole(b.ratioDen)) return null
   if (b.kind === 'merge') return day(b.ownerOn) && day(b.providerOn) ? { kind: 'merge', ownerOn: b.ownerOn, providerOn: b.providerOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen } : null
   if (b.kind === 'books') return day(b.effectiveOn) && typeof b.fault === 'string' ? { kind: 'books', effectiveOn: b.effectiveOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen, fault: b.fault } : null
-  if (b.kind === 'jump') return price(b.lastClose) && price(b.price) ? { kind: 'jump', ratioNum: b.ratioNum, ratioDen: b.ratioDen, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : null
+  if (b.kind === 'jump') return price(b.lastClose) && price(b.price) ? { kind: 'jump', ...(day(b.effectiveOn) ? { effectiveOn: b.effectiveOn } : {}), ratioNum: b.ratioNum, ratioDen: b.ratioDen, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : null
+  if (b.kind === 'price-old-terms') return day(b.effectiveOn) && price(b.lastClose) && price(b.price) ? { kind: 'price-old-terms', effectiveOn: b.effectiveOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : null
   return null
 }
 
@@ -89,9 +92,12 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
   const logged = JSON.parse(row.stateJson)
   // A row is checked without the holds of its own day that were put after it was written. A skipped row: the day hold, as the row was written
-  // with the plan read before it. A sent row of a cancelled day: every hold from that day (the cancel puts the day hold, and a pause its own
-  // hold with it), as no orders are sent on a held day.
-  const cancelledSend = isSentKind(row.kind) && parts.cancelled.includes(row.tradeDate)
+  // with the plan read before it. A sent row of a cancelled day, or of a list a newer one replaced (written before the day's live parts, or on
+  // a voided day with none): every hold from that day (the cancel puts the day hold, and a pause its own hold with it), as no orders are sent on
+  // a held day.
+  const voided = parts.voidedDays?.find((d) => d.tradeDate === row.tradeDate)
+  const replaced = voided !== undefined && (voided.liveSince === null || utcStampDate(row.createdAt).getTime() / 1000 < voided.liveSince)
+  const cancelledSend = isSentKind(row.kind) && (replaced || parts.cancelled.includes(row.tradeDate))
   const putAfter = (h: IbParts['holds'][number]): boolean => (cancelledSend ? h.fromDate === row.tradeDate : row.kind === 'skipped' && isDayHoldOf(h, row.tradeDate))
   const slice = sliceOf({ ...parts, holds: parts.holds.filter((h) => !putAfter(h)) }, cycle)
   // A row is judged by the rules it was written with: the threshold and the price trigger its state records. A row without one (written before it was recorded)

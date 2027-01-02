@@ -7,6 +7,7 @@ import { order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { fixedDay, holdingDay, insertSentDay } from './ib-plan-fixture'
 import { nyNow } from './ny-now-fixture'
+import { noHooks } from './no-hooks'
 
 const CHANGED = 'no longer match the books'
 const notices = (sent: readonly string[]) => sent.filter((s) => s.includes(CHANGED))
@@ -17,7 +18,7 @@ const notices = (sent: readonly string[]) => sent.filter((s) => s.includes(CHANG
  */
 async function assumedRun(orders: Parameters<typeof insertSentDay>[1]['orders'], o?: Parameters<typeof holdingDay>[0]) {
   const day = await holdingDay({ ...o, held: false })
-  await day.f.repos.ibRunRepo.updateStatus(day.runId, 'closed', null)
+  await day.f.repos.ibRunRepo.updateStatus(day.runId, 'closed')
   const runId = await addIbRun(day.f, 'TQQQ', 'Up', '2026-12-02')
   await ibFill(day.f, runId, 'buy', 10, 100_000n, '2026-12-02')
   await insertSentDay(day.f.repos, { runId, tradeDate: IB_PREV, orders })
@@ -184,7 +185,7 @@ describe('the writes of the owner end in afterWrite', () => {
     expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
     // Booked behind the routes: the answer "as assumed" itself changes no figure.
     await ibFill(f, runId, 'buy', 5, 45_000n, IB_PREV)
-    const actions = makeIbActions({ repos: f.repos, allowedChatIds: deps.allowedChatIds, lang: 'en', today: deps.today, now: () => new Date(`${IB_TODAY}T14:40:00Z`), send: deps.send })
+    const actions = makeIbActions({ splitHooks: noHooks, repos: f.repos, allowedChatIds: deps.allowedChatIds, lang: 'en', today: deps.today, now: () => new Date(`${IB_TODAY}T14:40:00Z`), send: deps.send })
     const before = sent.length
     await actions.onIbAction('c1', `ib:s:${runId}:${IB_TODAY}`)
     expect(f.ib.corrections).toMatchObject([{ kind: 'split' }])

@@ -43,12 +43,46 @@ export const IB_DAY_CATALOG = {
     ko: '이미 체결된 주문이 있으면 런 페이지에서 체결을 추가하세요.',
   },
   'ib-day-cancelled-end': {
-    en: 'Nothing more is sent for this day. The next orders come on the next trading morning.',
-    ko: '이 날에는 더 이상 주문을 보내지 않습니다. 다음 주문은 다음 거래일 아침에 나갑니다.',
+    en: 'Unless a new list for today follows, the next orders come on the next trading morning.',
+    ko: '오늘의 새 목록이 따로 오지 않으면 다음 주문은 다음 거래일 아침에 나갑니다.',
   },
   'ib-day-cancelled-end-pause': {
     en: 'Nothing more is sent for this day, even if you resume the run today.',
     ko: '오늘 런을 다시 시작해도 이 날에는 더 이상 주문을 보내지 않습니다.',
+  },
+  'ib-again-head': {
+    en: 'New orders for today, {ticker}, run {id}. They replace the list of {time}.',
+    ko: '오늘의 새 주문입니다: {ticker}, 런 {id}. {time}에 만든 주문 목록을 대체합니다.',
+  },
+  'ib-again-cancel': {
+    en: 'Cancel first, if they are still at the broker: {orders}.',
+    ko: '증권사에 아직 남아 있으면 먼저 취소하세요: {orders}.',
+  },
+  'ib-again-filled': {
+    en: 'If one of those has filled, do not place the new list. Book the fill, and place by hand what you still want today.',
+    ko: '그중 이미 체결된 주문이 있으면 새 목록을 주문하지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
+  },
+  'ib-again-filled-same': {
+    en: 'If one of them has filled, do not place the others again. Book the fill, and place by hand what you still want today.',
+    ko: '그중 이미 체결된 주문이 있으면 나머지를 다시 넣지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
+  },
+  // The head of a skip line that says no list went out yet, and what stands for it on a voided day that may be fixed again.
+  'ib-skipped-lead': { en: 'No orders yet today ({date}):', ko: '오늘({date}) 주문이 아직 나가지 않았습니다:' },
+  'ib-again-lead': {
+    en: 'The first list of today ({date}) went out and was voided. The new list waits:',
+    ko: '오늘({date}) 처음 보낸 주문 목록은 무효가 되었습니다. 새 목록이 기다리는 이유:',
+  },
+  'ib-again-split-expected': {
+    en: '{name} ({ticker}): the first list of today went out and was voided. The new list waits: the split calendar lists {ratio} for {date} and the price provider has not reported it. It goes out by itself once the provider reports the split, and at once when you dismiss the calendar entry on the run\'s page (if it is wrong), enter the split or fix shares and price there.',
+    ko: '{name} ({ticker}): 오늘 처음 보낸 주문 목록은 무효가 되었습니다. 새 목록이 기다리는 이유: 분할 일정에 {date}에 {ratio} 분할이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 가격 제공처가 분할을 보고하면 새 목록이 자동으로 나가고, 런 페이지에서 (일정이 잘못되었다면) 그 항목을 무시하거나 분할을 입력하거나 수량과 가격을 수정하면 바로 나갑니다.',
+  },
+  'ib-again-no-price': {
+    en: '{name}  {ticker} — The new list for today ({date}) waits for a price: there is no price of today for this ticker.',
+    ko: '{name}  {ticker} — 오늘({date})의 새 주문 목록은 가격을 기다리고 있습니다: 이 티커의 오늘 가격이 없습니다.',
+  },
+  'ib-again-unsent': {
+    en: '{name}  {ticker} — The new list for today was not sent.',
+    ko: '{name}  {ticker} — 오늘의 새 주문 목록을 보내지 못했습니다.',
   },
   'ib-btn-market-open': { en: 'The market is open: {name}', ko: '시장이 열렸습니다: {name}' },
   'ib-market-open-sent': {

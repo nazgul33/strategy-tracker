@@ -83,6 +83,7 @@ const BLOCKED_KEY: Record<IbBlocked, string> = {
   'split-merge': 'ib.blocked.splitMerge',
   'split-books': 'ib.blocked.splitBooks',
   'split-jump': 'ib.blocked.splitJump',
+  'price-old-terms': 'ib.blocked.priceOldTerms',
   'no-close': 'ib.blocked.noClose',
   'no-funds': 'ib.blocked.noFunds',
   unsettled: 'ib.blocked.unsettled',

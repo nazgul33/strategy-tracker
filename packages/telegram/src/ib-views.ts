@@ -1,4 +1,5 @@
 import type { IbAssumedDayLine, IbAssumedSplitLine } from './ib-assumed'
+import type { IbAgainHead } from './ib-day'
 
 export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[] }
 /**
@@ -16,6 +17,10 @@ export interface IbOrdersView {
   ref: { price: bigint; source: 'premarket' | 'regular' }; lastClose: bigint
   shares: number; avg: bigint | null; cashCents: number
   orders: IbOrderLine[]; warnings: string[]
+  /** Set for a list that today's price held back after the owner was told: the message starts with why it comes late. */
+  late?: { before: bigint; after: bigint }
+  /** Set for a day's second list: the message starts with what it replaces (`renderIbAgainHead`). */
+  again?: IbAgainHead
   /** The day's take-profit the app already counts as filled: said right after the head line. */
   early?: IbOrdersEarly
   /** The recorded splits the run has not answered: each is explained right after the head line. */
@@ -26,21 +31,12 @@ export interface IbOrdersView {
   assumedDays: IbAssumedDayLine[]
 }
 export interface IbSplitMismatchLine { effectiveOn: string; ratioNum: number; ratioDen: number; recordedNum: number; recordedDen: number }
-export interface IbSplitHoldView {
-  runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null
-  /** What raised the hold: `premarket` words the two prices as the last close and today's price (pre-market or regular session); absent reads as the two closes. */
-  trigger?: 'closes' | 'missing' | 'premarket'
-  /** The orders out today, when there are some: the message then lists them to be cancelled. */
-  sent?: IbSplitHoldSent | null
-}
-/** `time`: the New York time (HH:MM) of the newest orders sent today; `orders`: every one of them, null when they cannot be read. */
-export interface IbSplitHoldSent { time: string; orders: IbOrderLine[] | null }
 export interface IbStatusView {
   runId: number; ticker: string; shares: number; cashCents: number; kind: string | null; reverseDay: number; t: string | null
   /** The open assumed days of the run's latest cycle. */
   assumedDays: number
   /** The run's waiting screenshot rows. */
   waitingCount: number
-  /** null: active. */
-  paused: 'owner' | 'split' | null
+  /** 'owner': he paused it himself. null: active, or paused by a split, which /status tells apart. */
+  paused: 'owner' | null
 }

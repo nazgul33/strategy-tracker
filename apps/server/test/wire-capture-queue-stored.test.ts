@@ -34,10 +34,11 @@ describe('storedRows', () => {
 describe('a conflicts-only outcome whose reply fails', () => {
   test('with an open correction the fallback says it was taken in; without one it says nothing was added', async () => {
     for (const [correction, key] of [[{ id: 3, status: 'open' }, 'reply-failed'], [{ id: 3, status: 'dismissed' }, 'none']] as const) {
-      const fakes = makeChoiceFakes();
+      const now = () => new Date('2026-11-10T15:00:00Z');
+      const fakes = makeChoiceFakes(now);
       const sent: string[] = [];
       const handlers = makeQueueHandlers({
-        repos: { captureChoiceRepo: fakes.captureChoiceRepo }, lang: 'en', chatIds: [], today: () => '2026-11-10', now: () => new Date('2026-11-10T15:00:00Z'),
+        repos: { captureChoiceRepo: fakes.captureChoiceRepo }, lang: 'en', chatIds: [], today: () => '2026-11-10', now,
         send: async (_c, text) => { sent.push(text); },
         route: async (_req, emit) => { await emit(outcome({ conflicts: [booked(correction)] })); },
         reply: async () => { throw new Error('telegram rejected the message'); },

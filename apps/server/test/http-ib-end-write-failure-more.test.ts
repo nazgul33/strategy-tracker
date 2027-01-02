@@ -5,6 +5,7 @@ import { A_DAY, A_NEXT, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp, fillBody } from './ib-assumed-http-fixture'
 import { post } from './ib-corrections-fixture'
 import { failOpenOnce, failReadAfter, logged } from './ib-end-write-fixture'
+import { openHeld } from './ib-held-fixture'
 import { ibSetup, newIbRun } from './ib-http-fixture'
 import { confirmSetup, WED } from './ib-pending-confirm-fixture'
 import { enter, position, take, THREE_FOR_TWO } from './ib-owner-split-fixture'
@@ -52,14 +53,13 @@ describe('a stored write that ends no cycle never answers 500 either', () => {
     s.setNow('2026-12-09T15:00:00Z')
     await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 1, '100', '2026-12-09'))
     await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
-    await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-    await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' })
-    const failing = failReadAfter(s, [[s.f.repos.ibHoldRepo, 'closeOpen']])
+    await openHeld(s.f.repos, id, '2026-12-09')
+    const failing = failReadAfter(s, [[s.f.repos.splitEventRepo, 'close']])
     const { res, lines } = await logged(() => post(s, id, { kind: 'none', effectiveOn: '2026-12-08' }), id)
-    expect(res).toEqual({ status: 201, body: { id: null } })
+    expect(res).toEqual({ status: 201, body: { id: null, today: { kind: 'none', why: 'inactive' } } })
     expect([failing.thrown(), lines]).toEqual([1, 1])
     expect(s.f.ib.corrections).toEqual([])
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
   })
 
   it('the press: the day is booked, counted and logged', async () => {

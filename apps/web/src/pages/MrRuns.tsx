@@ -4,9 +4,11 @@ import { useMemo, useState } from 'react';
 
 import { api } from '../api';
 import type { RunStatus } from '../api';
+import type { FailedRunDto, NoOrdersRunDto } from '../api.splitpause.types';
 import { MrCreateRunForm } from '../components/mr/CreateRunForm';
 import { useAsync } from '../components/hooks';
 import { SystemNotices } from '../components/SystemNotices';
+import { TodayAnswerGroups } from '../components/TodayAnswerNote';
 import { Button, Card, EmptyNote, ErrorNote, Modal, Select, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
@@ -26,6 +28,10 @@ export function MrRunsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<string | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
+  // The runs the last bulk Resume left paused, their split not being answered, those it could not resume, and those it resumed with no orders.
+  const [bulkRefused, setBulkRefused] = useState<FailedRunDto[]>([]);
+  const [bulkFailed, setBulkFailed] = useState<FailedRunDto[]>([]);
+  const [bulkNoOrders, setBulkNoOrders] = useState<NoOrdersRunDto[]>([]);
   const [showBulkClose, setShowBulkClose] = useState(false);
   const [noticesKey, setNoticesKey] = useState(0);
 
@@ -91,17 +97,26 @@ export function MrRunsPage() {
     setBulkBusy(true);
     setBulkResult(null);
     setBulkError(null);
+    setBulkRefused([]);
+    setBulkFailed([]);
+    setBulkNoOrders([]);
     try {
-      const updated = await api.bulkSetRunStatus(ids, status);
+      const { updated, refused, failed, noOrders } = await api.bulkSetRunStatus(ids, status);
       setSelected(new Set());
       await reload();
-      setBulkResult(t('bulkDone', { count: updated }));
+      setBulkResult(t(updated === 1 ? 'bulkDoneOne' : 'bulkDone', { count: updated }));
+      setBulkRefused(refused);
+      setBulkFailed(failed);
+      setBulkNoOrders(noOrders);
     } catch (err) {
       setBulkError(errorText(err, t));
     } finally {
       setBulkBusy(false);
     }
   };
+
+  const namesLine = (key: string, list: FailedRunDto[]) =>
+    t(list.length === 1 ? `${key}One` : key, { count: list.length, names: list.map((r) => r.name).join(', ') });
 
   return (
     <div className="space-y-4">
@@ -136,6 +151,17 @@ export function MrRunsPage() {
           {bulkResult}
         </div>
       )}
+      {bulkRefused.length > 0 && (
+        <p data-testid="bulkRefused" role="status" className="text-sm text-warning">
+          {namesLine('splitPause.bulkRefused', bulkRefused)}
+        </p>
+      )}
+      {bulkFailed.length > 0 && (
+        <p data-testid="bulkFailed" role="status" className="text-sm text-warning">
+          {namesLine('splitPause.bulkFailed', bulkFailed)}
+        </p>
+      )}
+      <TodayAnswerGroups runs={bulkNoOrders} />
       {bulkError !== null && <ErrorNote message={bulkError} />}
 
       {selected.size > 0 && (
@@ -156,6 +182,11 @@ export function MrRunsPage() {
             <ErrorNote message={error} />
             <Button onClick={() => void reload()}>{t('retry')}</Button>
           </div>
+        ) : data?.length && runs.length === 0 ? (
+          <EmptyNote>
+            <p className="mb-2">{t('runEmptyFilter')}</p>
+            <Button onClick={() => changeFilter('all')}>{t('runShowAll', { count: data.length })}</Button>
+          </EmptyNote>
         ) : runs.length === 0 ? (
           <EmptyNote>{t('runEmpty')}</EmptyNote>
         ) : (

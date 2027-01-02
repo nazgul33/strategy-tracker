@@ -13,6 +13,7 @@ import type { IbCycleRow, IbDelivery, IbLogLight, IbPlanPartName, IbPlanPrice, I
 import { orderDayPlan } from '../src/domain/ib/day-change'
 import { ordersOf } from '../src/domain/ib/sent-orders'
 import type { IbPlanDeps, IbViewDeps } from '../src/domain/ib/runs'
+import type { IbFixDeps } from '../src/domain/ib/fix-day'
 import { createApp } from '../src/http/app'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import type { DayDeps } from '../src/pipeline/day'
@@ -47,7 +48,7 @@ export async function holdingDay(o: Partial<DayDeps> & { premarket?: bigint | nu
     await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: premarket ?? 101_000n, source: 'premarket', pricedAt: nyInstant(IB_TODAY, '04:30') })
   }
   const clock = () => Math.floor(ms / 1000)
-  const plans: IbPlanDeps & IbViewDeps = { repos: f.repos, get now() { return nyNowOf(deps) }, clock }
+  const plans: IbFixDeps & IbViewDeps = { repos: f.repos, get now() { return nyNowOf(deps) }, clock }
   const view: IbViewDeps = plans
   const after: IbWaitingSendDeps = {
     repos: f.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: 'en', today: deps.today, now, fetchPriceOfToday: deps.fetchPriceOfToday,
@@ -75,7 +76,7 @@ export const fixedDay: typeof holdingDay = async (o) => {
  * The day fixed as the morning fixes it (both parts and the `morning` row) at `time` New York, nothing sent and its send turn let go.
  * Throws when the day is not fixed.
  */
-export async function fixSent(repos: IbPlanDeps['repos'], runId: number, day: ISODate = IB_TODAY, time = '04:30'): Promise<IbLoggedDay> {
+export async function fixSent(repos: IbFixDeps['repos'], runId: number, day: ISODate = IB_TODAY, time = '04:30'): Promise<IbLoggedDay> {
   const answer = await fixDay(runId, day, () => 'en', { repos, now: nyNow(day, time) })
   if (answer.outcome !== 'fixed') throw new Error(`ib run ${runId}: ${day} is not fixed (${answer.outcome === 'blocked' ? answer.plan.blocked : answer.outcome})`)
   answer.turn.done()

@@ -17,7 +17,6 @@ export * from './repo-types-plan'
 export * from './repo-types-settle'
 
 export interface IbRunRow extends SharedRunRow, IbSettings {
-  holdReason: 'split-suspected' | null
   /** The first day the run may assume fills for; null: it assumes none. */
   assumeFrom: ISODate | null
   /** The New York date the run was closed, set once with the status; null otherwise. */
@@ -40,10 +39,10 @@ export interface IbRunRepo {
   /** One transaction: strategy_runs, ib_runs (assume_from is the start date) and cycle 1. IbNameTakenError on a duplicate name. */
   create(input: NewIbRun): Promise<number>
   /**
-   * Only a run that has an ib_runs row; the status and the hold reason are written together. For `closed` with `closedOn` given, closed_on
+   * Only a run that has an ib_runs row; the pause cause is cleared. For `closed` with `closedOn` given, closed_on
    * becomes COALESCE(closed_on, closedOn) in the same transaction; any other call leaves it.
    */
-  updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null, closedOn?: ISODate): Promise<void>
+  updateStatus(id: number, status: RunStatus, closedOn?: ISODate): Promise<void>
   /**
    * One transaction: ib_runs (reverse_above_tenths only when s.reverseAboveTenths !== undefined, reverse_on_price only when s.reverseOnPrice !== undefined),
    * strategy_runs.cost_ppm and the latest cycle's cost_ppm (both only when `costPpm` is given; the cycle's not when `latestEnded`: an ended cycle is

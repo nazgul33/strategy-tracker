@@ -150,7 +150,8 @@ describe('the morning after a cancelled day plans on books that hold none of the
     const d = await fixedDay()
     await record(d.f)
     await cancelForSplit(d.after, { ticker: 'TQQQ', effectiveOn: IB_TODAY }, 'a recorded split')
-    // The owner's answer: "fix shares and price". The day's hold ends on 12-09, and no other hold is open.
+    // The owner's answer: "fix shares and price", after the close, so that the day stays void. Its hold ends on 12-09, and no other hold is open.
+    d.at('16:05')
     expect((await d.req('POST', `/api/ib/runs/${d.runId}/corrections`, { kind: 'manual', effectiveOn: IB_TODAY, shares: 20, avgPrice: '5' })).status).toBe(201)
     expect(d.f.ib.cancels.map((c) => c.by.cause)).toEqual(['split'])
     expect((await d.f.repos.ibHoldRepo.listForRun(d.runId)).map((h) => [h.reason, h.toDate])).toEqual([['no-data', NEXT]])

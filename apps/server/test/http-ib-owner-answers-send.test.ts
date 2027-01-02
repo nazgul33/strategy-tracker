@@ -8,13 +8,15 @@ import { json, loginAs, makeDeps } from './http-fakes'
 const PRE = 1_010_000n
 const AT_16_00 = () => new Date(`${IB_TODAY}T21:00:00Z`) // winter: New York is UTC-5
 const SPLIT_TODAY = { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 }
+/** The price once the market has split, which the price source answers from his entry on: a stored price from before it is not kept. */
+const SPLIT_PRE = PRE / 2n
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 const ordersSent = (s: Setup) => s.sent.filter((t) => t.includes('Infinite Buying orders for'))
 
 /** The web app over the morning's fakes: the owner answers at `at` (09:40 by default) and the messages land in the morning's `sent`. */
-async function webOver(s: Setup, at: () => Date = AT_09_40) {
+async function webOver(s: Setup, at: () => Date = AT_09_40, price = PRE) {
   const app = createApp({
-    ...makeDeps(s.f), send: s.deps.send, allowedChatIds: ['c1'], now: at, today: () => IB_TODAY, fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
+    ...makeDeps(s.f), send: s.deps.send, allowedChatIds: ['c1'], now: at, today: () => IB_TODAY, fetchPriceOfToday: async (_t, d) => priceOfToday(price, d),
   })
   const auth = await loginAs(app)
   return async (method: string, path: string, body?: unknown) => {
@@ -36,7 +38,7 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
     const restore = silence()
     try {
       const s = await skipped()
-      const req = await webOver(s)
+      const req = await webOver(s, AT_09_40, SPLIT_PRE)
       const before = s.sent.length
       const res = await req('POST', `/api/ib/runs/${s.runId}/splits`, SPLIT_TODAY)
       expect(res).toEqual({ status: 201, body: { id: expect.any(Number), applied: true, replaced: null } })
@@ -96,7 +98,7 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
     }
   })
 
-  test('after the close nothing is sent; a run whose orders are out gets the cancel message, no orders', async () => {
+  test('after the close nothing is sent; before it a run whose orders are out gets the cancel message, then a new list', async () => {
     const restore = silence()
     try {
       const late = await skipped()
@@ -112,11 +114,12 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
       expect(await runIbMorning(sentMorning.deps, { kind: 'retry' })).toMatchObject({ sent: 1 })
       const rowsBefore = kinds(sentMorning)
       const count = sentMorning.sent.length
-      const req = await webOver(sentMorning)
+      const req = await webOver(sentMorning, AT_09_40, SPLIT_PRE)
       expect((await req('POST', `/api/ib/runs/${sentMorning.runId}/splits`, SPLIT_TODAY)).status).toBe(201)
-      expect(kinds(sentMorning)).toEqual([...rowsBefore, 'cancelled'])
-      expect(sentMorning.sent).toHaveLength(count + 1)
-      expect(sentMorning.sent.at(-1)).toContain('Cancel at your broker')
+      expect(kinds(sentMorning)).toEqual([...rowsBefore, 'cancelled', 'morning'])
+      expect(sentMorning.sent).toHaveLength(count + 2)
+      expect(sentMorning.sent.at(-2)).toContain('Cancel at your broker')
+      expect(sentMorning.sent.at(-1)).toStartWith('New orders for today')
     } finally {
       restore()
     }

@@ -97,7 +97,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:${s.runId}:2026-12-03` }]] } }])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
+      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', pauseCause: null })
 
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 })
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 })
@@ -119,7 +119,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
 describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
   // Cycle 1 from 2026-12-02 holds 10 shares. The orders sent on 12-07 sell them at that day's close, and nothing is booked for the day.
   async function assumedSoldOut(over: Partial<DayDeps> = {}) {
-    const s = await ibDaySetup(over)
+    const s = await ibDaySetup(over, { premarket: 1_101_000n })
     s.f.ib.cycles[0]!.startDate = '2026-12-02'
     await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
     await assumedKit(s.f, s.runId).sent(IB_PREV, [order('sell', 'loc', 'quarter', 1_050_000n, 10)])
@@ -150,7 +150,7 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
       expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:${s.runId}:${IB_PREV}` }]] } }])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
+      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', pauseCause: null })
 
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 })
       expect(s.f.ib.logs).toHaveLength(2)

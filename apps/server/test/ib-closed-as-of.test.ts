@@ -104,7 +104,7 @@ describe('a closed run is read as of its close date', () => {
     // The same rows with a close date no live run has: the cut must not touch a run that is not closed.
     s.f.ib.runs.find((r) => r.id === s.runId)!.closedOn = A_DAY
     expect(await detailOf(s)).toEqual({ ...base, run: { ...base.run, closedOn: A_DAY } })
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     const paused = await detailOf(s)
     s.f.ib.runs.find((r) => r.id === s.runId)!.closedOn = null
     expect(await detailOf(s)).toEqual({ ...paused, run: { ...paused.run, closedOn: null } })

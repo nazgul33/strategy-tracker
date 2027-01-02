@@ -4,13 +4,16 @@ import {
   type VrFill, type VrFormula, type VrRung,
 } from '@st/strategies/value-rebalancing'
 import type { RunStatus } from '../repo-types'
-import type { RunSplitAnswerRow } from '../run-split-types'
+import type { RunPauseCause, RunSplitAnswerRow } from '../run-split-types'
 import type { VrCashMoveRow, VrCycleRow, VrFillRow, VrRunRow } from './repo-types'
 import { countsInCycle, cycleDrift, type VrCycleDrift } from './drift'
 import { cycleFillsThroughAnswers, cycleThroughAnswers, vrSplitsOf } from './split-read'
 
 export interface VrSettingsDto { g: number; formula: VrFormula; bandPpm: number; spendLimitPpm: number; cycleDepositCents: number }
-export interface VrRunView { id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string; initialVCents: number; settings: VrSettingsDto }
+export interface VrRunView {
+  id: number; name: string; ticker: string; status: RunStatus; pauseCause: RunPauseCause | null; costPpm: number; createdAt: string; initialVCents: number
+  settings: VrSettingsDto
+}
 export interface VrRunSummary extends VrRunView { shares: number; poolCents: number; vCents: number | null; valueCents: number | null; pendingCount: number }
 export interface VrCycleView {
   id: number; seq: number; scheduledStart: ISODate; startDate: ISODate; endDate: ISODate; nextStart: ISODate
@@ -57,7 +60,7 @@ export function lastCloseOf(rows: { tradeDate: string; close: bigint }[]): VrLas
 
 export function runView(r: VrRunRow): VrRunView {
   return {
-    id: r.id, name: r.name, ticker: r.ticker, status: r.status, costPpm: r.costPpm, createdAt: r.createdAt, initialVCents: r.initialVCents,
+    id: r.id, name: r.name, ticker: r.ticker, status: r.status, pauseCause: r.pauseCause, costPpm: r.costPpm, createdAt: r.createdAt, initialVCents: r.initialVCents,
     settings: { g: r.g, formula: r.formula, bandPpm: r.bandPpm, spendLimitPpm: r.spendLimitPpm, cycleDepositCents: r.cycleDepositCents },
   }
 }

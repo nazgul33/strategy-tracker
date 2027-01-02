@@ -18,6 +18,7 @@ import { PRICE_BARS_CATALOG } from './i18n-price-bars'
 import { SERVER_CATALOG } from './i18n-server'
 import { SPLIT_CALENDAR_CATALOG } from './i18n-split-calendar'
 import { SPLIT_HOLD_CATALOG } from './i18n-split-holds'
+import { SPLIT_PAUSE_CATALOG } from './i18n-split-pause'
 import { SPLIT_RECORDED_CATALOG } from './i18n-split-recorded'
 import { SPLITS_CATALOG } from './i18n-splits'
 import { VR_CATALOG } from './i18n-vr'
@@ -40,6 +41,7 @@ export const CATALOG = {
   ...SPLIT_CALENDAR_CATALOG,
   ...SPLITS_CATALOG,
   ...SPLIT_HOLD_CATALOG,
+  ...SPLIT_PAUSE_CATALOG,
   ...BROKER_CATALOG,
   ...SERVER_CATALOG,
 } satisfies Record<string, MsgEntry>

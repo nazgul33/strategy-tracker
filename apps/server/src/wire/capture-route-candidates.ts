@@ -1,5 +1,6 @@
 import type { VrRunRow } from '../domain/vr/repo-types';
 import type { IbRunRow } from '../domain/ib/repo-types';
+import type { RunPauseCause } from '../domain/run-split-types';
 import type { CaptureEvent, CaptureRouteRepos, CaptureStrategy } from './capture-route';
 
 // A run a screenshot can be taken in for, whatever its strategy.
@@ -27,16 +28,18 @@ export function candidateTicker(c: Candidate): string {
   }
 }
 
-// The active runs of one strategy, and of no other; the account runs in `accountRuns` (run id to platform) are left out.
+// The runs of one strategy a screenshot can go to, and of no other: the active ones and those a split paused (a pause never changes the books,
+// and the split's message asks for a fill not booked yet). The account runs in `accountRuns` (run id to platform) are left out.
 export async function activeCandidates(repos: CaptureRouteRepos, strategy: CaptureStrategy, accountRuns?: ReadonlyMap<number, string>): Promise<Candidate[]> {
-  const mpop = (r: { id: number }): boolean => !accountRuns?.has(r.id);
+  const takes = (r: { id: number; status: string; pauseCause: RunPauseCause | null }): boolean =>
+    (r.status === 'active' || (r.status === 'paused' && r.pauseCause === 'split')) && !accountRuns?.has(r.id);
   switch (strategy) {
     case 'mr':
-      return (await repos.runRepo.list()).filter((r) => r.status === 'active' && mpop(r)).map((r) => ({ kind: 'mr', id: r.id, ticker: r.ticker, closed: false }));
+      return (await repos.runRepo.list()).filter(takes).map((r) => ({ kind: 'mr', id: r.id, ticker: r.ticker, closed: false }));
     case 'vr':
-      return (await repos.vrRunRepo.list()).filter((r) => r.status === 'active' && mpop(r)).map((run) => ({ kind: 'vr', run }));
+      return (await repos.vrRunRepo.list()).filter(takes).map((run) => ({ kind: 'vr', run }));
     case 'ib':
-      return (await repos.ibRunRepo.list()).filter((r) => r.status === 'active' && mpop(r)).map((run) => ({ kind: 'ib', run }));
+      return (await repos.ibRunRepo.list()).filter(takes).map((run) => ({ kind: 'ib', run }));
     default:
       return unreachable(strategy);
   }

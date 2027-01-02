@@ -33,7 +33,7 @@ describe('VrLadders', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
-  const render = (detail: VrRunDetailDto) => act(async () => root.render(d(VrLadders, { detail })));
+  const render = (detail: VrRunDetailDto) => act(async () => root.render(d(VrLadders, { detail, listed: true })));
   const only = (shown: string) => {
     for (const id of ['vrClosedNoOrders', 'vrBuyInstruction', 'vrBuyPending', 'vrLadderNextCycle', 'vrBuyLadder', 'vrSellLadder']) {
       if (id === shown || (shown === 'ladders' && (id === 'vrBuyLadder' || id === 'vrSellLadder'))) {
@@ -108,6 +108,19 @@ describe('VrLadders', () => {
     const text = byId('vrBuyInstruction')!.textContent!;
     expect(text).toBe('Buy 203 shares (target $9,350.00 ÷ the last close of $45.995 on 2026-12-08).');
     expect(text).not.toContain('about');
+  });
+
+  it('a run its split paused, with none open any more, shows no ladder and asks for no buy', async () => {
+    const paused = (pauseCause: 'split' | null) => {
+      const detail = vrDetail({ buyInstruction: { shares: 203, targetCents: 935_000 }, books: { ...VR_DETAIL.books, shares: 0 }, splitHold: null });
+      return { ...detail, run: { ...detail.run, status: 'paused' as const, pauseCause } };
+    };
+    await render(paused('split'));
+    only('vrLadderOnSplit');
+    expect(byId('vrBuyInstruction')).toBeNull();
+    expect(byId('vrLadderOnSplit')!.textContent).toBe('Paused by a split, nothing left to answer: resume it');
+    await render(paused(null));
+    only('vrBuyInstruction');
   });
 
   it('a closed run shows no orders', async () => {

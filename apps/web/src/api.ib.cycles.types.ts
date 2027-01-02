@@ -2,7 +2,7 @@
 // http/routes/ib-cycles.ts). Instants are ISO strings, prices myriadth strings.
 import type { IbFixedDayDto, IbPlanPriceDto } from './api.ib.fixed.types';
 import type { IbSimFilledDto } from './api.ib.sim.types';
-import type { IbAssumedDayDto, IbAssumedFlag, IbCycleDto, IbDayKind, IbFillDto, IbLogDto, IbLogKind, IbSeenDto } from './api.ib.types';
+import type { IbAssumedDayDto, IbAssumedFlag, IbCycleDto, IbDayKind, IbFillDto, IbLogDto, IbLogKind, IbOrderDto, IbSeenDto } from './api.ib.types';
 
 /** A cycle as `IbCycleDto` has it plus the figures of its days; `highestT` is null for a cycle with no day that has a T. */
 export interface IbRunCycleDto extends IbCycleDto {
@@ -57,4 +57,12 @@ export interface IbRunDayDetailDto {
   notCountedYet: boolean;
   /** The day's stored parts and cancel mark, `differs` always empty; null with neither. */
   fixed: IbFixedDayDto | null;
+  /** The day's cancelled order lists, `fixedAt` in epoch seconds; absent from an older server. */
+  voided?: IbVoidedListDto[];
+}
+
+export interface IbVoidedListDto {
+  n: number;
+  fixedAt: number;
+  orders: IbOrderDto[];
 }

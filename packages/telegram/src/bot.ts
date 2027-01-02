@@ -255,13 +255,15 @@ export function buildSplitCalendarRefusalKeyboard(token: string, labels: { accep
 }
 
 /**
- * One row for a split hold question: Confirm (`sp:c:<runId>:<day>:<cents>`, the cash in lieu the question shows, which the press must find
- * unchanged) and No split (`sp:n:<runId>:<day>`); the day is the hold's split day.
+ * One row for a split hold question: Confirm (`sp:c:<runId>:<day>:<cents>:<sharesAfter>`, the cash in lieu and the share count the question
+ * shows, which the press must find unchanged) and No split (`sp:n:<runId>:<day>`); the day is the hold's split day.
  */
-export function buildSplitHoldKeyboard(runId: number, effectiveOn: string, cashInLieuCents: number, labels: { confirm: string; none: string }) {
+export function buildSplitHoldKeyboard(
+  runId: number, effectiveOn: string, cashInLieuCents: number, sharesAfter: number, labels: { confirm: string; none: string },
+) {
   return {
     inline_keyboard: [[
-      { text: labels.confirm, callback_data: `sp:c:${runId}:${effectiveOn}:${cashInLieuCents}` },
+      { text: labels.confirm, callback_data: `sp:c:${runId}:${effectiveOn}:${cashInLieuCents}:${sharesAfter}` },
       { text: labels.none, callback_data: `sp:n:${runId}:${effectiveOn}` },
     ]],
   }
@@ -270,4 +272,9 @@ export function buildSplitHoldKeyboard(runId: number, effectiveOn: string, cashI
 /** The one button of the question for a hold with no ratio: No split (`sp:n:<runId>:<day>`); there is no Confirm, as there are no figures to confirm. */
 export function buildSplitHoldNoneKeyboard(runId: number, effectiveOn: string, label: string) {
   return { inline_keyboard: [[{ text: label, callback_data: `sp:n:${runId}:${effectiveOn}` }]] }
+}
+
+/** One row under a message of a paused run: Resume (`sp:r:<runId>:<day>`), Count the split (`sp:k:`) and No split, I am sure (`sp:s:`). */
+export function buildSplitPauseKeyboard(runId: number, effectiveOn: string, buttons: { press: 'r' | 'k' | 's'; label: string }[]) {
+  return { inline_keyboard: [buttons.map((b) => ({ text: b.label, callback_data: `sp:${b.press}:${runId}:${effectiveOn}` }))] }
 }

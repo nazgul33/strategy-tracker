@@ -6,12 +6,18 @@ import { seedClose, seedIbFill, type IbSetup } from './ib-http-fixture'
 // Shared by ib-cycles-end-morning.test.ts and http-ib-corrections-end-morning.test.ts. M is the end morning, Tuesday 2026-12-08.
 export const M = '2026-12-08'
 
+/** The 1-for-10 split of M, with the price of that morning in its terms: a price on the old basis would read as a jump. */
+async function recordReverse(s: IbSetup): Promise<void> {
+  await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: M, numerator: 1, denominator: 10 })
+  await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: M, price: 10_000_000n, source: 'premarket' })
+}
+
 /** Cycle 1 from 12-01 holds 9 shares at 100.00 (cash 1100.00 of 2000.00) and a 1-for-10 split is recorded for M: it rounds the 9 shares down to none. */
 export async function nineShares() {
   const { s, id } = await noBuy()
   await seedIbFill(s, id, 'buy', 9, 1_000_000n, '2026-12-02')
   await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)
-  await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: M, numerator: 1, denominator: 10 })
+  await recordReverse(s)
   return { s, id }
 }
 
@@ -21,7 +27,7 @@ export async function splitTakesLast() {
   await seedIbFill(s, id, 'buy', 10, 1_000_000n, '2026-12-02')
   await seedIbFill(s, id, 'sell', 1, 1_100_000n, '2026-12-03')
   await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)
-  await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: M, numerator: 1, denominator: 10 })
+  await recordReverse(s)
   return { s, id }
 }
 
@@ -31,7 +37,7 @@ export async function soldOutBeforeM() {
   await seedIbFill(s, id, 'buy', 9, 1_000_000n, '2026-12-02')
   await seedIbFill(s, id, 'sell', 9, 1_100_000n, '2026-12-07')
   await seedClose(s, 'TQQQ', '2026-12-07', 1_100_000n)
-  await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: M, numerator: 1, denominator: 10 })
+  await recordReverse(s)
   return { s, id }
 }
 

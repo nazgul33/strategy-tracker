@@ -1,13 +1,11 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
 import { describeIf } from './db-gate'
-import { eq } from 'drizzle-orm'
 import { emptyState, type RunState } from '@st/core'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
-import * as s from '../src/db/schema'
 import type { NewRunSplitAnswer } from '../src/domain/repo-types'
 
-describeIf('run split answers and asks (db)', () => {
+describeIf('run split answers (db)', () => {
   let db: Awaited<ReturnType<typeof getDb>>
   let repo: ReturnType<typeof getRepos>['runSplitRepo']
   // the rows are keyed by run id; each test takes its own so that it reads only what it wrote
@@ -132,17 +130,5 @@ describeIf('run split answers and asks (db)', () => {
       expect((await repos.bucketRepo.loadState(run)).cashCents).toBe(1000)
       expect(await repos.ledgerRepo.listForRun(run)).toEqual([])
     })
-  })
-
-  test('asked and markAsked are per run and day, and markAsked is idempotent', async () => {
-    const run = runId()
-    expect(await repo.asked(run, '2027-03-14')).toBe(false)
-    await repo.markAsked(run, '2027-03-14')
-    await repo.markAsked(run, '2027-03-14')
-    expect(await repo.asked(run, '2027-03-14')).toBe(true)
-    expect(await repo.asked(run, '2027-03-15')).toBe(false)
-    expect(await repo.asked(run + 1, '2027-03-14')).toBe(false)
-    const rows = await db.select().from(s.runSplitAsks).where(eq(s.runSplitAsks.runId, run))
-    expect(rows).toHaveLength(1)
   })
 })

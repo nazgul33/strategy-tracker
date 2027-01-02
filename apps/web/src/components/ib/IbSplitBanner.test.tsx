@@ -1,8 +1,10 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbAssumedSplitDto } from '../../api.ib.types';
+import type { IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
 import { alertText, byId, inputByTestId } from '../../testing/dom';
+import { openSplit } from '../../testing/splitPause';
+import type { SplitNote } from '../TodayAnswerNote';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_ASSUMED_SPLIT } from '../../testing/ib';
@@ -40,9 +42,10 @@ describe('IbSplitBanner', () => {
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
   let changed = 0;
+  let notes: SplitNote[] = [];
 
   const mount = async (splits: IbAssumedSplitDto[]) => {
-    await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: async () => void (changed += 1) })));
+    await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: async () => void (changed += 1), onNote: (n) => void notes.push(n) })));
     await h.flush();
   };
   const text = (date = DAY) => byId(`ibSplitText-${date}`)!.textContent;
@@ -54,6 +57,7 @@ describe('IbSplitBanner', () => {
     del.status = 204;
     del.json = undefined;
     changed = 0;
+    notes = [];
     calls = installFetchStub([post, del]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -80,6 +84,47 @@ describe('IbSplitBanner', () => {
     );
     const labels = [...container.querySelectorAll('button')].map((b) => b.textContent);
     expect(labels).toEqual(['Split as assumed', 'Fix shares and price', 'No split']);
+  });
+
+  describe('while the run is paused and the banner above owns Resume', () => {
+    const KEEPS = 'Resume above goes on with this count and leaves this question open.';
+    const ANSWERS = ' "Split as assumed" answers it and resumes the run in one press.';
+    const paused = async (splits: IbAssumedSplitDto[], resumeAbove: { answersDay: string | null } | null, block: IbSplitBlockDto | null = null) => {
+      await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, block, today: '2026-12-09', paused: true, resumeAbove, onChanged: async () => {} })));
+      await h.flush();
+    };
+    const said = (date = DAY) => byId(`ibSplitPaused-${date}`)?.textContent;
+    const primaries = () => [...container.querySelectorAll('button')].filter((b) => b.className.includes('bg-primary'));
+
+    it('has no primary button, and one again once the run is active', async () => {
+      await paused([IB_ASSUMED_SPLIT], { answersDay: DAY });
+      expect(primaries()).toHaveLength(0);
+      await mount([IB_ASSUMED_SPLIT]);
+      expect(primaries().map((b) => b.textContent)).toEqual(['Split as assumed']);
+      expect(said()).toBeUndefined();
+    });
+
+    it('says that "Split as assumed" resumes the run only where it does', async () => {
+      await paused([IB_ASSUMED_SPLIT], { answersDay: DAY });
+      expect(said()).toBe(KEEPS + ANSWERS);
+      // his own pause, or another day's split is the open one
+      for (const answersDay of [null, '2026-12-07']) {
+        await paused([IB_ASSUMED_SPLIT], { answersDay });
+        expect(said()).toBe(KEEPS);
+      }
+      // a second assumed split stays open after the first answer
+      await paused([IB_ASSUMED_SPLIT, { ...IB_ASSUMED_SPLIT, effectiveOn: '2026-12-09' }], { answersDay: DAY });
+      expect([said(), said('2026-12-09')]).toEqual([KEEPS, KEEPS]);
+      // there is no "Split as assumed" to press
+      await paused([IB_ASSUMED_SPLIT], { answersDay: DAY }, { kind: 'books', effectiveOn: DAY, ratioNum: 2, ratioDen: 1, fault: 'negative' });
+      expect(said()).toBe(KEEPS);
+    });
+
+    it('names no Resume where the banner above shows none', async () => {
+      await paused([IB_ASSUMED_SPLIT], null);
+      expect(said()).toBeUndefined();
+      expect(primaries()).toHaveLength(0);
+    });
   });
 
   it('a flat run shows the no-shares text', async () => {
@@ -152,7 +197,7 @@ describe('IbSplitBanner', () => {
     await mount([IB_ASSUMED_SPLIT]);
     await h.clickId(`ibSplitAsAssumed-${DAY}`);
     expect(alertText()).toBe('That split is already answered. Take the answer back first.');
-    expect(changed).toBe(0);
+    expect(changed).toBe(1);
   });
 
   describe('two assumed splits', () => {
@@ -198,7 +243,7 @@ describe('IbSplitBanner', () => {
     await h.click('Confirm');
     expect(alertText()).toBe('This belongs to a cycle that has ended. An ended cycle cannot be changed.');
     expect(h.dialogOpen()).toBe(true);
-    expect(changed).toBe(0);
+    expect(changed).toBe(1);
     await h.click('Cancel');
     expect(alertText()).toBeUndefined();
   });
@@ -224,6 +269,25 @@ describe('IbSplitBanner', () => {
       expect(h.dialogOpen()).toBe(false);
     });
 
+    it('with the calendar still listing the split, the removal pauses the run and the note says so', async () => {
+      del.status = 200;
+      del.json = { paused: openSplit({ effectiveOn: '2026-12-10' }) };
+      await mount([OWNER]);
+      await h.clickId(`ibSplitRemove-${DAY}`);
+      await h.click('Confirm');
+      expect(notes).toEqual([{ key: 'splitPause.ib.stillOnCalendar', params: { date: '2026-12-10' }, openOn: '2026-12-10' }]);
+      expect(changed).toBe(1);
+      expect(h.dialogOpen()).toBe(false);
+    });
+
+    it('a removal that leaves nothing standing says nothing', async () => {
+      await mount([OWNER]);
+      await h.clickId(`ibSplitRemove-${DAY}`);
+      await h.click('Confirm');
+      expect(notes).toEqual([]);
+      expect(changed).toBe(1);
+    });
+
     it('shows a refusal to remove it and keeps the question open', async () => {
       del.status = 422;
       del.json = { error: 'ib-split-in-use', runs: [7] };
@@ -232,7 +296,7 @@ describe('IbSplitBanner', () => {
       await h.click('Confirm');
       expect(alertText()).toBe('Run #7 needs this split: without it its books would be wrong.');
       expect(h.dialogOpen()).toBe(true);
-      expect(changed).toBe(0);
+      expect(changed).toBe(1);
     });
 
     it("a provider's split has no remove button", async () => {

@@ -1,16 +1,17 @@
 import type { ISODate } from '@st/core'
 import type { IbOrder } from '@st/strategies/infinite-buying'
-import { renderIbDayCancelled, type IbSplitHoldSent } from '@st/telegram/ib'
+import { renderIbDayCancelled } from '@st/telegram/ib'
 import { langOf } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { cancelUntold, claimCancelLocked, markCancelledLocked, type IbCancelLogged } from '../domain/ib/cancel-day'
 import { orderDayPlan } from '../domain/ib/day-change'
-import { differsFrom, storedDaysOf } from '../domain/ib/day-plan'
+import { differsFrom, storedDaysOf, type IbStoredDay } from '../domain/ib/day-plan'
 import { ibNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbDayLogRepo, IbDelivery, IbRepos, IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
 import { cycleAssumes } from '../domain/ib/split-cycles-rule'
-import { etTime } from '../domain/ny-time'
+import { listsToCancel, mergedOrders } from '../domain/orders-out'
+import { near } from '../domain/split-calendar'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
 import type { IbAfterWriteDeps } from './ib-after-write'
@@ -27,24 +28,23 @@ async function writeDelivery(dayLogs: Pick<IbDayLogRepo, 'setDelivery'>, logId: 
 
 const linesOf = (orders: readonly IbOrder[] | null | undefined) => orders?.map((o) => ({ ...o, remarks: [...o.remarks] })) ?? null
 
-/**
- * What a hold message says of the orders out for `day`, from the stored parts: the New York time of the newest part and the orders (null: they
- * cannot be read). Undefined with no part, and for a day fixed with no orders.
- */
-async function ordersOut(repos: Pick<IbRepos, 'ibDayPlanRepo'>, runId: number, day: ISODate): Promise<IbSplitHoldSent | undefined> {
+/** Whether the day has orders to cancel: ones that are not none, or that cannot be read (the message then says to cancel every open order). */
+async function hasOrdersOut(repos: Pick<IbRepos, 'ibDayPlanRepo'>, runId: number, day: ISODate): Promise<boolean> {
   const [stored] = storedDaysOf(await repos.ibDayPlanRepo.forDates(runId, [day]))
-  if (stored === undefined || stored.orders?.length === 0) return undefined
-  const fixedAt = Math.max(stored.limit?.fixedAt ?? 0, stored.close?.fixedAt ?? 0)
-  return { time: etTime(new Date(fixedAt * 1000)), orders: linesOf(stored.orders) }
+  return stored !== undefined && stored.orders?.length !== 0
 }
 
-/** The day's cancel message: the head names the mark's cause (a jump for a run held for a suspected split) and every sent order follows. */
+/** The day's cancel message: the head names the mark's cause (a jump when the mark's split event is a jump or missing closes) and the orders of `listsToCancel` follow. */
 async function cancelText(deps: IbAfterWriteDeps, run: IbRunRow, day: ISODate): Promise<string> {
   const { repos } = deps
   const mark = await repos.ibDayCancelRepo.get(run.id, day)
-  const by = run.holdReason === 'split-suspected' ? { cause: 'jump' as const } : mark!.by
-  const [stored] = storedDaysOf(await repos.ibDayPlanRepo.forDates(run.id, [day]))
-  return renderIbDayCancelled({ name: run.name, ticker: run.ticker, date: day, by, orders: linesOf(stored?.orders) }, langOf(deps.lang))
+  const splitOn = mark!.by.cause === 'split' ? mark!.by.splitOn : null
+  const events = splitOn === null ? [] : await repos.splitEventRepo.listForRun(run.id)
+  const jumped = events.some((e) => near(e.effectiveOn, splitOn!) && (e.found === 'jump' || e.found === 'missing'))
+  const by = jumped ? { cause: 'jump' as const } : mark!.by
+  const lists = (await listsToCancel(repos, run.id, day)).map((parts) => storedDaysOf(parts)[0]!.orders)
+  const orders = lists.every((list) => list !== null) ? mergedOrders(lists) : null
+  return renderIbDayCancelled({ name: run.name, ticker: run.ticker, date: day, by, orders: linesOf(orders) }, langOf(deps.lang))
 }
 
 /**
@@ -73,40 +73,47 @@ export async function sendDayCancelled(deps: IbAfterWriteDeps, run: IbRunRow, lo
 }
 
 /**
- * Sends a hold message, handing `send` the orders out for the day (`ordersOut`). With a cancel logged that has a message to tell, it goes in
- * the row's turn and the row's delivery is this message's when it lists orders to cancel, else `none`, so that the next pass sends the cancel
- * message.
+ * Sends a split pause's message (`send`). With a cancel logged that has a message to tell, it goes in the row's turn and the row's delivery is
+ * this message's when the day has orders to list (`hasOrdersOut`), else `none`, so that the next pass sends the cancel message.
  */
 export async function sendHoldMessage(
   hold: { repos: Pick<IbRepos, 'ibDayPlanRepo' | 'ibDayLogRepo'>; allowedChats: number; runId: number; day: ISODate },
-  logged: IbCancelLogged | null, send: (sent: IbSplitHoldSent | undefined) => Promise<NoticeResult>,
+  logged: IbCancelLogged | null, send: () => Promise<NoticeResult>,
 ): Promise<void> {
   const { repos, runId, day } = hold
-  // The run is paused already: a message without the orders is better than none.
-  const out = () => ordersOut(repos, runId, day).catch((e: unknown) => {
-    console.error('ib hold message without the orders out:', { runId, day }, String(e))
-    return undefined
-  })
   const turn = logged?.turn
   if (!logged || !turn) {
-    await send(await out())
+    await send()
     return
   }
   let delivery: IbDelivery = 'none'
   try {
     await turn.wait()
-    const sent = await out()
-    const res = await send(sent)
-    if (sent !== undefined) delivery = deliveryOf(hold.allowedChats, res)
+    // The run is paused already: a message is better than none when the parts cannot be read.
+    const out = await hasOrdersOut(repos, runId, day).catch((e: unknown) => {
+      console.error('ib split message: the orders out could not be read:', { runId, day }, String(e))
+      return false
+    })
+    const res = await send()
+    if (out) delivery = deliveryOf(hold.allowedChats, res)
   } finally {
     turn.done()
     await writeDelivery(repos.ibDayLogRepo, logged.logId, delivery)
   }
 }
 
+/** Whether the split that voided the day still owes its pause message: that message lists the orders, so it is the day's cancel message. */
+async function pauseMessageOwed(repos: IbAfterWriteDeps['repos'], runId: number, day: ISODate): Promise<boolean> {
+  const mark = await repos.ibDayCancelRepo.get(runId, day)
+  if (mark?.by.cause !== 'split') return false
+  const { splitOn } = mark.by
+  return (await repos.splitEventRepo.listForRun(runId)).some((e) => e.closedAt === null && e.toldAt === null && near(e.effectiveOn, splitOn))
+}
+
 /**
  * A marked day whose cancel message is not told (`cancelUntold`): it is sent again, on the same row; a mark with no `cancelled` row gets
- * the row now and its message. Told ones, and one being sent, answer `nothing`.
+ * the row now and its message. Told ones, one being sent, and one whose split's pause message is still owed (`pauseMessageOwed`) answer
+ * `nothing`.
  */
 export async function cancelAgain(deps: IbAfterWriteDeps, run: IbRunRow, day: ISODate): Promise<'sent' | 'failed' | 'nothing'> {
   const { repos } = deps
@@ -114,6 +121,7 @@ export async function cancelAgain(deps: IbAfterWriteDeps, run: IbRunRow, day: IS
     const row = await repos.ibDayLogRepo.latestForDate(run.id, day, ['cancelled'])
     const at = ibNowOf(deps).clock()
     if (row !== null && !cancelUntold(repos, row, at)) return null
+    if (await pauseMessageOwed(repos, run.id, day)) return null
     const current = (await repos.ibRunRepo.get(run.id)) ?? run
     if (row === null) {
       const mark = await repos.ibDayCancelRepo.get(run.id, day)

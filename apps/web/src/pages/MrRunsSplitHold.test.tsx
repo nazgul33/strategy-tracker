@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { RunDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
+import { openSplit } from '../testing/splitPause';
 
 GlobalRegistrator.register();
 
@@ -30,9 +31,10 @@ const RUN: RunDto = {
   id: 1, strategyKey: 'mean-reversion', ticker: 'SOXL', name: 'Held run', poolCents: 100_000, costPpm: 700, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0,
   status: 'active', stateJson: '{}', createdAt: '2026-11-01T00:00:00Z',
 };
-const HOLD = { effectiveOn: '2026-12-08', numerator: 1, denominator: 10 };
+const HOLD = openSplit({ numerator: 1, denominator: 10 });
+const UNREAD = openSplit({ numerator: null, denominator: null });
 
-describe('MrRunsPage split hold badge', () => {
+describe('MrRunsPage split pause line', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
@@ -57,26 +59,43 @@ describe('MrRunsPage split hold badge', () => {
     localStorage.removeItem('st-lang');
   });
 
-  it('marks a run with a splitHold and no other', async () => {
-    await mount([{ ...RUN, splitHold: HOLD }, { ...RUN, id: 2, name: 'Free run', splitHold: null }, { ...RUN, id: 3, name: 'Old row' }]);
-    expect(badge(1)!.textContent).toBe('Split hold');
-    expect(badge(1)!.getAttribute('title')).toBe('Held for the 1-for-10 split of 2026-12-08');
+  it('the lists and the Dashboard show the open question, also for a run he paused', async () => {
+    await mount([
+      { ...RUN, status: 'active', splitHold: HOLD, pauseCause: 'split' },
+      { ...RUN, id: 2, name: 'Free run', splitHold: null, pauseCause: null },
+      { ...RUN, id: 3, name: 'Old row' },
+    ]);
+    expect(badge(1)!.textContent).toBe('Paused: split 1 for 10, not answered');
     expect(badge(2)).toBeNull();
     expect(badge(3)).toBeNull();
     const rows = [...container.querySelectorAll('tbody tr')];
     expect(rows[0]!.textContent).toContain('Active');
   });
 
-  it('a hold whose ratio could not be read says the ratio is unknown, never null:null', async () => {
-    await mount([{ ...RUN, splitHold: { effectiveOn: '2026-12-08', numerator: null, denominator: null } }]);
-    expect(badge(1)!.textContent).toBe('Split hold');
-    expect(badge(1)!.getAttribute('title')).toBe('Held for the split of 2026-12-08: ratio unknown');
+  it('a run paused by a split with nothing open says to resume it', async () => {
+    await mount([
+      { ...RUN, status: 'paused', splitHold: null, pauseCause: 'split' },
+      { ...RUN, id: 2, status: 'paused', splitHold: null, pauseCause: null },
+    ]);
+    // the list opens on Active runs
+    const filter = container.querySelector('select') as HTMLSelectElement;
+    await act(async () => {
+      filter.value = 'all';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(badge(1)!.textContent).toBe('Paused by a split, nothing left to answer: resume it');
+    expect(badge(2)).toBeNull();
+  });
+
+  it('a split whose ratio could not be read is not worded null:null', async () => {
+    await mount([{ ...RUN, splitHold: UNREAD }]);
+    expect(badge(1)!.textContent).toBe('Paused: a split, not answered');
   });
 
   it('is worded in Korean', async () => {
     localStorage.setItem('st-lang', 'ko');
-    await mount([{ ...RUN, splitHold: HOLD }, { ...RUN, id: 2, splitHold: { effectiveOn: '2026-12-08', numerator: null, denominator: null } }]);
-    expect(badge(1)!.textContent).toBe('분할 보류');
-    expect(badge(2)!.getAttribute('title')).toBe('2026-12-08자 분할 때문에 보류 중: 비율 미확인');
+    await mount([{ ...RUN, splitHold: HOLD }, { ...RUN, id: 2, splitHold: UNREAD }]);
+    expect(badge(1)!.textContent).toBe('일시정지: 1대 10 분할, 답하지 않음');
+    expect(badge(2)!.textContent).toBe('일시정지: 주식 분할, 답하지 않음');
   });
 });

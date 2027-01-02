@@ -15,6 +15,7 @@
     "./i18n": "./src/i18n.ts",
     "./ib": "./src/ib.ts",
     "./split-holds": "./src/split-holds.ts",
+    "./split-pause": "./src/split-pause.ts",
     "./splits": "./src/splits.ts",
     "./vr": "./src/vr.ts"
   }

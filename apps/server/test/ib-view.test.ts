@@ -7,13 +7,14 @@ import { sliceOf } from '../src/domain/ib/slice'
 import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
 import { buildIbDetail, buildIbSummary, cycleViews, planFor, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
+import type { OpenSplitDto } from '../src/domain/split-open'
 import { NO_ASSUMED } from './ib-assumed-fixture'
 import { storedDayOfOrders } from './ib-fakes'
 import { nyNow } from './ny-now-fixture'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
-  id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null, ...over,
+  id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', pauseCause: null, createdAt: 'x',
+  ...defaultIbSettings('TQQQ', 200_000), splits: 20, assumeFrom: null, closedOn: null, ...over,
 })
 const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   id: 1, runId: 1, seq: 1, startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0,
@@ -211,20 +212,15 @@ describe('books over a recorded split', () => {
 })
 
 describe('split hold', () => {
-  const hold: IbHoldRow = { id: 1, runId: 1, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' }
-  const held = (closes: { date: string; close: bigint }[]) =>
-    parts({ run: run({ status: 'paused', holdReason: 'split-suspected' }), holds: [hold], closes: closes.map((c) => ({ ...c, high: null })) }, '2026-12-09')
-  const now: NyNow = nyNow('2026-12-09', '10:00')
-  test('suggests the ratio the two closes before the hold imply', () => {
-    const d = detail(held([{ date: '2026-12-07', close: 100_000n }, { date: '2026-12-08', close: 50_000n }]), now, null)
-    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: 100_000n, lastDate: '2026-12-08', lastClose: 50_000n, suggested: { ratioNum: 2, ratioDen: 1 }, trigger: null, splitOn: '2026-12-08' })
-    expect(d.run.holdReason).toBe('split-suspected')
-  })
-  test('a missing close leaves the suggestion empty', () => {
-    const d = detail(held([{ date: '2026-12-08', close: 50_000n }]), now, null)
-    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: null, lastDate: '2026-12-08', lastClose: 50_000n, suggested: null, trigger: null, splitOn: '2026-12-08' })
-  })
-  test('there is none without a hold reason', () => {
+  test('the open split the caller read is handed on, and there is none without one', () => {
+    const splitHold: OpenSplitDto = { effectiveOn: '2026-12-08', found: 'jump', numerator: null, denominator: null, seen: null, question: true }
+    const p = parts({ run: run({ status: 'paused', pauseCause: 'split' }) }, '2026-12-09')
+    const now: NyNow = nyNow('2026-12-09', '10:00')
+    const morning = ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-09' })
+    const d = buildIbDetail({
+      parts: p, cycle: p.cycles[0]!, morning, storedRef: null, now, waitingCount: 0, expectedSplit: null, splitBlock: null, stored: { rows: [], cancel: null }, splitHold,
+    })
+    expect([d.splitHold, d.run.pauseCause]).toEqual([splitHold, 'split'])
     expect(detail(parts(), MON_AM, null).splitHold).toBeNull()
   })
 })

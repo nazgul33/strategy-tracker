@@ -11,6 +11,7 @@ import { flipWithRecord } from './decision-fakes'
 import { makeVisionRecordsFake } from './vision-records-fakes'
 import { fakeCorrectionRepo } from './mr-fake-corrections'
 import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
+import { fakeRunHooks, makeSplitEventFake } from './split-pause-fakes'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 import { fakeInsertMany } from './intake-reads-fake'
 import type { IntakeCall } from '../src/domain/capture-reads'
@@ -28,7 +29,7 @@ export function fakeRunRow(id: number, input: NewRun): RunRow {
   return {
     id, strategyKey: input.strategyKey, ticker: input.ticker, name: input.name, poolCents: input.poolCents, costPpm: input.costPpm,
     buyGapPpm: input.buyGapPpm ?? 0, sellGapPpm: input.sellGapPpm ?? 0, cutLossPpm: input.cutLossPpm ?? 0,
-    status: 'active', stateJson: serializeState(state), createdAt: FAKE_CREATED_AT,
+    status: 'active', pauseCause: null, stateJson: serializeState(state), createdAt: FAKE_CREATED_AT,
   }
 }
 
@@ -107,7 +108,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       if (input.initialRunState) await bucketRepo.saveState(id, input.initialRunState)
       return id
     },
-    async updateStatus(id: number, status: RunStatus) { const r = runs.get(id); if (r) r.status = status },
+    async updateStatus(id: number, status: RunStatus) { const r = runs.get(id); if (r) { r.status = status; r.pauseCause = null } },
   }
   const bucketRepo = {
     async saveState(runId: number, state: RunState) {
@@ -134,10 +135,11 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       for (const o of orders) { if (o.status === 'open' && o.tradeDate < date) { o.status = 'stale'; cnt++ } }
       return cnt
     },
-    async setStatus(id: number, status: OrderStatus, cancelReason?: string) {
+    async setStatus(id: number, status: OrderStatus, cancelReason?: string | null) {
       const o = orders.find((x) => x.id === id)
       if (o) { o.status = status; if (cancelReason !== undefined) o.cancelReason = cancelReason }
     },
+    async reopen(ids: number[]) { for (const o of orders) if (ids.includes(o.id)) { o.status = 'open'; o.cancelReason = null } },
     async listUnreportedStale(runId: number) { return orders.filter((o) => o.runId === runId && o.status === 'stale' && o.reportedAt === null).sort((a, b) => a.id - b.id) },
     async markReported(ids: number[]) { for (const o of orders) if (ids.includes(o.id)) o.reportedAt = FAKE_CREATED_AT },
   }
@@ -231,14 +233,21 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       return captureImages.filter((x) => x.keep && recs.decisions.some((d) => d.captureId === x.captureId)).slice(0, limit).map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: '', model: 'm', promptVersion: 'abcdef012345', masked: false, sampleMarked: false }))
     },
   }
-  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger))
+  const splitEvents = makeSplitEventFake({ ...fakeRunHooks(() => [...runs.values()]), orderRepo })
+  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger), splitEvents)
   const cal = makeSplitCalendarFake()
   const priceSplits: PriceSplitRow[] = []
   const settings: Record<string, string> = {}
   const priceSplitRepo = { async listForTicker(ticker: string) { return priceSplits.filter((r) => r.ticker === ticker.toUpperCase()) } }
   const settingsRepo = { async getAll() { return { ...settings } } }
   const repos = {
-    runSplitRepo: runSplits.runSplitRepo, priceSplitRepo, splitCalendarRepo: cal.splitCalendarRepo, settingsRepo,
+    runSplitRepo: runSplits.runSplitRepo, splitEventRepo: splitEvents.splitEventRepo, priceSplitRepo, splitCalendarRepo: cal.splitCalendarRepo, settingsRepo,
+    // No split waits, no close is stored and there is no IB run here.
+    priceSplitPendingRepo: { async list(_ticker: string) { return [] } },
+    priceHistoryRepo: { async listForTicker(_ticker: string, _from?: string) { return [] } },
+    ibRefPriceRepo: { async get(_ticker: string, _tradeDate: string) { return null } },
+    ibCorrectionRepo: { async listForRun(_runId: number) { return [] } },
+    ibCycleRepo: { async listForRun(_runId: number) { return [] }, async latest(_runId: number) { return null } },
     runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: corrections.repo, captureRepo, ledgerRepo, captureImageRepo, captureReadRepo: recs.captureReadRepo,
     brokerEvidenceRepo: fakeBrokerEvidenceRepo([]),
     notificationRepo: { async insert(_n: unknown) {} },
@@ -246,7 +255,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
   // The real one is a database transaction: a copy of every table before `fn`, put back in place when `fn` throws. Ids already handed out stay used, as auto-increments do.
   const tables: FakeTable[] = [
     runs, orders, fills, pending, captures, ledger, captureImages, sampleMarked, settings, priceSplits,
-    corrections.store, runSplits.answers, runSplits.asks, cal.rows, recs.calls, recs.reads, recs.decisions, recs.captureRuns,
+    corrections.store, runSplits.answers, splitEvents.events, splitEvents.lines, cal.rows, recs.calls, recs.reads, recs.decisions, recs.captureRuns,
   ]
   const inTransaction: InTransaction = async (fn) => {
     const restore = snapshotTables(tables)
@@ -260,6 +269,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
   return {
     repos,
     inTransaction,
+    splitEvents,
     _stores: { runSplits, cal, priceSplits, settings, runs, orders, fills, pending, captures, ledger, corrections: corrections.store, captureImages, sampleMarked, records: recs },
   }
 }

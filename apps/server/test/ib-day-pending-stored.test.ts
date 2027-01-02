@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { askTickerSplits, runIbMorning } from '../src/pipeline/ib-day'
-import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, priceOfToday, seedCloses } from './ib-day-fixture'
 import { bar, FRI, SPLIT } from './ib-expected-split-fixture'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -23,7 +23,7 @@ async function twoRuns() {
       if (!provider.up) throw new Error('provider unreachable')
       return { date: IB_PREV, close: 500_000n, splits: [SPLIT] }
     },
-  }, { refreshed: [bar(FRI, 500_000n), bar(IB_PREV, 500_000n)] })
+  }, { refreshed: [bar(FRI, 500_000n), bar(IB_PREV, 500_000n)], premarket: 505_000n })
   const b = await addIbRun(s.f, 'TQQQ', 'T2')
   await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
   await s.f.repos.priceSplitPendingRepo.put([PENDING])
@@ -63,6 +63,7 @@ describe('the IB passes read the stored pending splits when the provider cannot 
   test('with no pending split an unreachable provider holds nothing back', async () => {
     const s = await twoRuns()
     await s.f.repos.priceSplitPendingRepo.remove('TQQQ', [IB_TODAY])
+    s.deps.fetchPriceOfToday = async (_ticker, d) => priceOfToday(1_010_000n, d) // in the terms of the stored close
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, sent: 2 })
   })
 })

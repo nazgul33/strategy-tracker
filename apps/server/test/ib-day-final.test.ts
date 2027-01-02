@@ -30,9 +30,9 @@ describe('the final pass tells of a day never sent', () => {
       const s = await waiting({}, { now: at('04:30') }) // Tq on TQQQ: the calendar lists a split nothing has answered
       await addIbRun(s.f, 'SOXL', 'Sx') // sent at 04:30
       const unsettled = await addIbRun(s.f, 'UPRO', 'Up', '2026-12-02') // its sell fills at today's close assumed: waits to be settled
-      await ibFill(s.f, unsettled, 'buy', 10, 1_000_000n, '2026-12-02')
-      await assumedKit(s.f, unsettled, 'UPRO').sent(IB_PREV, [order('sell', 'loc', 'quarter', 1_050_000n, 10)])
-      await seedCloses(s.f, 'UPRO', [['2026-12-04', 1_000_000n], [IB_PREV, 1_100_000n]])
+      await ibFill(s.f, unsettled, 'buy', 10, 100_000n, '2026-12-02')
+      await assumedKit(s.f, unsettled, 'UPRO').sent(IB_PREV, [order('sell', 'loc', 'quarter', 105_000n, 10)])
+      await seedCloses(s.f, 'UPRO', [['2026-12-04', 100_000n], [IB_PREV, 110_000n]])
 
       expect(await passes(s, [['early', '04:30']])).toEqual([{ ...none, sent: 1, skipped: 2 }])
       expect(s.f.ib.holds.map((h) => h.runId)).toEqual([s.runId]) // only the split-expected run is held

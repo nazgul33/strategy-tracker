@@ -98,13 +98,13 @@ async function compareAndTell(run: IbRunRow, deps: IbAfterWriteDeps, opts: { sti
  * run only), else the plain notice. `label` names the write in the log lines. Never throws.
  */
 export async function afterWrite(run: IbRunRow, deps: IbAfterWriteDeps, label: string): Promise<IbOrdersAnswer> {
-  if ((await sendWaitingOrders(deps, run.ticker, [], label, new Set([run.id]))).has(run.id)) return 'sent'
+  if ((await sendWaitingOrders(deps, run.ticker, label, new Set([run.id]))).has(run.id)) return 'sent'
   return (await compareAndTell(run, deps)).differs ? 'differ' : null
 }
 
 /** After the owner's answer to a split or a pair: the ticker's waiting orders, then the plain notice for each active run on it that was not sent. Never throws. */
 export async function afterSplitAnswer(ticker: string, deps: IbAfterWriteDeps, label: string): Promise<void> {
-  const sent = await sendWaitingOrders(deps, ticker, [], label)
+  const sent = await sendWaitingOrders(deps, ticker, label)
   try {
     for (const run of await deps.repos.ibRunRepo.list()) {
       if (run.status === 'active' && normTicker(run.ticker) === normTicker(ticker) && !sent.has(run.id)) await noticeBooksChanged(run, deps)

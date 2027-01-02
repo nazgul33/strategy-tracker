@@ -4,7 +4,7 @@ import { cancelDueDays } from '../src/wire/ib-due-cancels'
 import { withRunLock } from '../src/domain/run-lock'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { cancelDepsOf } from '../src/pipeline/ib-day-run'
+import { pauseDepsOf } from '../src/domain/split-pause-types'
 import { IB_TODAY, silence } from './ib-day-fixture'
 import { NEXT, PAUSED, cancelRows, pause, pauses, record, resume, runOf, turnFree, type Day } from './ib-pause-fixture'
 import { fixedDay, holdingDay } from './ib-plan-fixture'
@@ -49,10 +49,10 @@ describe("the pause's cancel message", () => {
   test('one that cannot be built lets the turn go and is sent by a later pass', async () => {
     const d = await fixedDay()
     const { f, deps, runId, sent } = d
-    const forDates = f.repos.ibDayPlanRepo.forDates.bind(f.repos.ibDayPlanRepo)
+    const voidedParts = f.repos.ibDayPlanRepo.voidedParts.bind(f.repos.ibDayPlanRepo)
     let reads = 0
-    // the first read is the pause's under the lock, the second the message's
-    f.repos.ibDayPlanRepo.forDates = async (...a) => { if (++reads === 2) throw new Error('db down'); return forDates(...a) }
+    // only the message's list reads the voided parts here
+    f.repos.ibDayPlanRepo.voidedParts = async (...a) => { if (++reads === 1) throw new Error('db down'); return voidedParts(...a) }
     expect((await pause(d)).status).toBe(200)
     expect(cancelRows(f).map((l) => l.delivery)).toEqual(['none'])
     expect(await turnFree(f, runId)).toBe(true)
@@ -126,11 +126,11 @@ describe('the passes owe nothing more for a day the pause cancelled', () => {
     const d = await fixedDay()
     await pause(d)
     await splitShows(d)
-    await cancelDueDays(cancelDepsOf(d.deps))
+    await cancelDueDays(pauseDepsOf(d.deps))
     await runIbMorning(d.deps, { kind: 'retry' })
     expect(d.sent).toHaveLength(2)
     expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
-    expect(await runOf(d)).toMatchObject({ status: 'paused', holdReason: null })
+    expect(await runOf(d)).toMatchObject({ status: 'paused', pauseCause: null })
   })
 
   test('nor does one resumed the same day', async () => {
@@ -138,10 +138,10 @@ describe('the passes owe nothing more for a day the pause cancelled', () => {
     await pause(d)
     await resume(d)
     await splitShows(d)
-    await cancelDueDays(cancelDepsOf(d.deps))
+    await cancelDueDays(pauseDepsOf(d.deps))
     await runIbMorning(d.deps, { kind: 'retry' })
     expect(d.sent).toHaveLength(2)
     expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
-    expect(await runOf(d)).toMatchObject({ status: 'active', holdReason: null })
+    expect(await runOf(d)).toMatchObject({ status: 'active', pauseCause: null })
   })
 })

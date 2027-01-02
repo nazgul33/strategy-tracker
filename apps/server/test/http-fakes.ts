@@ -18,6 +18,7 @@ import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../src/market/price-bars'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
+import { fakeRunHooks, makeSplitEventFake } from './split-pause-fakes'
 import { makeIbSimFake } from './ib-sim-fakes'
 import { makeLiveSettings } from '../src/wire/live-settings'
 import { makeBookFakes } from './http-fakes-books'
@@ -27,6 +28,7 @@ import type { FakeImage } from './vision-fakes'
 import { makePriceFakes } from './http-fakes-prices'
 import { PASSWORD, SECRET } from './http-fakes-requests'
 import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
+import { noHooks } from './no-hooks'
 
 export { PASSWORD, SECRET, json, loginAs, createRun, postFill } from './http-fakes-requests'
 
@@ -64,10 +66,10 @@ export function makeFakes() {
       runs.push(fakeRunRow(id, input))
       return id
     },
-    async updateStatus(id, status) { const r = runs.find((x) => x.id === id); if (r) r.status = status },
+    async updateStatus(id, status) { const r = runs.find((x) => x.id === id); if (r) { r.status = status; r.pauseCause = null } },
     async updateStatusMany(ids: number[], from: RunStatus[], to: RunStatus) {
       let n = 0
-      for (const r of runs) if (ids.includes(r.id) && from.includes(r.status)) { r.status = to; n += 1 }
+      for (const r of runs) if (ids.includes(r.id) && from.includes(r.status)) { r.status = to; r.pauseCause = null; n += 1 }
       return n
     },
     async updatePool(id: number, poolCents: number) {
@@ -86,9 +88,10 @@ export function makeFakes() {
   const ibSim = makeIbSimFake()
   const { priceHistory, priceHistoryRepo, coverage, barCoverageRepo } = makePriceFakes()
   const cal = makeSplitCalendarFake()
-  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger))
-  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal, records })
+  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal, records, splitEvents: () => splitEvents })
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs], images: captureImages, records })
+  const splitEvents = makeSplitEventFake({ ...fakeRunHooks(() => [...runs, ...vrFakes.runs, ...ibFakes.runs]), orderRepo, ibHolds: ibFakes.holds })
+  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger), splitEvents)
   const choiceFakes = makeChoiceFakes()
   const bars = makePriceBarFakes()
   const { priceBarRepo } = bars
@@ -97,12 +100,13 @@ export function makeFakes() {
     brokerEvidenceRepo: fakeBrokerEvidenceRepo([]),
     ...vrFakes.repos, ...ibFakes.repos, ...{ visionCallRepo: records.visionCallRepo, captureReadRepo: records.captureReadRepo, visionDecisionRepo: records.visionDecisionRepo, visionSummaryRepo: makeVisionSummaryFake(records), visionSampleRepo }, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, ledgerRepo, notificationRepo,
     settingsRepo, poolEditRepo, simRepo, ibSimRepo: ibSim.repo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceSplitPendingRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo, runSplitRepo: runSplits.runSplitRepo,
+    splitEventRepo: splitEvents.splitEventRepo,
   } satisfies HttpRepoSurface
   // MR's tables only (VR and IB write a day through their repositories): a copy before `fn`, put back in place when `fn` throws.
   // `fn` is handed the very `repos` object above, not a bound copy: a test that replaces a repository method (or spreads `repos` with overrides) is seen by
   // `fn` as it is, so the press tests keep to these repos and patch their methods in place.
   const mrTables: FakeTable[] = [
-    runs, states, poolEdits, fills, ledger, orders, pending, notifications, settings, priceSplits, correctionFake.store, runSplits.answers, runSplits.asks,
+    runs, states, poolEdits, fills, ledger, orders, pending, notifications, settings, priceSplits, correctionFake.store, runSplits.answers, splitEvents.events, splitEvents.lines,
     cal.rows, records.calls, records.reads, records.decisions, records.captureRuns, captureImages, sampleMarked,
   ]
   const inTransaction: InTransaction = async (fn) => {
@@ -116,7 +120,7 @@ export function makeFakes() {
   }
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending, dayNotices: vrFakes.dayNotices, idempotency: vrFakes.idempotency }
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, settled: ibFakes.settled, settles: ibFakes.settles, notices: ibFakes.notices, pending: ibFakes.pending, reverseChanges: ibFakes.reverseChanges, plans: ibFakes.plans, cancels: ibFakes.cancels }
-  return { repos, inTransaction, records, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, sampleMarked, notifications, sent, settings, states, simRuns, simDays, ibSim, priceHistory, coverage, priceSplits, pendingSplits, bars, cal, runSplits }
+  return { repos, inTransaction, splitEvents, records, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, sampleMarked, notifications, sent, settings, states, simRuns, simDays, ibSim, priceHistory, coverage, priceSplits, pendingSplits, bars, cal, runSplits }
 }
 
 export function makeDeps(fakes: ReturnType<typeof makeFakes>): HttpDeps {
@@ -129,6 +133,7 @@ export function makeDeps(fakes: ReturnType<typeof makeFakes>): HttpDeps {
     defaultSettings: { defaultCostPpm: 700 },
     live: makeLiveSettings({ settingsRepo: fakes.repos.settingsRepo, env: { visionBaseUrl: 'http://x', visionModel: 'm', digestLang: 'en' } }),
     triggerMorning: async () => 'morning-ok',
+    splitHooks: noHooks,
     fetchDailyBars: async () => [],
     allowedChatIds: ['42'],
     send: async (chatId: string, text: string, extra?: Record<string, unknown>) => { fakes.sent.push({ chatId, text, ...(extra === undefined ? {} : { extra }) }) },

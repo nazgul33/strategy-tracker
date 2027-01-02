@@ -5,6 +5,7 @@ import { vrApi } from '../api.vr';
 import { useAsync } from '../components/hooks';
 import { RunStatusCell } from '../components/RunStatusCell';
 import { VrCreateForm } from '../components/vr/VrCreateForm';
+import { unvaluedOnSplit } from '../components/vr/vrText';
 import { Button, Card, EmptyNote, ErrorNote, Modal, Spinner, TableWrap, Td, Th } from '../components/ui';
 import { centsUsd } from '../format';
 import { useT } from '../i18n';
@@ -64,11 +65,11 @@ export function VrRunsPage() {
                     </a>
                     <div className="font-mono text-[11px] text-muted-foreground">{r.ticker}</div>
                   </Td>
-                  <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} /></Td>
+                  <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} pauseCause={r.pauseCause} /></Td>
                   <Td className="text-right tabular-nums">{r.shares}</Td>
                   <Td className={`text-right tabular-nums${r.poolCents < 0 ? ' text-warning' : ''}`}>{centsUsd(r.poolCents)}</Td>
                   <Td className="text-right tabular-nums">{centsUsd(r.vCents)}</Td>
-                  <Td className="text-right tabular-nums">{centsUsd(r.valueCents)}</Td>
+                  <Td className="text-right tabular-nums">{centsUsd(unvaluedOnSplit(r.splitHold, r.shares) ? null : r.valueCents)}</Td>
                   <Td className="text-right tabular-nums">
                     {r.pendingCount > 0 && (
                       <a

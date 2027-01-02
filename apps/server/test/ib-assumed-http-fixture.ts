@@ -1,5 +1,6 @@
 import type { IbOrder, IbOrderKind } from '@st/strategies/infinite-buying'
 import { A_START, assumedKit, assumedOf, assumedRun, order } from './ib-assumed-fixture'
+import { openHeld } from './ib-held-fixture'
 import { ibSetup } from './ib-http-fixture'
 
 /** Wednesday 2026-12-09, 10:00 New York: the order day is 12-09, so 12-07 and 12-08 can be assumed days and a fill can be dated 12-09. */
@@ -41,10 +42,7 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
     /** "Edit and book" for one day. */
     settleByHand: (day: string, fills: unknown, accept: { acceptCycleEnd?: string } = {}) => s.req('PUT', at(`/assumed/${day}`), { fills, ...accept }),
     /** The run paused for a suspected split from `fromDate` (the order day by default): a "fix shares and price" answer that covers it is then accepted. */
-    splitHold: async (fromDate: string = WED) => {
-      await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
-      await s.f.repos.ibHoldRepo.insert({ runId, fromDate, toDate: null, reason: 'split-suspected' })
-    },
+    splitHold: (fromDate: string = WED) => openHeld(s.f.repos, runId, fromDate),
     detail: async () => (await s.req('GET', at(''))).body,
     books: async () => (await s.req('GET', at(''))).body.books,
     /** The assumed days of the latest cycle, each with its flag, as a reader on `orderDay` sees them. */

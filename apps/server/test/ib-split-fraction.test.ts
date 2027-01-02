@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { storePassPrices } from '../src/wire/ib-price-today'
 import { noticeSplitFractions, tellSplitFraction, type IbFractionMove, noticePremarketFraction } from '../src/wire/ib-split-fraction'
+import { testJumpNow } from '../src/wire/split-jump'
+import { pauseDepsOf } from '../src/domain/split-pause-types'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput, noneCorrection, seedCloses, seedRef } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
@@ -49,7 +50,7 @@ describe('a fractional move is told once and holds nothing', () => {
     expect(s.sent[1]).not.toContain('prices moved like')
     expect(s.f.ib.notices).toEqual([{ runId: s.runId, tradeDate: IB_PREV, kind: 'split-fraction' }])
     expect(s.f.notifications.filter((n) => n.text.startsWith('TQQQ: prices moved like')).map((n) => n.runId)).toEqual([null])
-    expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
+    expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toEqual([])
     expect(s.kinds()).toEqual(['morning'])
   })
@@ -87,9 +88,8 @@ describe('a fractional move is told once and holds nothing', () => {
     await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
     s.at('10:03')
     s.candle(800_000n)
-    const runs = await runsOf(s)
-    await storePassPrices(s.deps, runs, runs, new Set())
-    await storePassPrices(s.deps, runs, runs, new Set())
+    await testJumpNow(pauseDepsOf(s.deps), 'TQQQ')
+    await testJumpNow(pauseDepsOf(s.deps), 'TQQQ')
     expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq`, { date: IB_TODAY })])
   })
 })
@@ -148,8 +148,8 @@ describe('what suppresses it and whom it names', () => {
     const closed = await addIbRun(s.f, 'TQQQ', 'Cl')
     const other = await addIbRun(s.f, 'SOXL', 'Ot')
     for (const id of [paused, closed, other]) await ibFill(s.f, id, 'buy', 10, 1_000_000n, FRI)
-    await s.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
-    await s.f.repos.ibRunRepo.updateStatus(closed, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(paused, 'paused')
+    await s.f.repos.ibRunRepo.updateStatus(closed, 'closed')
     expect(await tell(s)).toBe(true)
     expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq, #${paused} Pa`)])
     expect(s.f.ib.notices.map((n) => n.runId)).toEqual([s.runId, paused])
@@ -224,7 +224,7 @@ describe('a run on " tqqq " is named once', () => {
 
   test('a run alone on " tqqq " is named once, though the list holds it twice', async () => {
     const s = await premarketSetup()
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed')
     const spaced = await s.f.repos.ibRunRepo.create(ibRunInput(' tqqq ', 'T2'))
     await ibFill(s.f, spaced, 'buy', 10, 1_000_000n, FRI)
     const run = (await s.f.repos.ibRunRepo.get(spaced))!

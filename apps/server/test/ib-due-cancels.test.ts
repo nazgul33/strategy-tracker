@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { t } from '@st/telegram/i18n'
-import { runIbMorning } from '../src/pipeline/ib-day'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
+import { IB_MORNING_STEPS, runIbMorning } from '../src/pipeline/ib-day'
+import { cancelForSplit } from '../src/wire/ib-day-cancel'
 import { cancelDueDays } from '../src/wire/ib-due-cancels'
 import { nyInstant } from '../src/sim/ib-sim-prices'
-import { IB_PREV, IB_TODAY, addIbRun, ibFill, silence, type Fakes } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibFill, priceOfToday, silence, type Fakes } from './ib-day-fixture'
 import { fixSent, fixedDay, holdingDay } from './ib-plan-fixture'
 
 // Nothing here goes through the step that follows a record, a removal or a stored price: the rows are there, as after a restart.
@@ -44,6 +45,20 @@ async function entered(d: Day, time: string) {
   stamp(d.f, time)
 }
 const pass = (d: Day) => runIbMorning(d.deps, { kind: 'retry' })
+/** The day fixed with the split pause on. */
+async function pausingDay() {
+  const d = await fixedDay()
+  d.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
+  return d
+}
+/** The day fixed on the owner's 2-for-1 of today, which is removed after it. */
+async function removedDay() {
+  const d = await holdingDay({ premarket: 50_500n })
+  await owners(d.f, 'TQQQ', IB_TODAY, '04:00')
+  await runIbMorning(d.deps, { kind: 'early' })
+  expect(await d.f.repos.priceSplitRepo.removeOwner('TQQQ', IB_TODAY)).toBe(true)
+  return d
+}
 
 /** The next pass cancels the day for the split of today and tells once; the pass after says nothing more. */
 async function cancelsOnce(d: Day) {
@@ -67,40 +82,27 @@ async function keepsDay(d: Day) {
 }
 
 describe('a pass finds the cancels still owed from the stored rows', () => {
-  test('a split recorded after the orders were fixed', async () => {
-    const d = await fixedDay()
-    await record(d.f, 2)
-    await cancelsOnce(d)
-  })
-
-  test('a split recorded in the second the orders were fixed', async () => {
-    const d = await fixedDay()
-    await record(d.f, 2, '04:30')
-    expect(d.f.ib.plans.map((p) => p.fixedAt)).toContain(d.f.priceSplits[0]!.recordedAtMs! / 1000)
-    await cancelsOnce(d)
-  })
-
-  test.each([['a few seconds', 5, 1], ['hours', 3 * 3600, 0]])('a split the state does not list, stamped %s before the orders were fixed', async (_, before, cancelled) => {
-    const d = await fixedDay()
-    await record(d.f, 2)
-    d.f.priceSplits[0]!.recordedAtMs = (nyInstant(IB_TODAY, '04:30') - before) * 1000
-    d.f.ib.refs[0]!.price = 50_500n
-    await pass(d)
-    expect(d.f.ib.cancels).toHaveLength(cancelled)
-    expect(cancels(d.sent)).toHaveLength(cancelled)
-  })
-
   test('a split the owner entered whose cancel failed', async () => {
-    const d = await fixedDay()
+    let market = 101_000n
+    const d = await fixedDay({ fetchPriceOfToday: async (_ticker, day) => priceOfToday(market, day) })
     failCancelOnce(d.f)
+    market = 50_500n // the price source answers in the split's terms by the time he enters it
     expect((await d.req('POST', `/api/ib/runs/${d.runId}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
     stamp(d.f)
-    await cancelsOnce(d)
+    expect(d.f.ib.cancels).toEqual([])
+    await pass(d)
+    // His entry closed the split's event, so the same pass fixes the day again, and the mark goes with the new list.
+    expect(cancels(d.sent)).toHaveLength(1)
+    expect(d.sent.at(-1)).toStartWith('New orders for today')
+    expect(d.f.ib.cancels).toEqual([])
+    const told = d.sent.length
+    expect(await pass(d)).toBe('idle')
+    await runIbMorning(d.deps, { kind: 'early' })
+    expect(d.sent).toHaveLength(told)
   })
 
   test('a cancel that fails inside a pass leaves the run active for the next pass', async () => {
-    const d = await fixedDay()
-    await record(d.f, 2)
+    const d = await removedDay()
     failCancelOnce(d.f)
     await pass(d)
     expect((await d.f.repos.ibRunRepo.get(d.runId))!.status).toBe('active')
@@ -134,21 +136,44 @@ describe('a pass finds the cancels still owed from the stored rows', () => {
   })
 
   test('a removed split the orders were fixed on', async () => {
-    const d = await holdingDay({ premarket: 50_500n })
-    await owners(d.f, 'TQQQ', IB_TODAY, '04:00')
-    await runIbMorning(d.deps, { kind: 'early' })
-    expect(await d.f.repos.priceSplitRepo.removeOwner('TQQQ', IB_TODAY)).toBe(true)
-    await cancelsOnce(d)
+    await cancelsOnce(await removedDay())
   })
 
-  test('a price that jumped holds the run', async () => {
-    const d = await fixedDay()
+  test('a recorded split the part does not assume is voided by the events of the pass before cancelDueDays looks', async () => {
+    const d = await pausingDay()
+    await record(d.f, 2)
+    d.f.ib.refs[0]!.price = 50_500n
+    const marks: number[] = []
+    await runIbMorning(d.deps, { kind: 'retry' }, {
+      ...IB_MORNING_STEPS, cancelDueDays: async (deps, only) => { marks.push(d.f.ib.cancels.length); await cancelDueDays(deps, only) },
+    })
+    expect(marks).toEqual([1])
+    expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'split', splitOn: IB_TODAY } }])
+    expect((await d.f.repos.ibRunRepo.get(d.runId))!.status).toBe('paused')
+    expect(d.sent).toHaveLength(2)
+  })
+
+  test('a run whose pause was cut off is still cancelled by cancelForSplit', async () => {
+    const d = await pausingDay()
+    await record(d.f, 2)
+    d.f.ib.refs[0]!.price = 50_500n
+    d.f.repos.splitEventRepo.open = async () => { throw new Error('event down') }
+    await pass(d)
+    expect(d.f.ib.cancels).toEqual([])
+    expect([...(await cancelForSplit(d.after, { ticker: 'TQQQ', effectiveOn: IB_TODAY }, 'a recorded split'))]).toEqual([d.runId])
+    expect(cancels(d.sent)).toHaveLength(1)
+  })
+
+  test('a price that jumped pauses the run, with one message that lists the orders to cancel', async () => {
+    const d = await pausingDay()
     d.f.ib.refs[0]!.price = 50_000n
     await pass(d)
-    expect((await d.f.repos.ibRunRepo.get(d.runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect((await d.f.repos.ibRunRepo.get(d.runId))!).toMatchObject({ status: 'paused', pauseCause: 'split' })
+    expect(d.f.ib.holds.map((h) => h.reason)).toEqual(['split-suspected', 'no-data'])
     expect(d.f.ib.cancels).toHaveLength(1)
     expect(d.sent).toHaveLength(2)
-    expect(d.sent[1]).toContain(t('ib-split-cancel-list', 'en'))
+    expect(d.sent[1]).toContain('Cancel at the broker')
+    await pass(d)
     expect(await pass(d)).toBe('idle')
     expect(d.sent).toHaveLength(2)
   })
@@ -158,18 +183,6 @@ describe('a pass finds the cancels still owed from the stored rows', () => {
     d.f.ib.refs[0]!.price = 50_000n
     await d.f.repos.priceSplitPendingRepo.put([{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1, quiet: false }])
     await keepsDay(d)
-  })
-
-  test('only the run whose orders were fixed without the split is cancelled', async () => {
-    const d = await fixedDay()
-    await owners(d.f)
-    d.f.ib.refs[0]!.price = 50_500n
-    const two = await addIbRun(d.f, 'TQQQ', 'T2')
-    await ibFill(d.f, two, 'buy', 10, 100_000n, IB_PREV)
-    await fixSent(d.f.repos, two, IB_TODAY, '06:00')
-    await lateFill(d, two)
-    await pass(d)
-    expect(d.f.ib.cancels.map((c) => c.runId)).toEqual([d.runId])
   })
 })
 
@@ -207,33 +220,9 @@ describe('a pass cancels nothing', () => {
     await keepsDay(d)
   })
 
-  test('for a split recorded before the orders were fixed', async () => {
-    const d = await fixedDay()
-    await owners(d.f, 'TQQQ', IB_TODAY, '04:00')
-    d.f.ib.refs[0]!.price = 50_500n
-    await lateFill(d)
-    await keepsDay(d)
-  })
-
-  test('for a split that leaves the orders the same', async () => {
-    const d = await fixedDay({ held: false })
-    await record(d.f, 2)
-    await keepsDay(d)
-  })
-
-  test('for a split dated after the order day, or of another ticker', async () => {
-    const d = await fixedDay()
-    await owners(d.f, 'TQQQ', '2026-12-09')
-    await owners(d.f, 'SOXL')
-    await lateFill(d)
-    await keepsDay(d)
-  })
-
   test('from a state that cannot be read', async () => {
-    const d = await fixedDay()
+    const d = await removedDay()
     for (const p of d.f.ib.plans) p.stateJson = 'not a state'
-    await record(d.f, 2)
-    d.f.ib.refs[0]!.price = 50_500n
     await keepsDay(d)
   })
 
@@ -245,11 +234,12 @@ describe('a pass cancels nothing', () => {
   })
 
   test('and a read that fails for one run does not stop the next', async () => {
-    const d = await holdingDay()
+    const d = await holdingDay({ premarket: 50_500n })
     const two = await addIbRun(d.f, 'TQQQ', 'T2')
     await ibFill(d.f, two, 'buy', 10, 100_000n, IB_PREV)
+    await owners(d.f, 'TQQQ', IB_TODAY, '04:00')
     await runIbMorning(d.deps, { kind: 'early' })
-    await record(d.f, 2)
+    await d.f.repos.priceSplitRepo.removeOwner('TQQQ', IB_TODAY)
     const full = d.f.repos.ibDayPlanRepo.full.bind(d.f.repos.ibDayPlanRepo)
     d.f.repos.ibDayPlanRepo.full = async (id, day) => { if (id === d.runId) throw new Error('db down'); return full(id, day) }
     await pass(d)

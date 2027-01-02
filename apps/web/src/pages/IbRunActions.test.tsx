@@ -8,6 +8,7 @@ import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
 import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
+import { JUMP_SPLIT, openSplit, TODAY_SENT } from '../testing/splitPause';
 
 GlobalRegistrator.register();
 
@@ -15,6 +16,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { IbRunPage } = await import('./IbRun');
+const { LangProvider } = await import('../i18n');
 
 const d = React.createElement;
 
@@ -31,6 +33,7 @@ afterAll(() => {
 let detail: unknown = IB_DETAIL;
 let detailGets = 0;
 let correctionGets = 0;
+const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/splits/', status: 204, json: undefined as unknown };
 const patch = { method: 'PATCH' as const, url: '/api/ib/runs/5', status: 200, json: { ok: true } as unknown };
 
 const withStatus = (status: 'active' | 'paused' | 'closed') => ibRunDetail({ status });
@@ -56,7 +59,10 @@ describe('IbRunPage actions', () => {
     correctionGets = 0;
     patch.status = 200;
     patch.json = { ok: true };
+    del.status = 204;
+    del.json = undefined;
     calls = installFetchStub([
+      del,
       patch,
       { url: '/cycles', json: [] },
       { url: '/notifications', json: [] },
@@ -121,7 +127,7 @@ describe('IbRunPage actions', () => {
     const before = { detailGets, correctionGets };
     await click('No split');
     await click('Confirm');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none' } }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none', effectiveOn: '2026-12-07' } }]);
     expect({ detailGets, correctionGets }).toEqual({ detailGets: before.detailGets + 1, correctionGets: before.correctionGets + 1 });
   });
 
@@ -144,14 +150,70 @@ describe('IbRunPage actions', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('words the split-hold refusal of a status change and keeps the page', async () => {
+  it('a refused Resume names the split, keeps the page and reads the run again', async () => {
+    // the split was found after the page was read: a run that shows one has no Resume in its header
     detail = withStatus('paused');
     patch.status = 409;
-    patch.json = { error: 'ib-split-hold' };
+    patch.json = { error: 'split-unanswered', split: openSplit({ effectiveOn: '2026-12-07' }) };
+    await render();
+    detail = IB_HELD_DETAIL;
+    const before = detailGets;
+    await click('Resume');
+    expect(alertText()).toBe('SOXL split on 2026-12-07 is not answered. Answer it on this page first.');
+    expect(container.querySelector('h1')!.textContent).toContain('SOXL infinite');
+    expect(detailGets).toBe(before + 1);
+  });
+
+  it('Resume on a run already resumed elsewhere says so and reads the page again', async () => {
+    detail = withStatus('paused');
+    await render();
+    patch.status = 409;
+    patch.json = { error: 'invalid transition' };
+    detail = IB_DETAIL;
+    const before = detailGets;
+    await click('Resume');
+    expect(alertText()).toBe('The status of this run had changed already, so nothing was done.');
+    expect(detailGets).toBeGreaterThan(before);
+    expect(findButton('Pause')).toBeDefined();
+  });
+
+  it.each([
+    [undefined, openSplit(), 'The split is still on the calendar for 2026-12-08. The run is paused until you answer it below.'],
+    ['ko', openSplit(), '분할이 아직 캘린더에 2026-12-08자로 올라 있습니다. 아래에서 답할 때까지 런은 일시정지 상태입니다.'],
+    [undefined, JUMP_SPLIT, 'The price still looks like a split on 2026-12-08. The run is paused until you answer it below.'],
+    ['ko', JUMP_SPLIT, '가격이 여전히 2026-12-08자 분할처럼 보입니다. 아래에서 답할 때까지 런은 일시정지 상태입니다.'],
+  ])('removing an entered split that still stands shows the note over the banner, until it is answered (%s, case %#)', async (lang, standing, sentence) => {
+    if (lang) localStorage.setItem('st-lang', lang);
+    const note = () => document.querySelector('[data-testid="splitNote"]')?.textContent;
+    const pressId = async (id: string) => {
+      await act(async () => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+      await flush();
+    };
+    detail = ibRunDetail({}, { plan: ibPlan({ assumedSplits: [{ ...IB_ASSUMED_SPLIT, source: 'owner' }] }) });
+    await act(async () => root.render(d(LangProvider, null, d(IbRunPage, { id: 5 }))));
+    await flush();
+    del.status = 200;
+    del.json = { paused: standing };
+    detail = ibRunDetail({ status: 'paused', pauseCause: 'split' }, { splitHold: standing });
+    await pressId('ibSplitRemove-2026-12-08');
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].at(-1)!.click());
+    await flush();
+    expect(note()).toBe(sentence);
+    expect(document.querySelector('[data-testid="ibHoldBanner"]')).not.toBeNull();
+    // answered, and no answer about today's orders replaces the note: it goes with the split it names
+    detail = IB_DETAIL;
+    await pressId('ibTab-corrections');
+    expect(document.querySelector('[data-testid="ibHoldBanner"]')).toBeNull();
+    expect(note()).toBeUndefined();
+    localStorage.removeItem('st-lang');
+  });
+
+  it('Resume says what became of today\'s orders', async () => {
+    detail = withStatus('paused');
+    patch.json = { ok: true, today: TODAY_SENT };
     await render();
     await click('Resume');
-    expect(alertText()).toBe('A split may have happened. Enter the split, or say there was none, before resuming this run.');
-    expect(container.querySelector('h1')!.textContent).toContain('SOXL infinite');
+    expect(container.querySelector('[data-testid="todayAnswerNote"]')!.textContent).toBe('New orders for today have been sent.');
   });
 
   it('a closed run has no status buttons and no Settings', async () => {
@@ -181,7 +243,7 @@ describe('IbRunPage actions', () => {
     await click('Close');
     await click('Confirm');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(alertText()).toBe('The request failed (invalid transition).');
+    expect(alertText()).toBe('The status of this run had changed already, so nothing was done.');
   });
 
   it('Settings opens the dialog prefilled from the run', async () => {

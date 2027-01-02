@@ -8,6 +8,11 @@ import { createVrRun, loadVrDetail, loadVrSummaries, parseVrCreate, patchVrSetti
 import { prepareBroker, RunBrokerRefusal } from '../../domain/broker/run-broker'
 import { cycleView } from '../../domain/vr/view'
 import { DomainError } from '@st/core'
+import { ordersOutOf } from '../../domain/orders-out'
+import { vrPauseRun } from '../../domain/vr/split-read'
+import { resumeRun } from '../../wire/run-resume'
+import { announceClosedRun } from '../close-notice'
+import { httpPauseDeps } from '../pause-deps'
 import { refusalStatus } from '../split-conflict'
 
 export function vrRouter(deps: HttpDeps): Hono {
@@ -40,9 +45,20 @@ export function vrRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     const status = body?.status
     if (!(RUN_STATUSES_SERVER as readonly unknown[]).includes(status)) return c.json({ error: 'invalid status' }, 400)
+    const badTransition = { error: 'invalid transition' }
+    if (status === 'active') {
+      const answer = await resumeRun(httpPauseDeps(deps), run.id)
+      if (answer.kind === 'resumed') return c.json(jsonBig({ ok: true, today: answer.today }))
+      if (answer.kind === 'not-found') return c.json(notFound, 404)
+      if (answer.kind === 'refused' && answer.code === 'split-unanswered') return c.json(jsonBig({ error: answer.code, split: answer.split }), 409)
+      return c.json(badTransition, 409)
+    }
+    // Counted before the status is written: the rungs he may have placed are his to cancel at the broker.
+    const out = status === 'closed' ? (await ordersOutOf(deps.repos, vrPauseRun(run), deps.today())).length : 0
     const result = await setVrStatus(deps.repos.vrRunRepo, run.id, status, RUN_TRANSITIONS)
     if (result === 'not-found') return c.json(notFound, 404)
-    if (result === 'invalid-transition') return c.json({ error: 'invalid transition' }, 409)
+    if (result === 'invalid-transition') return c.json(badTransition, 409)
+    await announceClosedRun(deps, run, out)
     return c.json({ ok: true })
   })
   r.post('/runs/:id/settings', async (c) => {

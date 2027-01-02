@@ -28,3 +28,8 @@ export function passKindAt(day: ISODate, time: string): 'retry' | 'final' | 'ove
   if (slot > last) return 'over'
   return slot === last ? 'final' : 'retry'
 }
+
+/** The time of `day`'s last pass while one is still to come (it asks again for a price that blocks), else null. */
+export function askAgainUntil(day: ISODate, time: string): string | null {
+  return passKindAt(day, time) === 'retry' ? retryUntilOf(day) : null
+}

@@ -1,11 +1,11 @@
 /**
  * The split steps of the Infinite Buying e2e step (see e2e-ib.ts; e2e-ib-end.ts calls them in their place on the timeline).
- *   Day 8, cycle 1: the provider reports a 2-for-1 split dated that morning. It is recorded with a refresh of the stored closes and announced; the run
- *   assumes it and keeps running. The owner answers "Split as assumed", takes that back, denies the split, takes that back and answers with the button.
+ *   Day 8, cycle 1: the provider reports a 2-for-1 split dated that morning. It is recorded with a refresh of the stored closes and announced, and it
+ *   pauses the run, whose books count it. He presses Resume: the day's orders go out on the assumed split. The owner answers "Split as assumed", takes that back, denies the split, takes that back and answers with the button.
  *   Days 11 and 12, cycle 2: a 3-for-2 split the provider never reports. A close at two thirds is in no split band, so nothing holds the run; the owner
  *   enters the split by hand. No stored close changes, the replay divides the earlier closes, and the half share is rounded down and then fixed.
- *   Days 13 and 14: a halved close holds the run. A split entered by hand answers the hold; it is taken back and removed, the next pass holds the run
- *   again, and "no split" answers that.
+ *   Days 13 and 14: a halved close pauses the run. A split entered by hand answers it; the answer is taken back and the split removed, which pauses
+ *   the run again, and "no split" answers that.
  */
 import type { ISODate } from '../packages/calendar/src/index'
 import { roundDiv } from '../packages/core/src/money'
@@ -15,8 +15,8 @@ import { renderSplitRecorded } from '../packages/telegram/src/splits'
 import { makeIbActions } from '../apps/server/src/wire/ib-actions'
 import { jsonOf } from './e2e-ctx'
 import { morning, sentOf } from './e2e-ib-assumed-kit'
-import { cancelText, markOf, partsText } from './e2e-ib-day-kit'
-import { D, NAME, TICKER, head, px, usd, type IbKit } from './e2e-ib-kit'
+import { booksChanged, cancelText, checkOrders, kindsOf, markOf, partsText } from './e2e-ib-day-kit'
+import { D, NAME, TICKER, booksOn, head, linesOn, px, usd, type IbKit } from './e2e-ib-kit'
 
 type Later = { effectiveOn: ISODate; ratioNum: number; ratioDen: number; afterClose: boolean }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -59,20 +59,38 @@ export async function checkProviderSplit(k: IbKit): Promise<void> {
     `the ${earlier.length} closes stored before the split are halved (${px(k.close(D(6)))} -> ${px(half(D(6)))}), and the last close is stored halved: ${px(half(D(7)))}`)
   k.ledger.corrections.push({ id: 1, kind: 'split', effectiveOn: E, ratioNum: 2, ratioDen: 1 })
   const split = k.at(E)
-  const notice = renderSplitRecorded({ ticker: TICKER, effectiveOn: E, numerator: 2, denominator: 1, replacedOwner: false, ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null }, 'en')
-  c.ok(counts.sent === 1 && counts.paused === 0 && msgs.length === 2 && msgs[0] === notice && msgs[1]!.includes(head(E, 1)), `the job tells the owner about the recorded split and sends the day's orders: ${JSON.stringify(counts)}`)
+  const notice = renderSplitRecorded({ ticker: TICKER, effectiveOn: E, numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], paused: [{ id, name: NAME }], answerDiffers: [], nearOwnerSplit: null }, 'en')
+  const told = [
+    t('split-pause-head', 'en', { ticker: TICKER, ratio: t('split-pause-ratio', 'en', { num: 2, den: 1 }), day: E, id, name: NAME }),
+    t('split-pause-ib-recorded', 'en', { shares: split.b.shares }),
+  ].join('\n')
+  c.ok(counts.sent === 0 && counts.paused === 1 && same(msgs, [told, notice]) && (await markOf(k, E)) === null,
+    `the job pauses the run, tells the owner to compare ${split.b.shares} sh and reports the record; no orders were out, so none are cancelled: ${JSON.stringify(msgs)}`)
+  const resumeData = `sp:r:${id}:${E}`
+  c.ok(k.extras.length === 1 && k.extras[0]!.text === told && same((k.extras[0]!.extra as any).reply_markup.inline_keyboard, [[{ text: t('split-pause-btn-resume', 'en'), callback_data: resumeData }]]),
+    `the pause message carries one button, "${t('split-pause-btn-resume', 'en')}" (${resumeData})`)
+  const paused = await k.detail()
+  c.ok(paused.run.status === 'paused' && paused.run.pauseCause === 'split' && paused.plan.blocked === 'paused' && paused.plan.orders.length === 0 && paused.books.shares === plain.b.shares * 2,
+    `the run is paused for the split, plans nothing, and its books count ${paused.books.shares} sh already`)
+
+  // ---- he compares with the broker and presses Resume: today's orders go out by the same act
+  k.clock(E, '04:40')
+  const before = k.texts().length
+  const resumed = await k.send('PATCH', runs, { status: 'active' })
+  const orders = k.texts().slice(before)
+  c.ok(resumed.status === 200 && same((await jsonOf(resumed)).today, { kind: 'sent', same: false }) && orders.length === 1 && orders[0]!.includes(head(E, 1)), `PATCH status active -> 200: the orders of ${E} are sent: ${orders.length}`)
   const line = t('ib-assumed-split', 'en', { num: 2, den: 1, date: E, shares: split.b.shares, avg: px(split.b.avg), sharesBefore: plain.b.shares, avgBefore: px(plain.b.avg) })
-  c.ok(msgs[1]!.includes(line) && msgs[1]!.includes(t('ib-assumed-split-how', 'en')), `the orders message explains the assumption: ${line}`)
-  c.ok(k.normalLines(E, false).every((l) => msgs[1]!.includes(l)) && split.text === plain.text, `and its orders are for the doubled position, T unchanged at ${split.text}: ${k.normalLines(E, false).join(' | ')}`)
+  c.ok(orders[0]!.includes(line) && orders[0]!.includes(t('ib-assumed-split-how', 'en')), `the orders message explains the assumption: ${line}`)
+  c.ok(k.normalLines(E, false).every((l) => orders[0]!.includes(l)) && split.text === plain.text, `and its orders are for the doubled position, T unchanged at ${split.text}: ${k.normalLines(E, false).join(' | ')}`)
   const data = `ib:s:${id}:${E}`
   const button = k.extras.at(-1)
-  c.ok(k.extras.length === 1 && button!.text === msgs[1] && same((button!.extra as any).reply_markup.inline_keyboard, [[{ text: t('ib-btn-split-assumed', 'en'), callback_data: data }]]),
+  c.ok(k.extras.length === 2 && button!.text === orders[0] && same((button!.extra as any).reply_markup.inline_keyboard, [[{ text: t('ib-btn-split-assumed', 'en'), callback_data: data }]]),
     `the message carries one button, "${t('ib-btn-split-assumed', 'en')}" (${data})`)
   const assumed = await k.detail()
   const halved = [D(3), D(4), D(5), D(6), D(7)].map((d) => half(d).toString())
-  c.ok(assumed.run.status === 'active' && assumed.run.holdReason === null && assumed.plan.blocked === null && assumed.books.shares === plain.b.shares * 2 && assumed.plan.shares === split.b.shares
+  c.ok(assumed.run.status === 'active' && assumed.run.pauseCause === null && assumed.plan.blocked === null && assumed.books.shares === plain.b.shares * 2 && assumed.plan.shares === split.b.shares
     && assumed.plan.avg === split.b.avg.toString() && same(assumed.plan.prevCloses, halved),
-  `the run is still active and its page shows the doubled count: ${plain.b.shares} -> ${assumed.books.shares} sh, average ${px(plain.b.avg)} -> ${px(split.b.avg)}`)
+  `the resumed run is active again and its page shows the doubled count: ${plain.b.shares} -> ${assumed.books.shares} sh, average ${px(plain.b.avg)} -> ${px(split.b.avg)}`)
   const banner = assumed.plan.assumedSplits
   c.ok(banner.length === 1 && banner[0].effectiveOn === E && banner[0].source === 'provider' && banner[0].ratioNum === 2 && banner[0].ratioDen === 1 && banner[0].sharesBefore === plain.b.shares && banner[0].shares === split.b.shares,
     'the plan lists the assumed split with the count before and after it')
@@ -104,7 +122,7 @@ export async function checkProviderSplit(k: IbKit): Promise<void> {
   // ---- 5. taken back again and answered with the button of the morning message ---
   const undo = await k.send('DELETE', `${runs}/corrections/${noId}`)
   const replies: string[] = []
-  await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now }).onIbAction('chat-1', data)
+  await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now, splitHooks: k.splitHooks }).onIbAction('chat-1', data)
   const final = await k.detail()
   const answers = (await k.get(`${runs}/corrections`)) as any[]
   c.ok(undo.status === 204 && same(replies, [t('ib-split-confirmed', 'en', { name: NAME, ticker: TICKER, num: 2, den: 1, date: E })]), `the button books the split as assumed and answers: ${replies[0]}`)
@@ -176,10 +194,15 @@ export async function checkSplitByHand(k: IbKit, cycle2: IbCycleParams): Promise
   c.ok((old.shares * 3) % 2 === 1 && split.shares === (old.shares * 3 - 1) / 2 && after.books.shares === split.shares && after.plan.avg === split.avg.toString() && after.plan.assumedSplits.length === 0,
     `the split is answered for this run and the half share is rounded down: ${old.shares} -> ${after.books.shares} sh at ${px(split.avg)}`)
 
-  c.ok(same(k.httpSent.slice(webBefore), [cancelText(k, D(12), sent12, { cause: 'split', splitOn: E })]) && k.texts().length === textsBefore,
-    `the entry sends one message, to cancel the ${sent12.length} orders sent today, and no orders: ${k.httpSent.slice(webBefore).join(' | ')}`)
-  c.ok(same(await markOf(k, D(12)), { tradeDate: D(12), by: { cause: 'split', splitOn: E } }) && (await partsText(k, D(12))) === parts12 && after.plan.blocked === 'cancelled' && after.plan.orders.length === 0
-    && (await k.log()).filter((e) => e.tradeDate === D(12)).map((e) => e.kind).join() === 'cancelled,morning', 'day 12 has its cancel mark and row, its parts are as sent, and its plan is blocked cancelled')
+  const againHead = t('ib-again-head', 'en', { ticker: TICKER, id: k.state.id, time: '04:30' })
+  const [cancel, again] = k.httpSent.slice(webBefore)
+  c.ok(k.httpSent.length === webBefore + 2 && cancel === cancelText(k, D(12), sent12, { cause: 'split', splitOn: E }) && again!.startsWith(againHead),
+    `the entry cancels the ${sent12.length} orders sent today and sends a new list, which says it replaces the one of 04:30`)
+  await checkOrders(k, D(12), again!, linesOn(booksOn(cycle2, k.ledger.second, [{ id: 1, kind: 'split', effectiveOn: E, ratioNum: 3, ratioDen: 2 }]), true))
+  const parts12new = await partsText(k, D(12))
+  const renewed = await k.detail()
+  c.ok((await markOf(k, D(12))) === null && parts12new !== parts12 && renewed.plan.blocked === null && (await kindsOf(k, D(12))) === 'cancelled,morning,morning',
+    'day 12 has no cancel mark any more: its plan is the new list, and its log has the cancel and a second morning row')
 
   // ---- "fix shares and price" is an answer too: the split answer is taken back first
   const back = await k.send('DELETE', `${runs}/corrections/${answerId}`)
@@ -191,12 +214,13 @@ export async function checkSplitByHand(k: IbKit, cycle2: IbCycleParams): Promise
   c.ok(fix.status === 201 && fixed.books.shares === split.shares + 1 && fixed.plan.avg === usd('3.60').toString() && fixed.plan.assumedSplits.length === 0 && same(fixed.plan.prevCloses, divided.map(String)),
     `POST /corrections { kind: manual } for that day -> 201: ${fixed.books.shares} sh at $3.60 as the broker shows them, the closes still read divided`)
   k.ledger.secondCorrections.push({ id: 2, kind: 'manual', effectiveOn: E, shares: split.shares + 1, avgPrice: usd('3.60') })
-  c.ok(k.httpSent.length === webBefore + 1 && k.texts().length === textsBefore && (await partsText(k, D(12))) === parts12, 'the two answers after it send nothing for the cancelled day')
+  c.ok(same(k.httpSent.slice(webBefore + 2), [booksChanged(k, D(12))]) && (await partsText(k, D(12))) === parts12new,
+    'of the two answers after it, the fix sends one notice that the new list no longer matches the books; the list stays as sent')
   const later = await pass(k, D(12), '10:30')
+  const webResend = k.httpSent.length
   const resend = await k.send('POST', `${runs}/resend`, {})
-  c.ok(later.counts.sent === 0 && later.counts.failed === 0 && later.msgs.length === 0 && (await partsText(k, D(12))) === parts12 && (await k.log()).filter((e) => e.tradeDate === D(12)).map((e) => e.kind).join() === 'cancelled,morning'
-    && resend.status === 409 && (await jsonOf(resend)).error === 'ib-nothing-to-send' && k.httpSent.length === webBefore + 1 && k.texts().length === textsBefore,
-  'a pass later that day fixes and sends nothing and writes no row, and "Resend" answers 409 ib-nothing-to-send')
+  c.ok(later.counts.sent === 0 && later.msgs.length === 0 && (await partsText(k, D(12))) === parts12new && resend.status === 200 && k.httpSent.length === webResend + 1 && k.httpSent.at(-1)!.startsWith(againHead),
+    'a pass later that day fixes and sends nothing, and "Resend" sends the new list again, with its head')
 }
 
 /** Day 14: the close halved and no split is recorded for it. Two holds, one answered by a split entered by hand, one by "no split". */
@@ -206,42 +230,61 @@ export async function checkSplitHolds(k: IbKit, cycle2: IbCycleParams): Promise<
   const [prev, last, today] = [D(12), D(13), D(14)]
   const held = ibBooks(cycle2, k.ledger.second, k.ledger.secondCorrections)
   const recorded = await splitRows(k)
-  const holdText = [t('ib-split-head', 'en', { name: NAME, ticker: TICKER }), t('ib-split-closes', 'en', { prevDate: prev, prevClose: px(k.close(prev)), lastDate: last, lastClose: px(k.close(last)) })]
+  const holdText = [t('split-pause-head-jump', 'en', {
+    ticker: TICKER, id: k.state.id, name: NAME, before: px(k.close(prev)).slice(1), beforeOn: prev, after: px(k.close(last)).slice(1), afterOn: last, ratio: '2 for 1', day: last,
+  }), t('split-pause-ib-enter', 'en')]
 
-  // ---- 6 (the hold). 04:30: the safety net holds the run; a split entered by hand resumes it
+  // ---- 6 (the hold). 04:30: the jump test pauses the run; a split entered by hand answers it
   const band = splitBand(k.close(prev), k.close(last))
   c.ok(band?.ratioNum === 2 && band.ratioDen === 1, `the engine reads ${px(k.close(prev))} -> ${px(k.close(last))} as a 2:1 split`)
   const first = await pass(k, today)
-  c.ok(first.counts.paused === 1 && first.counts.sent === 0 && first.msgs.length === 1 && holdText.every((l) => first.msgs[0]!.includes(l)) && !first.msgs[0]!.includes(head(today, 2)),
-    `no split is recorded for those days: the job paused the run and sent the split message, not orders: ${JSON.stringify(first.counts)}`)
+  c.ok(first.counts.paused === 1 && first.counts.sent === 0 && first.msgs[0] === holdText.join('\n'),
+    `no split is recorded for those days: the job paused the run and sent the split message, not orders: ${JSON.stringify(first.msgs[0])}`)
+  c.ok(first.msgs.length === 1, `the job tells about the jump only: the answered split of ${D(8)} stays closed`)
   const paused = await k.detail()
-  c.ok(paused.run.status === 'paused' && paused.run.holdReason === 'split-suspected' && paused.plan.blocked === 'paused' && paused.plan.orders.length === 0, 'the run is paused with holdReason split-suspected and the plan has no orders')
-  c.ok(paused.splitHold.prevDate === prev && paused.splitHold.lastDate === last && paused.splitHold.suggested.ratioNum === 2 && paused.splitHold.suggested.ratioDen === 1, 'the detail suggests the 2:1 split from the two closes')
+  c.ok(paused.run.status === 'paused' && paused.run.pauseCause === 'split' && paused.plan.blocked === 'paused' && paused.plan.orders.length === 0, 'the run is paused for the split and the plan has no orders')
+  const seen = paused.splitHold?.seen
+  c.ok(paused.splitHold?.effectiveOn === last && paused.splitHold.found === 'jump' && paused.splitHold.question === true && seen?.beforeOn === prev && seen.afterOn === last && seen.ratioNum === 2 && seen.ratioDen === 1,
+    'the detail shows the jump between the two closes, and the 2:1 split they fit')
   const logged = (await k.log()).filter((e) => e.tradeDate === today)
   c.ok(logged.length === 1 && logged[0].kind === 'paused', 'day 14 has one log row, of kind paused, and no morning row')
   const resume = await k.send('PATCH', runs, { status: 'active' })
-  c.ok(resume.status === 409 && (await jsonOf(resume)).error === 'ib-split-hold', 'PATCH status active while held for a split -> 409 ib-split-hold')
+  c.ok(resume.status === 409 && (await jsonOf(resume)).error === 'split-unanswered', 'PATCH status active while the split is not answered -> 409 split-unanswered')
+  const textsAnswer = k.texts().length
   const entered = await k.send('POST', `${runs}/splits`, { effectiveOn: last, ratioNum: 2, ratioDen: 1 })
-  const { id: answerId, applied } = await jsonOf(entered)
+  const { id: answerId, applied, today: sentToday } = await jsonOf(entered)
   const resumed = await k.detail()
-  c.ok(entered.status === 201 && applied === true && resumed.run.status === 'active' && resumed.run.holdReason === null && resumed.plan.blocked === null && resumed.plan.orders.length > 0 && resumed.books.shares === held.shares * 2,
-    `POST /splits 2:1 effective ${last} -> 201: the run is active again, its plan has orders, ${held.shares} -> ${resumed.books.shares} sh`)
+  c.ok(entered.status === 201 && applied === true && same(sentToday, { kind: 'sent', same: false }) && resumed.run.status === 'active' && resumed.splitHold === null && resumed.plan.blocked === null && resumed.books.shares === held.shares * 2
+    && k.texts().length === textsAnswer + 1 && k.texts().at(-1)!.includes(head(today, 2)),
+  `POST /splits 2:1 effective ${last} -> 201: the run is active again and today's orders go out by the same act, ${held.shares} -> ${resumed.books.shares} sh`)
 
-  // ---- 6a. it was no split: the answer is taken back, the owner's split removed, and the next pass holds the run again
+  // ---- 6a. it was no split: the answer is taken back and the owner's split removed, which stops the run for the jump again
+  const sent14 = await sentOf(k, today)
   const back = await k.send('DELETE', `${runs}/corrections/${answerId}`)
+  const webRemove = k.httpSent.length
   const removed = await k.send('DELETE', `${runs}/splits/${last}`)
-  c.ok(back.status === 204 && removed.status === 204 && same(await splitRows(k), recorded) && (await k.detail()).books.shares === held.shares, `the answer taken back and DELETE /splits/${last} -> 204: the owner's split is gone, ${held.shares} sh again`)
+  const { paused: stopped } = await jsonOf(removed)
+  c.ok(back.status === 204 && removed.status === 200 && stopped.effectiveOn === last && stopped.found === 'jump' && same(await splitRows(k), recorded) && (await k.detail()).books.shares === held.shares,
+    `the answer taken back and DELETE /splits/${last} -> 200 paused: the owner's split is gone, ${held.shares} sh again, and the jump pauses the run at once`)
+  const [cancel, asked] = k.httpSent.slice(webRemove)
+  c.ok(cancel === cancelText(k, today, sent14, { cause: 'split', splitOn: last }) && asked === holdText.join('\n'),
+    `the removal cancels the orders sent today, naming each once, and asks about the jump again with no second list: ${JSON.stringify(asked)}`)
+  c.ok(k.httpSent.length === webRemove + 2, `the removal stops the run for the jump only: the answered split of ${D(8)} stays closed`)
   const second = await pass(k, today, '05:00')
-  c.ok(second.counts.paused === 1 && second.counts.sent === 0 && second.msgs.length === 1 && holdText.every((l) => second.msgs[0]!.includes(l)) && (await k.detail()).run.holdReason === 'split-suspected',
-    'the 05:00 pass finds the two closes unexplained again and holds the run a second time')
+  c.ok(second.counts.sent === 0 && second.msgs.length === 0 && (await k.detail()).run.status === 'paused', 'the 05:00 pass sends nothing for the run, which is still paused')
+
+  // ---- 6b. "no split": the run is active and gets the day's new list
+  const textsNo = k.texts().length
   const no = await k.send('POST', `${runs}/corrections`, { kind: 'none' })
+  const answer = await jsonOf(no)
   const freed = await k.detail()
-  c.ok(no.status === 201 && freed.run.status === 'active' && freed.run.holdReason === null && freed.plan.blocked === null && freed.plan.orders.length > 0, 'POST /corrections { kind: none } -> 201: the run is active again and its plan has orders')
+  c.ok(no.status === 201 && typeof answer.id === 'number' && same(answer.today, { kind: 'sent', same: false }) && freed.run.status === 'active' && freed.splitHold === null && freed.plan.blocked === null && freed.plan.orders.length > 0,
+    'POST /corrections { kind: none } -> 201: the run is active again and today\'s orders go out by the same act')
   c.ok(same(freed.books, paused.books) && freed.books.shares === held.shares && freed.plan.avg === held.avg.toString() && same(await splitRows(k), recorded), `its books are as they were before the hold: ${held.shares} sh at ${px(held.avg)}, and no split was recorded`)
-  c.ok(freed.plan.provisional === false && freed.plan.ref.source === 'premarket' && freed.plan.ref.price === usd(k.PRE[today]!).toString(),
-    'the 04:30 pass stored the day\'s pre-market price before it held the run, so the plan is final at once')
+  const list = k.texts().at(-1)!
+  c.ok(k.texts().length === textsNo + 1 && list.startsWith(t('ib-again-head', 'en', { ticker: TICKER, id: k.state.id, time: '04:30' })) && list.includes(head(today, 2)) && list.includes(t('ib-ref-premarket', 'en', { price: px(usd(k.PRE[today]!)) })),
+    'the new list says what it replaces, and has the pre-market price the 04:30 pass stored before it paused the run')
+  c.ok(freed.plan.provisional === false && freed.plan.ref.source === 'premarket' && freed.plan.ref.price === usd(k.PRE[today]!).toString(), 'the detail is final')
   const third = await pass(k, today, '06:00')
-  c.ok(third.counts.sent === 1 && third.msgs.length === 1 && third.msgs[0]!.includes(head(today, 2)) && third.msgs[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd(k.PRE[today]!)) })), 'the 06:00 pass sends the orders of day 14 with the pre-market price')
-  const settled = (await k.detail()).plan
-  c.ok(settled.provisional === false && settled.ref.source === 'premarket', 'the detail is final now')
+  c.ok(third.counts.sent === 0 && third.msgs.length === 0, 'the 06:00 pass sends nothing more')
 }

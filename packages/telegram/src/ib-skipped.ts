@@ -1,36 +1,6 @@
 import { t, type Lang, type MsgKey } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { chunk } from './ib-format'
-import type { IbSplitHoldView } from './ib-views'
-import { orderLine, px } from './ib-words'
-
-/** The hold has two triggers: only with both closes known did prices move like a split; otherwise no close is stored for the two days. */
-export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
-  const cancel = sentLines(v, lang)
-  if (v.trigger === 'premarket') {
-    const { prevDate, prevClose, lastDate, lastClose } = v
-    const line = prevDate !== null && prevClose !== null && lastDate !== null && lastClose !== null
-      ? [t('ib-split-premarket', lang, { lastDate: prevDate, lastClose: px(prevClose), date: lastDate, price: px(lastClose) })]
-      : []
-    return [t('ib-split-head-premarket', lang, { name: v.name, ticker: v.ticker }), ...line, ...cancel, t('ib-split-answer', lang)].join('\n')
-  }
-  const { prevDate, prevClose, lastDate, lastClose } = v
-  const moved = prevClose !== null && lastClose !== null
-  // Both closes with a day missing: the closes line is left out, and the text does not say that no bars were found.
-  const closes: string[] = moved
-    ? prevDate !== null && lastDate !== null ? [t('ib-split-closes', lang, { prevDate, prevClose: px(prevClose), lastDate, lastClose: px(lastClose) })] : []
-    : [prevDate !== null && lastDate !== null ? t('ib-split-nobars', lang, { prevDate, lastDate }) : t('ib-split-nobars-nodates', lang)]
-  return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), ...closes, ...cancel, t('ib-split-answer', lang)].join('\n')
-}
-
-// Says of the orders out what their cancel message says (`renderIbDayCancelled`), which this one stands for.
-function sentLines({ sent }: IbSplitHoldView, lang: Lang): string[] {
-  if (!sent) return []
-  const list = sent.orders === null
-    ? [t('ib-day-cancelled-unreadable', lang)]
-    : [t('ib-split-cancel-list', lang), ...sent.orders.map((o) => orderLine(o, lang))]
-  return [t('ib-split-sent-cancel', lang, { time: sent.time }), ...list, t('ib-day-cancelled-filled', lang)]
-}
 
 export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'no-price'
 
@@ -46,6 +16,8 @@ type IbSkippedView = {
   runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason; expected?: IbExpectedSplitLine; split?: IbSplitBlockLine
   /** For `unsettled`: the day whose close is not stored yet, when that is all the plan waits for. */
   closeDay?: string
+  /** A voided day that may be fixed again: what waits is its new list. */
+  again?: boolean
 }
 
 /**
@@ -62,7 +34,15 @@ export function renderIbSkipped(v: IbSkippedView & { until?: string }, lang: Lan
   return [head, ...retry, ...held].join(' ')
 }
 
+// The day's first list went out, so a head that says none went out yet would be wrong for a voided day.
 function skippedHead(v: IbSkippedView, lang: Lang): string {
+  if (!v.again) return reasonHead(v, lang)
+  if (v.reason === 'no-price') return t('ib-again-no-price', lang, { name: v.name, ticker: v.ticker, date: v.date })
+  const named = { date: v.date }
+  return reasonHead(v, lang).replace(t('ib-skipped-lead', lang, named), t('ib-again-lead', lang, named))
+}
+
+function reasonHead(v: IbSkippedView, lang: Lang): string {
   if (v.reason === 'split-merge' || v.reason === 'split-books') {
     const { split } = v
     if (split === undefined || split.kind !== v.reason.slice('split-'.length)) throw new Error(`ib run ${v.runId}: no ${v.reason} split to word the skipped day of ${v.date}`)
@@ -74,7 +54,7 @@ function skippedHead(v: IbSkippedView, lang: Lang): string {
     const ratio = numerator === null || denominator === null
       ? t('ib-expected-ratio-unread', lang, { text: ratioText })
       : t('ib-expected-ratio', lang, { num: numerator, den: denominator })
-    return t('ib-skipped-split-expected', lang, { name: v.name, ticker: v.ticker, date: effectiveOn, ratio })
+    return t(v.again ? 'ib-again-split-expected' : 'ib-skipped-split-expected', lang, { name: v.name, ticker: v.ticker, date: effectiveOn, ratio })
   }
   if (v.reason === 'unsettled' && v.closeDay !== undefined) return t('ib-skipped-unsettled-close', lang, { name: v.name, ticker: v.ticker, date: v.date, day: v.closeDay })
   const key: MsgKey = v.reason === undefined || v.reason === 'no-data' ? 'ib-skipped' : `ib-skipped-${v.reason}`
@@ -94,7 +74,10 @@ export function renderIbUnsentFinal(v: { name: string; ticker: string; date: str
   return t('ib-unsent-final', lang, { name: v.name, ticker: v.ticker, date: v.date, until: v.until, close: v.close })
 }
 
-type IbWaitingView = { runId: number; name: string; ticker: string; date: string; assumedSplits: IbAssumedSplitLine[]; assumedDays: IbAssumedDayLine[] }
+type IbWaitingView = {
+  runId: number; name: string; ticker: string; date: string; assumedSplits: IbAssumedSplitLine[]; assumedDays: IbAssumedDayLine[]
+  again?: boolean
+}
 
 // What a waiting message says after its head: the assumed splits, then the assumed days and how to settle them.
 const waitingBody = (v: IbWaitingView, lang: Lang): (string | string[])[] => [...assumedSplitLines(v.assumedSplits, lang), ...assumedDayBlocks(v.assumedDays, lang, true)]

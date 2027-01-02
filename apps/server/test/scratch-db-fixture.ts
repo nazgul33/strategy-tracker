@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { readMigrationFiles, type MigrationMeta } from 'drizzle-orm/migrator'
 import { getDb } from '../src/db/client'
 
-// Shared by db-fresh-migrations.test.ts only.
+// Shared by db-fresh-migrations.test.ts and db-split-events-migration.test.ts.
 export type ScratchDb = Awaited<ReturnType<typeof getDb>>
 
 const migrationsFolder = fileURLToPath(new URL('../db/migrations', import.meta.url))

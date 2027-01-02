@@ -85,8 +85,8 @@ describe('MrOrderTable', () => {
     expect(headings()).toEqual(['Bucket', 'Order', 'Qty', 'Limit', 'Status', 'Note', 'Actions']);
     expect(elementByTestId('mrDay-2026-12-28').textContent).toContain('2026-12-28 · 2 orders · 1 filled · 1 cancelled');
     expect(rows('2026-12-28').map(cells)).toEqual([
-      ['7', 'Buy · limit', '10', '$103.00', 'Filled', '—', ''],
-      ['1', 'Sell · limit', '10', '$103.00', 'Cancelled', 'Broker filled', ''],
+      ['7', 'Buy · LOC', '10', '$103.00', 'Filled', '—', ''],
+      ['1', 'Sell · LOC', '10', '$103.00', 'Cancelled', 'Broker filled', ''],
     ]);
     expect(rows('2026-12-24')).toEqual([]);
     expect(container.textContent).not.toContain('999');
@@ -96,7 +96,7 @@ describe('MrOrderTable', () => {
 
   it('labels the stop order and shows its trigger price', async () => {
     await render([order(1, '2026-11-12'), order(2, '2026-11-12', { kind: 'stop_sell', limitPrice: '970000' })]);
-    expect(rows('2026-11-12')[0]!.textContent).toContain('Sell · limit');
+    expect(rows('2026-11-12')[0]!.textContent).toContain('Sell · LOC');
     expect(rows('2026-11-12')[1]!.textContent).toContain('Sell · stop');
     expect(rows('2026-11-12')[1]!.textContent).toContain('$97.00');
   });

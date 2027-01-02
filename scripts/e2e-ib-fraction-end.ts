@@ -4,7 +4,8 @@
  * (the provider's 1-for-10 reverse split is dated day 2, and from that morning on it answers every earlier close times ten).
  *   day 0  the run is created: cycle 1 starts here
  *   day 1  9 sh are typed at 10.00; a split entered by hand dated day 0, between the cycle's start and its first fill, is 422 `ib-split-before-fills`
- *   day 2  the provider's 1-for-10 split is recorded (9 sh would be 0.9 of a share); "fix shares and price" with 0 sh and 12.34 of cash asks for the end
+ *   day 2  the provider's 1-for-10 split is recorded (9 sh would be 0.9 of a share), which pauses the run; "fix shares and price" with 0 sh and 12.34
+ *          of cash answers the split, so the run goes on, and asks for the end
  *          (409 `ib-cycle-ends`) and, with the token, ends cycle 1: its result is the cash less the nine shares' cost, cycle 2's pool starts from it;
  *          the correction reads `cycleSeq` 1; a second one dated the end morning is 422 `ib-end-morning-closed` over HTTP, and Telegram's
  *          "Split as assumed" on that morning replies `ib-split-already`
@@ -19,6 +20,7 @@ import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { makeIbKit, SPLITS, type IbKit } from './e2e-ib-kit'
 import { S } from './e2e-ib-oneshot'
 import { closeOthers } from './e2e-split-calendar-ib'
+import { noHooks } from '../apps/server/test/no-hooks'
 
 const FE = 'IBFE'
 const NAME = 'E2E IB fraction'
@@ -66,8 +68,10 @@ export async function checkFractionEnd(c: E2eCtx, dayDeps: DayDeps, http: HttpDe
     k.clock(E(2), '04:30')
     const before = k.texts().length
     await k.recordReported(E(2))
-    const notice = renderSplitRecorded({ ticker: FE, effectiveOn: E(2), numerator: 1, denominator: 10, replacedOwner: false, ib: [{ id: k.state.id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null }, 'en')
-    c.ok(same(await splitRows(k), [`${E(2)} 1:10 provider`]) && same(k.texts().slice(before), [notice]), `the provider's split is recorded and the owner is told once, naming the run: ${k.texts().slice(before).join(' | ')}`)
+    const pause = [t('split-pause-head', 'en', { ticker: FE, ratio: t('split-pause-ratio', 'en', { num: 1, den: 10 }), day: E(2), id: k.state.id, name: NAME }), t('split-pause-no-shares', 'en')].join('\n')
+    const notice = renderSplitRecorded({ ticker: FE, effectiveOn: E(2), numerator: 1, denominator: 10, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], paused: [{ id: k.state.id, name: NAME }], answerDiffers: [], nearOwnerSplit: null }, 'en')
+    c.ok(same(await splitRows(k), [`${E(2)} 1:10 provider`]) && same(k.texts().slice(before), [pause, notice]) && (await k.detail()).run.status === 'paused',
+      `the provider's split is recorded, the run is paused for it, and the owner is told of both once, naming the run: ${k.texts().slice(before).join(' | ')}`)
     c.ok(((await k.get(`${runs()}/cycles`)) as any[]).length === 1 && ((await k.get(`${runs()}/cycles`)) as any[])[0].ended === false,
       'the split is assumed and not yet answered: the end it would bring rests on an assumption, so cycle 1 is still the only, open cycle')
 
@@ -79,7 +83,8 @@ export async function checkFractionEnd(c: E2eCtx, dayDeps: DayDeps, http: HttpDe
     c.ok(asked.status === 409 && TOKEN.test(asked.body.token) && same(asked.body, { error: 'ib-cycle-ends', endsOn: E(2), seq: 1, book: [], token: asked.body.token, leaves: [] })
       && written === 0, `POST /corrections { manual, 0 sh, cash 12.34 } dated ${E(2)} -> 409 ib-cycle-ends: it ends cycle 1 on ${E(2)} with nothing to book; nothing is written`)
     const body = await jsonOf(res)
-    c.ok(res.status === 201 && Object.keys(body).join() === 'id' && typeof body.id === 'number', 'the same request with the 409\'s token -> 201 { id }')
+    c.ok(res.status === 201 && Object.keys(body).join() === 'id,today' && typeof body.id === 'number' && same(body.today, { kind: 'none', why: 'no-price' }) && (await k.detail()).run.status === 'active',
+      'the same request with the 409\'s token -> 201 { id, today }: the answer resumes the run, which has no price of today for orders')
 
     // ---- the cash belongs to the cycle that held the shares: its result, the next pool, the Corrections tab
     const cost = 9_000
@@ -99,7 +104,7 @@ export async function checkFractionEnd(c: E2eCtx, dayDeps: DayDeps, http: HttpDe
     c.ok(again.status === 422 && same(await jsonOf(again), { error: 'ib-end-morning-closed' }) && ((await k.get(`${runs()}/corrections`)) as any[]).length === 1,
       'a second "fix shares and price" with cash dated the end morning -> 422 ib-end-morning-closed; nothing is written')
     const replies: string[] = []
-    await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now }).onIbAction('chat-1', `ib:s:${k.state.id}:${E(2)}`)
+    await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now, splitHooks: noHooks }).onIbAction('chat-1', `ib:s:${k.state.id}:${E(2)}`)
     c.ok(same(replies, [t('ib-split-already', 'en')]) && ((await k.get(`${runs()}/corrections`)) as any[]).length === 1,
       'the "Split as assumed" button of that morning replies "That split is already answered." and writes nothing (on Telegram the answer is what ended the cycle)')
     c.ok((await k.send('PATCH', runs(), { status: 'closed' })).status === 200, `the run of ${FE} is closed`)

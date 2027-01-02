@@ -2,11 +2,12 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import type { Bucket } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import { answerAuto, splitView } from '../src/domain/run-split-answer'
-import { applyingSplits, loadSplitHold } from '../src/domain/run-split-hold'
+import { applyingSplits } from '../src/domain/run-split-hold'
+import { openSplitFor } from '../src/domain/split-open'
 import { closeThroughAnswers } from '../src/domain/run-split-prefill'
 import type { RunSplitAnswerRow } from '../src/domain/run-split-types'
 import { cycleFillsThroughAnswers, cycleThroughAnswers, vrSplitsOf } from '../src/domain/vr/split-read'
-import { splitRunView, storedAnswerText } from '../src/wire/split-hold-text'
+import { storedAnswerText } from '../src/wire/split-hold-text'
 import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
 import { HEAD, setup } from './split-notice-fixture'
 import { ctxOf } from './recorded-ctx'
@@ -19,6 +20,10 @@ const unread = (f: { cal: { rows: { numerator: number | null; denominator: numbe
 const NO_RATIO = { numerator: null, denominator: null }
 const OLD_CLOSE = { price: '50000', terms: 'old' }
 const PREFILL_UNREAD = { sharesBefore: 45, close: OLD_CLOSE, sharesAfter: null, cashInLieuCents: null }
+const VIEW_UNREAD = {
+  hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar', found: 'due', seen: null, question: true },
+  fillsAfter: [], prefill: PREFILL_UNREAD, answers: [], cancel: null,
+}
 const edited = { effectiveOn: DAY, kind: 'edited', sharesBefore: 45, sharesAfter: 31, cashInLieuCents: 0 }
 
 describe('a listed split whose ratio cannot be read holds the run', () => {
@@ -48,15 +53,15 @@ describe('a listed split whose ratio cannot be read holds the run', () => {
     unread(m.f)
     const res = await m.call('GET', `/runs/${m.runId}/split`)
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar' }, prefill: PREFILL_UNREAD, answers: [] })
-    expect((await m.call('GET', '/mr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
+    expect(res.body).toEqual(VIEW_UNREAD)
+    expect((await m.call('GET', '/mr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO, found: 'due', seen: null, question: true })
   })
 
   test('a VR run whose splitHoldFrom covers it is held', async () => {
     const v = await vrWorld()
     unread(v.f)
-    expect((await v.call('GET', `/runs/${v.runId}/split`)).body).toEqual({ hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar' }, prefill: PREFILL_UNREAD, answers: [] })
-    expect((await v.call('GET', '/vr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
+    expect((await v.call('GET', `/runs/${v.runId}/split`)).body).toEqual(VIEW_UNREAD)
+    expect((await v.call('GET', '/vr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO, found: 'due', question: true, seen: null })
     v.f.settings.splitHoldFrom = '2026-12-09'
     expect((await v.call('GET', `/runs/${v.runId}/split`)).body.hold).toBeNull()
   })
@@ -187,22 +192,21 @@ describe('answering a hold with no ratio', () => {
     expect(v.f.runSplits.answers[0]).toMatchObject(NO_RATIO)
   })
 
-  test('a run with no shares is answered by itself with a null ratio', async () => {
+  test('a run with no shares is not answered by itself without a ratio: it is asked', async () => {
     const v = await vrWorld({}, 0)
     unread(v.f)
-    const hold = (await loadSplitHold(v.f.repos, v.ref, TODAY)).hold!
+    const hold = (await openSplitFor(v.f.repos, v.ref, TODAY)).open!
     expect(hold).toMatchObject(NO_RATIO)
-    const row = await answerAuto(v.f.repos, v.ref, hold, TODAY)
-    expect(row).toMatchObject({ kind: 'auto', ...NO_RATIO, sharesAfter: 0, sharesBefore: 0 })
-    expect((await loadSplitHold(v.f.repos, v.ref, TODAY)).hold).toBeNull()
-    expect((await splitView(v.f.repos, v.ref, TODAY)).hold).toBeNull()
+    expect(await answerAuto(v.f.repos, v.ref, hold, TODAY)).toBeNull()
+    expect(v.f.runSplits.answers).toHaveLength(0)
+    expect(await splitView(v.f.repos, v.ref, TODAY)).toMatchObject({ question: true, prefill: { sharesBefore: 0, sharesAfter: null } })
   })
 
   test('a take-back of a null-ratio answer holds the run again', async () => {
     const m = await mrWorld()
     unread(m.f)
     const id = (await m.call('POST', `/runs/${m.runId}/split-answers`, { effectiveOn: DAY, kind: 'none', sharesBefore: 45 })).body.answer.id
-    expect((await m.call('DELETE', `/runs/${m.runId}/split-answers/${id}`)).status).toBe(204)
+    expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${id}`)).toEqual({ status: 200, body: { shares: 45 } })
     expect((await m.call('GET', `/runs/${m.runId}/split`)).body.hold).toMatchObject(NO_RATIO)
   })
 })
@@ -234,7 +238,7 @@ describe('the readers of an answer skip a null ratio', () => {
 })
 
 describe('the Telegram texts do not break on a null ratio', () => {
-  test('the stored answer and the digest line name no number for it', async () => {
+  test('the stored answer names no number for it', async () => {
     const log = spyOn(console, 'error').mockImplementation(() => {})
     try {
       const m = await mrWorld()
@@ -243,8 +247,6 @@ describe('the Telegram texts do not break on a null ratio', () => {
       const text = await storedAnswerText(m.f.repos, m.ref, m.f.runSplits.answers[0]!, 'en')
       expect(text).toContain('no split')
       expect(text).not.toMatch(/null|undefined|NaN/)
-      const view = await splitRunView(m.f.repos, m.ref, { effectiveOn: DAY, ...NO_RATIO })
-      expect(view).toMatchObject({ runId: m.runId, ...NO_RATIO })
     } finally {
       log.mockRestore()
     }
@@ -253,7 +255,7 @@ describe('the Telegram texts do not break on a null ratio', () => {
 
 describe('the recorded-split notice with a hold that has no ratio', () => {
   const run = (id: number, name: string) => ({ id, name, ticker: 'TQQQ', status: 'active', createdAt: '2026-11-01 10:00:00' })
-  const HELD = (list: string) => `MR and VR runs on it are held until you answer: ${list}. Answer on Telegram or on the run's page.`
+  const HELD = (list: string) => `Paused until you answer: ${list}. Answer in the split message or on the run's page.`
   const SPLIT = { ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }
 
   test('a run held through an entry with no ratio is listed as held', async () => {
@@ -262,14 +264,14 @@ describe('the recorded-split notice with a hold that has no ratio', () => {
     expect(s.sent).toEqual([['c1', [HEAD, HELD('#7 soxl-mr, #100001 soxl-vr')].join('\n')]])
   })
 
-  test('a none answer without a ratio is named as no split; an auto answer without one stands as answered', async () => {
+  test('a "no split" given before the record is asked again; an auto answer without a ratio stands as answered', async () => {
     const s = setup({
       hold: { answers: { 1: [{ effectiveOn: '2026-12-08', ...NO_RATIO, kind: 'none' }], 2: [{ effectiveOn: '2026-12-08', ...NO_RATIO, kind: 'auto' }], 3: [{ effectiveOn: '2026-12-09', ...NO_RATIO, kind: 'auto' }] } },
       mr: [run(1, 'None'), run(2, 'Auto'), run(3, 'Auto later')],
     })
     await s.notice(SPLIT, ctxOf(false))
     const text = s.sent[0]![1]
-    expect(text).toContain('#1 None answered')
+    expect(text).toContain('Paused until you answer: #1 None.')
     expect(text).toContain('#2 Auto, #3 Auto later')
     expect(text).not.toMatch(/null|NaN|undefined/)
   })

@@ -42,7 +42,7 @@ const BLOCKS: [string, () => Promise<Setup>, string][] = [
 
 /** Cycle 1 holds 10 shares and the orders sent on 12-07 sell them at that day's close: the run waits to be settled. */
 async function assumedSoldOut(): Promise<Setup> {
-  const s = await ibDaySetup()
+  const s = await ibDaySetup({}, { premarket: 1_101_000n })
   s.f.ib.cycles[0]!.startDate = '2026-12-02'
   await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
   await assumedKit(s.f, s.runId).sent(IB_PREV, [order('sell', 'loc', 'quarter', 1_050_000n, 10)])
@@ -63,7 +63,7 @@ describe('the first pass that finds a run blocked', () => {
       expect(s.sent[0]!.endsWith(` ${RETRY} ${HELD}`)).toBe(true)
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', pauseCause: null })
     } finally {
       restore()
     }

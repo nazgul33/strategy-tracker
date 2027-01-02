@@ -7,9 +7,8 @@ import type { NewIbDayLog, NewIbDayPart } from '../src/domain/ib/repo-types'
 import { dayPlanRepoCases, type CancelWrite } from './ib-day-plan-repo-cases'
 
 /** The statement of each write of a cancel with the owner's pause, for a trigger that refuses it. */
-const REFUSED: Record<CancelWrite, { on: string; and?: string }> = {
-  // the second statement of the status write, so that the first is there to be rolled back
-  status: { on: 'UPDATE ON ib_runs' },
+const REFUSED: Record<CancelWrite, { on: string; and?: string; key?: string }> = {
+  status: { on: 'UPDATE ON strategy_runs', key: 'id' },
   'owner hold': { on: 'INSERT ON ib_holds', and: "NEW.reason = 'owner'" },
   mark: { on: 'INSERT ON ib_day_cancels' },
   row: { on: 'INSERT ON ib_day_logs', and: "NEW.kind = 'cancelled'" },
@@ -35,14 +34,18 @@ describeIf('db integration: ib day plan', () => {
   }
 
   const breakWrite = async (write: CancelWrite, runId: number) => {
-    const { on, and } = REFUSED[write]
+    const { on, and, key = 'run_id' } = REFUSED[write]
     const trigger = `refuse_cancel_write_${runId}`
-    const when = [`NEW.run_id = ${runId}`, ...(and === undefined ? [] : [and])].join(' AND ')
+    const when = [`NEW.${key} = ${runId}`, ...(and === undefined ? [] : [and])].join(' AND ')
     await db.execute(sql.raw(`CREATE TRIGGER ${trigger} BEFORE ${on} FOR EACH ROW IF ${when} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused: ${write}'; END IF`))
     return async () => { await db.execute(sql.raw(`DROP TRIGGER ${trigger}`)) }
   }
 
-  dayPlanRepoCases(async () => ({ repos, runId: newRunId(), breakWrite }))
+  const voidLive = async (runId: number, tradeDate: string) => {
+    await db.execute(sql`UPDATE ib_day_plans SET voided = 99 WHERE run_id = ${runId} AND trade_date = ${tradeDate} AND voided = 0`)
+  }
+
+  dayPlanRepoCases(async () => ({ repos, runId: newRunId(), breakWrite, voidLive }))
 
   test('two fixes at once write one day', async () => {
     const runId = newRunId()

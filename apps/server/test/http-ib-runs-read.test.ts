@@ -13,12 +13,12 @@ describe('GET /api/ib/runs', () => {
     expect(res.status).toBe(200)
     expect(res.body.map((r: { id: number }) => r.id)).toEqual([a, b])
     expect(res.body[0]).toEqual({
-      id: a, name: 'a', ticker: 'TQQQ', status: 'active', costPpm: 700, createdAt: expect.any(String), holdReason: null, assumeFrom: '2026-12-08', closedOn: null,
+      id: a, name: 'a', ticker: 'TQQQ', status: 'active', costPpm: 700, createdAt: expect.any(String), pauseCause: null, assumeFrom: '2026-12-08', closedOn: null,
       settings: {
         splits: 40, poolCents: 200_000, volatilityPpm: 150_000, takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000,
         midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30, compounding: false,
       },
-      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null, pendingCount: 0, waitingCount: 0,
+      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null, pendingCount: 0, waitingCount: 0, splitHold: null, blocked: null,
     })
     expect(res.body[1]).toMatchObject({ id: b, status: 'closed', cycleSeq: 1 })
   })
@@ -43,7 +43,7 @@ describe('GET /api/ib/runs/:id', () => {
     const res = await s.req('GET', `/api/ib/runs/${id}`)
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
-      run: { id, name: 'ib', ticker: 'TQQQ', status: 'active', costPpm: 0, holdReason: null, settings: { splits: 40, poolCents: 200_000 } },
+      run: { id, name: 'ib', ticker: 'TQQQ', status: 'active', costPpm: 0, pauseCause: null, settings: { splits: 40, poolCents: 200_000 } },
       today: '2026-12-08', nowTime: expect.stringMatching(/^\d\d:\d\d$/),
       lastClose: { date: '2026-12-07', close: '100000' },
       cycle: { seq: 1, startDate: '2026-12-08', endDate: null, poolCents: 200_000, surplusCents: 0, splits: 40, ended: false, feesCents: 0, realizedCents: 0 },
@@ -178,3 +178,50 @@ describe('other runs', () => {
   })
 })
 
+
+describe('GET /api/ib/runs: a plan a price of today blocks', () => {
+  /** Two runs of one ticker with the close of the day before and today's price; the second is paused. */
+  async function priced(price: bigint) {
+    const s = await ibSetup(TUE_AM)
+    await newIbRun(s, { name: 'a' })
+    await newIbRun(s, { name: 'b' })
+    for (const run of s.f.ib.runs) run.createdAt = '2026-12-01 12:00:00'
+    s.f.ib.runs[1]!.status = 'paused'
+    await seedClose(s, 'TQQQ', '2026-12-07', 120_000n)
+    await seedRef(s.f, '2026-12-08', price)
+    const blocked = async () => (await s.req('GET', '/api/ib/runs')).body.map((r: { blocked: string | null }) => r.blocked)
+    return { s, blocked }
+  }
+
+  test('a jump of today: split-jump on the active run, null on the paused one', async () => {
+    const x = await priced(60_000n)
+    expect(await x.blocked()).toEqual(['split-jump', null])
+  })
+
+  test('a split reported and not recorded is the reason the run page gives: the row names none', async () => {
+    const x = await priced(60_000n)
+    await x.s.f.repos.priceSplitPendingRepo.put([{ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, quiet: false }])
+    expect(await x.blocked()).toEqual([null, null])
+  })
+
+  test('a counted split of today and a price from before it: price-old-terms', async () => {
+    const x = await priced(120_000n)
+    await x.s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
+    expect(await x.blocked()).toEqual(['price-old-terms', null])
+  })
+
+  test('after the close the order day is the next one, which today\'s price does not block: null', async () => {
+    const AFTER_CLOSE = '2026-12-08T22:00:00Z'
+    const jump = await priced(60_000n)
+    jump.s.setNow(AFTER_CLOSE)
+    expect(await jump.blocked()).toEqual([null, null])
+    const old = await priced(120_000n)
+    await old.s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
+    old.s.setNow(AFTER_CLOSE)
+    expect(await old.blocked()).toEqual([null, null])
+  })
+
+  test('an ordinary price: null', async () => {
+    expect(await (await priced(120_000n)).blocked()).toEqual([null, null])
+  })
+})

@@ -44,6 +44,8 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
   const premarket = o.premarket === undefined ? 101_000n : o.premarket
   const deps: DayDeps = {
     today: () => IB_TODAY,
+    // Without a clock the time of day is the real one, and the order day moves to the next trading day once it is past the close.
+    now: () => new Date(nyInstant(deps.today(), '04:30') * 1000),
     fetchLastClose: async (tk) => {
       fetched.push(tk)
       if (o.close === 'throw') throw new Error('close down')

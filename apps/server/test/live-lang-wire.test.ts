@@ -21,6 +21,7 @@ import { ctxOf } from './recorded-ctx'
 import { DAY, mrWorld } from './run-split-answer-fixture'
 import { setup as noticeSetup, SPLIT } from './split-notice-fixture'
 import { setup as dayJobSetup } from './vr-day-fixture'
+import { noHooks } from './no-hooks'
 
 // Each one switches a getter from en to ko between two actions and rebuilds nothing.
 const live = (): { get(): Lang; set(l: Lang): void } => {
@@ -33,7 +34,7 @@ describe('the Telegram actions read the language on every call', () => {
     const lang = live()
     const f = makeFakes()
     const sent: string[] = []
-    const actions = makeIbActions({ repos: f.repos, allowedChatIds: ['c1'], lang: lang.get, today: () => '2026-12-08', send: async (_c, text) => { sent.push(text) } })
+    const actions = makeIbActions({ repos: f.repos, allowedChatIds: ['c1'], lang: lang.get, today: () => '2026-12-08', send: async (_c, text) => { sent.push(text) }, splitHooks: noHooks })
     await actions.onIbAction('c1', 'ib:s:x:y')
     lang.set('ko')
     await actions.onIbAction('c1', 'ib:s:x:y')
@@ -45,13 +46,14 @@ describe('the Telegram actions read the language on every call', () => {
     const w = await mrWorld()
     const sent: string[] = []
     const actions = makeSplitHoldActions({
-      repos: w.f.repos, allowedChatIds: ['c1'], lang: lang.get, today: () => '2026-12-08', send: async (_c, text) => { sent.push(text) }, afterSplitAnswer: async () => {},
+      repos: w.f.repos, allowedChatIds: ['c1'], lang: lang.get, today: () => '2026-12-08', send: async (_c, text) => { sent.push(text) }, splitHooks: noHooks,
     })
     const old = `sp:c:${w.runId}:${DAY}`
     await actions.onSplitHold('c1', old)
     lang.set('ko')
     await actions.onSplitHold('c1', old)
-    expect(sent).toEqual([t('split-hold-stale', 'en'), t('split-hold-stale', 'ko')])
+    const refused = (code: 'en' | 'ko') => t('split-pause-refused', code, { ticker: 'SOXL', day: DAY })
+    expect(sent).toEqual([refused('en'), refused('ko')])
   })
 
   test('makeSplitCalendarActions', async () => {

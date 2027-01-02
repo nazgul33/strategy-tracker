@@ -33,11 +33,12 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [day-log.md](day-log.md) | `ib_day_logs` | `apps/server/src/domain/ib/day-log.ts` |
 | [day-plan.md](day-plan.md) | Stored day orders, "Resend", books-changed notice | `apps/server/src/db/repos-ib-plan.ts` |
 | [day-cancel.md](day-cancel.md) | A day's voided orders: the mark, the cancel message, its repeat, the cancels still owed | `apps/server/src/wire/ib-day-cancel.ts` |
+| [second-list.md](second-list.md) | The new list after a split voided a day | `apps/server/src/domain/ib/fix-day.ts` |
 | [reverse.md](reverse.md) | Reverse threshold | `apps/server/src/domain/ib/reverse-change.ts` |
 | [reverse-settings.md](reverse-settings.md) | Reverse settings | `apps/server/src/domain/ib/settings-check.ts` |
 | [morning.md](morning.md) | The 04:30 job | `apps/server/src/pipeline/ib-day.ts` |
 | [market-closed.md](market-closed.md) | Closed answer, "market is open" | `apps/server/src/pipeline/ib-market-closed.ts` |
-| [reference.md](reference.md) | The reference price | `apps/server/src/wire/ib-price-today.ts` |
+| [reference.md](reference.md) | The reference price | `apps/server/src/wire/split-jump.ts` |
 | [telegram.md](telegram.md) | Orders, reply | `packages/telegram/src/ib.ts` |
 | [telegram-gained.md](telegram-gained.md) | The notice after gained candles or closes | `apps/server/src/wire/ib-after-candles.ts` |
 | [telegram-days.md](telegram-days.md) | Day messages | `apps/server/src/pipeline/ib-day-skip.ts` |
@@ -63,6 +64,8 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [sim.md](sim.md) | The simulator | `apps/server/src/sim/` |
 | [sim-web.md](sim-web.md) | The simulator pages | `apps/web/src/pages/IbSim.tsx` |
 | [web.md](web.md) | Runs list, run page | `apps/web/src/pages/IbRun.tsx` |
+| [web-orders.md](web-orders.md) | The Orders card, voided days | `apps/web/src/components/ib/IbOrdersPanel.tsx` |
+| [web-split-banner.md](web-split-banner.md) | The open-split banner | `apps/web/src/components/ib/IbHoldBanner.tsx` |
 | [web-index.md](web-index.md) | Every web component | `apps/web/src/components/ib/` |
 | [web-entries.md](web-entries.md) | Fills tab, warnings | `apps/web/src/components/ib/IbFillDialog.tsx` |
 | [web-pending.md](web-pending.md) | The Pending tab | `apps/web/src/components/ib/IbPendingPanel.tsx` |

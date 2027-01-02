@@ -7,9 +7,11 @@ import { nyNowOf } from '../src/domain/ib/order-day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { makeIbActions, type IbActionDeps } from '../src/wire/ib-actions'
 import { lateOpenMarket, openMarket } from '../src/wire/ib-market-open'
+import { resumeIb } from './ib-held-fixture'
 import { IB_TODAY, addIbRun, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 import { fixedDay, holdingDay } from './ib-plan-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
+import { noHooks } from './no-hooks'
 
 const CLOSED = { agree: false, remoteOpen: false }
 const OPEN = { agree: true, remoteOpen: true }
@@ -126,13 +128,13 @@ describe('a press', () => {
 
   test('a paused run, a closed run and a cancelled day answer not-needed: no mark, no pass, nothing written or sent', async () => {
     const paused = await closedDay()
-    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused', null)
+    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused')
     const closedRun = await closedDay()
-    await closedRun.f.repos.ibRunRepo.updateStatus(closedRun.runId, 'closed', null, IB_TODAY)
+    await closedRun.f.repos.ibRunRepo.updateStatus(closedRun.runId, 'closed', IB_TODAY)
     // cancelled after its orders went out, and resumed
     const voided = await fixedDay()
     await setIbStatus(voided.run, 'paused', { repos: voided.f.repos, now: nyNowOf(voided.deps) })
-    await setIbStatus((await voided.f.repos.ibRunRepo.get(voided.runId))!, 'active', { repos: voided.f.repos, now: nyNowOf(voided.deps) })
+    await resumeIb(voided.f.repos, voided.runId, nyNowOf(voided.deps))
     expect(voided.f.ib.cancels).toHaveLength(1)
     const marked = await closedDay()
     marked.f.ib.cancels.push({ runId: marked.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } })
@@ -198,7 +200,7 @@ describe('the Telegram button', () => {
   const actions = (d: Day, over: Partial<IbActionDeps> = {}) => {
     const { onIbAction } = makeIbActions({
       repos: d.f.repos, allowedChatIds: d.deps.allowedChatIds, send: d.deps.send, lang: 'en', today: d.deps.today, now: d.deps.now,
-      openMarket: (runId) => openMarket(d.deps, runId), ...over,
+      openMarket: (runId) => openMarket(d.deps, runId), splitHooks: noHooks, ...over,
     })
     return (runId = d.runId, day = IB_TODAY) => onIbAction('c1', `ib:mo:${runId}:${day}`)
   }
@@ -232,7 +234,7 @@ describe('the Telegram button', () => {
     const other = await closedDay()
     await actions(other)(other.runId, '2026-12-07')
     const paused = await closedDay()
-    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused', null)
+    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused')
     await actions(paused)()
     const gone = await closedDay()
     await actions(gone)(999)
@@ -266,7 +268,7 @@ describe('the wiring', () => {
   test('main hands openMarket to the Telegram buttons and to the web route, and readies it with the job\'s deps', async () => {
     const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
     expect(src).toContain('const marketOpen = lateOpenMarket()')
-    expect(src).toContain('openMarket: marketOpen.run })')
+    expect(src).toContain('openMarket: marketOpen.run, splitHooks: splitHooks.hooks })')
     expect(src).toContain('marketOpen.ready(dayDeps)')
     expect(src).toContain('openMarket: marketOpen.run,\n')
   })

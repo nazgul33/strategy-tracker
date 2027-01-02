@@ -18,12 +18,19 @@ const HINT_EN = ' Answer on the run\'s page, or with "Split as assumed" under it
 const HINT_KO = ' 런 페이지에서 답하거나, 다음 주문 메시지 아래의 "가정대로 분할" 버튼으로 답하세요.'
 const IB_EN = `IB runs assume it until you answer: #200001 Tq, #200003 Tq two.${HINT_EN}`
 const IB_KO = `IB 런은 답하기 전까지 분할을 가정합니다: #200001 Tq, #200003 Tq two.${HINT_KO}`
-const HELD_EN = 'MR and VR runs on it are held until you answer: #7 Mr, #100002 Vr. Answer on Telegram or on the run\'s page.'
-const HELD_KO = 'MR과 VR 런은 답하기 전까지 보류됩니다: #7 Mr, #100002 Vr. 텔레그램 또는 런 페이지에서 답하세요.'
+const HELD_EN = 'Paused until you answer: #7 Mr, #100002 Vr. Answer in the split message or on the run\'s page.'
+const HELD_KO = '답하기 전까지 일시정지됩니다: #7 Mr, #100002 Vr. 분할 메시지 또는 런 페이지에서 답하세요.'
 const NONE_EN = 'No active or paused run trades it.'
 const NONE_KO = '이 종목을 거래하는 활성 또는 일시정지 런이 없습니다.'
 
 describe('renderSplitRecorded', () => {
+  test('the runs that wait for Resume have a line after those that wait for an answer', () => {
+    const v = view({ held: OTHER, paused: IB })
+    expect(renderSplitRecorded(v, 'en')).toBe([HEAD_EN, HELD_EN, 'Paused until you press Resume: #200001 Tq, #200003 Tq two. Check your orders at the broker, then press Resume in the split message or on the run\'s page.'].join('\n'))
+    expect(renderSplitRecorded(v, 'ko')).toBe([HEAD_KO, HELD_KO, '재개를 누를 때까지 일시정지됩니다: #200001 Tq, #200003 Tq two. 증권사의 주문을 확인한 뒤 분할 메시지 또는 런 페이지에서 재개를 누르세요.'].join('\n'))
+    expect(renderSplitRecorded(view({ paused: IB, noneAffected: true }), 'en')).not.toContain(NONE_EN)
+  })
+
   test('the head, then one line for each group of runs, or the none line', () => {
     expect(renderSplitRecorded(view({ ib: IB, held: OTHER }), 'en')).toBe([HEAD_EN, IB_EN, HELD_EN].join('\n'))
     expect(renderSplitRecorded(view({ ib: IB, held: OTHER }), 'ko')).toBe([HEAD_KO, IB_KO, HELD_KO].join('\n'))
@@ -158,13 +165,13 @@ describe('renderSplitRecorded, MR and VR runs of G15', () => {
     expect(renderSplitRecorded(view({ answered }), 'ko')).toBe([HEAD_KO, 'MR과 VR 런 중 이미 답한 런은 그 답을 유지합니다: #9 Done.'].join('\n'))
     expect(renderSplitRecorded(view({ answerDiffers: differs }), 'en')).toBe([
       HEAD_EN,
-      '#7 Mr answered 1-for-10, the provider recorded 1-for-8: check the answer.',
-      '#100002 Vr answered 1-for-10 (2026-12-07), the provider recorded 1-for-10 (2026-12-08): check the answer.',
+      '#7 Mr answered 1-for-10, the provider records 1-for-8. Your answer stands, and the app\'s orders go by it. If 1-for-8 is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.',
+      '#100002 Vr answered 1-for-10 (2026-12-07), the provider records 1-for-10 (2026-12-08). Your answer stands, and the app\'s orders go by it. If 1-for-10 (2026-12-08) is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.',
     ].join('\n'))
     expect(renderSplitRecorded(view({ answerDiffers: differs }), 'ko')).toBe([
       HEAD_KO,
-      '#7 Mr: 답변 1-for-10, 가격 제공처 기록 1-for-8. 답을 확인하세요.',
-      '#100002 Vr: 답변 1-for-10 (2026-12-07), 가격 제공처 기록 1-for-10 (2026-12-08). 답을 확인하세요.',
+      '#7 Mr: 답변 1-for-10, 가격 제공처 기록 1-for-8. 답은 그대로이며, 앱의 주문은 그 답을 따릅니다. 1-for-8이(가) 맞으면 답 취소가 아직 가능한 동안 런 페이지에서 \'답 취소\'를 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.',
+      '#100002 Vr: 답변 1-for-10 (2026-12-07), 가격 제공처 기록 1-for-10 (2026-12-08). 답은 그대로이며, 앱의 주문은 그 답을 따릅니다. 1-for-10 (2026-12-08)이(가) 맞으면 답 취소가 아직 가능한 동안 런 페이지에서 \'답 취소\'를 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.',
     ].join('\n'))
 
     const all = view({ ib: IB, held: OTHER, answered, answerDiffers: differs.slice(0, 1) })
@@ -173,7 +180,7 @@ describe('renderSplitRecorded, MR and VR runs of G15', () => {
     expect(lines[1]).toBe(IB_EN)
     expect(lines[2]).toBe(HELD_EN)
     expect(lines[3]).toStartWith('MR and VR runs that already answered it')
-    expect(lines[4]).toBe('#7 Mr answered 1-for-10, the provider recorded 1-for-8: check the answer.')
+    expect(lines[4]).toBe('#7 Mr answered 1-for-10, the provider records 1-for-8. Your answer stands, and the app\'s orders go by it. If 1-for-8 is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.')
     expect(renderSplitRecorded(view({ answerDiffers: differs.slice(0, 1) }), 'en')).not.toContain(NONE_EN)
     expect(renderSplitRecorded(view({ answered }), 'en')).not.toContain(NONE_EN)
   })

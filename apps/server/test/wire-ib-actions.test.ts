@@ -7,6 +7,7 @@ import { makeIbActions } from '../src/wire/ib-actions'
 import { ibOrderButtons } from '../src/wire/ib-orders'
 import { makeFakes } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { noHooks } from './no-hooks'
 
 const FRI = '2026-12-04'
 const PRESS = `ib:s:200001:${IB_TODAY}`
@@ -26,6 +27,7 @@ async function setup(o: { lang?: 'en' | 'ko'; split?: boolean } = {}) {
   if (o.split !== false) await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
   const sent: [string, string][] = []
   const actions = makeIbActions({
+    splitHooks: noHooks,
     repos: f.repos, allowedChatIds: ['c1'], lang: o.lang ?? 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
     send: async (chatId, text) => { sent.push([chatId, text]) },
   })
@@ -153,6 +155,7 @@ describe('onIbAction: the "Split as assumed" button', () => {
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
     const tried: string[] = []
     const actions = makeIbActions({
+      splitHooks: noHooks,
       repos: f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
       send: async (_chatId, text) => { tried.push(text); throw new Error('telegram down') },
     })

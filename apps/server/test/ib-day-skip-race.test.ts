@@ -8,7 +8,7 @@ import { insertResend } from './ib-plan-fixture'
 
 /** Cycle 1 holds 10 shares and the orders sent on 12-07 sell them at that day's close: the run waits to be settled. */
 async function assumedSoldOut() {
-  const s = await ibDaySetup()
+  const s = await ibDaySetup({ now: () => new Date(nyNow(IB_TODAY, '07:00').at * 1000) }, { premarket: 1_101_000n })
   s.f.ib.cycles[0]!.startDate = '2026-12-02'
   await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
   await assumedKit(s.f, s.runId).sent(IB_PREV, [order('sell', 'loc', 'quarter', 1_050_000n, 10)])
@@ -59,8 +59,11 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
         return forDates(runId, dates)
       }
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
-      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['resend', IB_TODAY]])
-      expect(s.sent).toEqual([])
+      // No skipped row and no orders. The books still wait to be settled, so the pass ends with the plain notice about the sent day.
+      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['resend', IB_TODAY], ['changed', IB_TODAY]])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain('no longer match the books')
+      expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()
     }

@@ -60,11 +60,11 @@ export function ibCyclesRouter(deps: HttpDeps): Hono {
     const read = seq === null || !realDay(date) ? null : await partsOf(c.req.param('id'))
     const cycle = read === null ? undefined : read.parts.cycles.find((x) => x.seq === seq)
     if (!read || !cycle) return c.json(NOT_FOUND, 404)
-    const [rows, parts, cancel] = await Promise.all([
+    const [rows, parts, cancel, voided] = await Promise.all([
       deps.repos.ibDayLogRepo.listForDate(read.run.id, date), deps.repos.ibDayPlanRepo.forDates(read.run.id, [date]),
-      deps.repos.ibDayCancelRepo.get(read.run.id, date),
+      deps.repos.ibDayCancelRepo.get(read.run.id, date), deps.repos.ibDayPlanRepo.voidedParts(read.run.id, date),
     ])
-    const detail = cycleDayDetail(read.parts, rows, { parts, cancel }, cycle, date)
+    const detail = cycleDayDetail(read.parts, rows, { parts, cancel, voided }, cycle, date)
     if (detail === null) return c.json(NOT_FOUND, 404)
     return c.json(jsonBig({ ...detail, rows: detail.rows.map((row) => ({ ...row, at: isoOf(row.at) })) }))
   })

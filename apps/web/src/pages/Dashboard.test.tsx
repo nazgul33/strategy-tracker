@@ -7,6 +7,7 @@ import { BEHIND, DASH, HINT, IB, IDLE, MR, NVDA_IB, SOXL, TQQQ, TQQQ_VR, VR, das
 import { buttonByText } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
+import { openSplit, PAUSE_LINE, STAYS_TEXT } from '../testing/splitPause';
 
 GlobalRegistrator.register();
 
@@ -118,17 +119,30 @@ describe('DashboardPage', () => {
     expect(row(MR, 3)!.querySelector('[data-testid="dashCloseOlder"]')).toBeNull();
   });
 
-  it('a split-held row says so instead of a close and a stock value, and its card says the total is incomplete', async () => {
-    const held: DashboardRowDto = {
-      ...TQQQ_VR, close: null, closeDate: null, closeMark: null, stockCents: null, valueCents: 1212495, splitHold: { effectiveOn: '2026-11-24', numerator: 2, denominator: 1 },
+  it('the lists and the Dashboard show the open question, also for a run he paused', async () => {
+    const open: DashboardRowDto = {
+      ...TQQQ_VR, status: 'paused', close: null, closeDate: null, closeMark: null, stockCents: null, valueCents: 1212495, splitHold: openSplit(), pauseCause: 'split',
     };
-    dash.body = body([mrGroup, { ...vrGroup, totalCents: 1212495, incomplete: true, runs: [held] }, ibGroup]);
+    const own: DashboardRowDto = { ...SOXL, status: 'paused', splitHold: openSplit(), pauseCause: null, shares: 0, stockCents: 0, close: null, closeDate: null };
+    dash.body = body([{ ...mrGroup, runs: [own] }, { ...vrGroup, totalCents: 1212495, incomplete: true, runs: [open] }, ibGroup]);
     await render();
-    expect(cells(row(VR, 7))).toEqual(['TQQQ VR', 'TQQQ', 'Active', '277', '', 'split hold, answer first', '$12,124.95', '$12,124.95', '2']);
-    expect(text('dashSplitHold-value-rebalancing-7')).toBe('split hold, answer first');
-    expect(text('dashSplitHold-value-rebalancing')).toBe('Incomplete: the shares of a run held for a split are not counted until you answer the split.');
-    expect(q('dashSplitHold-mean-reversion')).toBeNull();
+    expect(cells(row(VR, 7))).toEqual(['TQQQ VR', 'TQQQ', `Paused${PAUSE_LINE}`, '277', '', '', '$12,124.95', '$12,124.95', '2']);
+    expect(text('dashSplitHold-value-rebalancing')).toBe(
+      'Incomplete: the shares of a run with an open split are not counted. Answer the split, or check the count and resume.',
+    );
     expect(q('dashIncomplete-value-rebalancing')).toBeNull();
+    // no shares: it keeps its value, so its card has no note
+    expect(cells(row(MR, 1))[2]).toBe(`Paused${PAUSE_LINE}${STAYS_TEXT}`);
+    expect(q('dashSplitHold-mean-reversion')).toBeNull();
+  });
+
+  it('an IB row with an open split keeps its value and says the split', async () => {
+    const held: DashboardRowDto = { ...NVDA_IB, splitHold: openSplit({ question: false, found: 'recorded' }), pauseCause: null };
+    dash.body = body([mrGroup, vrGroup, { ...ibFull, runs: [held] }]);
+    await render();
+    expect(cells(row(IB, 301))[2]).toBe('ActivePaused: split 2 for 1, check the count and resume');
+    expect(cells(row(IB, 301))[5]).toBe('$108.00');
+    expect(q('dashSplitHold-infinite-buying')).toBeNull();
   });
 
   it('an older close shows its own date and the mark, and its card says so; a sub-cent close shows up to four decimals', async () => {
@@ -162,7 +176,7 @@ describe('DashboardPage', () => {
   it('a run whose books cannot be read shows its identity and a worded error, and the total is marked incomplete', async () => {
     const bad: DashboardRowDto = {
       id: 8, name: 'Broken VR', ticker: 'SOXL', status: 'active', shares: 0, close: null, closeDate: null, closeMark: null,
-      stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable',
+      stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable', blocked: null,
     };
     dash.body = body([mrGroup, { ...vrGroup, incomplete: true, runs: [TQQQ_VR, bad] }, ibGroup]);
     await render();
@@ -176,6 +190,26 @@ describe('DashboardPage', () => {
     expect(q('dashIncomplete-value-rebalancing')).toBeNull();
     expect(cells(row(VR, 7))[0]).toBe('TQQQ VR');
     expect(q('dashUnreadable-mean-reversion')).toBeNull();
+  });
+
+  it('says under "Active" why today\'s price blocks an IB run, and nothing of a run that cannot be read', async () => {
+    const blocked: DashboardRowDto = { ...NVDA_IB, blocked: 'price-old-terms' };
+    const bad: DashboardRowDto = { ...NVDA_IB, id: 302, blocked: 'split-jump', stockCents: null, cashCents: 0, valueCents: 0, shares: 0, error: 'books-unreadable' };
+    dash.body = body([mrGroup, vrGroup, { ...ibFull, runs: [blocked, bad] }]);
+    await render();
+    expect(cells(row(IB, 301))[2]).toBe("ActiveNo orders yet for this day: today's price does not fit the split this run counts.");
+    expect(cells(row(IB, 302))[2]).toBe('Active');
+    expect(cells(row(MR, 1))[2]).toBe('Active');
+  });
+
+  it('says no split line for a paused run whose books cannot be read: whether a split is open is not known', async () => {
+    const bad: DashboardRowDto = {
+      id: 8, name: 'Broken VR', ticker: 'SOXL', status: 'paused', pauseCause: 'split', splitHold: null, shares: 0, close: null, closeDate: null,
+      closeMark: null, stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable', blocked: null,
+    };
+    dash.body = body([mrGroup, { ...vrGroup, incomplete: true, runs: [bad] }, ibGroup]);
+    await render();
+    expect(cells(row(VR, 8))[2]).toBe('Paused');
   });
 
   it('shows the closes hint with a closes date, and a warning note next to the date only when the closes are behind', async () => {

@@ -219,7 +219,7 @@ describe('updateIbSettings writes the change row', () => {
 
   test('a next-day choice on a paused run: { honoured: false, changeOn: "2026-12-08" }', async () => {
     const s = await setup()
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     expect(await s.save(base({ reverseAboveTenths: 174 }), AM, 'next-day')).toEqual({ honoured: false, changeOn: '2026-12-08' })
     expect(s.rows()).toEqual([[s.cycleId, '2026-12-08', 174]])
   })

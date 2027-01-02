@@ -17,7 +17,8 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `ReverseAboveField.tsx`, `ReverseOnPriceField.tsx`, `reverseText.ts` | The threshold field, the price-trigger box, the threshold text | [reverse-settings.md](reverse-settings.md#the-fields-on-the-web) |
 | `IbReverseLine.tsx` | The threshold line and Take back under the summary | [reverse.md](reverse.md#the-run-details-reverse-and-the-summary-line) |
 | `IbSummary.tsx` | The cycle line and the stats | [The summary](web.md#the-summary) |
-| `IbOrdersPanel.tsx`, `IbOrderTable.tsx` | The day's orders, notes and buttons; the order table | [The Orders panel](web.md#the-orders-panel) |
+| `IbOrdersPanel.tsx`, `IbOrderTable.tsx` | The day's orders, notes and buttons; the order table | [The Orders panel](web-orders.md#the-orders-panel) |
+| `IbDayCancelNote.tsx` | What the card says of a voided list and of the one that replaced it | [A voided day](web-orders.md#a-voided-day) |
 | `IbExplain.tsx`, `explainText.ts` | The explanation steps, worded | [Words of a price seen in a candle](web.md#words-of-a-price-seen-in-a-candle) |
 | `ibSeenText.ts` | Where a take-profit's price was seen | [Words of a price seen in a candle](web.md#words-of-a-price-seen-in-a-candle) |
 | `ibText.ts`, `ibEntryText.ts` | Shared words: modes, blocks, kinds, remarks; fills and corrections | [The runs list](web.md#the-runs-list), [The Corrections tab](web.md#the-corrections-tab) |
@@ -37,7 +38,8 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `IbManualDialog.tsx` | "Fix shares and price" | [split-fix-shares.md](split-fix-shares.md#the-dialog-and-what-answers-a-split) |
 | `ibManualFigures.ts` | The shares, average price and cash "Fix shares and price" fills in from a split ratio and the books before the split | [split-fix-shares.md](split-fix-shares.md#the-dialog-and-what-answers-a-split) |
 | `useConfirmAction.ts` | The confirm step the split banners and the Corrections tab share: the open question, a busy flag until the run is read again, the worded error | [web-confirm.md](web-confirm.md#one-hook-for-the-confirm-step) |
-| `IbHoldBanner.tsx` | The split-hold banner and its three answers | [split-holds.md](split-holds.md#the-holds-view) |
+| `IbHoldBanner.tsx` | The open-split banner and its answers | [the IB banner](web-split-banner.md#the-ib-banner) |
+| `IbJumpBanner.tsx` | A price jump nothing paused, and its two answers | [The web answers a jump](split-holds.md#the-web-answers-a-jump) |
 | `IbExpectedSplitBanner.tsx` | The expected-split banner | [The expected-split banner](web.md#the-expected-split-banner) |
 | `IbSplitBanner.tsx` | The assumed splits and their answers | [split-holds.md](split-holds.md#the-books-block-and-ib-split-answer-first), [splits.md](splits.md#answering-a-split) |
 | `IbSplitMergeBanner.tsx` | A pair of splits to decide | [split-pairs.md](split-pairs.md#the-owner-decides-a-pair) |

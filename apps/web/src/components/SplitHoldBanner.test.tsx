@@ -32,19 +32,32 @@ describe('SplitHoldBanner', () => {
     expect([...byId('splitHoldBanner')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Confirm', 'Edit figures', 'No split']);
   });
 
-  it('held by a split the provider reported or the owner entered words its source', async () => {
-    setView({ ...SPLIT_HELD, hold: { ...SPLIT_HELD.hold!, recorded: true, source: 'provider' } });
+  it.each([
+    ['recorded', 'provider', 'The provider records a split of SOXL, 1 for 10, on 2026-12-08.'],
+    ['pending', 'pending', 'The provider reports a split of SOXL, 1 for 10, on 2026-12-08. Its prices are not corrected yet.'],
+    ['recorded', 'owner', 'You entered a 1-for-10 split on 2026-12-08. No orders are planned for this run until you answer.'],
+  ] as const)('a split that is %s (%s) is worded by how it was found', async (found, source, text) => {
+    setView({ ...SPLIT_HELD, hold: { ...SPLIT_HELD.hold!, found, recorded: found === 'recorded', source } });
     await mount();
-    expect(byId('splitHoldText')!.textContent).toStartWith('The price provider reported a 1-for-10 split on 2026-12-08.');
+    expect(byId('splitHoldText')!.textContent).toBe(text);
+  });
+
+  it('says the open question above the text, also for a run he paused himself', async () => {
+    h.run = { ticker: 'SOXL', status: 'paused', pauseCause: null };
+    await mount();
+    expect(byId('splitPauseLine')!.textContent).toBe('Paused: split 1 for 10, not answered');
+    expect(byId('splitPauseStays')!.textContent).toBe('You had paused this run yourself. It stays paused until you resume it.');
   });
 
   it('Confirm posts kind confirmed with the shares before of the pre-fill, then calls onChanged, and the page\'s remount reads the hold again', async () => {
     await mount();
     expect(h.viewGets).toBe(1);
     setView(SPLIT_NOTHING);
+    // the answer resumes the run
+    h.reread = { ticker: 'SOXL', status: 'active', pauseCause: null };
     await click('splitHoldConfirm');
     expect(posts()).toEqual([
-      { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 2500 } },
+      { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 2500 } },
     ]);
     expect(h.changed).toBe(1);
     // one read of the hold follows a request that worked: the remount's
@@ -73,7 +86,7 @@ describe('SplitHoldBanner', () => {
     h.post.status = 201;
     h.post.json = { answer: splitAnswer({ runId: 7 }) };
     await click('splitHoldConfirm');
-    expect(posts().at(-1)!.body).toEqual({ effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 40, cashInLieuCents: 0 });
+    expect(posts().at(-1)!.body).toEqual({ effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 40, sharesAfter: 4, cashInLieuCents: 0 });
   });
 
   it('another refusal is worded and leaves the buttons on', async () => {

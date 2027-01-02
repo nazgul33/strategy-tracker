@@ -5,15 +5,18 @@
  * 3.45 on day 3; the pre-market prices 10.00, 5.02 (the day's reference, stored at 04:30) and 3.42; day 2's high is 6.00, above the take-profit sent
  * that day.
  *   day 1      the first buy is sent; 100 shares are typed at 10.00
- *   day 2      04:30: the provider reports a 2-for-1 split dated the day: recorded, announced (naming the run), assumed, the orders go out on 200 shares;
- *              10:00: the provider says 3-for-1: the next close request amends it, the notice says so and names the run, and the day is cancelled:
- *              one cancel message lists the orders sent; the parts stay as sent, no orders go out again and "Resend" answers 409
- *   day 3      the 04:30 pass sends the day's orders on 300 shares and nothing of the amendment; day 2, cancelled, takes no settle
- *              (422 `ib-day-not-assumed`) and its void orders never reach the books
+ *   day 2      04:30: the provider reports a 2-for-1 split dated the day: recorded, which pauses the run; the split is asked about and announced; the
+ *              owner's Resume at 04:45 sends the orders on 200 shares (the split shown as assumed);
+ *              10:00: the provider says 3-for-1: the next close request amends it, which pauses the run again: one message names the corrected
+ *              ratio and lists the orders to cancel, then the record's notice; the day is cancelled; the parts stay as sent, no orders go out
+ *              again and "Resend" answers 409
+ *   day 3      the run is still paused at 04:30; his Resume sends the day's orders on 300 shares and nothing of the amendment; day 2, cancelled,
+ *              takes no settle (422 `ib-day-not-assumed`) and its void orders never reach the books
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { t } from '../packages/telegram/src/i18n'
-import { renderSplitRecorded, runList } from '../packages/telegram/src/splits'
+import { splitOrderText } from '../packages/telegram/src/split-pause'
+import { renderSplitRecorded } from '../packages/telegram/src/splits'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { fetchCloseOutcome } from '../apps/server/src/pipeline/close'
@@ -55,6 +58,25 @@ function clock(http: HttpDeps, day: ISODate, hhmm: string): void {
   http.today = () => day
 }
 
+/** The message of the run paused for a split of `num` for 1 on day 2, with `lines` between its head and the share count. */
+const pauseText = (id: number, head: 'split-pause-head' | 'split-pause-head-amended', num: number, shares: number, lines: readonly string[] = []): string => {
+  const ratio = (n: number) => t('split-pause-ratio', 'en', { num: n, den: 1 })
+  const first = t(head, 'en', { ticker: SA, ratio: ratio(num), was: ratio(2), day: A(2), id, name: NAME })
+  return [first, ...lines, t('split-pause-ib-recorded', 'en', { shares })].join('\n')
+}
+
+/** The owner's Resume at 04:45 of `day`: the one message with the day's orders. */
+async function resume(k: IbKit, http: HttpDeps, day: ISODate): Promise<string> {
+  clock(http, day, '04:45')
+  const before = k.texts().length
+  const res = await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'active' })
+  const body = await jsonOf(res)
+  const msgs = k.texts().slice(before)
+  k.c.ok(res.status === 200 && same(body.today, { kind: 'sent', same: false }) && msgs.length === 1 && msgs[0]!.includes(head(day)),
+    `PATCH status active at 04:45 -> 200: the orders of ${day} are sent once: ${res.status} ${JSON.stringify(body.today)}`)
+  return msgs[0]!
+}
+
 /** The 04:30 job family at `hhmm` of `day`, stamping what it sends with the story's clock: its counts and the new messages about the ticker. */
 async function morning(k: IbKit, http: HttpDeps, day: ISODate, hhmm = '04:30') {
   clock(http, day, hhmm)
@@ -68,7 +90,7 @@ const dayRows = async (k: IbKit, day: ISODate): Promise<string[]> => (await k.lo
 export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[]): Promise<void> {
   const closes = { [prevTradingDay(A(1))]: '10.00', [A(1)]: '10.00', [A(2)]: '3.40', [A(3)]: '3.45' }
   const splits: Record<string, { numerator: number; denominator: number }> = {}
-  const k = makeIbKit(c, dayDeps, http, sent, { ticker: SA, name: NAME, closes, highs: { [A(2)]: '6.00' }, pre: { [A(1)]: '10.00', [A(2)]: '5.02', [A(3)]: '3.42' }, splits, afterSplit: true })
+  const k = makeIbKit(c, dayDeps, http, sent, { ticker: SA, name: NAME, closes, highs: { [A(2)]: '6.00' }, pre: { [A(1)]: '10.00', [A(2)]: '5.02', [A(3)]: '3.42' }, splits })
   k.install()
   try {
     clock(http, A(1), '04:00')
@@ -77,7 +99,6 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
     c.ok(created.status === 201, `POST /api/ib/runs ${SA} (20 splits, pool 2000.00, cost 0) -> 201`)
     k.state.id = ((await jsonOf(created)) as { id: number }).id
     const id = k.state.id
-    const list = runList([{ id, name: NAME }])
 
     // ---- day 1: the first buy is sent and 100 shares are typed at 10.00
     const day1 = await morning(k, http, A(1))
@@ -85,15 +106,16 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
     clock(http, A(1), '10:00')
     await k.book('buy', 100, '10.00', A(1))
 
-    // ---- day 2, 04:30: the provider reports a 2-for-1 split dated the day
+    // ---- day 2, 04:30: the provider reports a 2-for-1 split dated the day: the run is paused for it, and resumed at 04:45
     splits[A(2)] = { numerator: 2, denominator: 1 }
     const day2 = await morning(k, http, A(2))
-    const recorded = day2.msgs.filter((m) => m.startsWith(t('split-recorded-head', 'en', { ticker: SA, num: 2, den: 1, date: A(2) })))
-    const orders = day2.msgs.filter((m) => m.includes(head(A(2))))
-    c.ok(day2.counts.sent === 1 && day2.msgs.length === 2 && recorded.length === 1 && recorded[0]!.includes(t('split-recorded-ib', 'en', { list })) && orders.length === 1,
-      `day 2, 04:30: the split is recorded and announced once, naming the run, and the orders go out: ${JSON.stringify(day2.counts)}`)
+    const recordedView = { ticker: SA, effectiveOn: A(2), replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], paused: [{ id, name: NAME }], answerDiffers: [], nearOwnerSplit: null }
+    const recorded = renderSplitRecorded({ ...recordedView, numerator: 2, denominator: 1 }, 'en')
+    c.ok(day2.counts.sent === 0 && day2.counts.paused === 1 && same(day2.msgs, [pauseText(id, 'split-pause-head', 2, 200), recorded]),
+      `day 2, 04:30: the split is recorded, the run is paused for it and both are told once, no orders: ${JSON.stringify(day2.msgs)}`)
+    const orders = await resume(k, http, A(2))
     const sentOn200 = await k.detail()
-    c.ok(sentOn200.books.shares === 200 && sentOn200.sent === 'same' && same(await dayRows(k, A(2)), ['morning']) && /\b150\b/.test(orders[0]!),
+    c.ok(sentOn200.books.shares === 200 && sentOn200.sent === 'same' && same(await dayRows(k, A(2)), ['morning', 'paused']) && /\b150\b/.test(orders),
       `the run page holds 200 shares as sent, and the take-profit row sells 150 of them: ${sentOn200.books.shares}`)
     const parts = await partsText(k, A(2))
     const onTwoForOne = await sentOf(k, A(2))
@@ -106,28 +128,26 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
     const outcome = await fetchCloseOutcome({ ...k.deps(A(2)), now: () => http.now!() }, SA, A(2))
     const msgs = k.texts().slice(before)
     c.ok(outcome.checked?.closeDate === A(1) && !outcome.splitsPending, `a close request of ${A(2)} stores the close of ${A(1)} on the corrected basis`)
-    const amended = msgs.filter((m) => m.startsWith(t('split-amended-head', 'en', { ticker: SA, num: 3, den: 1, date: A(2), oldNum: 2, oldDen: 1 })))
-    const notice = renderSplitRecorded({
-      ticker: SA, effectiveOn: A(2), numerator: 3, denominator: 1, replacedOwner: false, refreshed: true, amendedFrom: { numerator: 2, denominator: 1 },
-      ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, older: [],
-    }, 'en')
-    c.ok(amended.length === 1 && amended[0]!.includes(t('split-amended-ib', 'en', { num: 3, den: 1, list })), `exactly one notice names the corrected ratio and the run: ${JSON.stringify(msgs)}`)
-    c.ok(same(msgs, [notice, cancelText(k, A(2), onTwoForOne, { cause: 'split', splitOn: A(2) })]) && k.httpSent.length === webBeforeAmend,
-      `the amendment sends exactly two messages, the notice and then the cancel message, whole, with the orders to cancel, and no orders message: ${JSON.stringify(msgs)}`)
+    const notice = renderSplitRecorded({ ...recordedView, numerator: 3, denominator: 1, refreshed: true, amendedFrom: { numerator: 2, denominator: 1 }, older: [] }, 'en')
+    // The take-profit is named first, then the day's other orders as the message had them.
+    const out = [...onTwoForOne.filter((o) => o.type === 'limit'), ...onTwoForOne.filter((o) => o.type !== 'limit')]
+      .map((o) => splitOrderText({ side: o.side as 'buy' | 'sell', type: o.type as 'loc' | 'limit', shares: o.shares, price: BigInt(o.price!) }, 'en')).join(', ')
+    const asked = pauseText(id, 'split-pause-head-amended', 3, 300, [t('split-pause-cancel', 'en', { orders: out }), t('split-pause-filled', 'en')])
+    c.ok(same(msgs, [asked, notice]) && k.httpSent.length === webBeforeAmend,
+      `the amendment sends exactly two messages, that the run is paused with the orders to cancel and then the notice, and no orders message: ${JSON.stringify(msgs)}`)
     const amendedPage = await k.detail()
     const mark = await markOf(k, A(2))
-    c.ok(amendedPage.books.shares === 300 && amendedPage.sent === 'none' && amendedPage.plan.blocked === 'cancelled' && amendedPage.plan.orders.length === 0 && mark?.by.cause === 'split' && mark.by.splitOn === A(2)
-      && (await partsText(k, A(2))) === parts && same(await dayRows(k, A(2)), ['cancelled', 'morning']), 'the run page holds 300 shares, the day is marked cancelled by the split and its parts are as sent')
+    c.ok(amendedPage.books.shares === 300 && amendedPage.sent === 'none' && amendedPage.plan.blocked === 'paused' && amendedPage.run.status === 'paused' && amendedPage.splitHold?.found === 'recorded' && amendedPage.plan.orders.length === 0 && mark?.by.cause === 'split' && mark.by.splitOn === A(2)
+      && (await partsText(k, A(2))) === parts && same(await dayRows(k, A(2)), ['cancelled', 'morning', 'paused']), 'the run page holds 300 shares and the run paused for the split; the day is marked cancelled by the split and its parts are as sent')
     const later = await morning(k, http, A(2), '11:00')
     const webBefore = k.httpSent.length
     const resent = await k.send('POST', `/ib/runs/${id}/resend`)
     const refusal = await jsonOf(resent)
     c.ok(later.msgs.length === 0 && later.counts.sent === 0 && later.counts.failed === 0 && resent.status === 409 && refusal.error === 'ib-nothing-to-send' && k.httpSent.length === webBefore
-      && (await partsText(k, A(2))) === parts && same(await dayRows(k, A(2)), ['cancelled', 'morning']),
+      && (await partsText(k, A(2))) === parts && same(await dayRows(k, A(2)), ['cancelled', 'morning', 'paused']),
       `a later pass sends nothing and "Resend" -> 409 ib-nothing-to-send: ${JSON.stringify(later.counts)} ${resent.status}`)
     const stored = (await http.repos.priceSplitRepo.listForTicker(SA)).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`)
     c.ok(same(stored, [`${A(2)} 3:1 provider`]), 'the recorded split reads 3:1')
-    c.ok(msgs[0] === notice, 'the notice is the spec\'s text')
 
     // ---- day 3: the day's orders, and nothing of the amendment
     const cash = amendedPage.books.cashCents as number
@@ -137,10 +157,11 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
     c.ok(settled.status === 422 && notAssumed.error === 'ib-day-not-assumed' && (await fillsOf(k)).length === 1 && (await marksOf(k)).length === 0,
       `a settle of the cancelled day -> 422 ib-day-not-assumed, nothing written: ${settled.status} ${JSON.stringify(notAssumed)}`)
     const day3 = await morning(k, http, A(3))
-    c.ok(day3.counts.sent === 1 && day3.msgs.length === 1 && day3.msgs[0]!.includes(head(A(3))) && !day3.msgs[0]!.includes('These replace the orders sent earlier today.') && same(await dayRows(k, A(2)), ['cancelled', 'morning'])
-      && (await partsText(k, A(2))) === parts && (await partsOf(k, A(2))).length === 2,
-      `day 3: the 04:30 pass sends the day's orders only, and day 2 has no row more: ${JSON.stringify(day3.counts)}`)
-    await checkOrders(k, A(3), day3.msgs[0]!, DAY_3)
+    c.ok(day3.counts.sent === 0 && day3.counts.paused === 1 && day3.msgs.length === 0, `day 3: the 04:30 pass counts the run still paused: ${JSON.stringify(day3.msgs)}`)
+    const list3 = await resume(k, http, A(3))
+    c.ok(!list3.includes('These replace the orders sent earlier today.') && same(await dayRows(k, A(2)), ['cancelled', 'morning', 'paused'])
+      && (await partsText(k, A(2))) === parts && (await partsOf(k, A(2))).length === 2, 'day 3 gets its own orders only, and day 2 has no row more')
+    await checkOrders(k, A(3), list3, DAY_3)
     await checkVoidDay(k, A(2), { shares: 300, cashCents: cash }, 'reached')
     await k.evening(A(3))
     await k.settle(A(3))

@@ -17,10 +17,11 @@ import { runEveningCloses } from '../apps/server/src/pipeline/evening-closes'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
 import { nyInstant } from '../apps/server/src/sim/ib-sim-prices'
 import { cycleStartsOf } from '../apps/server/src/wire/split-cycles'
-import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
-import { inOrder, makeIbAfterSplit } from '../apps/server/src/wire/ib-after-split'
+import { afterRecord, splitHooksOf } from '../apps/server/src/wire/split-hooks'
+import type { SplitHooks } from '../apps/server/src/wire/run-resume'
 import { runSplitCalendar } from '../apps/server/src/pipeline/split-calendar'
-import { jsonOf, type E2eCtx } from './e2e-ctx'
+import { todayEt } from '../apps/server/src/domain/ny-time'
+import { jsonOf, storyAt, type E2eCtx } from './e2e-ctx'
 import { ibRunLog } from './ib-run-log'
 
 export const NAME = 'E2E IB'
@@ -76,8 +77,6 @@ export interface IbKitOptions {
   ticker?: string; name?: string; closes?: Record<string, string>; highs?: Record<string, string>; pre?: Record<string, string>
   /** The splits the provider knows, by the day the new share count holds from; none by default for a kit with tables of its own. */
   splits?: Record<string, { numerator: number; denominator: number }>
-  /** Wire what main.ts wires after a recorded split: the owner is told, then a run skipped for a split the calendar listed gets its orders. */
-  afterSplit?: boolean
 }
 
 export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[], options: IbKitOptions = {}) {
@@ -117,41 +116,41 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     await dayDeps.send(chat, text)
   }
 
-  const deps = (day: ISODate): DayDeps => ({
-    ...dayDeps,
-    today: () => day,
-    send: sendOf,
-    fetchLastClose: async () => {
-      const date = prevTradingDay(day)
-      if (CLOSE[date] === undefined) throw new Error(`no close for ${date}`)
-      return { date, close: provided(date, day), high: highOf(date, day), splits: reported(day) }
-    },
-    fetchPriceOfToday: async (_ticker, date) => priceOfToday(date),
-    // As main.ts stores a close: the close and, when the answer carried one, the day's high.
-    persistClose: (tk, tradeDate, close, high) => repos.priceHistoryRepo.upsertClose({ ticker: tk, tradeDate, close, high }),
-    // The real recorder over the scratch database, wired as main.ts wires it: a recorded split is announced to the owner.
-    recordSplits: makeSplitRecorder({
+  /** The story's own time when its clock stands on `day`, else the first pass's. */
+  const timeOn = (day: ISODate) => (): Date => (todayEt(http.now!()) === day ? http.now!() : storyAt(day, '04:30'))
+  const deps = (day: ISODate, now = timeOn(day)): DayDeps => {
+    const built: DayDeps = {
+      ...dayDeps,
+      today: () => day,
+      now,
+      send: sendOf,
+      fetchLastClose: async () => {
+        const date = prevTradingDay(day)
+        if (CLOSE[date] === undefined) throw new Error(`no close for ${date}`)
+        return { date, close: provided(date, day), high: highOf(date, day), splits: reported(day) }
+      },
+      fetchPriceOfToday: async (_ticker, date) => priceOfToday(date),
+      // As main.ts stores a close: the close and, when the answer carried one, the day's high.
+      persistClose: (tk, tradeDate, close, high) => repos.priceHistoryRepo.upsertClose({ ticker: tk, tradeDate, close, high }),
+    }
+    // The real recorder over the scratch database, followed by what main.ts wires after a recorded split.
+    built.recordSplits = makeSplitRecorder({
       fetchBars: async (_ticker, from, to) => ({ bars: Object.keys(CLOSE).filter((d) => from <= d && d <= to).sort().map((d) => bar(d, provided(d, day), day)), splits: reported(day) }),
       repos,
       today: () => day,
       cycleStarts: cycleStartsOf(repos),
-      onRecorded: makeRecorded(day),
-    }),
-  })
-  function makeRecorded(day: ISODate) {
-    // the story's clock, as the announcement's judgement of a stale calendar reads `now` (the real one would age a story-stamped read of 2027)
-    const notice = makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send: dayDeps.send, lang: 'en', now: () => (http.now ?? (() => new Date()))() })
-    if (!options.afterSplit) return notice
-    const after = makeIbAfterSplit({
-      repos, allowedChatIds: dayDeps.allowedChatIds, send: sendOf, lang: 'en', today: () => day, now: () => http.now!(),
-      fetchPriceOfToday: async (_ticker, date) => priceOfToday(date),
+      onRecorded: afterRecord(() => built),
     })
-    return inOrder('[splits] what follows a recorded split failed:', [notice, after])
+    return built
   }
 
   const realNow = http.now
   const realToday = http.today
   const realSend = http.send
+  const realHooks = http.splitHooks
+  // What main.ts wires for a Resume, an answer and an IB entry, over the kit's provider, at the HTTP app's time.
+  const liveHooks = () => splitHooksOf(deps(http.today(), () => http.now!()))
+  const splitHooks: SplitHooks = { look: (tk) => liveHooks().look(tk), sendToday: (runId, owed) => liveHooks().sendToday(runId, owed) }
   const httpSent: string[] = []
   const get = async (path: string) => jsonOf(await c.req('GET', path, undefined, c.token))
   const send = (method: string, path: string, body?: unknown) => Promise.resolve(c.req(method, path, body, c.token))
@@ -175,7 +174,6 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
   // the runs of the other steps are left alone.
   const eveningDeps = (day: ISODate): DayDeps => ({
     ...deps(day),
-    now: () => http.now!(),
     fetchLastClose: async () => {
       if (CLOSE[day] === undefined) throw new Error(`no close for ${day}`)
       return { date: day, close: provided(day, day), high: highOf(day, day), splits: reported(day) }
@@ -194,18 +192,22 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     now: () => http.now!(),
     /** Every stored close of the ticker, by date. */
     stored: async (): Promise<Map<string, bigint>> => new Map((await repos.priceHistoryRepo.listForTicker(ticker)).map((r) => [r.tradeDate, r.close])),
-    install: () => { http.send = async (chat, text) => { if (failing) throw new Error('telegram-down'); httpSent.push(text); await realSend(chat, text) } },
+    splitHooks,
+    install: () => {
+      http.splitHooks = splitHooks
+      http.send = async (chat, text) => { if (failing) throw new Error('telegram-down'); httpSent.push(text); await realSend(chat, text) }
+    },
     /** While on, the kit's job sends and the installed web send throw `telegram-down`: nothing reaches a chat and nothing is recorded as sent. */
     failSends: (on: boolean): void => { failing = on },
-    restore: () => { failing = false; http.now = realNow; http.today = realToday; http.send = realSend },
+    restore: () => { failing = false; http.now = realNow; http.today = realToday; http.send = realSend; http.splitHooks = realHooks },
     clock,
-    job: (day: ISODate, last = false) => runIbMorning(deps(day), { kind: last ? 'retry' : 'early' }),
+    job: (day: ISODate, last = false) => runIbMorning(deps(day, () => storyAt(day, last ? '15:00' : '04:30')), { kind: last ? 'retry' : 'early' }),
     /** The job's dependencies of `day`. */
     deps,
     /** The split calendar job at `hhmm` (04:15 by default) on `day`, with the clock set to it and the dependencies given (the fake list and the real repositories). */
     calendar: (day: ISODate, splitCalendar: NonNullable<DayDeps['splitCalendar']>, hhmm = '04:15') => {
       clock(day, hhmm)
-      return runSplitCalendar({ ...deps(day), now: () => http.now!(), splitCalendar })
+      return runSplitCalendar({ ...deps(day), splitCalendar })
     },
     /** What a price request does when the provider reports its splits as of `day`: they go to the recorder (the clock is the caller's). */
     recordReported: (day: ISODate) => deps(day).recordSplits!(ticker, reported(day)),

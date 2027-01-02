@@ -11,6 +11,7 @@ import { mysqlConnect, takeServerLock } from './db/server-lock'
 import { getRepos } from './db/repos'
 import { makeInTransaction } from './db/transaction'
 import { ensureSplitHoldFrom } from './wire/split-hold-from'
+import { ensureSplitPause } from './wire/split-pause-from'
 import type { DailyChanged } from './db/repos-bars'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
@@ -20,7 +21,6 @@ import { crossCheckOncePerDay } from './pipeline/cross-check'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { runIbStartupPass } from './pipeline/ib-startup'
 import { answerRefusal } from './pipeline/split-calendar-refusal'
-import { makeAfterSplitAnswer, makeSplitHoldStart } from './pipeline/split-hold-jobs'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { clearUntoldBooksMarks } from './wire/ib-books-notices'
@@ -34,16 +34,15 @@ import { lateOpenMarket } from './wire/ib-market-open'
 import { makeBrokerWiring, runtimeWebSocket } from './wire/broker/wiring'
 import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
-import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
 import { makeChatAction, makeSend } from './wire/send'
 import { runIdle, stopForLostLock } from './wire/server-idle'
 import { stopSwitch } from './wire/stop-switch'
-import { makeIbSplitMerge } from './wire/ib-split-merge'
 import { cycleStartsOf } from './wire/split-cycles'
 import { lateAnswer, makeSplitCalendarActions } from './wire/split-calendar-actions'
-import { lateAfterSplitAnswer, makeSplitHoldActions } from './wire/split-hold-actions'
-import { makeSplitNotice } from './wire/split-notice'
+import { makeSplitHoldActions } from './wire/split-hold-actions'
+import { afterRecord, splitHooksOf } from './wire/split-hooks'
+import { lateSplitHooks } from './wire/run-resume'
 
 async function main(): Promise<void> {
   const env = parseEnv(process.env)
@@ -73,6 +72,8 @@ async function main(): Promise<void> {
   const inTransaction = makeInTransaction(db, reposOpts)
   // The first start after the deploy: a split dated before today holds no mean reversion or VR run.
   await ensureSplitHoldFrom(repos.settingsRepo, todayEt())
+  // The first start with the split pause: splits held or counted already get their events, before anything can pause or send.
+  await ensureSplitPause(repos, todayEt(), new Date())
   // The owner's answer to a refused split calendar, ready once `dayDeps` is built; a press before that waits for it.
   const splitCalendarAnswer = lateAnswer()
 
@@ -108,11 +109,11 @@ async function main(): Promise<void> {
     chatAction: makeChatAction(() => bot?.api ?? null),
   })
   const marketOpen = lateOpenMarket()
-  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date), openMarket: marketOpen.run })
+  // The look at the price and the sender of today's orders need `dayDeps`, built after the bot: a press made before then waits (`splitHooks.ready`).
+  const splitHooks = lateSplitHooks()
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date), openMarket: marketOpen.run, splitHooks: splitHooks.hooks })
 
-  // The orders that follow a split answer need `dayDeps`, built after the bot: a press made before then waits for it (`afterSplitAnswer.ready`).
-  const afterSplitAnswer = lateAfterSplitAnswer()
-  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, afterSplitAnswer: afterSplitAnswer.run })
+  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, splitHooks: splitHooks.hooks })
 
   const tg = env.telegram
   if (tg) {
@@ -150,15 +151,7 @@ async function main(): Promise<void> {
     repos,
     today: todayEt,
     cycleStarts: cycleStartsOf(repos),
-    // An owner's split next to the record is merged first (or the owner is asked), so that the notice does not point at a row that is gone;
-    // the MR and VR runs on the ticker are asked (a quietly recorded split holds them too); the owner is told; then a run that was skipped for a
-    // split the calendar listed gets its orders.
-    onRecorded: inOrder('[splits] what follows a recorded split failed:', [
-      makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt }),
-      (split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx),
-      makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang }),
-      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) }),
-    ]),
+    onRecorded: afterRecord(() => dayDeps),
   })
 
   const dayDeps: DayDeps = {
@@ -193,7 +186,7 @@ async function main(): Promise<void> {
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
-  afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
+  splitHooks.ready(splitHooksOf(dayDeps))
   marketOpen.ready(dayDeps)
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`), live.refresh)
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
@@ -223,7 +216,7 @@ async function main(): Promise<void> {
     fetchPriceOfToday: dayDeps.fetchPriceOfToday,
     openMarket: marketOpen.run,
     answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
-    afterSplitAnswer: afterSplitAnswer.run,
+    splitHooks: splitHooks.hooks,
   })
 
   // web build if `bun run --cwd apps/web build` was run; SPA fallback for deep links

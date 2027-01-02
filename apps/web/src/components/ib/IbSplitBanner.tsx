@@ -1,9 +1,13 @@
 // Shown while a recorded split is assumed in a run's figures: per split, what is assumed and the ways to answer it.
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAccept, IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
+import type { OpenSplitDto, TodayAnswerDto } from '../../api.splitpause.types';
+import { isoDate } from '../../format';
 import { useT } from '../../i18n';
+import type { SplitNote } from '../TodayAnswerNote';
 import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
@@ -24,8 +28,16 @@ interface IbSplitBannerProps {
   lastClose?: string | null;
   /** A closed run's record takes no removal of an owner's split. */
   closed?: boolean;
+  /** The run is being read again, or that read failed: the splits may be answered, so only a refusal's words are shown. */
+  stale?: boolean;
+  /** The run is paused and the banner above owns Resume: no primary button here. */
+  paused?: boolean;
+  /** The banner above shows that Resume; `answersDay`: the split whose "Split as assumed" resumes the run as well. */
+  resumeAbove?: { answersDay: string | null } | null;
   /** Reads the run again; the banner stays busy until it has resolved. */
   onChanged: () => Promise<void>;
+  /** What an answer that resumed the run did about today's orders. */
+  onNote?: (note: SplitNote) => void;
 }
 
 /** Nothing without a split. The state lives below, so a refusal shown for one split is gone once nothing is assumed. */
@@ -33,7 +45,8 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
   return props.splits.length === 0 ? null : <AssumedSplits {...props} />;
 }
 
-function AssumedSplits({ runId, splits, block = null, today, lastClose = null, closed = false, onChanged }: IbSplitBannerProps) {
+function AssumedSplits(props: IbSplitBannerProps) {
+  const { runId, splits, block = null, today, lastClose = null, closed = false, stale = false, paused = false, resumeAbove = null, onChanged, onNote } = props;
   const t = useT();
   // A button's name with its split's date, so that two splits' buttons differ for a screen reader.
   const named = (label: string, date: string) => t('ib.splitAssumed.named', { label, date });
@@ -45,7 +58,19 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
   // Cancelled at the warning (`null`): nothing was written.
   const send = (request: (accept: IbAccept) => Promise<unknown>, date: string | null = null) => {
     setSentFor(date);
-    return run(async () => (await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }))) !== null);
+    return run(async () => {
+      const sent = await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }));
+      if (sent === null) return false;
+      const { today: answer, paused } = (sent ?? {}) as { today?: TodayAnswerDto; paused?: OpenSplitDto };
+      if (answer !== undefined) onNote?.({ today: answer });
+      // A removal with the split still standing for the run: the run is paused on it, and the open-split banner asks.
+      if (paused !== undefined) {
+        // A jump is a price move, which no calendar lists.
+        const key = paused.found === 'jump' ? 'splitPause.ib.stillJump' : 'splitPause.ib.stillOnCalendar';
+        onNote?.({ key, params: { date: isoDate(paused.effectiveOn) }, openOn: paused.effectiveOn });
+      }
+      return true;
+    });
   };
 
   const oldestFirst = [...splits].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
@@ -84,8 +109,16 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
   };
   const asked = question();
 
-  return (
+  const frame = (children: ReactNode) => (
     <div data-testid="ibSplitBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+      {children}
+    </div>
+  );
+  // With a dialog open the card stays behind it, so that what is typed there is not lost.
+  if (stale && open === null) return error === null ? null : frame(<ErrorNote message={error} />);
+
+  return frame(
+    <>
       <h2 className="text-sm font-semibold text-warning">{t('ib.splitAssumed.title')}</h2>
       {open === null && error !== null && !oldestFirst.some((s) => s.effectiveOn === sentFor) && <ErrorNote message={error} />}
       {oldestFirst.map((s) => {
@@ -101,11 +134,17 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
             <p data-testid={`ibSplitText-${s.effectiveOn}`} className="text-sm tabular-nums">
               {assumedSplitText(t, s)}
             </p>
+            {resumeAbove !== null && (
+              <p data-testid={`ibSplitPaused-${s.effectiveOn}`} className="text-sm">
+                {/* a second assumed split stays open after the first answer, and the run with it */}
+                {t(!breaks && splits.length === 1 && resumeAbove.answersDay === s.effectiveOn ? 'ib.splitAssumed.whilePaused' : 'ib.splitAssumed.whilePausedOnly')}
+              </p>
+            )}
             {open === null && error !== null && sentFor === s.effectiveOn && <ErrorNote message={error} />}
             <div className="flex flex-wrap gap-2">
               {!breaks && (
                 <Button
-                  variant="primary"
+                  variant={paused ? 'secondary' : 'primary'}
                   data-testid={`ibSplitAsAssumed-${s.effectiveOn}`}
                   aria-label={named(t('ib.splitAssumed.confirm'), s.effectiveOn)}
                   disabled={busy}
@@ -138,7 +177,10 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
           ratio={knownRatio(fixing.ratioNum, fixing.ratioDen)}
           booksBefore={booksBefore(fixing.sharesBefore, fixing.avgBefore, fixingNewest && answeredAfter?.later === false && lastClose !== null ? { price: lastClose, terms: 'new' } : null)}
           onClose={() => show(null)}
-          onDone={done}
+          onDone={(answer) => {
+            if (answer !== undefined) onNote?.({ today: answer });
+            return done();
+          }}
         />
       )}
       {asked !== null && (
@@ -158,6 +200,6 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
         </Modal>
       )}
       {dialog}
-    </div>
+    </>,
   );
 }

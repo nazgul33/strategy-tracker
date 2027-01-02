@@ -5,6 +5,8 @@ import type { SplitCalendarRepo } from '../domain/repo-types'
 import { isGone } from '../domain/split-calendar'
 import { SPLIT_CALENDAR_READ_AT, calendarStale } from '../domain/split-calendar-read'
 import { MASS_MISS_FROM, judgeRead, readRefusal } from '../domain/split-calendar-refusal'
+import { pauseDepsOf } from '../domain/split-pause-types'
+import { openSplitEvents } from '../wire/split-events'
 import { sendWaitingOrders } from '../wire/ib-waiting-send'
 import { notifySplitCalendar } from '../wire/split-calendar-notice'
 import { notifySplitDecisions } from '../wire/split-decisions-notice'
@@ -72,7 +74,7 @@ async function sendForGone(deps: DayDeps, repo: SplitCalendarRepo, from: ISODate
       fetchPriceOfToday: deps.fetchPriceOfToday,
     }
     for (const ticker of turned) {
-      const ids = await sendWaitingOrders(senderDeps, ticker, [], 'a calendar read')
+      const ids = await sendWaitingOrders(senderDeps, ticker, 'a calendar read')
       const list = runs.filter((r) => ids.has(r.id)).map((r) => ({ id: r.id, name: r.name }))
       if (list.length > 0) sent.set(normTicker(ticker), list)
     }
@@ -136,11 +138,12 @@ export function inQueue<T>(job: () => Promise<T>): Promise<T> {
  * One read, not queued (`runSplitCalendar` and the owner's answer queue it): reads Nasdaq's split list from `fromOf` (14 calendar days back, further back to the last complete read; 180 while the table is empty), counted
  * from New York's date, and judges it (`judgeRead`, with the stored refusal). A refused answer (the state, a held key lacking or most of the upcoming entries lacking) stores nothing but the state
  * (`refused`), logs one line with the counts and is `refused`; an applied one is applied in full, its read time stored, the state ended or
- * accepted dealt with (`applied`; `pressed`: the owner's press waits for its reply, so no applied message is sent), the orders of the IB runs an entry that turned gone had held back sent
+ * accepted dealt with (`applied`; `pressed`: the owner's press waits for its reply, so no applied message is sent). After every read, whatever became of it, the runs of all three strategies are paused or released by what is stored (`openSplitEvents`).
+ * Then, for an applied one, the orders of the IB runs an entry that turned gone had held back are sent
  * (`sendForGone`) and the owner told of the entries that are new on a tracked ticker or gone (`notifySplitCalendar`) and of the decisions it opened (`notifySplitDecisions`).
  * An answer that is not complete throws in the fetch and changes nothing: `failed`. A read that failed or was refused still tells the entries a failed broadcast
  * left untold (`notifySplitCalendar`, stored rows only, no request). `lacked`: the listed upcoming entries an applied answer lacked (0 when refused or failed).
- * It holds no run lock (the sender takes each run's own), and two reads of one answer are one. Never throws.
+ * It holds no run lock itself (`openSplitEvents` and the sender take each run's own), and two reads of one answer are one. Never throws.
  */
 export async function readCalendar(deps: DayDeps, pressed: boolean): Promise<{ result: SplitCalendarResult; lacked: number }> {
   const calendar = deps.splitCalendar
@@ -158,6 +161,7 @@ export async function readCalendar(deps: DayDeps, pressed: boolean): Promise<{ r
     const judged = judgeRead({ state: readRefusal(settings), listed, answered, now: at, token: newToken })
     if (judged.kind === 'refuse') {
       await refused(deps, judged.state, today)
+      await openSplitEvents(pauseDepsOf(deps))
       console.error(`[split-calendar] read refused: the answer lacks ${judged.lacking} of the ${judged.listed} upcoming entries the last answers listed (held: ${judged.state.missing}); nothing applied, waiting for the owner`)
       await notifySplitCalendar(deps, today)
       await notifySplitDecisions(deps)
@@ -171,13 +175,18 @@ export async function readCalendar(deps: DayDeps, pressed: boolean): Promise<{ r
       console.error('[split-calendar] the read time could not be stored:', String(e))
     }
     await applied(deps, judged, pressed)
+    // Before the orders: a run the answer stops is paused by then, and gets none.
+    await openSplitEvents(pauseDepsOf(deps))
     const sent = await sendForGone(deps, calendar.repo, from, before)
     const announced = await notifySplitCalendar(deps, today, sent)
     await notifySplitDecisions(deps)
     return { result: { rows: rows.length, announced }, lacked: listed.filter((k) => !answered.has(`${k.ticker}|${k.effectiveOn}`)).length }
   } catch (e) {
     console.error('[split-calendar] read failed:', String(e))
-    if (today !== null) await notifySplitCalendar(deps, today)
+    if (today !== null) {
+      await openSplitEvents(pauseDepsOf(deps))
+      await notifySplitCalendar(deps, today)
+    }
     return { result: 'failed', lacked: 0 }
   }
 }

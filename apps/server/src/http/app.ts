@@ -25,6 +25,9 @@ import type { BrokerPanel } from '../wire/broker/panel'
 import type { IbOpenAnswer } from '../wire/ib-market-open'
 
 export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
+  ibRefPriceRepo: IbRepos['ibRefPriceRepo']
+  ibCorrectionRepo: IbRepos['ibCorrectionRepo']
+  ibCycleRepo: IbRepos['ibCycleRepo']
   sharedRunRepo: SharedRunRepo
   priceHistoryRepo: BarCacheRepos['priceHistoryRepo'] & {
     /** Writes the close and, only when `high` is a value, the high; open and low are never touched. */
@@ -96,8 +99,8 @@ export interface HttpDeps {
   fetchPriceOfToday?: (ticker: string, date: string) => Promise<PriceOfToday | null>
   /** optional: the owner's answer to a refused split calendar (`answerRefusal` over the job's deps); without it POST /api/split-calendar/refusal answers 503 off */
   answerRefusal?: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
-  /** optional: what follows an answer to a run's split (`afterSplitAnswer` of the wiring: the run's orders or ladder sent again); a throw is logged and the answer stands */
-  afterSplitAnswer?: (runId: number) => Promise<void>
+  /** the look at the price a Resume takes, and the sender of today's orders after it, after a split answer and after an IB entry */
+  splitHooks: SplitHooks
   /** optional: "The market is open" for an IB run (`openMarket`); without it POST /api/ib/runs/:id/market-open answers 503 off */
   openMarket?: (runId: number) => Promise<IbOpenAnswer>
   /** optional: the broker accounts service; without it every `/api/broker/accounts` route answers 503 off */
@@ -124,18 +127,11 @@ import { priceBarsCollectRouter } from './routes/price-bars-collect'
 import { splitCalendarRouter } from './routes/split-calendar'
 import { brokerAccountsRouter } from './routes/broker-accounts'
 import { runBrokerRouter } from './routes/run-broker'
-import { httpNotify } from './routes/ib-entries'
-import type { PriceEnv } from '../wire/ib-price-today'
-import { langOf } from '@st/telegram/i18n'
+import type { SplitHooks } from '../wire/run-resume'
 
 export function jsonBig(x: unknown): unknown {
   return JSON.parse(JSON.stringify(x, (_k, v) => typeof v === 'bigint' ? v.toString() : v))
 }
-
-/** What serving a stored price (the jump hold) needs, from the HTTP deps. */
-export const httpPriceEnv = (deps: HttpDeps): PriceEnv => ({
-  repos: deps.repos, today: deps.today, now: deps.now, notify: httpNotify(deps), lang: langOf(deps.live.lang),
-})
 
 export function createApp(deps: HttpDeps): Hono {
   const app = new Hono()

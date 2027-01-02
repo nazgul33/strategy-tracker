@@ -1,7 +1,13 @@
 import { roundDiv } from '@st/core/money'
 import type { VrFill, VrSplit } from '@st/strategies/value-rebalancing'
 import type { RunSplitAnswerRow } from '../run-split-types'
-import type { VrCycleRow } from './repo-types'
+import type { SplitPauseRun } from '../split-open'
+import type { VrCycleRow, VrRunRow } from './repo-types'
+
+/** The run as the split pause reads it. */
+export const vrPauseRun = (r: VrRunRow): SplitPauseRun => (
+  { id: r.id, strategy: 'vr', name: r.name, ticker: r.ticker, status: r.status, createdAt: r.createdAt, pauseCause: r.pauseCause }
+)
 
 const byDay = (a: RunSplitAnswerRow, b: RunSplitAnswerRow) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : a.id - b.id)
 

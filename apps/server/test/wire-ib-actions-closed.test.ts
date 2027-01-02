@@ -19,7 +19,7 @@ async function closedRun(lang: 'en' | 'ko' = 'en'): Promise<FillsSetup> {
   await threeDays(s)
   await s.sent(C, DAY_ORDERS)
   await s.close(C, 310_000n, 311_000n)
-  await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed', null, C)
+  await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed', C)
   await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: LATER, numerator: 2, denominator: 1 }, [])
   // The split adjusts the stored closes: the run reads them back as they were.
   for (const [day, close, high] of CLOSES) await s.close(day, close / 2n, high / 2n)

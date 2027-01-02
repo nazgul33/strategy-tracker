@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { PriceSplitRow, SplitCalendarRow } from '../repo-types'
-import { answeredBy, isOpen } from '../split-calendar'
+import { answeredBy, isOpen, near } from '../split-calendar'
 import type { IbParts, IbLoadRepos } from './load'
 import type { IbCorrectionRow, IbRunRow } from './repo-types'
 
@@ -11,15 +11,18 @@ const byDay = (a: SplitCalendarRow, b: SplitCalendarRow): number => (a.effective
 
 /**
  * The oldest calendar entry that blocks the run on `day`: open, dated on or before `day` and on or after `start` (the run's first day),
- * not answered by a split row of either source, and not covered by a `split` or `manual` correction of the run dated on or after the
- * entry's day. An entry whose ratio could not be read blocks too. Null when none does. There is no time limit.
+ * not answered by a split row of either source, not covered by a `split` or `manual` correction of the run dated on or after the entry's
+ * day, and not denied by a `none` correction dated near it. An entry whose ratio could not be read blocks too. Null when none does. There
+ * is no time limit.
  */
 export function expectedSplitOf(i: {
   run: IbRunRow; start: ISODate; entries: readonly SplitCalendarRow[]; splits: readonly PriceSplitRow[]; corrections: readonly IbCorrectionRow[]; day: ISODate
 }): IbExpectedSplit | null {
-  const covers = i.corrections.filter((c) => c.runId === i.run.id && (c.kind === 'split' || c.kind === 'manual'))
+  const own = i.corrections.filter((c) => c.runId === i.run.id)
+  const answers = (e: SplitCalendarRow) => own.some((c) =>
+    c.kind === 'none' ? near(c.effectiveOn, e.effectiveOn) : (c.kind === 'split' || c.kind === 'manual') && c.effectiveOn >= e.effectiveOn)
   const entry = [...i.entries].sort(byDay).find((e) =>
-    isOpen(e) && e.effectiveOn <= i.day && e.effectiveOn >= i.start && answeredBy(e, i.splits) === null && !covers.some((c) => c.effectiveOn >= e.effectiveOn))
+    isOpen(e) && e.effectiveOn <= i.day && e.effectiveOn >= i.start && answeredBy(e, i.splits) === null && !answers(e))
   return entry === undefined
     ? null
     : { entryId: entry.id, effectiveOn: entry.effectiveOn, numerator: entry.numerator, denominator: entry.denominator, ratioText: entry.ratioText }

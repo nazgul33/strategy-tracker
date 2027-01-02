@@ -4,6 +4,7 @@ import { dayChange } from '../src/domain/ib/day-change'
 import { loadIbDetail, setIbStatus } from '../src/domain/ib/runs'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
+import { resumeIb } from './ib-held-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertSentDay } from './ib-plan-fixture'
 
 const TAKE_PROFIT: IbOrder = { side: 'sell', type: 'limit', kind: 'take-profit', price: 115_000n, shares: 8, remarks: [] }
@@ -66,16 +67,16 @@ describe('the run detail\'s fixed day', () => {
 
   test('a paused run with parts and no mark is held against no plan: same; with no part: none', async () => {
     const { f, run, runId, view } = await fixedDay()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: [], cancelled: null }, sent: 'same', plan: { blocked: 'paused' } })
     const bare = await holdingDay()
-    await bare.f.repos.ibRunRepo.updateStatus(bare.runId, 'paused', null)
+    await bare.f.repos.ibRunRepo.updateStatus(bare.runId, 'paused')
     expect(await loadIbDetail(bare.run, bare.view)).toMatchObject({ fixed: null, sent: 'none' })
   })
 
   test('a run closed during the session with its orders out is held against no plan: same', async () => {
     const { f, run, runId, view } = await fixedDay()
-    await f.repos.ibRunRepo.updateStatus(runId, 'closed', null, IB_TODAY)
+    await f.repos.ibRunRepo.updateStatus(runId, 'closed', IB_TODAY)
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { differs: [] }, sent: 'same' })
   })
 
@@ -110,10 +111,10 @@ describe('the run detail\'s fixed day', () => {
   })
 
   test('a day cancelled by the owner\'s pause keeps its cause after his resume the same day', async () => {
-    const { run, view, plans } = await fixedDay()
+    const { f, run, view, plans } = await fixedDay()
     await setIbStatus(run, 'paused', plans)
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { cancelled: { cause: 'pause' }, differs: [] }, sent: 'none' })
-    expect(await setIbStatus(run, 'active', plans)).toBe('ok')
+    expect(await resumeIb(f.repos, run.id, plans.now)).toBe('resumed')
     expect(await loadIbDetail(run, view)).toMatchObject({ fixed: { cancelled: { cause: 'pause' }, differs: [] }, sent: 'none', plan: { blocked: 'cancelled' } })
   })
 })

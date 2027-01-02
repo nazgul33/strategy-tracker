@@ -2,7 +2,7 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { makeCaptureInflight } from '../src/wire/capture-inflight'
-import { setup as splitSetup } from './split-hold-jobs-fixture'
+import { setup as splitSetup } from './split-morning-fixture'
 import { buy, cycle1, openCycle, setup } from './vr-day-fixture'
 
 // A fake sleep: it records each wait and lets a test end the read after a given number of them.
@@ -101,7 +101,7 @@ describe('VR morning job: the bounded wait for screenshot reads in flight', () =
     await runMorningPipeline(w.deps)
     expect(s.slept).toEqual([])
     expect(w.f.vr.cycles).toHaveLength(1)
-    expect(w.sent.some((x) => x.includes('is held for the split'))).toBe(true)
+    expect(w.sent.some((x) => x.includes('VR cycle'))).toBe(false)
   })
 
   // A Telegram photo that names no run, answered and being read (claimed, image still held), parked an hour before NOW.

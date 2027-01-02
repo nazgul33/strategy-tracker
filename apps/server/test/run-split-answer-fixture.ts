@@ -7,6 +7,8 @@ import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 export const DAY = '2026-12-08'
 export const TODAY = '2026-12-10'
+/** When the answers of these tests are given, epoch seconds: 10:00 New York of TODAY. */
+export const AT = Date.parse('2026-12-10T15:00:00Z') / 1000
 
 const held = (index: number, filledOn: string): Bucket => ({ index, state: 'held', shares: 15, buyPrice: 1_000_000n, buyFeeCents: 0, filledOn })
 
@@ -44,7 +46,7 @@ export async function mrWorld(deps: Partial<HttpDeps> = {}, over: Partial<RunSta
     await w.f.repos.fillRepo.insert({ runId, bucketIdx: i, side: 'buy', ticker: 'SOXL', shares: 15, price: 1_000_000n, fee: 0, filledOn: day, source: 'manual' })
   }
   w.f.states.set(runId, { ...state, cashCents: 100_000, ...over })
-  const ref: SplitRunRef = { id: runId, strategy: 'mr', ticker: 'SOXL', status: 'active', createdAt: w.f.runs[0]!.createdAt }
+  const ref: SplitRunRef = { id: runId, strategy: 'mr', ticker: 'SOXL', status: 'active', pauseCause: null, createdAt: w.f.runs[0]!.createdAt }
   return { ...w, runId, ref, ledger: () => w.f.ledger.filter((l) => l.runId === runId && l.kind === 'split') }
 }
 
@@ -54,6 +56,6 @@ export async function vrWorld(deps: Partial<HttpDeps> = {}, shares = BEFORE_SHAR
   const runId = created.body.id as number
   if (shares > 0) await w.f.repos.vrFillRepo.insert({ runId, side: 'buy', shares, price: 1_000_000n, fee: 0, filledOn: '2026-11-02', source: 'manual' })
   const run = w.f.vr.runs.find((r) => r.id === runId)!
-  const ref: SplitRunRef = { id: runId, strategy: 'vr', ticker: 'SOXL', status: 'active', createdAt: run.createdAt }
+  const ref: SplitRunRef = { id: runId, strategy: 'vr', ticker: 'SOXL', status: 'active', pauseCause: null, createdAt: run.createdAt }
   return { ...w, runId, ref }
 }

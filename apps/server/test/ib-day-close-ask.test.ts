@@ -36,7 +36,7 @@ describe('a close a run asks for itself', () => {
       const s = await ibDaySetup({}, { close: 'throw' })
       await addIbRun(s.f, 'TQQQ', 'T2')
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 2, waiting: 0, failed: 0 })
-      expect(s.fetched).toEqual(['TQQQ', 'TQQQ'])
+      expect(s.fetched).toEqual(['TQQQ', 'TQQQ', 'TQQQ']) // the jump look, the pass-start request and the one ask for the run's close
     } finally {
       restore()
     }
@@ -47,7 +47,7 @@ describe('a close a run asks for itself', () => {
     try {
       const s = await ibDaySetup({}, { ticker: ' tqqq', close: 'throw' })
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
-      expect(s.fetched).toEqual(['TQQQ', 'TQQQ'])
+      expect(s.fetched).toEqual(['TQQQ', 'TQQQ', 'TQQQ']) // the jump look, the pass-start request and the one ask for the run's close
     } finally {
       restore()
     }

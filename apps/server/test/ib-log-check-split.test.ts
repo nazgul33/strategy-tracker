@@ -80,11 +80,13 @@ describe('loggedSplitBlock', () => {
   const merge = { kind: 'merge', ownerOn: OWNER_ON, providerOn: FRI, ratioNum: 2, ratioDen: 1 }
   const books = { kind: 'books', effectiveOn: OWNER_ON, ratioNum: 1, ratioDen: 10, fault: 'negative-shares' }
   const jump = { kind: 'jump', ratioNum: 2, ratioDen: 1, lastClose: '1000000', price: '505000' }
+  const old = { kind: 'price-old-terms', effectiveOn: OWNER_ON, ratioNum: 2, ratioDen: 1, lastClose: '500000', price: '1000000' }
 
-  test('reads the block of a row blocked by a split, the prices of a jump back as bigints', () => {
+  test('reads the block of a row blocked by a split, the prices of a jump and of an old price back as bigints', () => {
     expect(loggedSplitBlock({ blocked: 'split-merge', splitBlock: merge })).toEqual(merge as never)
     expect(loggedSplitBlock({ blocked: 'split-books', splitBlock: books })).toEqual(books as never)
     expect(loggedSplitBlock({ blocked: 'split-jump', splitBlock: jump })).toEqual({ ...jump, lastClose: 1_000_000n, price: 505_000n } as never)
+    expect(loggedSplitBlock({ blocked: 'price-old-terms', splitBlock: old })).toEqual({ ...old, lastClose: 500_000n, price: 1_000_000n } as never)
   })
 
   test.each([
@@ -94,6 +96,8 @@ describe('loggedSplitBlock', () => {
     ['a jump with a price of 0', { blocked: 'split-jump', splitBlock: { ...jump, lastClose: '0' } }],
     ['a merge with a day that is not a string', { blocked: 'split-merge', splitBlock: { ...merge, ownerOn: 7 } }],
     ['a books block with a ratio that is not whole', { blocked: 'split-books', splitBlock: { ...books, ratioNum: 1.5 } }],
+    ['an old price with no day', { blocked: 'price-old-terms', splitBlock: { ...old, effectiveOn: undefined } }],
+    ['an old price under the name of a split block', { blocked: 'split-price-old-terms', splitBlock: old }],
     ['a state that is not an object', null],
   ])('%s holds none', (_name, state) => {
     expect(loggedSplitBlock(state)).toBeNull()

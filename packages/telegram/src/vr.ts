@@ -12,6 +12,8 @@ export interface VrCycleView {
   buy: VrRungView[]; sell: VrRungView[]
   /** Set instead of a ladder when the run holds no shares. */
   instruction: { shares: number; targetCents: number } | null
+  /** The orders sent before still stand: the message begins by saying that nothing changed. */
+  same?: boolean
 }
 export interface VrBuyView { runId: number; name: string; ticker: string; shares: number; targetCents: number; lastClose: bigint; lastCloseDate: string }
 export interface VrStatusView {
@@ -20,7 +22,8 @@ export interface VrStatusView {
 }
 export interface VrOrdersView {
   runId: number; ticker: string; buy: VrRungView[]; sell: VrRungView[]
-  held?: boolean
+  /** The run's split check could not be read, so no order is listed. */
+  unchecked?: boolean
   /** The buy line of a run that holds no shares. */
   instruction?: { shares: number; targetCents: number; lastClose: bigint } | null
 }
@@ -66,6 +69,7 @@ const targetLine = (v: number, min: number, max: number, lang: Lang) => t('vr-ta
 
 export function renderVrCycle(v: VrCycleView, lang: Lang): string[] {
   const lines = [
+    ...(v.same ? [t('today-same', lang)] : []),
     t('vr-cycle-head', lang, { name: v.name, ticker: v.ticker, seq: v.seq, start: v.startDate, end: v.endDate }),
     lastCloseLine(v.lastClose, v.lastCloseDate, lang),
     targetLine(v.vCents, v.bandMinCents, v.bandMaxCents, lang),
@@ -101,7 +105,7 @@ export function renderVrStatus(v: VrStatusView, lang: Lang): string {
 export function renderVrOrders(v: VrOrdersView, lang: Lang): string {
   return [
     t('vr-run-line', lang, { id: v.runId, ticker: v.ticker }),
-    ...(v.held ? [t('vr-orders-held', lang)] : []),
+    ...(v.unchecked ? [t('vr-orders-unchecked', lang)] : []),
     ...(v.instruction ? [buyLine(v.instruction.shares, v.instruction.targetCents, v.instruction.lastClose, lang)] : []),
     ...side(v.buy, 'buy', lang, false),
     ...side(v.sell, 'sell', lang, false),

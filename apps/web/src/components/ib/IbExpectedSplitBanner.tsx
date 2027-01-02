@@ -3,10 +3,12 @@
 import { useState } from 'react';
 
 import type { IbBooksDto, IbExpectedSplitDto } from '../../api.ib.types';
+import type { TodayAnswerDto } from '../../api.splitpause.types';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { ratioWords } from '../../splitratio';
 import { useSplitDecision } from '../useSplitDecision';
+import type { SplitNote } from '../TodayAnswerNote';
 import { Button, ErrorNote } from '../ui';
 import { IbManualDialog } from './IbManualDialog';
 import { expectedBooks, knownRatio } from './ibManualFigures';
@@ -21,6 +23,7 @@ export function IbExpectedSplitBanner({
   books,
   lastClose,
   onChanged,
+  onNote,
 }: {
   runId: number;
   today: string;
@@ -30,6 +33,8 @@ export function IbExpectedSplitBanner({
   lastClose?: { date: string; close: string } | null;
   /** Reads the run again; the buttons stay off until it has resolved. */
   onChanged: () => Promise<void>;
+  /** What an entry that resumed the run did about today's orders. */
+  onNote?: (note: SplitNote) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState<Open>(null);
@@ -39,7 +44,8 @@ export function IbExpectedSplitBanner({
 
   if (expected === null) return null;
 
-  const done = async () => {
+  const done = async (answer?: TodayAnswerDto) => {
+    if (answer !== undefined) onNote?.({ today: answer });
     setOpen(null);
     setReading(true);
     try {

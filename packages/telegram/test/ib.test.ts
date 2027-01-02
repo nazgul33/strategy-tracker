@@ -159,7 +159,7 @@ describe('renderIbOrders: assumed splits', () => {
     expect(en[3]).toBe('Mode: first half')
     const ko = lines([SPLIT], 'ko')
     expect(ko[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다: 8주, 평단가 $60.86 (이전 4주, $121.72).')
-    expect(ko[2]).toBe('버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 수량과 가격 수정, 분할 아님.')
+    expect(ko[2]).toBe('버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 수량과 가격 수정, 분할 없음.')
   })
 
   test('a run that holds no shares gets the flat line', () => {

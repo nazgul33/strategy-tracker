@@ -20,7 +20,7 @@ async function soldOutRun(opts: { noFunds?: boolean; closedOn?: string; sell?: b
     f.ib.fills[1]!.price = 1n
     f.ib.fills[0]!.price = 2_000_000_000n
   }
-  if (opts.closedOn !== undefined) await f.repos.ibRunRepo.updateStatus(id, 'closed', null, opts.closedOn)
+  if (opts.closedOn !== undefined) await f.repos.ibRunRepo.updateStatus(id, 'closed', opts.closedOn)
   const views = async () => cycleViews((await ensureCycle((await f.repos.ibRunRepo.get(id))!, f.repos, '2026-12-10')).parts)
   return { f, id, views }
 }

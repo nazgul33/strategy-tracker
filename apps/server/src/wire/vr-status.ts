@@ -4,14 +4,14 @@ import { renderVrOrders, renderVrStatus } from '@st/telegram/vr'
 import type { Lang } from '@st/telegram/i18n'
 import type { RunStatus } from '../domain/repo-types'
 import { closeThroughAnswers } from '../domain/run-split-prefill'
-import { loadSplitHold, type SplitHoldRepos } from '../domain/run-split-hold'
 import type { RunSplitAnswerRow, RunSplitRepo } from '../domain/run-split-types'
+import { openSplitFor, type OpenSplitRepos } from '../domain/split-open'
 import type { VrRepos, VrRunRow } from '../domain/vr/repo-types'
-import { vrSplitsOf } from '../domain/vr/split-read'
+import { vrPauseRun, vrSplitsOf } from '../domain/vr/split-read'
 import { ladderOf, lastCloseOf, toEngineFill } from '../domain/vr/view'
 
 type StatusRepos = VrRepos & { runSplitRepo: Pick<RunSplitRepo, 'listForRun'> }
-type OrdersRepos = StatusRepos & SplitHoldRepos & { priceHistoryRepo: { listForTicker(ticker: string): Promise<{ tradeDate: string; close: bigint }[]> } }
+type OrdersRepos = StatusRepos & OpenSplitRepos
 
 // Reads are unlocked, like MR's /status.
 async function blocksOf(repos: StatusRepos, statuses: RunStatus[], build: (run: VrRunRow) => Promise<string | null>): Promise<string[]> {
@@ -43,39 +43,39 @@ export function vrStatusBlocks(repos: StatusRepos, lang: Lang): Promise<string[]
   })
 }
 
-/** The hold of the run on `today` and the splits read with it; a run whose hold cannot be read is logged and counts as held (`failed`). */
-async function holdOf(repos: OrdersRepos, run: VrRunRow, today: ISODate, answers: RunSplitAnswerRow[]) {
+/** Whether the run has an open split on `today`, and the splits read with it; null (logged) when that cannot be read. */
+async function splitCheck(repos: OrdersRepos, run: VrRunRow, today: ISODate, answers: RunSplitAnswerRow[]) {
   try {
-    const { hold, splits } = await loadSplitHold(repos, run, today, answers)
-    return { held: hold !== null, failed: false, splits }
+    const { open, splits } = await openSplitFor({ ...repos, runSplitRepo: { listForRun: async () => answers } }, vrPauseRun(run), today)
+    return { open: open !== null, splits }
   } catch (e) {
-    console.error('vr orders split hold failed:', { runId: run.id }, String(e))
-    return { held: true, failed: true, splits: [] }
+    console.error('vr orders split check failed:', { runId: run.id }, String(e))
+    return null
   }
 }
 
 /**
- * The rungs still open, per active run, marked when the run is held for a split; a run with no shares gets its buy line when a close is stored.
- * A run with no cycle or nothing to list adds nothing.
+ * The rungs still open, per active run; a run with no shares gets its buy line when a close is stored. A run with an open split, with no cycle
+ * or with nothing to list adds nothing; one whose split check fails says so and shows no order.
  */
 export function vrOrdersBlocks(repos: OrdersRepos, lang: Lang, today: ISODate): Promise<string[]> {
   return blocksOf(repos, ['active'], async (run) => {
     const { fills, answers, books, cycle } = await load(repos, run.id)
+    const split = await splitCheck(repos, run, today, answers)
+    if (split?.open) return null
     const { buy, sell } = ladderOf(cycle, books.shares, fills, answers)
-    const { held, failed, splits } = await holdOf(repos, run, today, answers)
-    let instruction = null
-    let hasClose = false
-    if (books.shares === 0) {
-      const stored = lastCloseOf(await repos.priceHistoryRepo.listForTicker(run.ticker))
-      hasClose = stored !== null
-      // With the hold unread the splits are unknown, so no buy line is computed: the held line stands alone.
-      if (stored !== null && !failed) {
-        const targetCents = cycle?.vCents ?? run.initialVCents
-        const lastClose = closeThroughAnswers(stored, answers, splits, today)
-        instruction = { shares: buyInstructionShares(targetCents, lastClose), targetCents, lastClose }
-      }
+    const stored = books.shares === 0 ? lastCloseOf(await repos.priceHistoryRepo.listForTicker(run.ticker)) : null
+    if (split === null) {
+      if (buy.length === 0 && sell.length === 0 && stored === null) return null
+      return renderVrOrders({ runId: run.id, ticker: run.ticker, buy: [], sell: [], unchecked: true }, lang)
     }
-    if (buy.length === 0 && sell.length === 0 && instruction === null && !(failed && hasClose)) return null
-    return renderVrOrders({ runId: run.id, ticker: run.ticker, buy, sell, held, instruction }, lang)
+    let instruction = null
+    if (stored !== null) {
+      const targetCents = cycle?.vCents ?? run.initialVCents
+      const lastClose = closeThroughAnswers(stored, answers, split.splits, today)
+      instruction = { shares: buyInstructionShares(targetCents, lastClose), targetCents, lastClose }
+    }
+    if (buy.length === 0 && sell.length === 0 && instruction === null) return null
+    return renderVrOrders({ runId: run.id, ticker: run.ticker, buy, sell, instruction }, lang)
   })
 }

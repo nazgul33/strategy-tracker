@@ -30,7 +30,7 @@ describe('an owner\'s split entered on a day the run answered already', () => {
     const res = await enter(s, id, { ...THREE_FOR_TWO, replaceAnswer: none })
     expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true, replaced: none } })
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'split', ratioNum: 3, ratioDen: 2 }])
-    expect(statusOf(s, id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(statusOf(s, id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(await books(s, id)).toMatchObject({ shares: 15 })
 
     const listed = await assumedHttp('2026-12-08T15:00:00Z')

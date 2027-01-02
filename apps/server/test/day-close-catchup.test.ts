@@ -11,31 +11,43 @@ describe('the morning close catch-up', () => {
       },
     })
     for (const ticker of ['SOXL', 'NVDA', 'AMD']) {
-      expect([ticker, count(s, ticker), stored(s, ticker)]).toEqual([ticker, 1, [[ticker, PREV, 520_000n]]])
+      const row: [string, string, bigint] = [ticker, PREV, 520_000n] // saved by the jump look and again by the catch-up
+      expect([ticker, count(s, ticker), stored(s, ticker)]).toEqual([ticker, 2, [row, row]])
     }
     for (const ticker of ['CLSD', 'CLSV', 'CLSI']) expect([ticker, count(s, ticker)]).toEqual([ticker, 0])
   })
 
   test('a ticker the active runs just stored is not fetched a second time', async () => {
     const { s } = await morning()
-    expect(count(s, 'TSLA')).toBe(1)
-    expect(count(s, 'TQQQ')).toBe(1)
-    expect(stored(s, 'TSLA')).toHaveLength(1)
-    expect(stored(s, 'TQQQ')).toHaveLength(1)
+    // the jump look's and the plan's; none of the catch-up's
+    expect(count(s, 'TSLA')).toBe(2)
+    expect(count(s, 'TQQQ')).toBe(2)
+    expect(stored(s, 'TSLA')).toHaveLength(2)
+    expect(stored(s, 'TQQQ')).toHaveLength(2)
   })
 
   test('an active run skipped as already planned today is caught up', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
+    const err = spyOn(console, 'error').mockImplementation(() => {})
     let logged: unknown[] = []
     const { s } = await morning({
       extra: async (s) => {
         await s.f.repos.orderRepo.insertMany([{ runId: 1, tradeDate: '2026-11-24', kind: 'buy_loc', bucketIdx: 0, limitPrice: 100_000n, shares: 1, status: 'open' }])
         await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TSLA', tradeDate: '2026-11-20', close: 500_000n }])
+        // The jump look, which runs first and would store the close itself, gets none.
+        const fetchOk = s.deps.fetchLastClose
+        let refused = false
+        s.deps.fetchLastClose = async (tk) => {
+          if (tk !== 'TSLA' || refused) return fetchOk(tk)
+          refused = true
+          s.fetched.push(tk)
+          throw new Error('boom')
+        }
       },
-    }).finally(() => { logged = log.mock.calls.map((c) => c[0]); log.mockRestore() })
+    }).finally(() => { logged = log.mock.calls.map((c) => c[0]); log.mockRestore(); err.mockRestore() })
     expect(logged).toEqual(['morning run skipped, already planned today:'])
-    expect(count(s, 'TSLA')).toBe(1)
-    expect(s.persisted).toContainEqual(['TSLA', PREV, 520_000n])
+    expect(count(s, 'TSLA')).toBe(2)
+    expect(stored(s, 'TSLA')).toEqual([['TSLA', PREV, 520_000n]])
   })
 
   test('a failing fetch for a paused ticker changes neither the result nor the messages, and the other ticker is stored', async () => {
@@ -49,7 +61,7 @@ describe('the morning close catch-up', () => {
       expect(bad.s.sent).toEqual([...base.s.sent, t('closes-gave-up-new', 'en', { ticker: 'BAD', date: '2026-11-14' })])
       expect(err).toHaveBeenCalledWith('last close fetch failed:', 'BAD', 'Error: boom')
       expect(bad.s.persisted).toContainEqual(['NVDA', PREV, 520_000n])
-      expect(count(bad.s, 'BAD')).toBe(1)
+      expect(count(bad.s, 'BAD')).toBe(2)
     } finally {
       err.mockRestore()
     }
@@ -69,7 +81,7 @@ describe('the morning close catch-up', () => {
           s.deps.fetchLastClose = async (tk) => (tk === 'SOXL' ? (s.fetched.push(tk), { date: '2026-11-20', close: 520_000n }) : fetchOk(tk))
         },
       })
-      expect(count(stale.s, 'SOXL')).toBe(1)
+      expect(count(stale.s, 'SOXL')).toBe(2)
       expect(stored(stale.s, 'SOXL')).toEqual([])
       const lines = err.mock.calls.filter((c) => c.includes('SOXL'))
       expect(lines).toEqual([['close catch-up stored nothing:', 'SOXL']])
@@ -91,7 +103,7 @@ describe('the morning close catch-up', () => {
       expect(thrown.s.sent).toEqual(without.s.sent)
       expect(err).toHaveBeenCalledWith('close catch-up failed:', 'SOXL', 'Error: db')
       expect(err.mock.calls.filter((c) => c.includes('SOXL'))).toHaveLength(1)
-      expect(count(thrown.s, 'SOXL')).toBe(0)
+      expect(count(thrown.s, 'SOXL')).toBe(1) // the jump look's
       expect(thrown.s.fetched).toEqual(without.s.fetched)
     } finally {
       err.mockRestore()
@@ -108,7 +120,7 @@ describe('the morning close catch-up', () => {
         },
       })
       expect(result).toBe('sent')
-      expect(count(s, 'SOXL')).toBe(1)
+      expect(count(s, 'SOXL')).toBe(2)
       expect(s.persisted).toContainEqual(['SOXL', PREV, 520_000n])
     } finally {
       err.mockRestore()
@@ -122,13 +134,14 @@ describe('the morning close catch-up', () => {
     }
   })
 
-  test('without storedCloseDates or persistClose nothing is fetched for a paused ticker', async () => {
+  test('without storedCloseDates or persistClose the catch-up fetches nothing for a paused ticker', async () => {
     const paused = async (s: S) => { await mrRun(s, 'SOXL', 'P1', 'paused') }
     const noRead = await morning({ latest: 'absent', extra: paused })
-    expect(count(noRead.s, 'SOXL')).toBe(0)
-    expect(stored(noRead.s, 'SOXL')).toEqual([])
+    // the one request left is the jump look's
+    expect(count(noRead.s, 'SOXL')).toBe(1)
+    expect(stored(noRead.s, 'SOXL')).toEqual([['SOXL', PREV, 520_000n]])
     const noWrite = await morning({ extra: async (s) => { await paused(s); delete s.deps.persistClose } })
-    expect(count(noWrite.s, 'SOXL')).toBe(0)
+    expect(count(noWrite.s, 'SOXL')).toBe(1)
   })
 
   test('a paused-only ticker already stored for the previous trading day is fetched again', async () => {
@@ -138,6 +151,6 @@ describe('the morning close catch-up', () => {
         await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'SOXL', tradeDate: PREV, close: 510_000n }])
       },
     })
-    expect(count(s, 'SOXL')).toBe(1)
+    expect(count(s, 'SOXL')).toBe(2)
   })
 })

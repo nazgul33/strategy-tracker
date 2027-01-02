@@ -48,13 +48,13 @@ describe('the IB 04:30 job: a new run', () => {
   test('Review Focus 1: a second early pass adds no row and no message and only asks the provider again; a retry pass and a final pass answer idle and ask nothing', async () => {
     const { f, deps, sent, preCalls, fetched } = await ibDaySetup()
     await runIbMorning(deps, { kind: 'early' })
-    expect(fetched).toEqual(['TQQQ'])
+    expect(fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's request and the split check's
     const before = { logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, holds: f.ib.holds.length }
     expect(await runIbMorning(deps, { kind: 'early' })).toEqual(NONE)
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle') // a sent run is served: no request
     expect(await runIbMorning(deps, { kind: 'final' })).toBe('idle')
     expect({ logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, holds: f.ib.holds.length }).toEqual(before)
-    expect(fetched).toEqual(['TQQQ', 'TQQQ'])
+    expect(fetched).toEqual(['TQQQ', 'TQQQ', 'TQQQ']) // with both prices stored the look asks nothing
   })
 
   test.each([['null', null], ['a throw', 'throw'], ['no fetch wired', 'absent'], ['zero', 0n], ['negative', -5n]] as const)('pre-market price: %s → skipped for no price, nothing stored', async (_n, premarket) => {
@@ -81,17 +81,17 @@ describe('the IB 04:30 job: a new run', () => {
     expect(sent[0]).toContain('$10.20')
   })
 
-  test('a close already stored is asked for once, by the pass, and not again for the run', async () => {
+  test('a close already stored is not asked for again for the run: the pass asks, for the look and for the splits', async () => {
     const { f, deps, fetched } = await ibDaySetup()
     await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: IB_PREV, close: 100_000n }])
     await runIbMorning(deps, { kind: 'early' })
-    expect(fetched).toEqual(['TQQQ'])
+    expect(fetched).toEqual(['TQQQ', 'TQQQ'])
   })
 
   test('a missing close is fetched and stored through persistClose', async () => {
     const { f, deps, fetched } = await ibDaySetup()
     await runIbMorning(deps, { kind: 'early' })
-    expect(fetched).toEqual(['TQQQ'])
+    expect(fetched).toEqual(['TQQQ', 'TQQQ'])
     expect((await f.repos.priceHistoryRepo.listForTicker('TQQQ')).map((r) => [r.tradeDate, r.close])).toEqual([[IB_PREV, 100_000n]])
   })
 })
@@ -147,25 +147,25 @@ describe('the IB 04:30 job: several runs', () => {
 })
 
 describe('the IB 04:30 job: paused, closed and ended', () => {
-  test('a run paused by the owner: one paused row, no message, no pre-market fetch, no second row', async () => {
+  test('a run paused by the owner: one paused row, no message, no second row', async () => {
     const { f, deps, sent, preCalls, fetched, runId } = await ibDaySetup()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(f.ib.logs).toHaveLength(1)
     expect(f.ib.logs[0]).toMatchObject({ runId, tradeDate: IB_TODAY, kind: 'paused' })
     expect(JSON.parse(f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'paused', cycleSeq: 1 })
     expect(JSON.parse(f.ib.logs[0]!.ordersJson)).toEqual([])
     expect(sent).toEqual([])
-    expect(preCalls).toEqual([])
-    expect(fetched).toEqual(['TQQQ']) // the split step asks about a paused run's ticker too (#247.1)
+    expect(preCalls).toEqual([['TQQQ', IB_TODAY]]) // the jump look takes every live run's ticker
+    expect(fetched).toEqual(['TQQQ', 'TQQQ']) // and the split step asks about a paused run's ticker too (#247.1)
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle') // its paused row serves it
     expect(f.ib.logs).toHaveLength(1)
-    expect(fetched).toEqual(['TQQQ'])
+    expect(fetched).toEqual(['TQQQ', 'TQQQ'])
   })
 
   test('a closed run is ignored', async () => {
     const { f, deps, sent, runId } = await ibDaySetup()
-    await f.repos.ibRunRepo.updateStatus(runId, 'closed', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'closed')
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
     expect(f.ib.logs).toEqual([])
     expect(sent).toEqual([])
@@ -208,7 +208,7 @@ describe('the IB 04:30 job: other strategies', () => {
     const s = await setup({ today: () => IB_TODAY }, { mr: 'SOXL', vr: 'TQQQ' })
     expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     expect(s.sent).toEqual([])
-    expect(s.fetched).toEqual([])
+    expect(s.fetched).toEqual(['SOXL', 'TQQQ']) // the jump look is of every strategy's runs
     expect(s.f.ib.logs).toEqual([])
     expect(s.f.ib.refs).toEqual([])
     expect(s.f.ib.holds).toEqual([])

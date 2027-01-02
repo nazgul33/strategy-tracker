@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { sendWaitingOrders } from '../src/wire/ib-waiting-send'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
+import { sendIbDays, sendWaitingOrders } from '../src/wire/ib-waiting-send'
 import { JUMP, servedAndSkipped } from './ib-two-runs-fixture'
 
 let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
@@ -43,32 +44,22 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     await nothingMore(runs, '10:30')
   })
 
-  test('a jump price: A is paused with the cancel line and no replacement; B, with no shares, gets its orders', async () => {
-    const runs = await servedAndSkipped({ shares: 'a' })
-    const { s, b, dismiss } = runs
+  test.each(['a', 'both'] as const)('a jump price, shares in %s: both runs are paused, only A is told to cancel, and no orders go out', async (shares) => {
+    const runs = await servedAndSkipped({ shares })
+    const { s, b, sender, dismiss } = runs
+    s.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
     s.price.value = JUMP
     await dismiss('05:10')
-    expect((await s.f.repos.ibRunRepo.get(s.runId))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    expect(s.kinds()).toEqual(['morning', 'cancelled', 'paused'])
-    expect(s.kinds(b)).toEqual(['skipped', 'morning'])
+    for (const id of [s.runId, b]) expect((await s.f.repos.ibRunRepo.get(id))!).toMatchObject({ status: 'paused', pauseCause: 'split' })
+    expect(s.kinds()).toEqual(['morning', 'cancelled'])
+    expect(s.kinds(b)).toEqual(['skipped'])
     expect(s.sent).toHaveLength(3)
-    expect(s.sent[1]).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    expect(s.sent[2]).toContain('Infinite Buying orders for')
-    await nothingMore(runs)
-  })
-
-  test('a jump price with shares in both: the waiting run is held too, with no cancel line, and no orders go out', async () => {
-    const runs = await servedAndSkipped({ shares: 'both' })
-    const { s, b, dismiss } = runs
-    s.price.value = JUMP
-    await dismiss('05:10')
-    expect((await s.f.repos.ibRunRepo.get(b))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    expect(s.kinds()).toEqual(['morning', 'cancelled', 'paused'])
-    expect(s.kinds(b)).toEqual(['skipped', 'paused'])
+    expect(s.sent[1]).toContain(t('split-pause-filled', 'en'))
+    expect(s.sent[2]).toContain('A price check compared TQQQ')
+    expect(s.sent[2]).not.toContain(t('split-pause-filled', 'en'))
+    expect(await sendWaitingOrders(sender, 'TQQQ')).toEqual(new Set())
+    await s.pass('10:00', true)
     expect(s.sent).toHaveLength(3)
-    expect(s.sent[2]).toContain(t('ib-split-head-premarket', 'en', { name: 'T2', ticker: 'TQQQ' }))
-    expect(s.sent[2]).not.toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    await nothingMore(runs)
   })
 
   test('a released run whose orders are out gets nothing; `only` limits the runs looked at', async () => {
@@ -78,15 +69,16 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     s.price.value = 101_000n
     s.at('05:10')
     const a = (await s.f.repos.ibRunRepo.get(s.runId))!
-    expect(await sendWaitingOrders(sender, 'TQQQ', [a], 'a recorded split', new Set([a.id]))).toEqual(new Set())
+    expect(await sendIbDays(sender, 'TQQQ', [a], 'a resumed run')).toEqual(new Set())
+    expect(await sendWaitingOrders(sender, 'TQQQ', 'a recorded split', new Set([a.id]))).toEqual(new Set())
     expect(s.kinds(b)).toEqual(['skipped'])
-    expect(await sendWaitingOrders(sender, 'TQQQ', [a], 'a recorded split')).toEqual(new Set([b]))
+    expect(await sendWaitingOrders(sender, 'TQQQ', 'a recorded split')).toEqual(new Set([b]))
     expect(s.kinds()).toEqual(['morning'])
     expect(s.kinds(b)).toEqual(['skipped', 'morning'])
     expect(s.sent).toHaveLength(2)
   })
 
-  test('serving the other runs fails: the waiting run is sent all the same', async () => {
+  test('the split events cannot list the runs: the waiting run is sent all the same', async () => {
     const runs = await servedAndSkipped()
     const { s, b, sender, entryId } = runs
     await s.f.repos.splitCalendarRepo.dismiss(entryId)

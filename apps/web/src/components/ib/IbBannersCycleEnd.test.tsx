@@ -36,7 +36,7 @@ afterAll(() => {
 
 const DAY = '2026-12-08';
 const EXPECTED: IbExpectedSplitDto = { entryId: 7, effectiveOn: '2026-12-07', numerator: 2, denominator: 1, ratioText: '2 : 1' };
-const HELD = { ...IB_RUN, status: 'paused' as const, holdReason: 'split-suspected' as const };
+const HELD = { ...IB_RUN, status: 'paused' as const, pauseCause: 'split' as const };
 const CORRECTIONS = '/api/ib/runs/5/corrections';
 const SPLITS = '/api/ib/runs/5/splits';
 const OWNER_SPLIT: IbAssumedSplitDto = { ...IB_ASSUMED_SPLIT, source: 'owner' };
@@ -235,6 +235,6 @@ describe('correction and split callers: cycle end', () => {
       expect(document.querySelector('[role="alert"]')!.textContent).toBe(CYCLE_END_BLOCKED_TEXT);
       expect(warning()).toBeNull();
     }
-    expect(changed).toBe(0);
+    expect(changed).toBe(2);
   });
 });

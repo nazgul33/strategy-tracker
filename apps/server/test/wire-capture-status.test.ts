@@ -103,7 +103,8 @@ describe('capture status and orders', () => {
 
 describe('capture status and orders: a run held for a split', () => {
   const held = () => {
-    const h = makeOrdersCapture({ runs: [{ ...activeRun(1, 'NVDA'), name: 'nv', createdAt: '2026-10-01 00:00:00' }], today: '2026-11-10' });
+    const run = { ...activeRun(1, 'NVDA'), name: 'nv', createdAt: '2026-10-01 00:00:00', status: 'paused' as const, pauseCause: 'split' as const };
+    const h = makeOrdersCapture({ runs: [run], today: '2026-11-10' });
     h.repos.settingsRepo.getAll = async () => ({ splitHoldFrom: '2026-11-01' });
     h.repos.priceSplitRepo.listForTicker = async () => [
       { ticker: 'NVDA', effectiveOn: '2026-11-09', numerator: 1, denominator: 10, source: 'provider', recordedAt: '2026-11-09 08:00:00' },
@@ -115,13 +116,13 @@ describe('capture status and orders: a run held for a split', () => {
     const h = held();
     await h.handlers.onStatus('777');
     await h.handlers.onOrders('777');
-    expect(h.sent[0]!.text).toStartWith('MR run #1 "nv" (NVDA): held for the split of 2026-11-09.');
-    expect(h.sent[1]!.text).toBe('MR run #1 "nv" (NVDA): held for the split of 2026-11-09.');
+    expect(h.sent[0]!.text).toStartWith('Run 1 "nv" (NVDA): Paused: split 1 for 10, not answered');
+    expect(h.sent[1]!.text).toBe('Run 1 "nv" (NVDA): Paused: split 1 for 10, not answered');
   });
 
   test('a run that is not held gets no such line', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
     await h.handlers.onStatus('777');
-    expect(h.sent[0]!.text).not.toContain('held for the split');
+    expect(h.sent[0]!.text).not.toContain('Paused');
   });
 });

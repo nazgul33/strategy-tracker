@@ -4,6 +4,7 @@
 import type {
   IbAssumedSplitDto,
   IbCycleDto,
+  IbDayCancelDto,
   IbExplainStep,
   IbLogDto,
   IbOrderDto,
@@ -12,9 +13,10 @@ import type {
   IbRunDto,
   IbRunSummaryDto,
   IbSettingsDto,
-  IbSplitHoldDto,
 } from '../api.ib.types';
+import type { OpenSplitDto } from '../api.splitpause.types';
 import type { Route } from './fetchStub';
+import { CANCEL_LIST } from './splitPause';
 
 export const IB_SETTINGS = {
   splits: 20,
@@ -37,7 +39,7 @@ export const IB_RUN: IbRunDto = {
   status: 'active',
   costPpm: 700,
   createdAt: '2026-12-07 14:00:00',
-  holdReason: null,
+  pauseCause: null,
   assumeFrom: '2026-12-07',
   closedOn: null,
   settings: IB_SETTINGS,
@@ -111,8 +113,10 @@ export const IB_SUMMARY: IbRunSummaryDto = {
   cashCents: 513_120,
   surplusCents: 0,
   valueCents: 561_120,
+  splitHold: null,
   pendingCount: 0,
   waitingCount: 0,
+  blocked: null,
 };
 
 /** A TQQQ run on reverse day 2 with no close stored yet, so its value is not known. */
@@ -130,8 +134,10 @@ export const IB_SUMMARY_REVERSE: IbRunSummaryDto = {
   cashCents: 217_788,
   surplusCents: 0,
   valueCents: null,
+  splitHold: null,
   pendingCount: 0,
   waitingCount: 0,
+  blocked: null,
 };
 
 export const IB_CYCLE: IbCycleDto = {
@@ -170,6 +176,7 @@ export const IB_DETAIL: IbRunDetailDto = {
   lastSettle: null,
   undelivered: false,
   marketClosed: false,
+  dayCancel: null,
 };
 
 /** The run detail with another id and name (the same books and plan). */
@@ -188,14 +195,13 @@ export function ibRunDetail(run: Partial<IbRunDto>, over: Partial<IbRunDetailDto
 }
 
 /** A split suspected: the close halved from 60.00 to 30.00 between two mornings, so a 2-for-1 split is suggested. */
-export const IB_SPLIT_HOLD: IbSplitHoldDto = {
-  prevDate: '2026-12-04',
-  prevClose: '600000',
-  lastDate: '2026-12-07',
-  lastClose: '300000',
-  suggested: { ratioNum: 2, ratioDen: 1 },
-  trigger: null,
-  splitOn: null,
+export const IB_SPLIT_HOLD: OpenSplitDto = {
+  effectiveOn: '2026-12-07',
+  found: 'jump',
+  numerator: null,
+  denominator: null,
+  seen: { before: '600000', beforeOn: '2026-12-04', after: '300000', afterOn: '2026-12-07', afterAt: null, ratioNum: 2, ratioDen: 1 },
+  question: true,
 };
 
 /** A 2-for-1 split the price provider reports for 2026-12-08, not answered yet: 10 shares at 100.00 are read as 20 at 50.00. */
@@ -210,9 +216,14 @@ export const IB_ASSUMED_SPLIT: IbAssumedSplitDto = {
   avg: '500000',
 };
 
+/** Today's voided list: the orders of the pause message's fixture, no new list yet. */
+export const ibDayCancel = (over: Partial<IbDayCancelDto> = {}): IbDayCancelDto => ({
+  ...CANCEL_LIST, replacesAt: null, same: false, fillToday: false, ...over,
+});
+
 /** The paused run waiting for an answer: no orders, nothing explained. */
 export const IB_HELD_DETAIL: IbRunDetailDto = ibRunDetail(
-  { status: 'paused', holdReason: 'split-suspected' },
+  { status: 'paused', pauseCause: 'split' },
   {
     splitHold: IB_SPLIT_HOLD,
     plan: ibPlan({ blocked: 'paused', kind: 'held', orders: [], explain: [], starPrice: null, starPpm: null, ref: null, warnings: [] }),

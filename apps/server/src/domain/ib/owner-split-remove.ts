@@ -1,5 +1,6 @@
-import { DomainError } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import type { PriceSplitRow } from '../repo-types'
+import { near } from '../split-calendar'
 import { refuseClosed } from './closed'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, landing } from './entry'
@@ -9,6 +10,19 @@ import { brokenBy, endedBy, partsOn, refusedUntilSettled, type IbSplitDeps } fro
 import { isSplitAnswerOn } from './splits'
 import { withTickerLocks } from './ticker-locks'
 import { IbSplitOthersError, type IbWriteAccept } from './write-errors'
+
+/**
+ * The removing run's own events of the removed split close as `gone`, the closed ones too: a closed event of a recorded split that has no record
+ * any more is what stops a run that counted it, and he is not stopped for what he removes here.
+ */
+async function closeOwnEvents(repos: IbSplitDeps['repos'], run: IbRunRow, day: ISODate, at: number): Promise<void> {
+  if ((await repos.priceSplitRepo.listForTicker(run.ticker)).some((s) => near(s.effectiveOn, day))) return
+  for (const e of await repos.splitEventRepo.listForRun(run.id)) {
+    if ((e.found === 'recorded' || e.found === 'removed') && near(e.effectiveOn, day)) {
+      await repos.splitEventRepo.close(run.id, e.effectiveOn, { closedBy: 'gone', at })
+    }
+  }
+}
 
 /**
  * Removes an owner's split that no IB run has answered. Every IB run on the ticker is locked (`withTickerLocks`) and the other live runs are
@@ -49,6 +63,7 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
     const closing = guardCycleEnd(run, then, latest, horizonOf(target, [split.effectiveOn]), null, accept)
     const removed = await repos.priceSplitRepo.removeOwner(current.ticker, split.effectiveOn, closing === undefined ? undefined : { runId: run.id, closing })
     if (!removed) throw new DomainError('ib-split-not-removable')
+    await closeOwnEvents(repos, current, split.effectiveOn, deps.now.at)
     await endWrite(current, deps, target)
   })
 }

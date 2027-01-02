@@ -72,6 +72,11 @@ describeIf('db integration', () => {
 
     await repos.orderRepo.setStatus(open.id, 'open') // legacy call: must not clear nor set a reason
     expect((await repos.orderRepo.get(open.id))!.cancelReason).toBe('stale-price')
+
+    await repos.orderRepo.setStatus(open.id, 'cancelled', 'split') // a text replaces it
+    expect((await repos.orderRepo.get(open.id))!.cancelReason).toBe('split')
+    await repos.orderRepo.setStatus(open.id, 'open', null) // null clears it
+    expect(await repos.orderRepo.get(open.id)).toMatchObject({ status: 'open', cancelReason: null })
   })
 
   test('orderRepo.listForRunFrom bounds by trade date and run', async () => {

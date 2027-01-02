@@ -51,6 +51,12 @@ describeIf('db integration: infinite buying day notices', () => {
     expect(await repo.get(a, '2026-12-03', 'settle-waiting')).toEqual({ price: null })
   })
 
+  test('the old-price mark is stored with its price', async () => {
+    const a = runId()
+    await repos.ibDayNoticeRepo.put(a, '2026-12-03', 'old-price', 1_201_000n)
+    expect(await repos.ibDayNoticeRepo.get(a, '2026-12-03', 'old-price')).toEqual({ price: 1_201_000n })
+  })
+
   test('a kind that is not one of the two is refused', async () => {
     const unknown = 'nope' as 'take-profit'
     await expect(repos.ibDayNoticeRepo.put(runId(), '2026-12-03', unknown)).rejects.toThrow()

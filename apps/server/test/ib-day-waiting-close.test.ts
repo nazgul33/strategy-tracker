@@ -24,7 +24,7 @@ async function closeNotStored(): Promise<Setup> {
 
 /** The same cycle with the orders of 12-07 selling the 10 shares at that day's close, which is stored: an assumed fill is open. */
 async function openDay(): Promise<Setup> {
-  const s = await ibDaySetup()
+  const s = await ibDaySetup({}, { premarket: 1_101_000n })
   s.f.ib.cycles[0]!.startDate = '2026-12-02'
   await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
   await assumedKit(s.f, s.runId).sent(IB_PREV, [order('sell', 'loc', 'quarter', 1_050_000n, 10)])

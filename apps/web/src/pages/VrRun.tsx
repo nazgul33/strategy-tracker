@@ -2,21 +2,24 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { ApiError } from '../api';
 import type { RunStatus } from '../api';
 import { vrApi } from '../api.vr';
 import { BrokerPanel } from '../components/broker/BrokerPanel';
 import { useRunBroker } from '../components/broker/useRunBroker';
-import { useAsync, useMounted } from '../components/hooks';
+import { useAsync, useMounted, useRefreshOnFocus, useRereadRun } from '../components/hooks';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
+import { bannerOwnsResume } from '../components/SplitPauseParts';
+import { RunSplitNote, type SplitNote } from '../components/TodayAnswerNote';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
 import { VrCashPanel } from '../components/vr/VrCashPanel';
 import { VrCycleDriftNote } from '../components/vr/VrCycleDriftNote';
 import { VrCyclesPanel } from '../components/vr/VrCyclesPanel';
 import { VrFillsPanel } from '../components/vr/VrFillsPanel';
-import { VrLadders } from '../components/vr/VrLadders';
+import { onSplit, VrLadders } from '../components/vr/VrLadders';
 import { VrPendingPanel } from '../components/vr/VrPendingPanel';
 import { VrSettingsModal } from '../components/vr/VrSettingsModal';
 import { VrSummary } from '../components/vr/VrSummary';
@@ -40,31 +43,45 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const t = useT();
   const stamp = useStamp();
   const { data, error, loading, reload } = useAsync(() => vrApi.getRun(id), [id]);
+  useRefreshOnFocus(() => void reload());
+  const { bannerKey, rereading, reread } = useRereadRun(reload);
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
   const [panelKey, setPanelKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // What became of the last split answer or Resume: held here, because the banner that asks is remounted by an answer.
+  const [splitNote, setSplitNote] = useState<SplitNote | null>(null);
+  const [splitUnread, setSplitUnread] = useState(false);
+  const [splitListed, setSplitListed] = useState(false);
   const [showClose, setShowClose] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const mounted = useMounted();
 
-  const selectTab = (next: Tab) => {
+  // A tab press reads the run alone: the split banner keeps what it shows. After a write pass `reread`.
+  const selectTab = (next: Tab, read = reload) => {
     setTab(next);
     setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
-    void reload();
+    void read();
   };
 
   const setStatus = async (status: RunStatus) => {
     setBusyStatus(status);
     setActionError(null);
+    setSplitNote(null);
     try {
-      await vrApi.setStatus(id, status);
-      await reload();
+      const today = await vrApi.setStatus(id, status);
+      if (today) setSplitNote({ today });
+      await reread();
     } catch (err) {
-      setActionError(errorText(err, t, 'vrErr'));
+      setActionError(errorText(err, t, 'vrErr', data?.run.ticker));
+      // A 409 says the run is not what the page shows (a split to answer, a status changed elsewhere): read it again.
+      if (err instanceof ApiError && err.status === 409) {
+        setPanelKey((k) => k + 1);
+        await reread();
+      }
     } finally {
       setBusyStatus(null);
     }
@@ -76,23 +93,20 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     </div>
   );
 
+  // also shown over the run when a read of it failed: what is on screen may then be older than what was just done
+  const readError = error !== undefined && (
+    <div data-testid="runReadError" className="flex items-center gap-3">
+      <ErrorNote message={error} />
+      <Button onClick={() => void reload()}>{t('retry')}</Button>
+    </div>
+  );
   if (loading && !data) return root(<Spinner />);
-  if (!data) {
-    return root(
-      error ? (
-        <div className="flex items-center gap-3">
-          <ErrorNote message={error} />
-          <Button onClick={() => void reload()}>{t('retry')}</Button>
-        </div>
-      ) : (
-        <Spinner />
-      ),
-    );
-  }
+  if (!data) return root(readError || <Spinner />);
 
   const { run } = data;
   const closed = run.status === 'closed';
-  const panelProps = { runId: id, costPpm: run.costPpm, today: data.today, onChanged: () => void reload() };
+  const resumeInBanner = !splitUnread && bannerOwnsResume(run, data.splitHold);
+  const panelProps = { runId: id, costPpm: run.costPpm, today: data.today, onChanged: () => void reread() };
 
   return root(
     <>
@@ -108,7 +122,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {runActions(run.status).map((action) =>
+          {runActions(run.status).filter((action) => !(action === 'resume' && resumeInBanner)).map((action) =>
             action === 'close' ? (
               <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => setShowClose(true)}>
                 {t('actionClose')}
@@ -138,23 +152,43 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         </div>
       </div>
 
+      {readError}
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={closed} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
+      <RunSplitNote note={splitNote} run={run} />
+
+      <SplitHoldBanner
+        key={bannerKey}
+        runId={id}
+        run={run}
+        splitHold={data.splitHold}
+        onReadFailed={setSplitUnread}
+        onListed={setSplitListed}
+        stale={error !== undefined}
+        rereading={rereading}
+        onMoved={reload}
+        closed={closed}
+        onNote={setSplitNote}
+        onResume={() => setStatus('active')}
+        onChanged={() => { setPanelKey((k) => k + 1); return reread(); }}
+      />
 
       {!closed && data.cycleDrift !== null && <VrCycleDriftNote drift={data.cycleDrift} />}
 
       {broker !== null && (
         // An answered ask leaves its fills in Pending: the open tab and the tab's count are read again.
-        <BrokerPanel runId={id} broker={broker} onChanged={() => { setPanelKey((k) => k + 1); return Promise.all([reload(), reloadBroker()]); }} />
+        <BrokerPanel runId={id} broker={broker} onChanged={() => { setPanelKey((k) => k + 1); return Promise.all([reread(), reloadBroker()]); }} />
       )}
 
       <Card>
         <VrSummary detail={data} />
       </Card>
-      <Card>
-        <VrLadders detail={data} />
-      </Card>
+      {/* while the run is read again, or after that failed, the split of the page's older run may be answered: the card would say it is not */}
+      {!((rereading || error !== undefined) && onSplit(data)) && (
+        <Card>
+          <VrLadders detail={data} listed={splitListed} />
+        </Card>
+      )}
 
       <div className="flex flex-wrap gap-1">
         {TABS.map((item) => (
@@ -208,7 +242,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
             if (!mounted.current) return;
             setUploadOpen(false);
-            if (uploaded) selectTab(goToPending ? 'pending' : tab);
+            if (uploaded) selectTab(goToPending ? 'pending' : tab, reread);
           }}
         />
       )}

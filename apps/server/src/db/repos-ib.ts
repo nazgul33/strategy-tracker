@@ -31,11 +31,11 @@ async function inTransaction<T>(db: Db, closing: IbClosing | undefined, runId: n
 // Key order is the IbRunRow key order.
 const ibRunColumns = {
   id: s.strategyRuns.id, strategyKey: s.strategyRuns.strategyKey, ticker: s.strategyRuns.ticker, name: s.strategyRuns.name,
-  costPpm: s.strategyRuns.costPpm, status: s.strategyRuns.status, createdAt: s.strategyRuns.createdAt,
+  costPpm: s.strategyRuns.costPpm, status: s.strategyRuns.status, pauseCause: s.strategyRuns.pauseCause, createdAt: s.strategyRuns.createdAt,
   splits: s.ibRuns.splits, poolCents: s.ibRuns.poolCents, volatilityPpm: s.ibRuns.volatilityPpm, compounding: s.ibRuns.compounding,
   takeProfitPpm: s.ibRuns.takeProfitPpm, takeProfitType: s.ibRuns.takeProfitType, acceptancePpm: s.ibRuns.acceptancePpm,
   firstBigPpm: s.ibRuns.firstBigPpm, midBigPpm: s.ibRuns.midBigPpm, ladderCoverPpm: s.ibRuns.ladderCoverPpm, ladderMaxRows: s.ibRuns.ladderMaxRows,
-  holdReason: s.ibRuns.holdReason, assumeFrom: s.ibRuns.assumeFrom, reverseAboveTenths: s.ibRuns.reverseAboveTenths,
+  assumeFrom: s.ibRuns.assumeFrom, reverseAboveTenths: s.ibRuns.reverseAboveTenths,
   reverseOnPrice: s.ibRuns.reverseOnPrice, closedOn: s.ibRuns.closedOn,
 }
 
@@ -73,15 +73,14 @@ export function getIbRepos(db: DbOrTx): IbRepos {
         throw e
       }
     },
-    async updateStatus(id, status, holdReason, closedOn) {
+    async updateStatus(id, status, closedOn) {
       await db.transaction(async (tx) => {
         const has = await tx.select({ runId: s.ibRuns.runId }).from(s.ibRuns).where(eq(s.ibRuns.runId, id))
         if (has.length === 0) return
-        await tx.update(s.strategyRuns).set({ status }).where(eq(s.strategyRuns.id, id))
-        await tx.update(s.ibRuns).set({
-          holdReason,
-          ...(status === 'closed' && closedOn !== undefined ? { closedOn: sql`COALESCE(${s.ibRuns.closedOn}, ${closedOn})` } : {}),
-        }).where(eq(s.ibRuns.runId, id))
+        await tx.update(s.strategyRuns).set({ status, pauseCause: null }).where(eq(s.strategyRuns.id, id))
+        if (status === 'closed' && closedOn !== undefined) {
+          await tx.update(s.ibRuns).set({ closedOn: sql`COALESCE(${s.ibRuns.closedOn}, ${closedOn})` }).where(eq(s.ibRuns.runId, id))
+        }
       })
     },
     async updateSettings(id, v, costPpm, rewrite, latestEnded = false) {
@@ -201,6 +200,9 @@ export function getIbRepos(db: DbOrTx): IbRepos {
       const stored = await getRef(ticker, row.tradeDate)
       if (!stored) throw new Error(`reference price missing after insert: ${ticker} ${row.tradeDate}`)
       return { row: stored, inserted: res.affectedRows === 1 }
+    },
+    async remove(ticker, tradeDate) {
+      await db.delete(s.ibReferencePrices).where(refWhere(ticker, tradeDate))
     },
   } satisfies IbRefPriceRepo
 

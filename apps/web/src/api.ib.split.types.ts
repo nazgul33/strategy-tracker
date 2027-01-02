@@ -4,7 +4,8 @@
 export type IbSplitBlockDto =
   | { kind: 'merge'; ownerOn: string; providerOn: string; ratioNum: number; ratioDen: number }
   | { kind: 'books'; effectiveOn: string; ratioNum: number; ratioDen: number; fault: string }
-  | { kind: 'jump'; ratioNum: number; ratioDen: number; lastClose: string; price: string };
+  | { kind: 'jump'; effectiveOn?: string; ratioNum: number; ratioDen: number; lastClose: string; price: string }
+  | { kind: 'price-old-terms'; effectiveOn: string; ratioNum: number; ratioDen: number; lastClose: string; price: string };
 
 /** An answer to a recorded split whose ratio is not the recorded one. */
 export interface IbSplitMismatchDto {

@@ -1,5 +1,4 @@
 import type { ISODate } from '@st/core'
-import { dayStateOf } from './day-plan'
 import type { IbRepos } from './repo-types'
 import { SENT_KINDS } from './sent-orders'
 
@@ -11,8 +10,8 @@ import { SENT_KINDS } from './sent-orders'
 export async function dayDelivery(
   repos: Pick<IbRepos, 'ibDayLogRepo' | 'ibDayPlanRepo' | 'ibDayCancelRepo'>, runId: number, day: ISODate,
 ): Promise<{ undelivered: boolean; retry: boolean }> {
-  const state = await dayStateOf(repos, runId, day)
-  if (state.cancelled || !(state.limit || state.close)) return { undelivered: false, retry: false }
+  const [parts, mark] = await Promise.all([repos.ibDayPlanRepo.forDates(runId, [day]), repos.ibDayCancelRepo.get(runId, day)])
+  if (mark !== null || parts.length === 0) return { undelivered: false, retry: false }
   const row = await repos.ibDayLogRepo.latestForDate(runId, day, SENT_KINDS)
   const undelivered = row !== null && row.delivery === 'none'
   return { undelivered, retry: undelivered }

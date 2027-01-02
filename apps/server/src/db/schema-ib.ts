@@ -16,7 +16,6 @@ export const ibRuns = mysqlTable('ib_runs', {
   ladderCoverPpm: int('ladder_cover_ppm').notNull().default(300_000),
   ladderMaxRows: int('ladder_max_rows').notNull().default(30),
   compounding: boolean('compounding').notNull().default(false),
-  holdReason: mysqlEnum('hold_reason', ['split-suspected']),
   assumeFrom: date('assume_from', { mode: 'string' }),
   // The T above which reverse mode starts, in tenths, as the run's cycles open with it; null: N − 1 of the cycle's own N.
   reverseAboveTenths: int('reverse_above_tenths'),
@@ -170,8 +169,8 @@ export const ibPendingFills = mysqlTable('ib_pending_fills', {
 export const ibDayNotices = mysqlTable('ib_day_notices', {
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
-  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting', 'split-fraction', 'books-changed', 'market-open']).notNull(),
-  // The price the told take-profit line named; null for every other kind and for a mark written before it was kept.
+  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting', 'split-fraction', 'books-changed', 'market-open', 'old-price']).notNull(),
+  // The price the told take-profit line named, or the price that did not fit (`old-price`); null for every other kind and for a mark written before it was kept.
   price: bigint('price', { mode: 'bigint' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
@@ -203,7 +202,7 @@ export const ibSettles = mysqlTable('ib_settles', {
   runIdx: index('ib_settles_run_idx').on(t.runId),
 }))
 
-// A part of a day's orders, written once and never updated or deleted. Moments are epoch seconds.
+// A part of a day's orders, written once and never deleted; only `voided` is ever updated. Moments are epoch seconds.
 export const ibDayPlans = mysqlTable('ib_day_plans', {
   id: int('id').primaryKey().autoincrement(),
   runId: int('run_id').notNull(),
@@ -220,7 +219,9 @@ export const ibDayPlans = mysqlTable('ib_day_plans', {
   explainJson: mediumtext('explain_json').notNull(),
   engineVersion: int('engine_version').notNull(),
   fixedAt: bigint('fixed_at', { mode: 'number' }).notNull(),
-}, (t) => ({ dayPartUnique: uniqueIndex('ib_day_plans_day_part_unique').on(t.runId, t.tradeDate, t.part) }))
+  // 0 for the live parts; 1, 2 and so on for the parts of a list that a later one of the day replaced.
+  voided: int('voided').notNull().default(0),
+}, (t) => ({ dayPartUnique: uniqueIndex('ib_day_plans_day_part_unique').on(t.runId, t.tradeDate, t.part, t.voided) }))
 
 // The day's sent orders are void. One row per run and day: the first cause stands.
 export const ibDayCancels = mysqlTable('ib_day_cancels', {

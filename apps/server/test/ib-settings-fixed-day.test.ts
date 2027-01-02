@@ -8,6 +8,7 @@ import { parseIbSettingsPatch } from '../src/domain/ib/settings-parse'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { DAY_ORDERS } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
+import { resumeIb } from './ib-held-fixture'
 import { fixedDay, holdingDay, insertLimitOnly, insertSentDay } from './ib-plan-fixture'
 
 const NEXT = '2026-12-09'
@@ -46,9 +47,9 @@ describe('a reverse change and the day\'s fixed parts', () => {
   })
 
   test('a cancelled day is a blocked plan: after a same-day resume no choice is honoured', async () => {
-    const { run, runId, plans } = await fixedDay()
+    const { f, run, runId, plans } = await fixedDay()
     await setIbStatus(run, 'paused', plans)
-    await setIbStatus(run, 'active', plans)
+    await resumeIb(f.repos, runId, plans.now)
     expect(await patchIbSettings(runId, REVERSE, plans, 'order-day')).toEqual({ honoured: false, changeOn: NEXT })
   })
 
@@ -60,7 +61,7 @@ describe('a reverse change and the day\'s fixed parts', () => {
       await runIbMorning(day.deps, { kind: 'early' })
       if (cancel) {
         await setIbStatus(day.run, 'paused', day.plans)
-        await setIbStatus(day.run, 'active', day.plans)
+        await resumeIb(day.f.repos, day.runId, day.plans.now)
       }
       const proposal = parseIbSettingsPatch({ reverseAboveTenths: 174 }, day.run).settings
       return checkIbSettings(day.run, proposal, undefined, day.plans)

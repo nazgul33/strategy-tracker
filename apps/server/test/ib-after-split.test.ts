@@ -39,11 +39,11 @@ describe('after a split is recorded', () => {
     const restore = silence()
     try {
       const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n })
-      // The day goes out between the cancel's look and the sender's: the third list of the runs is the sender's.
+      // The day goes out between the cancel's look and the sender's: the second list of the runs is the sender's.
       const list = s.f.repos.ibRunRepo.list.bind(s.f.repos.ibRunRepo)
       let lists = 0
       s.f.repos.ibRunRepo.list = async () => {
-        if (++lists === 3) await insertResend(s.f.repos, s.runId)
+        if (++lists === 2) await insertResend(s.f.repos, s.runId)
         return list()
       }
       await record()
@@ -83,7 +83,7 @@ describe('after a split is recorded', () => {
       const { s, record } = await skippedForSplit()
       const other = await addIbRun(s.f, 'SOXL', 'Sx')
       const paused = await addIbRun(s.f, 'TQQQ', 'T2')
-      await s.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
+      await s.f.repos.ibRunRepo.updateStatus(paused, 'paused')
       const noData = await addIbRun(s.f, 'TQQQ', 'T3')
       const row = { tradeDate: IB_TODAY, kind: 'skipped' as const, ordersJson: '[]', explainJson: '[]', engineVersion: 3 }
       await s.f.repos.ibDayLogRepo.insert({ ...row, runId: other, stateJson: '{"blocked":"split-expected","cycleSeq":1}' })
@@ -203,7 +203,8 @@ describe('after a split is recorded: rows that came after the skip', () => {
       await fixSent(s.f.repos, s.runId, IB_TODAY, '10:00')
       expect(kinds(s)).toEqual(['skipped', 'morning'])
       await record()
-      expect(s.f.ib.refs).toHaveLength(1)
+      // the price the day was fixed on is from before the split: the record dropped it
+      expect(s.f.ib.refs).toEqual([])
       expect(kinds(s)).toEqual(['skipped', 'morning', 'cancelled'])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain('Cancel at your broker')

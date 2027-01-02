@@ -2,6 +2,7 @@
 import { averageAfterSplit, splitFigures, splitFiguresAtNewPrice } from '@st/core';
 
 import type { IbBooksDto } from '../../api.ib.types';
+import type { OpenSplitDto } from '../../api.splitpause.types';
 import { centsToUsdText, priceInputValue } from '../../format';
 
 /** A split as After : Before (`ratioNum` : `ratioDen`). */
@@ -29,12 +30,17 @@ export function knownRatio(after: number | null | undefined, before: number | nu
   return whole(after) && whole(before) ? { after, before } : undefined;
 }
 
+/** The ratio of an open split: the one known, else the one that fits its price jump. */
+export function suggestedRatio(split: OpenSplitDto | null): IbKnownRatio | undefined {
+  return knownRatio(split?.numerator ?? split?.seen?.ratioNum, split?.denominator ?? split?.seen?.ratioDen);
+}
+
 /** Books to compute from: none without shares or a price. */
 export function booksBefore(shares: number, avg: string | null, close: IbBooksBefore['close']): IbBooksBefore | undefined {
   return shares > 0 && avg !== null ? { shares, avg, close } : undefined;
 }
 
-/** A hold's books: the run's own, and the close of the day before the split (the old terms). */
+/** An open split's books: the run's own, and the price from before the split (the old terms). */
 export function heldBooks(books: IbBooksDto | null | undefined, prevClose: string | null): IbBooksBefore | undefined {
   return books ? booksBefore(books.shares, books.avg, prevClose === null ? null : { price: prevClose, terms: 'old' }) : undefined;
 }

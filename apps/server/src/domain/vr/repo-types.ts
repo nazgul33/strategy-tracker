@@ -1,10 +1,10 @@
 import type { ISODate } from '@st/core'
 import type { VrCashKind, VrFormula, VrSettings } from '@st/strategies/value-rebalancing'
-import type { RunStatus } from '../repo-types'
+import type { RunPauseCause, RunStatus } from '../repo-types'
 import type { DecisionRecord, IntakeReads } from '../vision-records-types'
 import type { VrMarkKind } from './capture-match'
 
-export interface SharedRunRow { id: number; strategyKey: string; ticker: string; name: string; costPpm: number; status: RunStatus; createdAt: string }
+export interface SharedRunRow { id: number; strategyKey: string; ticker: string; name: string; costPpm: number; status: RunStatus; pauseCause: RunPauseCause | null; createdAt: string }
 /** Reads strategy_runs for every strategy; an empty list runs no query. */
 export interface SharedRunRepo { getMany(ids: number[]): Promise<SharedRunRow[]> }
 
@@ -25,7 +25,7 @@ export interface VrRunRepo {
   get(id: number): Promise<VrRunRow | null>
   /** One transaction: strategy_runs, vr_runs and the 'open' cash move. VrNameTakenError on a duplicate name. */
   create(input: NewVrRun): Promise<number>
-  /** Only a run that has a vr_runs row. */
+  /** Only a run that has a vr_runs row; the pause cause is cleared. */
   updateStatus(id: number, status: RunStatus): Promise<void>
   updateSettings(id: number, s: VrSettings): Promise<void>
 }
@@ -175,7 +175,7 @@ export interface VrCaptureShownRepo {
 }
 
 /** The once-a-day messages a VR run sends: the held day, the split-held day and the cycle message. */
-export type VrDayNoticeKind = 'vr-held' | 'vr-split-held' | 'vr-cycle'
+export type VrDayNoticeKind = 'vr-held' | 'vr-cycle'
 export interface VrDayNoticeRepo {
   has(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<boolean>
   /** A second put of the same (run, day, kind) is ignored. */

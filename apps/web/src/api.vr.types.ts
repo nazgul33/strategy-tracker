@@ -1,5 +1,5 @@
 // Wire shapes of the VR routes (apps/server/src/domain/vr/view.ts). Cents are integers, prices are myriadth strings.
-import type { SplitHoldBadgeDto } from './api.runsplits.types';
+import type { OpenSplitDto, RunPauseCauseDto } from './api.splitpause.types';
 import type { RunStatus } from './api.types';
 
 export type VrFormula = 'basic' | 'skill';
@@ -23,6 +23,7 @@ export interface VrRunDto {
   createdAt: string;
   initialVCents: number;
   settings: VrSettingsDto;
+  pauseCause?: RunPauseCauseDto;
 }
 
 export type VrRunSummaryDto = VrRunDto & {
@@ -31,8 +32,8 @@ export type VrRunSummaryDto = VrRunDto & {
   vCents: number | null;
   valueCents: number | null;
   pendingCount: number;
-  /** the split the run is held for, or null */
-  splitHold?: SplitHoldBadgeDto | null;
+  /** the run's open split, or null */
+  splitHold?: OpenSplitDto | null;
 };
 
 export interface VrCycleDto {
@@ -93,6 +94,8 @@ export interface VrRunDetailDto {
   /** The shares the book should hold against the shares the cycle opened with; null when they agree. */
   cycleDrift: { expectedShares: number; openShares: number } | null;
   pendingCount: number;
+  /** the run's open split, or null */
+  splitHold?: OpenSplitDto | null;
 }
 
 export interface VrFillDto {

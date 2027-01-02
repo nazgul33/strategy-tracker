@@ -9,8 +9,8 @@ import type { PriceSplitRow } from '../src/domain/repo-types'
 const C = '2026-12-09'
 const NEXT = '2026-12-10'
 const run: IbRunRow = {
-  id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null,
+  id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', pauseCause: null, createdAt: 'x',
+  ...defaultIbSettings('TQQQ', 200_000), splits: 20, assumeFrom: null, closedOn: null,
 }
 const closedRun: IbRunRow = { ...run, status: 'closed', closedOn: C }
 const cycle: IbCycleRow = {

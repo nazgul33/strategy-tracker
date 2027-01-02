@@ -1,4 +1,6 @@
+import type { IbSplitTrigger } from '../src/domain/ib/repo-types'
 import { priceAtLastClose } from './ib-day-fixture'
+import { openHeld } from './ib-held-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 
 export const TUE_AM = '2026-12-08T15:00:00Z'
@@ -26,10 +28,9 @@ export async function withPosition() {
 }
 
 /** The run of `base` paused for a suspected split since 12-08. */
-export async function heldRun(base: typeof withPosition = withPosition) {
+export async function heldRun(base: typeof withPosition = withPosition, trigger: IbSplitTrigger = 'closes') {
   const { s, id } = await base()
   await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)
-  await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-  await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-08', toDate: null, reason: 'split-suspected' })
+  await openHeld(s.f.repos, id, '2026-12-08', trigger)
   return { s, id }
 }

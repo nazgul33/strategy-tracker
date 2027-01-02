@@ -138,7 +138,7 @@ describe('checkLog', () => {
 
   test('a paused row checks without throwing', async () => {
     const { f, deps, runId } = await ibDaySetup()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     await f.repos.ibHoldRepo.insert({ runId, fromDate: IB_TODAY, toDate: null, reason: 'owner' })
     expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ paused: 1 })
     const row = f.ib.logs[0]!

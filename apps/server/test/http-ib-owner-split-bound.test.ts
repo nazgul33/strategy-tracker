@@ -72,7 +72,7 @@ describe('an owner\'s split is dated no earlier than the first fill of the ticke
     const s = await ibSetup(THU_AM)
     const a = await run(s, 'a', '2026-12-01', [['buy', 5, 900_000n, '2026-12-09']])
     const b = await run(s, 'b', '2026-12-01', [['buy', 5, 900_000n, '2026-12-03']])
-    await s.f.repos.ibRunRepo.updateStatus(b, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(b, 'closed')
     expect(await enter(s, a, at('2026-12-02'))).toEqual(early('2026-12-09'))
     expect((await enter(s, a, at('2026-12-09'))).status).toBe(201)
   })

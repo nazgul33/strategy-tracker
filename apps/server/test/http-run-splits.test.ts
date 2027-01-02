@@ -8,7 +8,10 @@ describe('GET /api/runs/:id/split', () => {
     const m = await mrWorld()
     const res = await m.call('GET', `/runs/${m.runId}/split`)
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ hold: { effectiveOn: DAY, numerator: 1, denominator: 10, recorded: false, source: 'calendar' }, prefill: PREFILL, answers: [] })
+    expect(res.body).toEqual({
+      hold: { effectiveOn: DAY, numerator: 1, denominator: 10, recorded: false, source: 'calendar', found: 'due', seen: null, question: true },
+      fillsAfter: [], prefill: PREFILL, answers: [], cancel: null,
+    })
   })
 
   test('a VR id on the same path', async () => {
@@ -44,6 +47,14 @@ describe('POST /api/runs/:id/split-answers', () => {
     expect(m.f.states.get(m.runId)!.cashCents).toBe(102_500)
   })
 
+  test('a confirm with another count of shares than the pre-fill is 409 split-stale; one that is no whole number is 400', async () => {
+    const m = await mrWorld()
+    expect(await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesAfter: 9 })).toMatchObject({ status: 409, body: { error: 'split-stale' } })
+    expect(await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesAfter: 'four' })).toMatchObject({ status: 400, body: { error: 'invalid sharesAfter' } })
+    expect(m.f.runSplits.answers).toEqual([])
+    expect((await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesAfter: 4 })).status).toBe(201)
+  })
+
   test('edit and none on a VR run', async () => {
     const v = await vrWorld()
     const edit = await v.call('POST', `/runs/${v.runId}/split-answers`, { ...confirm, kind: 'edited', sharesAfter: 5, cashInLieuCents: 300 })
@@ -53,26 +64,6 @@ describe('POST /api/runs/:id/split-answers', () => {
     expect((await none.call('POST', `/runs/${none.runId}/split-answers`, { ...confirm, kind: 'none' })).body.answer.kind).toBe('none')
   })
 
-  test('afterSplitAnswer is called with the run id after the answer', async () => {
-    const calls: number[] = []
-    const m = await mrWorld({ afterSplitAnswer: async (id) => { calls.push(id) } })
-    await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
-    expect(calls).toEqual([m.runId])
-  })
-
-  test('a throw of afterSplitAnswer is logged and the answer stands', async () => {
-    const log = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const m = await mrWorld({ afterSplitAnswer: async () => { throw new Error('boom') } })
-      const res = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
-      expect(res.status).toBe(201)
-      expect(m.f.runSplits.answers).toHaveLength(1)
-      expect(log).toHaveBeenCalled()
-    } finally {
-      log.mockRestore()
-    }
-  })
-
   test('a confirm without the cash it showed is 400 invalid cashInLieuCents and stores nothing', async () => {
     const m = await mrWorld()
     const { cashInLieuCents: _cash, ...bare } = confirm
@@ -80,16 +71,16 @@ describe('POST /api/runs/:id/split-answers', () => {
     expect(m.f.runSplits.answers).toHaveLength(0)
   })
 
-  test('afterSplitAnswer is not called for a refused answer', async () => {
-    const calls: number[] = []
-    const m = await mrWorld({ afterSplitAnswer: async (id) => { calls.push(id) } })
-    await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesBefore: 44 })
-    expect(calls).toEqual([])
-  })
-
   test('404 for a run of neither strategy', async () => {
     const m = await mrWorld()
     expect((await m.call('POST', '/runs/987654/split-answers', confirm)).status).toBe(404)
+  })
+
+  test('a count of 0 is the domain\'s to refuse: 422 for a run that held shares', async () => {
+    const m = await mrWorld()
+    const res = await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, kind: 'edited', sharesAfter: 0, cashInLieuCents: 0 })
+    expect(res).toEqual({ status: 422, body: { error: 'invalid-split-answer' } })
+    expect(m.f.runSplits.answers).toHaveLength(0)
   })
 
   test('400 on a bad shape', async () => {
@@ -97,7 +88,7 @@ describe('POST /api/runs/:id/split-answers', () => {
     const bad: unknown[] = [
       undefined, [], { ...confirm, kind: 'maybe' }, { ...confirm, kind: undefined }, { ...confirm, effectiveOn: '12/08/2026' }, { ...confirm, effectiveOn: undefined },
       { ...confirm, sharesBefore: -1 }, { ...confirm, sharesBefore: 1.5 }, { ...confirm, sharesBefore: '45' }, { ...confirm, sharesBefore: undefined },
-      { ...confirm, kind: 'edited' }, { ...confirm, kind: 'edited', sharesAfter: 0, cashInLieuCents: 0 }, { ...confirm, kind: 'edited', sharesAfter: 2.5, cashInLieuCents: 0 },
+      { ...confirm, kind: 'edited' }, { ...confirm, kind: 'edited', sharesAfter: -1, cashInLieuCents: 0 }, { ...confirm, kind: 'edited', sharesAfter: 2.5, cashInLieuCents: 0 },
       { ...confirm, kind: 'edited', sharesAfter: 2, cashInLieuCents: -1 }, { ...confirm, kind: 'edited', sharesAfter: 2, cashInLieuCents: 1.5 }, { ...confirm, kind: 'auto' },
       { ...confirm, cashInLieuCents: -1 }, { ...confirm, cashInLieuCents: 1.5 }, { ...confirm, cashInLieuCents: '2500' }, { ...confirm, cashInLieuCents: undefined },
     ]
@@ -123,8 +114,68 @@ describe('POST /api/runs/:id/split-answers', () => {
     expect(await post({ ...confirm, sharesBefore: 44 })).toEqual({ status: 409, body: { error: 'split-stale' } })
     expect(await post({ ...confirm, effectiveOn: '2026-12-09' })).toEqual({ status: 409, body: { error: 'split-not-held' } })
     await m.f.repos.fillRepo.insert({ runId: m.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 100_000n, fee: 0, filledOn: DAY, source: 'manual' })
-    expect(await post(confirm)).toEqual({ status: 409, body: { error: 'split-fills-after' } })
+    expect(await post(confirm)).toEqual({ status: 409, body: { error: 'split-fills-after', fillsAfter: [{ date: DAY, count: 1 }] } })
     expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+})
+
+describe('the three answers of the wire', () => {
+  const sent = { kind: 'sent', same: false } as const
+  function hooks() {
+    const calls: number[] = []
+    return { calls, splitHooks: { look: async () => {}, sendToday: async (runId: number) => { calls.push(runId); return sent } } }
+  }
+
+  test('POST answers with what became of today\'s orders, and sends them only for a run that goes on', async () => {
+    const h = hooks()
+    const m = await mrWorld({ splitHooks: h.splitHooks })
+    const res = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+    expect(res.status).toBe(201)
+    expect(res.body.today).toEqual(sent)
+    expect(h.calls).toEqual([m.runId])
+
+    const own = hooks()
+    const paused = await mrWorld({ splitHooks: own.splitHooks })
+    await paused.f.repos.runRepo.updateStatus(paused.runId, 'paused')
+    expect((await paused.call('POST', `/runs/${paused.runId}/split-answers`, confirm)).body.today).toEqual({ kind: 'none', why: 'inactive' })
+    expect(own.calls).toEqual([])
+  })
+
+  test('a refused answer sends nothing', async () => {
+    const h = hooks()
+    const m = await mrWorld({ splitHooks: h.splitHooks })
+    await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesBefore: 44 })
+    expect(h.calls).toEqual([])
+  })
+
+  test('a throw of sendToday is logged, answered as failed, and the answer stands', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const m = await mrWorld({ splitHooks: { look: async () => {}, sendToday: async () => { throw new Error('boom') } } })
+      const res = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+      expect(res.status).toBe(201)
+      expect(res.body.today).toEqual({ kind: 'none', why: 'failed' })
+      expect(m.f.runSplits.answers).toHaveLength(1)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('sharesAfter 0 is taken for a run that held none, with its ratio', async () => {
+    const v = await vrWorld({}, 0)
+    const res = await v.call('POST', `/runs/${v.runId}/split-answers`, {
+      effectiveOn: DAY, kind: 'edited', sharesBefore: 0, sharesAfter: 0, numerator: 1, denominator: 10, cashInLieuCents: 0,
+    })
+    expect(res.status).toBe(201)
+    expect(res.body.answer).toMatchObject({ sharesBefore: 0, sharesAfter: 0 })
+  })
+
+  test('the take-back of a used answer is 409 and the answer stays', async () => {
+    const m = await mrWorld()
+    const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+    await m.f.repos.fillRepo.insert({ runId: m.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 100_000n, fee: 0, filledOn: '2026-12-09', source: 'manual' })
+    expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
+    expect(m.f.runSplits.answers).toHaveLength(1)
   })
 })
 
@@ -144,12 +195,12 @@ describe('a rebuild after an answer', () => {
 })
 
 describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
-  test('takes an answer back: 204, the state is back and the run is held again', async () => {
+  test('takes an answer back: 200 with the shares, the state is back and the run is held again', async () => {
     const m = await mrWorld()
     const before = JSON.stringify(m.f.states.get(m.runId), (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
     const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
     const del = await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)
-    expect(del.status).toBe(204)
+    expect(del).toEqual({ status: 200, body: { shares: 45 } })
     expect(JSON.stringify(m.f.states.get(m.runId), (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).toBe(before)
     expect((await m.call('GET', `/runs/${m.runId}/split`)).body.hold).not.toBeNull()
   })
@@ -157,7 +208,7 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
   test('a VR answer on the same path', async () => {
     const v = await vrWorld()
     const { body } = await v.call('POST', `/runs/${v.runId}/split-answers`, confirm)
-    expect((await v.call('DELETE', `/runs/${v.runId}/split-answers/${body.answer.id}`)).status).toBe(204)
+    expect(await v.call('DELETE', `/runs/${v.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 200, body: { shares: 45 } })
     expect(v.f.runSplits.answers).toHaveLength(0)
   })
 
@@ -166,14 +217,14 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
     const { body } = await v.call('POST', `/runs/${v.runId}/split-answers`, confirm)
     v.f.sent.length = 0
     v.f.notifications.length = 0
-    expect((await v.call('DELETE', `/runs/${v.runId}/split-answers/${body.answer.id}`)).status).toBe(204)
-    const line = 'The split answer for SOXL was taken back. The ladder sent after it no longer applies, and the run is held again.'
+    expect((await v.call('DELETE', `/runs/${v.runId}/split-answers/${body.answer.id}`)).status).toBe(200)
+    const line = 'The split answer for SOXL was taken back. The ladder sent after it no longer applies, and the run is paused again.'
     expect(v.f.sent).toEqual([{ chatId: '42', text: line }])
     expect(v.f.notifications.map((n) => n.text)).toEqual([line])
     const m = await mrWorld()
     const posted = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
     m.f.sent.length = 0
-    expect((await m.call('DELETE', `/runs/${m.runId}/split-answers/${posted.body.answer.id}`)).status).toBe(204)
+    expect((await m.call('DELETE', `/runs/${m.runId}/split-answers/${posted.body.answer.id}`)).status).toBe(200)
     expect(m.f.sent).toEqual([])
   })
 

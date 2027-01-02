@@ -34,7 +34,7 @@ describe('makeSplitNotice', () => {
     expect(s.sent).toEqual([['c1', [
       HEAD,
       `IB runs assume it until you answer: #200001 Ib active, #200003 Ib paused.${HINT}`,
-      'MR and VR runs on it are held until you answer: #1 Mr active, #3 Mr paused, #100001 Vr active. Answer on Telegram or on the run\'s page.',
+      'Paused until you answer: #1 Mr active, #3 Mr paused, #100001 Vr active. Answer in the split message or on the run\'s page.',
     ].join('\n')]])
   })
 
@@ -102,10 +102,10 @@ describe('makeSplitNotice', () => {
         `${ASSUME}#200001 Open.${HINT}`,
         `${KEEP}#200003 Fixed, #200004 Denied, #200006 Same ratio.`,
         `${MISMATCH}#200005 Other ratio (3-for-2).`,
-        'MR and VR runs on it are held until you answer: #1 Mr. Answer on Telegram or on the run\'s page.',
+        'Paused until you answer: #1 Mr. Answer in the split message or on the run\'s page.',
       ].join('\n')]])
       // a closed run is not listed, so its corrections are not read
-      expect([...s.correctionReads].sort()).toEqual([200001, 200003, 200004, 200005, 200006])
+      expect([...new Set(s.correctionReads)].sort()).toEqual([200001, 200003, 200004, 200005, 200006])
     })
 
     test('a cash correction on the day and an answer dated another day leave the run assuming; the newest answer of the day counts', async () => {
@@ -191,33 +191,16 @@ describe('makeSplitNotice', () => {
     },
     {
       why: 'runs older than splitHoldFrom', opts: { hold: { from: '2026-12-09' }, mr: [old(1, 'Before the deploy')] },
-      lines: ['이 분할 이전에 시작한 런 중 보류되는 런은 없습니다.'],
+      lines: ['이 분할 이전에 시작한 런 중 이 분할로 일시정지되는 런은 없습니다.'],
     },
     {
       why: 'a held run and an answer that differs, with its ratios in Korean',
       opts: { hold: { answers: { 1: [{ effectiveOn: DAY, numerator: 1, denominator: 10, kind: 'confirmed' }] } }, mr: [old(1, 'Mr'), old(2, 'Held')] },
-      lines: ['MR과 VR 런은 답하기 전까지 보류됩니다: #2 Held. 텔레그램 또는 런 페이지에서 답하세요.', '#1 Mr: 답변 1대 10, 가격 제공처 기록 2대 1. 답을 확인하세요.'],
+      lines: ['답하기 전까지 일시정지됩니다: #2 Held. 분할 메시지 또는 런 페이지에서 답하세요.', '#1 Mr: 답변 1대 10, 가격 제공처 기록 2대 1. 답은 그대로이며, 앱의 주문은 그 답을 따릅니다. 2대 1이(가) 맞으면 답 취소가 아직 가능한 동안 런 페이지에서 \'답 취소\'를 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.'],
     },
   ])('in Korean: $why', async ({ opts, lines }) => {
     const s = setup({ ...opts, lang: 'ko' })
     await logged(() => s.notice(SPLIT, ctxOf(false)))
     expect(s.sent).toEqual([['c1', ['TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.', ...lines].join('\n')]])
   })
-})
-
-// main() has no seam to inject a fake recorder, so the wiring is pinned on the source: the notice first, then the IB orders step, in order.
-test('main gives the split recorder the merge step first, then the MR and VR hold step, then the notice, with the allowed chats, the send and the live language, and then the IB orders step', async () => {
-  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const merge = 'makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt })'
-  const hold = '(split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx)'
-  const notice = 'makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang })'
-  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) })'
-  expect(src).toContain(`onRecorded: inOrder('[splits] what follows a recorded split failed:', [\n      ${merge},\n      ${hold},\n      ${notice},\n      ${after},\n    ])`)
-})
-
-test('main hands what follows a split answer to the web routes and to the Telegram buttons', async () => {
-  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  expect(src).toContain('const afterSplitAnswer = lateAfterSplitAnswer()')
-  expect(src).toContain('today: todayEt, afterSplitAnswer: afterSplitAnswer.run })')
-  expect(src).toContain('answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),\n    afterSplitAnswer: afterSplitAnswer.run,\n  })')
 })

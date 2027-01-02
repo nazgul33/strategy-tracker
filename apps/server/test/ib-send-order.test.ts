@@ -40,7 +40,7 @@ describe('one run\'s messages arrive in the order of their rows', () => {
       expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped']) // the skip is logged, its message is in flight
 
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-      const dismissal = sendWaitingOrders(sender(s), 'TQQQ', [], 'a dismissal')
+      const dismissal = sendWaitingOrders(sender(s), 'TQQQ', 'a dismissal')
       await ticks()
       expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning']) // the orders are logged at once
       expect(out.texts).toEqual([]) // and wait for the skip's message
@@ -67,7 +67,7 @@ describe('one run\'s messages arrive in the order of their rows', () => {
       expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped'])
       expect(s.sent).toEqual([])
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-      expect(await sendWaitingOrders(sender(s), 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
+      expect(await sendWaitingOrders(sender(s), 'TQQQ', 'a dismissal')).toEqual(new Set([s.runId]))
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
     } finally {

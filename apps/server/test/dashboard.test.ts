@@ -284,6 +284,7 @@ describe('loadDashboard', () => {
     await loadDashboard({ repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(calls.filter((t) => t === 'TQQQ')).toHaveLength(1)
     expect(calls.filter((t) => t === 'SOXL')).toHaveLength(1)
-    expect(lists).toEqual([])
+    // the last closes of each ticker, once, for the look at a price jump
+    expect(lists).toEqual(['TQQQ', 'SOXL'])
   })
 })

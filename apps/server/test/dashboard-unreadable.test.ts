@@ -23,7 +23,7 @@ describe('buildDashboard: a run whose books cannot be read', () => {
     })
     expect(d.groups[0].runs[1]).toEqual({
       id: 2, name: 'Broken', ticker: 'TQQQ', status: 'active', shares: 0, close: null, closeDate: null, closeMark: null,
-      stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable',
+      stockCents: null, cashCents: 0, valueCents: 0, waiting: 0, error: 'books-unreadable', splitHold: null, pauseCause: null, blocked: null,
     })
     expect(d.groups[0].runs[0]).toMatchObject({ id: 1, valueCents: 10_500 })
     expect('error' in d.groups[0].runs[0]!).toBe(false)

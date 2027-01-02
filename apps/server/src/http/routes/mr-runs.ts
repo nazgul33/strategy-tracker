@@ -2,7 +2,8 @@ import { Hono } from 'hono'
 import { DomainError } from '@st/core'
 import { ageState, progressView } from '@st/strategies'
 import { PoolChangedError, setMrRunPool } from '../../domain/mr/pool-edit'
-import { withSplitHold } from '../../domain/run-split-badge'
+import { openSplitDto } from '../../domain/split-open'
+import type { RunRow } from '../../domain/repo-types'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { refusalStatus } from '../split-conflict'
@@ -12,10 +13,14 @@ import { mrRunsCreateRouter } from './mr-runs-create'
 import { mrRunsPriceHistoryRouter } from './mr-runs-price-history'
 import { mrRunsStatusRouter } from './mr-runs-status'
 
+/** The split the run is stopped for, also one he has still to answer on a run he paused himself; null for a closed run. */
+const splitHoldOf = (deps: HttpDeps, run: RunRow) => openSplitDto(deps.repos, { ...run, strategy: 'mr' }, deps.today())
+
 export function mrRunsRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   r.get('/runs', async (c) => {
-    return c.json(await withSplitHold(deps.repos, await deps.repos.runRepo.list(), deps.today()))
+    const runs = await deps.repos.runRepo.list()
+    return c.json(jsonBig(await Promise.all(runs.map(async (run) => ({ ...run, splitHold: await splitHoldOf(deps, run) })))))
   })
   r.route('/', mrRunsCreateRouter(deps))
   r.route('/', mrRunsStatusRouter(deps))
@@ -27,7 +32,7 @@ export function mrRunsRouter(deps: HttpDeps): Hono {
     const stored = await deps.repos.bucketRepo.loadState(id)
     const state = run.status === 'closed' ? stored : ageState(stored, deps.today())
     const pv = progressView(state)
-    return c.json(jsonBig({ ...run, progressView: pv, state, today: deps.today() }))
+    return c.json(jsonBig({ ...run, progressView: pv, state, today: deps.today(), splitHold: await splitHoldOf(deps, run) }))
   })
   r.post('/runs/:id/pool', async (c) => {
     const id = parseId(c.req.param('id'))

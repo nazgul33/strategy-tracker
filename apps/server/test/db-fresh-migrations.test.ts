@@ -12,6 +12,7 @@ describeIf('migrations on a fresh database (db)', () => {
     await withScratch(async (db) => {
       await applyMigrations(db)
       const first = await dumpSchema(db)
+      expect(Object.keys(first)).toContain('run_split_events')
       expect(await recordedCount(db)).toBe(allMigrations().length)
       await applyMigrations(db)
       expect(await dumpSchema(db)).toEqual(first)

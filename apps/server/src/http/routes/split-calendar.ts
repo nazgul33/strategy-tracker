@@ -8,7 +8,9 @@ import { examplesFrom, readRefusal, type RefusalState } from '../../domain/split
 import { loadSplitBoard, type SplitBoard, type SplitDecision } from '../../domain/split-decisions'
 import { tickerList } from '../../pipeline/price-bars'
 import { sendWaitingOrders } from '../../wire/ib-waiting-send'
+import { openSplitEvents } from '../../wire/split-events'
 import type { HttpDeps } from '../app'
+import { httpPauseDeps } from '../pause-deps'
 
 /** A "Keep watching" asks again after this many trading days. */
 const WATCH_TRADING_DAYS = 5
@@ -55,6 +57,7 @@ function refusalDto(state: RefusalState | null, tracked: string[]) {
  * `POST /split-calendar/:id/decision` takes `{ action }`: `dismiss` (an entry that no provider's split records; a dismissed one is
  * 409), `restore` (a dismissed entry), `watch` (an open "not seen" item: asked again after five trading days) and `ack` (an open
  * "ratios differ" item); 404 for an entry that does not exist, 400 for any other body, 409 `not-open` when the action does not apply.
+ * A stored dismissal or restore pauses or releases the ticker's runs before the answer (`openSplitEvents`).
  * `GET` also carries `refusal` (null without a state). `POST /split-calendar/refusal` takes `{ action: 'accept' | 'keep', token }` (the
  * token the question carries): 200 `{ result }`, 409 `stale`, 400 `invalid-body`, 503 `off` without `answerRefusal`.
  */
@@ -98,13 +101,15 @@ export function splitCalendarRouter(deps: HttpDeps): Hono {
       case 'dismiss': {
         if (entry.dismissedAt !== null || recordedBy(entry, await deps.repos.priceSplitRepo.listForTicker(entry.ticker)) !== null) return notOpen()
         await calendar.dismiss(id)
+        // First, so that a run a split still stops is paused before the orders below are looked at.
+        await openSplitEvents(httpPauseDeps(deps), entry.ticker)
         // The run a morning skipped for this entry waits for the answer: it is sent now, after the dismissal is stored and under no lock of
         // this route. The sender never rejects; the catch is a belt so that the answer stays { ok: true }.
         try {
           await sendWaitingOrders({
             repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.live.lang, today: deps.today, now: deps.now,
             fetchPriceOfToday: deps.fetchPriceOfToday,
-          }, entry.ticker, [], 'a dismissal')
+          }, entry.ticker, 'a dismissal')
         } catch (e) {
           console.error('[split-calendar] the orders after a dismissal failed:', String(e))
         }
@@ -113,6 +118,7 @@ export function splitCalendarRouter(deps: HttpDeps): Hono {
       case 'restore': {
         if (entry.dismissedAt === null) return notOpen()
         await calendar.restore(id)
+        await openSplitEvents(httpPauseDeps(deps), entry.ticker)
         break
       }
       case 'watch': case 'ack': {

@@ -68,7 +68,7 @@ export function MrRunsTable({
               {centsUsd(r.poolCents)}
               <div className="text-[11px] text-muted-foreground">{costPercentText(r.costPpm)}</div>
             </Td>
-            <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} /></Td>
+            <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} pauseCause={r.pauseCause} /></Td>
             <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{stamp(r.createdAt)}</Td>
           </tr>
         ))}

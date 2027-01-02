@@ -1,21 +1,29 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { ibBooks, splitBand, splitFraction } from '@st/strategies/infinite-buying'
 import { renderIbSplitFraction } from '@st/telegram/splits'
-import { langOf } from '@st/telegram/i18n'
+import { langOf, type Lang } from '@st/telegram/i18n'
 import { isOpen, near } from '../domain/split-calendar'
 import { closeOn } from '../domain/ib/split-check'
 import { isLive } from '../domain/ib/split-others'
 import { nyNowOf } from '../domain/ib/order-day'
-import type { IbRunRow } from '../domain/ib/repo-types'
-import { readLocked } from '../domain/ib/runs'
+import type { IbRepos, IbRunRow } from '../domain/ib/repo-types'
+import { readLocked, type IbPlanDeps } from '../domain/ib/runs'
 import { sliceOf } from '../domain/ib/slice'
 import { withRunLock } from '../domain/run-lock'
 import { normTicker } from '../domain/ticker'
 import type { DayDeps } from '../pipeline/day'
-import { broadcastNotice } from './broadcast'
-import type { PriceEnv } from './ib-price-today'
+import { broadcastNotice, type BroadcastDeps } from './broadcast'
 
 const KIND = 'split-fraction' as const
+
+/** What serving a stored price needs: the repositories, the clock (`today`, and `now` when it is injected), the chats to tell and their language. */
+export interface PriceEnv {
+  repos: IbPlanDeps['repos'] & Pick<IbRepos, 'ibDayNoticeRepo'>
+  today: () => string
+  now?: () => Date
+  notify: BroadcastDeps
+  lang: Lang
+}
 
 /** Two prices of one ticker that moved like a fractional split: the earlier price's day, the day the split would take effect, and both prices. */
 export interface IbFractionMove { before: bigint; after: bigint; from: ISODate; day: ISODate }
@@ -123,7 +131,7 @@ export async function noticeSplitFractions(deps: DayDeps, runs: readonly IbRunRo
 
 /**
  * After a store of the day's reference (`storedNow`): the stored close of the trading day before `today` against the stored
- * reference, told as a split of `today` when `splitBand` finds nothing (a jump in a band is `holdSplitJumps`'s). Never throws.
+ * reference, told as a split of `today` when `splitBand` finds nothing (a jump in a band pauses the run: `jumpOn`). Never throws.
  */
 export async function noticePremarketFraction(env: PriceEnv, ticker: string, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
   try {

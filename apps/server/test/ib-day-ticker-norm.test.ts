@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { storePassPrices } from '../src/wire/ib-price-today'
+import { testJumpNow } from '../src/wire/split-jump'
+import { pauseDepsOf } from '../src/domain/split-pause-types'
 import { addIbRun, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 
 describe('the pass asks the provider about each normalized ticker of the active and paused runs', () => {
   test('a paused run alone on its ticker is asked about (#247.1)', async () => {
     const s = await ibDaySetup()
     await seedCloses(s.f, 'TQQQ', [['2026-12-07', 100_000n]])
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', 'split-suspected')
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     await runIbMorning(s.deps, { kind: 'early' })
-    expect(s.fetched).toEqual(['TQQQ'])
+    expect(s.fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's request and the split check's
   })
 
   test('two runs on one ticker spelled differently cause one request, made with the normalized ticker (#225.14)', async () => {
@@ -17,7 +18,7 @@ describe('the pass asks the provider about each normalized ticker of the active 
     await addIbRun(s.f, 'TQQQ', 'Tq2')
     await seedCloses(s.f, 'TQQQ', [['2026-12-07', 100_000n]])
     await runIbMorning(s.deps, { kind: 'early' })
-    expect(s.fetched).toEqual(['TQQQ'])
+    expect(s.fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's request and the split check's
   })
 
   test('a run whose ticker is spelled in lower case waits for a split that could not be recorded (#225.14)', async () => {
@@ -35,12 +36,13 @@ describe('the pass asks the provider about each normalized ticker of the active 
     }
   })
 
-  test('the pass step skips a ticker whose normalized form is pending, however the run spells it (#225.14)', async () => {
+  test('the jump look skips a ticker whose normalized form is pending, however the run spells it (#225.14)', async () => {
     const s = await ibDaySetup({}, { ticker: 'tqqq' })
-    const runs = await s.f.repos.ibRunRepo.list()
-    await storePassPrices(s.deps, runs, runs, new Set(['TQQQ']))
+    await s.f.repos.priceSplitPendingRepo.put([{ ticker: 'TQQQ', effectiveOn: '2026-12-09', numerator: 2, denominator: 1, quiet: false }])
+    await testJumpNow(pauseDepsOf(s.deps), 'tqqq')
     expect(s.preCalls).toEqual([])
-    await storePassPrices(s.deps, runs, runs, new Set())
+    s.f.repos.priceSplitPendingRepo.list = async () => []
+    await testJumpNow(pauseDepsOf(s.deps), 'tqqq')
     expect(s.preCalls).toHaveLength(1)
   })
 })

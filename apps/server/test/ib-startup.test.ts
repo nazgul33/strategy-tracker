@@ -61,11 +61,11 @@ describe('the start-up pass: its window', () => {
       for (const time of ['04:30', '06:59']) {
         const early = await missingClose(time)
         expect([time, await runIbStartupPass(early.deps)]).toEqual([time, { ...none, skipped: 1 }]) // a missing close does not count before 07:00
-        expect(await early.f.repos.ibRunRepo.get(early.runId)).toMatchObject({ status: 'active', holdReason: null })
+        expect(await early.f.repos.ibRunRepo.get(early.runId)).toMatchObject({ status: 'active', pauseCause: null })
       }
       const retry = await missingClose('07:00')
       expect(await runIbStartupPass(retry.deps)).toEqual({ ...none, paused: 1 }) // from 07:00 it does
-      expect(await retry.f.repos.ibRunRepo.get(retry.runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(await retry.f.repos.ibRunRepo.get(retry.runId)).toMatchObject({ status: 'paused', pauseCause: 'split' })
 
       const late = await ibDaySetup({ now: at('08:00') })
       expect(await runIbStartupPass(late.deps)).toEqual({ ...none, sent: 1 })
@@ -132,7 +132,7 @@ describe('the start-up pass: the calendar read first', () => {
     expect(await runIbStartupPass(stale.deps)).toEqual({ ...none, sent: 1 })
     expect(askedStale).toHaveLength(1)
     expect(seen).toEqual([[]]) // the read asked before the pass asked the provider anything
-    expect(stale.fetched).toEqual(['TQQQ'])
+    expect(stale.fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's request and the split check's
     expect(await stale.f.repos.settingsRepo.getAll()).toMatchObject({ [SPLIT_CALENDAR_READ_AT]: '2026-12-08T13:00:00.000Z' })
 
     const fresh = await ibDaySetup({ now: at('08:00') })
