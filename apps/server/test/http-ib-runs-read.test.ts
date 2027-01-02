@@ -204,6 +204,17 @@ describe('GET /api/ib/runs: a plan a price of today blocks', () => {
     expect(await x.blocked()).toEqual(['price-old-terms', null])
   })
 
+  test('after the close the order day is the next one, which today\'s price does not block: null', async () => {
+    const AFTER_CLOSE = '2026-12-08T22:00:00Z'
+    const jump = await priced(60_000n)
+    jump.s.setNow(AFTER_CLOSE)
+    expect(await jump.blocked()).toEqual([null, null])
+    const old = await priced(120_000n)
+    await old.s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
+    old.s.setNow(AFTER_CLOSE)
+    expect(await old.blocked()).toEqual([null, null])
+  })
+
   test('an ordinary price: null', async () => {
     expect(await (await priced(120_000n)).blocked()).toEqual([null, null])
   })

@@ -188,7 +188,7 @@ describe('loadDashboard: a plan a price of today blocks', () => {
     await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 120_000n }])
     await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: FRIDAY, price, source: 'premarket' })
     const owner = (effectiveOn: string) => f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn, numerator: 2, denominator: 1 })
-    const blockedOf = async () => (await loadDashboard({ repos: f.repos, today: FRIDAY, expectedClose: EXPECTED, ibAssumeBefore: FRIDAY })).groups[2].runs[0]!.blocked
+    const blockedOf = async (orderDay = FRIDAY) => (await loadDashboard({ repos: f.repos, today: FRIDAY, expectedClose: EXPECTED, ibAssumeBefore: orderDay })).groups[2].runs[0]!.blocked
     return { f, id, owner, blockedOf }
   }
 
@@ -200,6 +200,14 @@ describe('loadDashboard: a plan a price of today blocks', () => {
     const s = await priced(120_000n)
     await s.owner(FRIDAY)
     expect(await s.blockedOf()).toBe('price-old-terms')
+  })
+
+  test('after the close the order day is the next one, which today\'s price does not block: null', async () => {
+    const MONDAY = '2026-11-30'
+    expect(await (await priced(60_000n)).blockedOf(MONDAY)).toBeNull()
+    const old = await priced(120_000n)
+    await old.owner(FRIDAY)
+    expect(await old.blockedOf(MONDAY)).toBeNull()
   })
 
   test('a paused run, a pair of splits to merge and an ordinary price: null', async () => {

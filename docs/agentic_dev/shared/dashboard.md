@@ -29,7 +29,7 @@ Every row answers `splitHold` (the run's [open split](run-split-holds-web.md#the
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`, `docs/superpowers/decisions/2026-12-13-group2-fixes.md` (ruling 7)
 
 ## A run whose day's price blocks it
-Every row answers `blocked`: `split-jump` or `price-old-terms` for an active IB run whose [split block](../strategies/ib/split-holds.md#the-plans-split-block) for today is a price jump or a price from before a counted split, else null (every MR and VR row too, and a paused run, and a `merge` or `books` block). The IB list (`GET /api/ib/runs`) answers the same field. Both read today's stored reference price once per IB ticker and ask the pure `rowBlockOf` with the parts they load anyway.
+Every row answers `blocked`: `split-jump` or `price-old-terms` for an active IB run whose [split block](../strategies/ib/split-holds.md#the-plans-split-block) for today is a price jump or a price from before a counted split, else null (every MR and VR row too, and a paused run, and a `merge` or `books` block). It is null too once the order day that the run page plans is past today (after today's close, and on a day with no trading): today's price blocks no such plan. The IB list (`GET /api/ib/runs`) answers the same field. Both read today's stored reference price once per IB ticker and ask the pure `rowBlockOf` with the parts they load anyway.
 - Code: `apps/server/src/domain/ib/split-block.ts` (`rowBlockOf`, `IbRowBlock`, `splitBlockFor`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`, `DashboardRow`), `apps/server/src/domain/ib/runs.ts` (`loadIbSummaries`)
 - Tests: `apps/server/test/dashboard-ib.test.ts`, `apps/server/test/http-ib-runs-read.test.ts`
 

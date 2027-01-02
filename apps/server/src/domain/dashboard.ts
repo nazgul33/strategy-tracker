@@ -214,7 +214,7 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
       // The books count the recorded splits, so the close is read through them too, as the run page reads it.
       const lastClose = stored === null ? null : { date: stored.date, close: ibCloseAt(stored, slice.priceSplits, deps.today) }
       const waiting = openDays(assumption(parts, cycle)) + ibWaiting
-      const blocked = rowBlockOf(parts, refs.get(normTicker(x.ticker)) ?? null, deps.today)
+      const blocked = rowBlockOf(parts, refs.get(normTicker(x.ticker)) ?? null, deps.ibAssumeBefore, deps.today)
       return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting, lastClose, splitHold, blocked }
     }))
   }

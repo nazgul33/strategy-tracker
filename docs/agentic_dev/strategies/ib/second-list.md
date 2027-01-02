@@ -37,7 +37,14 @@ A cancel list names every list he may have placed and was not yet told to cancel
 - Tests: `apps/server/test/ib-second-list-fills.test.ts`, `apps/server/test/ib-second-list.test.ts`
 
 ## What the run page says of a voided list
-`GET /api/ib/runs/:id` answers `dayCancel`, `{ orders, unreadable, replacesAt, same, fillToday }` or null, worked out under the run lock (`dayCancelView`). It is null unless the order day is today and [a cancel list names a list](#the-lists-a-cancel-list-names). On a day with its cancel mark, `orders` are the named lists' as one and `replacesAt` is null. With no mark a new list stands: the fields are those of [its message's head](#the-message-starts-with-what-it-replaces) (`againHead`), with `orders` empty when `same`. `unreadable`: a stored list cannot be read. `fillToday`: a fill of today is booked or waits in Pending. The orders are `{ side, type, shares, price, then: null }`.
+`GET /api/ib/runs/:id` answers `dayCancel`, `{ orders, unreadable, replacesAt, same, fillToday }` or null, worked out under the run lock (`dayCancelView`). It is null unless the order day is today and [a cancel list names a list](#the-lists-a-cancel-list-names). On a day with its cancel mark, `orders` are the named lists' as one and `replacesAt` is null. With no mark a new list stands: the fields are those of [its message's head](#the-message-starts-with-what-it-replaces) (`againHead`), with `orders` empty when `same`. `unreadable`: a stored list cannot be read, and no order is named. `fillToday`: a fill of today is booked or waits in Pending. The orders are `{ side, type, shares, price, then: null }`.
+
+What a reader of `dayCancel` makes of it:
+- `unreadable`: say that the orders cannot be read; check it before `orders`.
+- `replacesAt` null, no orders, readable: the voided list had none.
+- `replacesAt` set, `same` false, no orders, readable: a new list, with nothing to cancel and no fill line.
+- `same`: the orders stand; the fill line is left out when the new list is empty too.
+- A closed run still answers it on the same day: its orders are to cancel, and no next orders come.
 - Code: `apps/server/src/domain/ib/day-cancel-view.ts` (`dayCancelView`), `apps/server/src/domain/ib/view-types.ts` (`IbDayCancelView`), `apps/server/src/domain/ib/runs.ts` (`loadIbDetail`)
 - Tests: `apps/server/test/http-ib-runs-day-cancel.test.ts`
 

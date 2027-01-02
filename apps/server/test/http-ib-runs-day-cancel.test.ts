@@ -57,6 +57,13 @@ describe('a day a split voided', () => {
     expect(await dayCancel(s)).toEqual({ orders: [], unreadable: true, replacesAt: null, same: false, fillToday: false })
   })
 
+  test('one of the two parts cannot be read: unreadable, and no order is named', async () => {
+    const s = await secondSetup()
+    await s.voided()
+    s.f.ib.plans.find((p) => p.part === 'limit')!.ordersJson = '{'
+    expect(await dayCancel(s)).toEqual({ orders: [], unreadable: true, replacesAt: null, same: false, fillToday: false })
+  })
+
   test('a second list that never reached him, voided again: its orders and the first list\'s, as the pause message names them', async () => {
     const s = await secondSetup()
     await s.voided()
@@ -87,6 +94,16 @@ describe('a day whose list was replaced', () => {
     expect(first).toEndWith(`They replace the list of ${got.replacesAt}.`)
     expect(second).toBe(`Cancel first, if they are still at the broker: ${texts(got.orders).join(', ')}.`)
     expect(got).toMatchObject({ unreadable: false, same: false, fillToday: false })
+  })
+
+  test('the replaced list cannot be read: unreadable, and no order is named', async () => {
+    const s = await secondSetup()
+    await s.voided()
+    await s.resume()
+    s.f.ib.plans.find((p) => p.voided && p.part === 'limit')!.ordersJson = '{'
+    const got = (await dayCancel(s))!
+    expect(got).toEqual({ orders: [], unreadable: true, replacesAt: got.replacesAt, same: false, fillToday: false })
+    expect(got.replacesAt).toMatch(/^\d\d:\d\d$/)
   })
 
   test('"No split", the same orders again: same, and nothing to cancel', async () => {

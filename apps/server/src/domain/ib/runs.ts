@@ -88,7 +88,7 @@ export async function loadIbSummaries(deps: IbViewDeps): Promise<IbRunSummary[]>
   const refs = new Map(await Promise.all(tickers.map(async (t) => [t, await deps.repos.ibRefPriceRepo.get(t, today)] as const)))
   return Promise.all(runs.map((run) => withRunLock(run.id, async () => {
     const [read, waitingCount] = await Promise.all([readLocked(run, deps), deps.repos.ibPendingRepo.countPending(run.id)])
-    const blocked = rowBlockOf(read.parts, refs.get(run.ticker) ?? null, today)
+    const blocked = rowBlockOf(read.parts, refs.get(run.ticker) ?? null, read.target, today)
     return { ...buildIbSummary({ ...read, waitingCount }), splitHold: await openSplitOf(read.parts.run, deps), blocked }
   })))
 }

@@ -108,7 +108,7 @@ export interface IbRunDetail {
   dayCancel: IbDayCancelView | null
 }
 /**
- * `orders`: what may still be at the broker (none when `same`); `unreadable`: a stored list cannot be read, so they are not all of it.
+ * `orders`: what may still be at the broker (none when `same`); `unreadable`: a stored list cannot be read, and no order is named.
  * `replacesAt`: the New York time of the list a new one replaced, null while no new list stands. `fillToday`: a fill of today is booked or waits.
  */
 export interface IbDayCancelView { orders: OutOrder[]; unreadable: boolean; replacesAt: string | null; same: boolean; fillToday: boolean }

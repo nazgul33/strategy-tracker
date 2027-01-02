@@ -89,9 +89,12 @@ export function splitBlockFor(parts: IbParts, storedRef: IbRefPriceRow | null, d
 /** The blocks a price of today makes, which a list of runs names on the run's row. */
 export type IbRowBlock = 'split-jump' | 'price-old-terms'
 
-/** The block of today's plan that the row of an active run shows; null for every other run and block. `storedRef`: the price of `today`. Pure. */
-export function rowBlockOf(parts: IbParts, storedRef: IbRefPriceRow | null, today: ISODate): IbRowBlock | null {
-  if (parts.run.status !== 'active') return null
+/**
+ * The block of today's plan that the row of an active run shows; null for every other run and block, and once the order day the run page plans
+ * (`target`) is past today. `storedRef`: the price of `today`. Pure.
+ */
+export function rowBlockOf(parts: IbParts, storedRef: IbRefPriceRow | null, target: ISODate, today: ISODate): IbRowBlock | null {
+  if (parts.run.status !== 'active' || target !== today) return null
   const block = splitBlockFor(parts, storedRef, today, today)
   return block?.kind === 'jump' ? 'split-jump' : block?.kind === 'price-old-terms' ? 'price-old-terms' : null
 }
