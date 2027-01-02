@@ -8,11 +8,15 @@ quietConsole()
 
 const INACTIVE = { kind: 'none', why: 'inactive' } as const
 
-/** The provider records the split while the plan asks it for the close: after every pass, before the read under the run lock. */
-function recordInsideFetch(m: MrSplit) {
+/**
+ * The provider records the split while the plan asks it for the close: after every pass, before the read under the run lock. `ahead`: the
+ * requests that come before the plan's.
+ */
+function recordInsideFetch(m: MrSplit, ahead = 0) {
   const fetch = m.deps.fetchLastClose
+  let asked = 0
   m.deps.fetchLastClose = async (ticker) => {
-    if (m.w.f.priceSplits.length === 0) m.w.recorded()
+    if (asked++ === ahead) m.w.recorded()
     return fetch(ticker)
   }
 }
@@ -43,7 +47,7 @@ describe('a plan never crosses a split the run was not paused for', () => {
 
   test('a split recorded inside the close fetch of the job stops the plan under the lock, and the next job pauses the run', async () => {
     const m = await mrSplit({ rows: 'none' })
-    recordInsideFetch(m)
+    recordInsideFetch(m, 1) // the jump look asks first
     await runMorningPipeline(m.deps)
     expect(m.orders()).toEqual([])
     expect(m.run().status).toBe('active')

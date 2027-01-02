@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import type { NewOrder } from '../src/domain/repo-types'
 import { ordersOutOf } from '../src/domain/orders-out'
 import { scaleOrders } from '../src/domain/today-answer'
+import { vrPauseRun } from '../src/domain/vr/split-read'
 import { KINDS, PREV, TODAY, splitWorld } from './split-open-fixture'
 import { cycle1, openCycle } from './vr-day-fixture'
+import { vrSplitFixture } from './vr-split-fixture'
 
 const order = (runId: number, kind: NewOrder['kind'], limitPrice: bigint, shares: number, patch: Partial<NewOrder> = {}): NewOrder =>
   ({ runId, tradeDate: TODAY, kind, bucketIdx: 0, limitPrice, shares, status: 'open', ...patch })
@@ -84,6 +86,24 @@ describe('ordersOutOf: value rebalancing', () => {
     expect(first!.then!.shares).toBe(placed[0]!.shares * 2)
     expect(first!.then!.price! * 2n - placed[0]!.price!).toBeLessThan(200n)
     expect(placed[0]!.price! - first!.then!.price! * 2n).toBeLessThan(200n)
+  })
+
+  // The ladder of the fixture: buy 1 @ 75.66 and 1 @ 74.91, sell 33 @ 102.34 and 33 @ 152.75. The answer counts 2 for 1 from TODAY.
+  test.each([
+    ['buy', 2, 378_300n],
+    ['sell', 66, 511_700n],
+    ['sell', 1, 511_700n],
+  ] as const)('a %s of %i booked today in the new terms takes no rung of the ladder from before the answer', async (side, shares, price) => {
+    const x = await vrSplitFixture()
+    x.w.recorded()
+    await x.pause()
+    await x.confirm()
+    const followed = x.f.runSplits.answers.at(-1)!.id
+    await x.fill(side, shares, TODAY, price)
+    const out = await ordersOutOf(x.repos, vrPauseRun(x.run()), TODAY, followed)
+    expect(out.map((o) => [o.side, o.shares, o.price])).toEqual([
+      ['buy', 1, 756_600n], ['buy', 1, 749_100n], ['sell', 33, 1_023_400n], ['sell', 33, 1_527_500n],
+    ])
   })
 })
 

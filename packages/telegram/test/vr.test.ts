@@ -45,6 +45,11 @@ describe('renderVrCycle', () => {
     expect(moneyTokens(ko)).toEqual(moneyTokens(EN_CYCLE))
   })
 
+  test('a cycle sent again with nothing changed says so first', () => {
+    expect(renderVrCycle({ ...VIEW, same: true }, 'en')).toEqual(['Nothing changed. Place again only what you cancelled.\n' + EN_CYCLE])
+    expect(renderVrCycle({ ...VIEW, same: true }, 'ko')[0]).toStartWith('바뀐 것이 없습니다. 취소한 주문만 다시 넣으세요.\n')
+  })
+
   test('a withdrawal, a zero deposit and a kept V', () => {
     expect(renderVrCycle({ ...VIEW, depositCents: -25000 }, 'en')[0]).toContain('Withdrawal booked for this cycle: $250.00')
     const none = renderVrCycle({ ...VIEW, depositCents: 0 }, 'en')[0]!
@@ -138,9 +143,10 @@ describe('the small VR messages', () => {
     expect(renderVrStatus({ ...base, paused: true, waiting: 2 }, 'ko')).toContain('일시정지')
   })
 
-  test('renderVrOrders prints the held line and the buy instruction', () => {
-    expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: [], sell: SELL, held: true }, 'en').split('\n').slice(0, 2))
-      .toEqual(['VR run #100001 TQQQ', 'Held for a split: answer it on the run page before using these orders.'])
+  test('renderVrOrders says why a run shows no orders, and prints the buy instruction', () => {
+    expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: [], sell: [], unchecked: true }, 'en'))
+      .toBe('VR run #100001 TQQQ\nThe split check of this run could not be read, so its orders are not shown. Send /orders again.')
+    expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: [], sell: [], unchecked: true }, 'ko')).toContain('/orders')
     expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: [], sell: [], instruction: { shares: 187, targetCents: 935000, lastClose: 500000n } }, 'en'))
       .toBe('VR run #100001 TQQQ\nBuy 187 sh (target $9350.00 ÷ last close). Order type is your choice.')
   })
