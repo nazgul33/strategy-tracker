@@ -278,6 +278,74 @@ describe('VrRunPage split hold', () => {
     expect(resumes()).toEqual([...shown]);
   });
 
+  const REMOVED = { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed' as const, question: false } };
+  const press = async (id: string) => {
+    await act(async () => byId(id)!.click());
+    await flush();
+  };
+  const bannerText = () => byId('splitHoldBanner')?.textContent ?? '';
+
+  it('a failed re-read after a Resume leaves no "resume it" with the list from before', async () => {
+    detail = pausedBy('split', null);
+    const split = splitRoute(5, { ...SPLIT_NOTHING, cancel: CANCEL_LIST });
+    await mount(split);
+    split.json = SPLIT_NOTHING;
+    failGets('/api/vr/runs/5');
+    await press('splitHoldResume');
+    expect(byId('runReadError')).not.toBeNull();
+    expect(bannerText()).not.toContain('nothing left to answer');
+    expect(byId('cancelOrders')).toBeNull();
+    expect(resumes()).toEqual([]);
+  });
+
+  it('a refused Resume with a slow re-read does not word the run as it was over what is read now', async () => {
+    detail = pausedBy('split', openSplit({ found: 'removed', question: false }));
+    const split = splitRoute(5, REMOVED);
+    await mount(split);
+    // resumed elsewhere
+    detail = VR_DETAIL;
+    split.json = SPLIT_NOTHING;
+    patch.status = 409;
+    patch.json = { error: 'invalid transition' };
+    const release = holdGets('/api/vr/runs/5');
+    await press('splitHoldResume');
+    expect(bannerText()).not.toContain('nothing left to answer');
+    release();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
+  it('a tab press after an answer given elsewhere reads the run before the banner', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5, SPLIT_HELD);
+    await mount(split);
+    detail = VR_DETAIL;
+    split.json = SPLIT_NOTHING;
+    const release = holdGets('/api/vr/runs/5');
+    await press('vrTab-fills');
+    expect(bannerText()).not.toContain('nothing left to answer');
+    release();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
+  it('after an answer with a failed re-read the ladder card does not say the split is still unanswered', async () => {
+    detail = pausedBy('split', openSplit());
+    const split = splitRoute(5, SPLIT_HELD);
+    await mount(split);
+    expect(byId('vrLadderOnSplit')).not.toBeNull();
+    split.json = { ...SPLIT_NOTHING, answers: [splitAnswer({ runId: 5 })] };
+    const heal = failGets('/api/vr/runs/5');
+    await press('splitHoldNone');
+    expect(byId('splitHoldAnswered')).not.toBeNull();
+    expect(byId('vrLadderOnSplit')).toBeNull();
+    detail = VR_DETAIL;
+    heal();
+    await act(async () => byId('runReadError')!.querySelector('button')!.click());
+    await flush();
+    expect(byId('vrBuyLadder')).not.toBeNull();
+  });
+
   it('a split closed between the page\'s read and the banner\'s: a tab press gives the header its Resume', async () => {
     detail = pausedBy(null, openSplit());
     await mount(splitRoute(5, SPLIT_NOTHING));

@@ -8,7 +8,7 @@ import type { RunStatus } from '../api';
 import { BrokerPanel } from '../components/broker/BrokerPanel';
 import { useRunBroker } from '../components/broker/useRunBroker';
 import { MrBucketBoard } from '../components/mr/BucketBoard';
-import { useAsync, useMounted, useRefreshOnFocus } from '../components/hooks';
+import { useAsync, useMounted, useRefreshOnFocus, useRereadRun } from '../components/hooks';
 import { MrPriceChart } from '../components/mr/PriceChart';
 import { MrRecalcResultModal, type RecalcResult } from '../components/mr/RecalcSummary';
 import { MrEditRunModal } from '../components/mr/EditRunModal';
@@ -38,6 +38,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
   const { data, error, loading, reload } = useAsync(() => api.getRun(id), [id]);
   // A pool, gap or fill changed in another tab shows when this one is looked at again.
   useRefreshOnFocus(() => void reload());
+  const { bannerKey, reread } = useRereadRun(reload);
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
 
@@ -63,7 +64,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
     addressTab,
     highlightNoticeId,
     shown: data !== undefined,
-    reload,
+    reload: reread, // a tab press
     onAddressChange: () => setUploadOpen(false), // a result link in the dialog leads here
   });
 
@@ -75,13 +76,13 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
       const today = await api.setRunStatus(id, status);
       if (today) setSplitNote({ today });
       if (status === 'closed') setFillsKey((k) => k + 1); // the close cancels the open orders
-      await reload();
+      await reread();
     } catch (err) {
       setActionError(errorText(err, t, undefined, data?.ticker));
       // A 409 says the run is not what the page shows (a split to answer, a status changed elsewhere): read it again.
       if (err instanceof ApiError && err.status === 409) {
         rereadPanels();
-        await reload();
+        await reread();
       }
     } finally {
       setBusyStatus(null);
@@ -135,7 +136,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
       <RunSplitNote note={splitNote} run={run} />
 
       <SplitHoldBanner
-        key={panelKey}
+        key={bannerKey}
         runId={id}
         run={run}
         splitHold={run.splitHold}
@@ -145,8 +146,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
         closed={runClosed}
         onNote={setSplitNote}
         onResume={() => setStatus('active')}
-        // the run first: a banner remounted over the run as it was would word it as still paused
-        onChanged={async () => { await reload(); rereadPanels(); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); }}
+        onChanged={() => { rereadPanels(); setPendingKey((k) => k + 1); setFillsKey((k) => k + 1); return reread(); }}
       />
 
       {broker !== null && (
@@ -187,9 +187,9 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
               costPpm={run.costPpm}
               refreshKey={pendingKey}
               onChanged={() => {
-                rereadPanels(); // re-read the panelKey-keyed panels and the run
+                rereadPanels(); // re-read the panelKey-keyed panels
                 setFillsKey((k) => k + 1); // a press can end after the switch to Fills
-                void reload();
+                void reread();
               }}
             />
           )}
@@ -203,10 +203,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
               closedIndexes={run.state.closed.map((c) => c.index)}
               buckets={run.state.buckets}
               runClosed={runClosed}
-              onMutated={() => {
-                rereadPanels();
-                void reload();
-              }}
+              onMutated={() => { rereadPanels(); void reread(); }}
             />
           )}
           {tab === 'history' && <MrRunHistory closed={run.state.closed} onRecalc={runClosed ? undefined : recalc} />}
@@ -250,7 +247,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
             rereadPanels();
             setPendingKey((k) => k + 1);
             setFillsKey((k) => k + 1);
-            void reload();
+            void reread();
           }}
         />
       )}
@@ -268,7 +265,7 @@ export function MrRunPage({ id, tab: addressTab, highlightNoticeId }: { id: numb
               rereadPanels();
               setPendingKey((k) => k + 1);
               setFillsKey((k) => k + 1);
-              void reload();
+              void reread();
             }
           }}
         />

@@ -239,6 +239,54 @@ describe('MrRunPage split hold', () => {
     expect(resumes()).toEqual(['header']);
   });
 
+  const REMOVED = { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed' as const, question: false } };
+
+  it('a failed re-read after a Resume leaves no "resume it" with the list from before', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: null };
+    const split = splitRoute(1, { ...SPLIT_NOTHING, cancel: CANCEL_LIST });
+    await mount(split);
+    split.json = SPLIT_NOTHING;
+    failGets('/api/mr/runs/1');
+    await press('splitHoldResume');
+    expect(byId('runReadError')).not.toBeNull();
+    expect(byId('todayAnswerNote')).not.toBeNull();
+    expect(bannerText()).not.toContain(RESUME_IT);
+    expect(byId('cancelOrders')).toBeNull();
+    expect(resumes()).toEqual([]);
+  });
+
+  it('a refused Resume with a slow re-read does not word the run as it was over what is read now', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit({ found: 'removed', question: false }) };
+    const split = splitRoute(1, REMOVED);
+    await mount(split);
+    // resumed elsewhere
+    run = { ...RUN, splitHold: null };
+    split.json = SPLIT_NOTHING;
+    patch.status = 409;
+    patch.json = { error: 'invalid transition' };
+    const release = holdGets('/api/mr/runs/1');
+    await press('splitHoldResume');
+    expect(bannerText()).not.toContain(RESUME_IT);
+    release();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
+  it('a tab press after an answer given elsewhere reads the run before the banner', async () => {
+    run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit() };
+    const split = splitRoute(1, SPLIT_HELD);
+    await mount(split);
+    run = { ...RUN, splitHold: null };
+    split.json = SPLIT_NOTHING;
+    const release = holdGets('/api/mr/runs/1');
+    await act(async () => buttonByText('Fills').click());
+    await flush();
+    expect(bannerText()).not.toContain(RESUME_IT);
+    release();
+    await flush();
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
   it('the banner\'s Resume resumes, says what became of today\'s orders, and the banner reads the split again', async () => {
     run = { ...RUN, status: 'paused', pauseCause: 'split', splitHold: openSplit({ found: 'removed', question: false }) };
     const split = splitRoute(1, { ...SPLIT_NOTHING, hold: { ...SPLIT_HELD.hold!, found: 'removed', question: false } });
