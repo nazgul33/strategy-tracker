@@ -71,6 +71,9 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 
 - A refused Resume closes the older splits with nothing to answer, and the split it names gets its event. The other paths still pick events near the split that speaks when they open or move one (pause, take-back, "No split, I am sure").
 - An IB run that has a "no split" to answer a record with ("The provider now records this split") and a newer pending split: "No split, I am sure" is refused naming the newer one, and "no split" for the newer one is refused while the older stands. "Count the split" or entering the split gets out.
+- MR and VR: a fill of the split's day sent as a screenshot, with the answer given a day later: the stop looks at today's fills only, so the list goes out without it. It can be booked afterwards (probed).
+- An older removed split with a newer split's question: Telegram speaks of what to do before you answer where that message only asks for a Resume, and the page says to book a filled order first, which the gate refuses for a fill of the newer split's day.
+- After a refused Resume closed an older removed split, the page shows no Take back for its answer until the newer split is answered; the route still takes it back.
 - An answer makes the run active while another split is still open: no orders go out, and the next pass pauses it again with one more message.
 - An IB run page can show a split's question before a pass has opened its event; "No split" is then refused (`ib-no-split-hold`, or `ib-none-not-hold` with another split's event open) until the next pass.
 - IB: "Count the split" and "No split, I am sure" on the run page post no day, so on a stale page they act on whichever denied record waits now: "I am sure" can confirm a "no split" the page never showed and resume the run, which sends its orders, and "Count the split" can remove it (probed, two denied records). Telegram's buttons carry the day. The cure is to post the shown day and refuse another's.
@@ -122,4 +125,4 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 
 ### Agent docs
 
-- `docs/agentic_dev/shared/README.md` is full (8,190 of 8,192 bytes): its next topic row needs the index split. Near their caps too: `shared/run-split-holds-web.md`, `strategies/ib/day-plan.md`, `strategies/vr/capture.md`, `strategies/ib/confirm-checked.md`, `shared/capture-and-bot.md`.
+- `docs/agentic_dev/shared/README.md` is full (8,190 of 8,192 bytes): its next topic row needs the index split. Under 200 bytes from their caps too: `strategies/vr/capture.md`, `strategies/ib/day-plan.md`, `strategies/ib/confirm-checked.md`, `shared/capture-and-bot.md`, `strategies/mr/README.md`, `strategies/mr/capture.md`.
