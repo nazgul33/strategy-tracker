@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'bun:test'
+import { storeReference } from '../src/domain/reference-price'
 import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { assumedHttp, refused, type AssumedHttp } from './ib-assumed-http-fixture'
+import { priceOfToday } from './ib-day-fixture'
 import { fixSent } from './ib-plan-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York. */
@@ -63,6 +65,8 @@ describe('the run detail while the calendar expects a split', () => {
     const s = await listed()
     const res = await s.enterSplit({ effectiveOn: A_NEXT, ratioNum: 2, ratioDen: 1 })
     expect(res.status).toBe(201)
+    // the stored price from before the split went with his entry; the next look asks the price source, which answers in the new terms
+    await storeReference({ repos: s.f.repos, fetchPriceOfToday: async (_ticker, day) => priceOfToday(155_000n, day) }, A_TICKER, A_NEXT)
     const detail = await s.detail()
     expect(detail.plan).toMatchObject({ blocked: null, expectedSplit: null, shares: 200 })
     expect(detail.sent).toBe('none')

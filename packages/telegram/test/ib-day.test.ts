@@ -54,11 +54,11 @@ describe('renderIbDayCancelled', () => {
     const view = { name: 'Soxl', ticker: 'SOXL', date: '2026-12-09', by: { cause: 'split', splitOn: '2026-12-09' }, orders: null } as const
     expect(renderIbDayCancelled(view, 'en').split('\n').slice(2)).toEqual([
       'If one of them filled already, add the fill on the run\'s page.',
-      'These orders are not sent again. Unless a new list for today follows, the next orders come on the next trading morning.',
+      'Unless a new list for today follows, the next orders come on the next trading morning.',
     ])
     expect(renderIbDayCancelled(view, 'ko').split('\n').slice(2)).toEqual([
       '이미 체결된 주문이 있으면 런 페이지에서 체결을 추가하세요.',
-      '이 주문은 다시 보내지 않습니다. 오늘의 새 목록이 따로 오지 않으면 다음 주문은 다음 거래일 아침에 나갑니다.',
+      '오늘의 새 목록이 따로 오지 않으면 다음 주문은 다음 거래일 아침에 나갑니다.',
     ])
   })
 

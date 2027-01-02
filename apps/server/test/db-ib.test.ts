@@ -246,6 +246,21 @@ describeIf('db integration: infinite buying repositories', () => {
     expect(await selectRows(sql`SELECT ticker FROM ib_reference_prices WHERE ticker = ${ticker.toUpperCase()}`)).toHaveLength(1)
   })
 
+  test('reference prices: remove deletes only the row of that ticker and day, whatever the ticker\'s case, and a new price can then be stored', async () => {
+    const ticker = ('m' + uniq().slice(-9)).toLowerCase()
+    const other = ('n' + uniq().slice(-9)).toLowerCase()
+    const put = (t: string, tradeDate: string, price: bigint) => repos.ibRefPriceRepo.insertIfAbsent({ ticker: t, tradeDate, price, source: 'premarket' })
+    await put(ticker, '2026-11-10', 1n)
+    await put(ticker, '2026-11-11', 2n)
+    await put(other, '2026-11-10', 3n)
+    await repos.ibRefPriceRepo.remove(ticker, '2026-11-10')
+    await repos.ibRefPriceRepo.remove(ticker, '2026-11-12')
+    expect(await repos.ibRefPriceRepo.get(ticker, '2026-11-10')).toBeNull()
+    expect((await repos.ibRefPriceRepo.get(ticker, '2026-11-11'))?.price).toBe(2n)
+    expect((await repos.ibRefPriceRepo.get(other, '2026-11-10'))?.price).toBe(3n)
+    expect((await put(ticker, '2026-11-10', 4n)).inserted).toBe(true)
+  })
+
   test('day logs honour kinds and are run-scoped', async () => {
     const a = await repos.ibRunRepo.create(newIb())
     const b = await repos.ibRunRepo.create(newIb())

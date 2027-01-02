@@ -14,7 +14,7 @@ import { withRunLock } from '../src/domain/run-lock'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { servedToday } from '../src/pipeline/ib-day-skip'
-import { IB_PREV, IB_TODAY, addIbRun, ibFill, silence, type Fakes } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibFill, priceOfToday, silence, type Fakes } from './ib-day-fixture'
 import { fixedDay, holdingDay, insertSentDay, stateOfDay } from './ib-plan-fixture'
 
 const SPLIT = { ticker: 'TQQQ', effectiveOn: IB_TODAY }
@@ -125,11 +125,13 @@ describe('a split cancels the day', () => {
   })
 
   test('a split the owner enters cancels every run on the ticker whose day it changes, and stops the others', async () => {
-    const { f, deps, req, runId: one, sent } = await holdingDay()
+    let market = 101_000n
+    const { f, deps, req, runId: one, sent } = await holdingDay({ fetchPriceOfToday: async (_ticker, day) => priceOfToday(market, day) })
     f.settings[SPLIT_PAUSE_FROM] = IB_PREV
     const two = await addIbRun(f, 'TQQQ', 'T2')
     await ibFill(f, two, 'buy', 10, 100_000n, IB_PREV)
     await runIbMorning(deps, { kind: 'early' })
+    market = 50_500n // the price source answers in the split's terms by the time he enters it
     expect((await req('POST', `/api/ib/runs/${one}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
     // the acting run's own cancel message; the other run is told by the split pause, whose message is not this test's
     expect(cancels(sent).filter((s) => s.includes('Tq  TQQQ'))).toHaveLength(1)
@@ -189,12 +191,20 @@ describe('a split cancels the day', () => {
   })
 
   test('a run that holds nothing and whose orders are the same keeps its day', async () => {
-    const { f, after, sent } = await fixedDay({ held: false })
-    expect(sent[0]).toContain('11.11')
-    // 5 for 4: no whole-band move, so today's price on the old basis is no jump and the plan stays the same
+    const { f, after, sent } = await fixedDay({ held: false, premarket: 85_000n })
+    expect(sent[0]).toContain('9.35')
+    // 5 for 4: 85 is nearer the close of 100 read through the split (80) than 100, and no jump either way, so the plan stays the same
     await f.repos.priceSplitRepo.recordGroup('TQQQ', [{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 5, denominator: 4 }], [], '2026-12-04')
     expect((await cancelForSplit(after, SPLIT, 'a recorded split')).size).toBe(0)
     expect(f.ib.cancels).toEqual([])
+  })
+
+  test('a run that holds nothing is cancelled too when the price its day was fixed on is from before the split', async () => {
+    const { f, after } = await fixedDay({ held: false })
+    // 101 is nearer the close of 100 than the 80 it is read as through 5 for 4
+    await f.repos.priceSplitRepo.recordGroup('TQQQ', [{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 5, denominator: 4 }], [], '2026-12-04')
+    expect((await cancelForSplit(after, SPLIT, 'a recorded split')).size).toBe(1)
+    expect(f.ib.cancels).toHaveLength(1)
   })
 
   test('a split dated tomorrow, or an answered one that changes nothing, cancels nothing', async () => {

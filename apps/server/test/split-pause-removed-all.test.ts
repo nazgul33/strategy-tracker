@@ -12,11 +12,13 @@ const answer = { effectiveOn: TODAY, kind: 'edited', sharesBefore: 30, sharesAft
 
 /** The new IB lists among the messages from `from` on. */
 const newLists = (x: AllWorld, from: number) => x.sent.slice(from).filter((s) => s.text.startsWith('New orders for today'))
+/** The lists sent to X among the messages from `from` on, a first one of the day or a new one. */
+const listsOfX = (x: AllWorld, from = 0) => x.sent.slice(from).filter((s) => s.text.startsWith('x-TQQQ  TQQQ — Infinite Buying orders') || s.text.startsWith('New orders for today'))
 const openOf = async (x: AllWorld, id: number) => (await x.events(id)).filter((e) => e.closedAt === null)
 
 /**
- * X entered at 10:00 a split the prices never showed, and was sent its list; Y was resumed, MR and VR answered with figures; X's own
- * correction is taken back, so the split can be removed.
+ * X entered at 10:00 a split the prices never showed, and is sent no list while it counts it (the price of the day is from before it); Y was
+ * resumed, MR and VR answered with figures; X's own correction is taken back, so the split can be removed.
  */
 async function answered() {
   const x = allWorld('10:00')
@@ -29,6 +31,8 @@ async function answered() {
   const entered = await x.req('POST', `/ib/runs/${own.id}/splits`, twoForOne)
   expect(entered.status).toBe(201)
   await x.ib('10:00', 'retry')
+  expect(listsOfX(x)).toEqual([])
+  expect(x.sent.filter((s) => s.text.startsWith('x-TQQQ') && s.text.includes('is from before the split this run counts'))).toHaveLength(1)
   await x.press(`sp:r:${other.id}:${TODAY}`)
   for (const run of [mr, vr]) expect((await x.req('POST', `/runs/${run.id}/split-answers`, answer)).status).toBe(201)
   for (const run of [own, other, mr, vr]) expect(await x.status(run.id)).toBe('active')
@@ -38,19 +42,19 @@ async function answered() {
 }
 
 describe('a removed split, through the real route', () => {
-  it('X gets its new list and is not paused; Y, MR and VR are paused, told once and sent nothing', async () => {
+  it('X gets its list on the true price and is not paused; Y, MR and VR are paused, told once and sent nothing', async () => {
     const { x, own, other, rest, remove } = await answered()
     const before = x.sent.length
     expect((await remove()).status).toBe(204)
     expect(await x.status(own.id)).toBe('active')
-    expect(newLists(x, before).map((s) => s.text.includes(`run ${own.id}.`))).toEqual([true])
+    expect(listsOfX(x, before).map((s) => [s.text.includes('Reference price: $120.10'), s.text.includes('Shares: 30')])).toEqual([[true, true]])
     for (const run of rest) {
       expect(await x.status(run.id)).toBe('paused')
       expect(await openOf(x, run.id)).toMatchObject([{ found: 'removed' }])
       expect(x.sent.slice(before).filter((s) => x.about(run.id).includes(s))).toHaveLength(1)
     }
-    // one pause message each, X's cancel message and X's new list: nothing else
-    expect(x.sent.slice(before)).toHaveLength(5)
+    // one pause message each and X's list: nothing else
+    expect(x.sent.slice(before)).toHaveLength(4)
     expect(x.about(other.id).at(-1)!.text).toContain('This run counted it: 60 shares. It counts 30 shares now.')
     for (const run of rest.slice(1)) expect(x.about(run.id).at(-1)!.text).toContain('Your answer of 60 shares stands.')
 
@@ -124,7 +128,10 @@ describe('a removed split, through the real route', () => {
     const before = x.sent.length
     expect((await x.req('POST', `/ib/runs/${own.id}/splits`, { ...twoForOne, ratioNum: 3 })).status).toBe(201)
     for (const run of rest) expect(await x.status(run.id)).toBe('paused')
-    expect(newLists(x, before).map((s) => s.text.includes(`run ${own.id}.`))).toEqual([true])
+    // the price of the day is from before the split X counts again: its list is cancelled and no other goes out
+    expect(x.sent.slice(before).filter((s) => s.text.startsWith('⚠️ x-TQQQ') && s.text.includes('Cancel at your broker'))).toHaveLength(1)
+    expect(listsOfX(x, before)).toEqual([])
+    expect((await x.req('GET', `/ib/runs/${own.id}`)).body.plan).toMatchObject({ blocked: 'price-old-terms', orders: [] })
     for (const run of rest) {
       await x.press(`sp:r:${run.id}:${TODAY}`)
       expect(await x.status(run.id)).toBe('active')

@@ -150,7 +150,8 @@ describe('an early-close day: the close guard', () => {
       await record('TQQQ', [{ date: EVE, numerator: 2, denominator: 1 }])
       expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:30', orderDay: '2026-12-28' }]])
       expect(preCalls).toEqual([])
-      expect(s.f.ib.refs).toEqual(refs)
+      // the day's stored price is from before the split, so the record dropped it; nothing new is stored after the close
+      expect(s.f.ib.refs).toEqual(refs.filter((r) => r.tradeDate !== EVE))
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.f.ib.holds).toHaveLength(1)
       expect(s.sent).toHaveLength(1)

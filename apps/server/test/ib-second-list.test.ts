@@ -126,11 +126,11 @@ describe('rows 18 to 26: what is sent then', () => {
     await s.slot('10:45')
     expect((await s.mark())?.by.cause).toBe('split')
     s.at('11:00')
+    s.price.value = HALVED
     const res = await s.req('POST', `/api/ib/runs/${s.runId}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })
     expect([res.status, res.body.today]).toEqual([201, { kind: 'none', why: 'prices-pending' }])
     expect(s.newLists()).toEqual([])
     s.f.pendingSplits.length = 0
-    s.priced(HALVED)
     await s.slot('11:30')
     await oneNewList(s)
   })
@@ -142,7 +142,7 @@ describe('rows 18 to 26: what is sent then', () => {
     await s.slot('10:45')
     expect((await s.mark())?.by.cause).toBe('split')
     s.at('11:00')
-    s.priced(HALVED)
+    s.price.value = HALVED
     const res = await s.req('POST', `/api/ib/runs/${s.runId}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })
     expect([res.status, res.body.today]).toEqual([201, { kind: 'sent', same: false }])
     await oneNewList(s)
@@ -178,7 +178,7 @@ describe('rows 18 to 26: what is sent then', () => {
     const s = await secondSetup()
     await s.pass('04:31')
     s.at('11:00')
-    s.priced(HALVED)
+    s.price.value = HALVED
     const res = await s.req('POST', `/api/ib/runs/${s.runId}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })
     expect(res.status).toBe(201)
     expect((await s.run()).status).toBe('active')
@@ -194,7 +194,7 @@ describe('rows 18 to 26: what is sent then', () => {
     await s.pass('04:31')
     const listsOf = (id: number) => s.f.ib.logs.filter((l) => l.runId === id && l.kind === 'morning').length
     s.at('11:00')
-    s.priced(HALVED)
+    s.price.value = HALVED
     const entered = await s.req('POST', `/api/ib/runs/${two}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })
     expect(entered.status).toBe(201)
     expect([(await s.run()).status, listsOf(s.runId), listsOf(two)]).toEqual(['paused', 1, 2])

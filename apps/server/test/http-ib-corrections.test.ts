@@ -174,6 +174,8 @@ describe('IB corrections', () => {
     test('a split clears the hold', async () => {
       const { s, id } = await heldRun()
       await recordSplit(s)
+      // today's price, in the terms of the split that took effect today
+      await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-12-08', price: 500_000n, source: 'premarket' })
       expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
       await answered(s, id)
     })

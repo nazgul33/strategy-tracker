@@ -20,7 +20,8 @@ export function splitHooksOf(deps: DayDeps): SplitHooks {
 /**
  * The split recorder's `onRecorded`, in this order: an owner's split next to the record is merged first (or the owner is asked), so that the
  * notice does not point at a row that is gone; the runs on the ticker are paused (`openSplitEvents`, a quietly recorded split too); the owner is
- * told of the record; IB runs a morning skipped get their orders; then the active MR and VR runs that waited for the record get theirs.
+ * told of the record; IB days the record changes are cancelled, the split day's stored price is dropped where it is not to be kept and IB runs
+ * that wait get their orders (`makeIbAfterSplit`); then the active MR and VR runs that waited for the record get theirs.
  * `deps` is read at each record: the recorder is built before the day's dependencies.
  */
 export function afterRecord(deps: () => DayDeps): AfterRecord {

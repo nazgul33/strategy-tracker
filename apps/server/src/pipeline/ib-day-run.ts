@@ -61,8 +61,8 @@ async function tellNoOrders(deps: DayDeps, run: IbRunRow, today: ISODate, block:
   if (!noticeOnce(deps.repos, key, today)) return
   const lang = langOf(deps.digestLang)
   const named = { name: run.name, ticker: run.ticker, date: today }
-  const text = block?.kind === 'jump'
-    ? t('ib-no-orders-jump', lang, { ...named, before: formatUsd(block.lastClose), after: formatUsd(block.price) })
+  const text = block?.kind === 'jump' || block?.kind === 'price-old-terms'
+    ? t(block.kind === 'jump' ? 'ib-no-orders-jump' : 'ib-no-orders-old-price', lang, { ...named, before: formatUsd(block.lastClose), after: formatUsd(block.price) })
     : t('ib-no-orders-split', lang, named)
   const rowKey = `split-open-row|${run.id}|${today}`
   const record = noticeOnce(deps.repos, rowKey, today)
@@ -123,15 +123,16 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     // One read: the text and the button labels sent after the lock and the send turn are in the language of this read.
     const fixed = await fixDayLocked(listed.id, today, () => langOf(deps.digestLang), { repos, ...ibNowOf(deps) })
     if (fixed.outcome === 'fixed') return { outcome: 'sent' as const, fixed }
-    if (fixed.outcome === 'split-open') return { outcome: 'split-open' as const, jump: null }
+    if (fixed.outcome === 'split-open') return { outcome: 'split-open' as const, block: null }
     if (fixed.outcome !== 'blocked') return null
     const { run, cycle, plan } = fixed
     if (plan.blocked === 'paused') {
       if (!(await repos.ibDayLogRepo.latestForDate(run.id, today, ['paused']))) await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
       return { outcome: 'paused' as const }
     }
-    // The pass's split steps pause such a run: one still here is a pause that could not be written, or a jump no event will stand for.
-    if (plan.blocked === 'split-jump') return { outcome: 'split-open' as const, jump: plan.splitBlock }
+    // The pass's split steps pause a run a jump blocks: one still here is a pause that could not be written, or a jump no event will stand for.
+    // A price from before a split the run counts pauses nothing: he is told, and the day waits for him.
+    if (plan.blocked === 'split-jump' || plan.blocked === 'price-old-terms') return { outcome: 'split-open' as const, block: plan.splitBlock }
     // A marked day that may not be fixed again answers `cancelled` before it is planned.
     if (plan.blocked === 'cancelled') return null
     // A `blocked` answer always names its block.
@@ -152,8 +153,8 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   }
   if (step.outcome === 'paused') return 'paused'
   if (step.outcome === 'split-open') {
-    console.error('ib morning: a split is open and the run is not paused, no orders:', { runId: listed.id, ticker: listed.ticker })
-    await tellNoOrders(deps, listed, today, step.jump)
+    console.error('ib morning: a split stops the run and it is not paused, no orders:', { runId: listed.id, ticker: listed.ticker })
+    await tellNoOrders(deps, listed, today, step.block)
     return 'failed'
   }
   return afterWaiting(await skippedDay(deps, listed.id, today, step.reason, pass.retried))

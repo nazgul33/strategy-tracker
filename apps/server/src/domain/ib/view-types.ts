@@ -25,7 +25,7 @@ export interface IbRunView {
 }
 export interface IbPlanView {
   date: ISODate; provisional: boolean
-  blocked: 'paused' | 'cancelled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | 'no-price' | null
+  blocked: 'paused' | 'cancelled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'price-old-terms' | 'no-close' | 'no-funds' | 'unsettled' | 'no-price' | null
   kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'price' | null
   t: string; shares: number; avg: bigint | null; cashCents: number
   budgetCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
@@ -50,7 +50,7 @@ export interface IbPlanView {
   early: IbEarlyView[]
   /** The calendar entry no answer covers yet: the plan is `split-expected` while it is set (and the run is not paused). */
   expectedSplit: IbExpectedSplit | null
-  /** The split the owner has to deal with first (`splitBlockFor`): the plan is `split-<kind>` while it is set, unless the run is paused or a calendar entry blocks it. */
+  /** What `splitBlockFor` found: the plan is `split-<kind>` (`price-old-terms`: that name) while it is set, unless the run is paused or a calendar entry blocks it. */
   splitBlock: IbSplitBlock | null
   /** The answers to a recorded split whose ratio is not the recorded one (`splitMismatchViews`); kept on a blocked plan too. */
   splitMismatches: IbSplitMismatchView[]

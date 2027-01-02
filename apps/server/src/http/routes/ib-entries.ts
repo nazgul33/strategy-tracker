@@ -6,6 +6,7 @@ import { parseId } from '../params'
 import { addIbFillWithOthers, alsoFillsOf } from '../../domain/ib/booking-also'
 import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../domain/ib/booking'
 import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
+import { dropOldTermsPrice } from '../../domain/reference-price'
 import { cycleEndedBySplit } from '../../domain/ib/cycles'
 import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { ibNowOf } from '../../domain/ib/order-day'
@@ -96,9 +97,11 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const today = await sendIfWoken(deps.repos, deps.splitHooks, run, jumped)
     return today === undefined ? {} : { today }
   }
-  // Once the owner's split is stored or removed: first the run he acts on, whose day is cancelled when the books no longer give its sent orders
-  // and which is sent what waits; then every other run of the ticker is stopped (`openSplitEvents`), and is sent nothing.
+  // Once the owner's split is stored or removed: the day's stored price is dropped when it is in the old terms of an entered split; then the run
+  // he acts on, whose day is cancelled when the books no longer give its sent orders and which is sent what waits; then every other run of the
+  // ticker is stopped (`openSplitEvents`), and is sent nothing.
   const afterOwnerSplit = async (run: IbRunRow, effectiveOn: ISODate, label: string, jumped?: boolean): Promise<{ today?: TodayAnswer }> => {
+    await dropOldTermsPrice(deps.repos, run.ticker, effectiveOn)
     await cancelForSplit(httpAfterWriteDeps(deps), { ticker: run.ticker, effectiveOn }, label, run.id)
     const woken = await wokenToday(run, jumped)
     await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, label, new Set([run.id]))
@@ -201,8 +204,9 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
     const date = c.req.param('date') ?? ''
+    const jumped = await jumpBlocks(readDeps(), run)
     await removeIbOwnerSplit(run, date, readDeps(), readAccept(await readBody(c)))
-    await afterOwnerSplit(run, date, "the owner's split removed")
+    await afterOwnerSplit(run, date, "the owner's split removed", jumped)
     const paused = await standingFor(run.id, date)
     return paused === null ? c.body(null, 204) : c.json(jsonBig({ paused }))
   }))

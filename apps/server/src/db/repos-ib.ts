@@ -201,6 +201,9 @@ export function getIbRepos(db: DbOrTx): IbRepos {
       if (!stored) throw new Error(`reference price missing after insert: ${ticker} ${row.tradeDate}`)
       return { row: stored, inserted: res.affectedRows === 1 }
     },
+    async remove(ticker, tradeDate) {
+      await db.delete(s.ibReferencePrices).where(refWhere(ticker, tradeDate))
+    },
   } satisfies IbRefPriceRepo
 
   // A field leaves the database only when the state holds it as the type named; the price strings are checked and read in JavaScript.

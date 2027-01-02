@@ -3,6 +3,7 @@ import { defaultIbSettings, IB_ENGINE_VERSION } from '@st/strategies/infinite-bu
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import { applyMigrations, getDb } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
+import { dropOldTermsPrice } from '../src/domain/reference-price'
 import { SPLIT_HOLD_FROM, SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
 import { pauseDepsOf } from '../src/domain/split-pause-types'
 import type { DayDeps } from '../src/pipeline/day'
@@ -37,11 +38,12 @@ describeIf('db integration: the second list of a day', () => {
     let ms = 0
     const at = (hhmm: string) => { ms = nyInstant(DAY, hhmm) * 1000 }
     const sent: string[] = []
+    let price = 100_000n
     const deps: DayDeps = {
       repos: { ...repos, settingsRepo: { ...repos.settingsRepo, getAll: async () => ({ [SPLIT_HOLD_FROM]: PREV, [SPLIT_PAUSE_FROM]: PREV }) } },
       today: () => DAY, now: () => new Date(ms),
       fetchLastClose: async () => ({ date: PREV, close: 100_000n }),
-      fetchPriceOfToday: async () => ({ price: 100_000n, at: nyInstant(DAY, '04:30'), session: 'pre' }),
+      fetchPriceOfToday: async () => ({ price, at: nyInstant(DAY, '04:30'), session: 'pre' }),
       crossCheck: async () => ({ agree: true }),
       send: async (_c, text) => { sent.push(text) },
       allowedChatIds: ['c1'], params: () => DEFAULT_MR_PARAMS, digestLang: 'en',
@@ -50,6 +52,9 @@ describeIf('db integration: the second list of a day', () => {
     at('04:31')
     await runIbMorning(deps, { kind: 'early', only: runId })
     await repos.priceSplitRepo.recordOwner({ ticker, effectiveOn: DAY, numerator: 5, denominator: 4 })
+    // as the owner's route does: the price of 04:31 is from before the split, and the source answers in its terms from here on
+    price = 80_000n
+    await dropOldTermsPrice(repos, ticker, DAY)
     at('10:45')
     await openSplitEvents(pauseDepsOf(deps), ticker)
     expect((await repos.ibDayCancelRepo.get(runId, DAY))?.by.cause).toBe('split')

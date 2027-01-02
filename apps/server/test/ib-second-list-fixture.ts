@@ -1,3 +1,4 @@
+import { dropOldTermsPrice } from '../src/domain/reference-price'
 import { createApp } from '../src/http/app'
 import { sendIbToday } from '../src/wire/ib-send-today'
 import type { SplitHooks } from '../src/wire/run-resume'
@@ -10,8 +11,8 @@ export const NEW_LIST = 'New orders for today'
 export const NOT_SENT = 'The new list for today was not sent.'
 
 /**
- * `pausingSetup` with the web app over it, and the day as the second list needs it: sent at 04:31 on the price 100_000n. A split "recorded
- * after that" also puts the day's stored price on its new terms.
+ * `pausingSetup` with the web app over it, and the day as the second list needs it: sent at 04:31 on the price 100_000n. Once a split is
+ * "recorded after that", the price source answers in its terms and the stored price is dropped, as a record does.
  */
 export async function secondSetup(o: Parameters<typeof pausingSetup>[0] = {}) {
   const s = await pausingSetup(o)
@@ -26,11 +27,16 @@ export async function secondSetup(o: Parameters<typeof pausingSetup>[0] = {}) {
     return { status: res.status, body: res.status === 204 ? null : await res.json() }
   }
 
-  /** The day's stored price as a split of `ratio` leaves the price of today. */
+  /** Rewrites the day's stored price by hand: for a story that starts from such a row (a jump, a split taken back, an amended ratio). */
   const priced = (price: bigint) => { for (const ref of s.f.ib.refs) if (ref.tradeDate === IB_TODAY) ref.price = price }
-  const recorded = async () => { await s.split(); priced(HALVED) }
+  const recorded = async () => {
+    await s.split()
+    s.price.value = HALVED
+    await dropOldTermsPrice(s.f.repos, 'TQQQ', IB_TODAY)
+  }
   const amended = async (numerator: number, price: bigint) => {
     await s.f.repos.priceSplitRepo.recordGroup('TQQQ', [{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator, denominator: 1 }], [], '2026-12-04')
+    s.price.value = price
     priced(price)
   }
   /** Sent at 04:31, voided at 10:45 by the split recorded meanwhile; the clock then reads 11:00. */

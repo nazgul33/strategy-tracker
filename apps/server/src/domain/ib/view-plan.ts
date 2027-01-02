@@ -30,8 +30,8 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * `splitPending` is `readForPlan`'s (default false: a caller that does not read the pending splits): while set, a plan that is not `paused`
  * is `split-pending`, read with no last close (the stored closes are on the old basis) and no orders, whatever the calendar and the books say.
  * `splitBlock` is `splitBlockFor`'s, required for the same reason (a caller that has none passes null on purpose): a plan that is neither
- * `paused` nor `split-expected` is then `split-merge`, `split-books` or `split-jump`, with no orders, before the cycle's end and the close are
- * looked at. `splitMismatches` is `splitMismatchViews`'; it and the block are kept on a blocked plan too.
+ * `paused` nor `split-expected` is then `split-merge`, `split-books`, `price-old-terms` or `split-jump`, with no orders, before the cycle's end
+ * and the close are looked at. `splitMismatches` is `splitMismatchViews`'; it and the block are kept on a blocked plan too.
  * With no stored price a plan that nothing else blocks is `no-price`: no orders, no reference and no buy amount, the star price kept.
  * `lastCloseStands` (the simulator and the log check only) works it out from the last close instead, marked `provisional`.
  */
@@ -58,7 +58,7 @@ export function planView(i: {
   if (i.cancelled === true) return { ...base, blocked: 'cancelled' }
   if (i.splitPending === true) return { ...base, blocked: 'split-pending' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
-  if (i.splitBlock !== null) return { ...base, blocked: `split-${i.splitBlock.kind}` }
+  if (i.splitBlock !== null) return { ...base, blocked: i.splitBlock.kind === 'price-old-terms' ? i.splitBlock.kind : `split-${i.splitBlock.kind}` }
   if (m.kind === 'cycle-ended') return i.waiting ? { ...base, blocked: 'unsettled', waitingClose: i.waitingClose ?? null } : { ...base, blocked: 'no-funds' }
   if (lastClose === null || lastClose <= 0n) return { ...base, blocked: 'no-close' }
   const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }

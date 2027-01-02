@@ -214,6 +214,10 @@ export function makeIbFakes(opts: {
       refs.push(stored)
       return { row: { ...stored }, inserted: true }
     },
+    async remove(ticker: string, tradeDate: string) {
+      const i = refs.findIndex((x) => x.ticker === normTicker(ticker) && x.tradeDate === tradeDate)
+      if (i >= 0) refs.splice(i, 1)
+    },
   } satisfies IbRefPriceRepo
 
   // `sentAt` is the row's `createdAt` ('YYYY-MM-DD HH:MM:SS', UTC) as epoch seconds, as the real repository reads it; a test sets `createdAt` of a

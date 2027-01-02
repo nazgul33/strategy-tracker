@@ -43,8 +43,8 @@ export const IB_DAY_CATALOG = {
     ko: '이미 체결된 주문이 있으면 런 페이지에서 체결을 추가하세요.',
   },
   'ib-day-cancelled-end': {
-    en: 'These orders are not sent again. Unless a new list for today follows, the next orders come on the next trading morning.',
-    ko: '이 주문은 다시 보내지 않습니다. 오늘의 새 목록이 따로 오지 않으면 다음 주문은 다음 거래일 아침에 나갑니다.',
+    en: 'Unless a new list for today follows, the next orders come on the next trading morning.',
+    ko: '오늘의 새 목록이 따로 오지 않으면 다음 주문은 다음 거래일 아침에 나갑니다.',
   },
   'ib-day-cancelled-end-pause': {
     en: 'Nothing more is sent for this day, even if you resume the run today.',

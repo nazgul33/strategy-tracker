@@ -1,5 +1,6 @@
 // A run a price jump blocks and nothing paused (`plan.blocked` `split-jump` with no open split): why no orders go out today, and the two
-// answers, "No split" in one press or the split dialog filled in with the jump's day and ratio.
+// answers, "No split" in one press or the split dialog filled in with the jump's day and ratio. In the same place, for a price from before a
+// split the run counts (`price-old-terms`): the reason alone, with no button (the split's own card has "No split").
 import { useEffect } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -54,6 +55,17 @@ export function IbJumpBanner({ runId, plan, hold, today, onChanged, onNote }: Ib
         throw err;
       }
     });
+
+  const old = hold === null && plan.blocked === 'price-old-terms' && plan.splitBlock?.kind === 'price-old-terms' ? plan.splitBlock : null;
+  if (old !== null) {
+    return (
+      <div data-testid="ibOldPriceBanner" className="rounded-lg border border-warning/40 bg-warning/10 p-4">
+        <p data-testid="ibOldPriceText" className="text-sm tabular-nums">
+          {t('ib.oldPrice.text', { date: isoDate(today), before: priceUsd(old.lastClose), after: priceUsd(old.price) })}
+        </p>
+      </div>
+    );
+  }
 
   // A refusal outlives the banner, so that the owner still reads why it went.
   if (block === null || day === undefined) return error === null ? null : <ErrorNote message={error} />;
