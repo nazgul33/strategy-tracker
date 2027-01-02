@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test'
 import { quietConsole } from './split-events-fixture'
 import { detail, lists, newLists, none, price, record, resume, sentOnOld } from './split-old-price-fixture'
-import { CLOSE, HALVED, SPLIT, TODAY, allWorld, type AllWorld } from './split-pause-all-fixture'
+import { CLOSE, HALVED, PREV, SPLIT, TODAY, allWorld, type AllWorld } from './split-pause-all-fixture'
 
 quietConsole()
 
@@ -142,15 +142,25 @@ describe('beside a run that answered "No split" and has its day', () => {
   const cancels = (x: AllWorld) => x.sent.filter((s) => s.text.includes('Cancel at your broker')).length
   const noMatch = (x: AllWorld) => x.sent.filter((s) => s.text.startsWith('denier') && s.text.includes('no longer match the books')).length
 
-  // A fresh price gives the denier's day the plain notice (followups): his orders stay as sent all the same.
-  it.each([['the source down', null, 0], ['a fresh price', HALVED, 1]])('%s: the denier\'s day stands', async (_name, then, notices) => {
+  it.each([['the source down', null], ['a fresh price', HALVED]])('%s: the denier\'s day stands, and nothing says it changed', async (_name, then) => {
     const { x, denier } = await two()
     const [rows, cancelled] = [parts(x, denier.id), cancels(x)]
     x.provider.price = then
     await pass(x, '12:00')
     await pass(x, '12:30')
-    expect([parts(x, denier.id), cancels(x), noMatch(x)]).toEqual([rows, cancelled, notices])
+    expect([parts(x, denier.id), cancels(x), noMatch(x), (await detail(x, denier.id)).sent]).toEqual([rows, cancelled, 0, 'same'])
     expect(late(x)).toHaveLength(then === null ? 0 : 1)
+  })
+
+  it('a fill booked for the denier after the price was asked again is still told', async () => {
+    const { x, denier } = await two()
+    x.provider.price = HALVED
+    await pass(x, '12:00')
+    expect(noMatch(x)).toBe(0)
+    x.setClock('12:10')
+    const res = await x.req('POST', `/ib/runs/${denier.id}/fills`, { side: 'buy', shares: 10, price: '100.00', fee: '0.00', filledOn: PREV })
+    expect(res.status).toBe(201)
+    expect([noMatch(x), (await detail(x, denier.id)).sent]).toEqual([1, 'differs'])
   })
 })
 

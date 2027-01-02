@@ -9,7 +9,7 @@ import { asOfDay, refuseClosed } from './closed'
 import { closedForRun } from './closed-answer'
 import { ensureCycle } from './cycles'
 import { dayCancelView } from './day-cancel-view'
-import { closeFixedOf, dayStateOf, mayFixAgain, type IbAgainRepos } from './day-plan'
+import { closeFixedOf, dayStateOf, mayFixAgain, storedDaysOf, type IbAgainRepos } from './day-plan'
 import { dayDelivery } from './delivery'
 import { endedNoFunds, endedNow } from './entry'
 import { expectedSplitFor } from './expected-split'
@@ -46,17 +46,24 @@ export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
 }
 
 /**
- * `readLocked`, the split the calendar expects for the order day, the day's stored reference and the split block the plan stands on
+ * `readLocked`, the split the calendar expects for the order day, the day's reference price (a live fixed day is judged on the price its orders
+ * were made on, so that asking for the stored one again changes nothing by itself) and the split block the plan stands on
  * (`splitBlockFor`, the block of the order day with today's date for the jump test) and whether a split of the run's ticker is pending
  * (reported by the provider, not recorded: the stored prices are on the old basis, so the plan is `split-pending`), the order day's cancel
  * mark, and whether that mark stops the day (`cancelled`: not for a day that may be fixed again): what a plan is built from. Inside the run lock.
  */
 export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
   const read = await readLocked(run, deps)
-  const [expectedSplit, storedRef, pendingRows, mark] = await Promise.all([
+  const [expectedSplit, stored, pendingRows, mark] = await Promise.all([
     expectedSplitFor(read.parts, deps.repos, read.target), deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target),
     deps.repos.priceSplitPendingRepo.list(read.parts.run.ticker), deps.repos.ibDayCancelRepo.get(run.id, read.target),
   ])
+  const [day] = mark === null ? storedDaysOf(await deps.repos.ibDayPlanRepo.forDates(run.id, [read.target])) : []
+  const made = (day?.close ?? day?.limit)?.price
+  // An old day sent on the last close has no price of the day to judge on.
+  const storedRef: typeof stored = made?.source === 'premarket' || made?.source === 'regular'
+    ? { ticker: read.parts.run.ticker, tradeDate: read.target, price: made.price, source: made.source, pricedAt: made.at }
+    : stored
   const cancelled = mark !== null && (await mayFixAgain(deps.repos, run.id, read.target, deps.now.time)) !== 'yes'
   return {
     ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0, cancelled, mark,
