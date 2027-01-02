@@ -1,7 +1,7 @@
 // Typed client for GET /api/dashboard (apps/server/src/http/routes/dashboard.ts). Same wire rules as api.ts.
 import { getToken } from './api';
 import { ApiError, call, type Http } from './api.call';
-import type { OpenSplitDto, RunPauseCauseDto } from './api.splitpause.types';
+import type { OpenSplitDto, RowBlockDto, RunPauseCauseDto } from './api.splitpause.types';
 
 export type DashboardStrategy = 'mean-reversion' | 'value-rebalancing' | 'infinite-buying';
 
@@ -25,6 +25,7 @@ export interface DashboardRowDto {
   /** the run's open split; an MR or VR row with shares then has no stock value, its value is its cash alone and its group is incomplete */
   splitHold?: OpenSplitDto | null;
   pauseCause?: RunPauseCauseDto;
+  blocked: RowBlockDto | null;
   /** set only on a run whose books the server could not read: its amounts are 0 and it is not in the total */
   error?: 'books-unreadable';
 }

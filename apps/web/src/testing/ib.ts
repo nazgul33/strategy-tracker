@@ -4,6 +4,7 @@
 import type {
   IbAssumedSplitDto,
   IbCycleDto,
+  IbDayCancelDto,
   IbExplainStep,
   IbLogDto,
   IbOrderDto,
@@ -15,6 +16,7 @@ import type {
 } from '../api.ib.types';
 import type { OpenSplitDto } from '../api.splitpause.types';
 import type { Route } from './fetchStub';
+import { CANCEL_LIST } from './splitPause';
 
 export const IB_SETTINGS = {
   splits: 20,
@@ -114,6 +116,7 @@ export const IB_SUMMARY: IbRunSummaryDto = {
   splitHold: null,
   pendingCount: 0,
   waitingCount: 0,
+  blocked: null,
 };
 
 /** A TQQQ run on reverse day 2 with no close stored yet, so its value is not known. */
@@ -134,6 +137,7 @@ export const IB_SUMMARY_REVERSE: IbRunSummaryDto = {
   splitHold: null,
   pendingCount: 0,
   waitingCount: 0,
+  blocked: null,
 };
 
 export const IB_CYCLE: IbCycleDto = {
@@ -172,6 +176,7 @@ export const IB_DETAIL: IbRunDetailDto = {
   lastSettle: null,
   undelivered: false,
   marketClosed: false,
+  dayCancel: null,
 };
 
 /** The run detail with another id and name (the same books and plan). */
@@ -210,6 +215,11 @@ export const IB_ASSUMED_SPLIT: IbAssumedSplitDto = {
   shares: 20,
   avg: '500000',
 };
+
+/** Today's voided list: the orders of the pause message's fixture, no new list yet. */
+export const ibDayCancel = (over: Partial<IbDayCancelDto> = {}): IbDayCancelDto => ({
+  ...CANCEL_LIST, replacesAt: null, same: false, fillToday: false, ...over,
+});
 
 /** The paused run waiting for an answer: no orders, nothing explained. */
 export const IB_HELD_DETAIL: IbRunDetailDto = ibRunDetail(

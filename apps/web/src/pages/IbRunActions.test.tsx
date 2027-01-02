@@ -151,10 +151,12 @@ describe('IbRunPage actions', () => {
   });
 
   it('a refused Resume names the split, keeps the page and reads the run again', async () => {
-    detail = IB_HELD_DETAIL;
+    // the split was found after the page was read: a run that shows one has no Resume in its header
+    detail = withStatus('paused');
     patch.status = 409;
     patch.json = { error: 'split-unanswered', split: openSplit({ effectiveOn: '2026-12-07' }) };
     await render();
+    detail = IB_HELD_DETAIL;
     const before = detailGets;
     await click('Resume');
     expect(alertText()).toBe('SOXL split on 2026-12-07 is not answered. Answer it on this page first.');

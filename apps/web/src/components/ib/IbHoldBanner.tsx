@@ -1,16 +1,17 @@
-// An IB run's open split: how it was found and what it offers. A question takes the split, fixed figures or "no split"; a split
-// recorded after "no split" takes "Count the split" or "No split, I am sure"; with nothing to answer the count is compared and the
-// run resumed.
+// An IB run's open split: how it was found, what to cancel at the broker and what it offers. A question takes the split, fixed figures
+// or "no split"; a split recorded after "no split" takes "Count the split" or "No split, I am sure"; with nothing to answer the count is
+// compared and the run resumed. A run its split paused with none open any more gets its Resume here too.
 import { useState } from 'react';
 
 import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
-import type { IbBooksDto, IbRunDto } from '../../api.ib.types';
+import type { IbAssumedSplitDto, IbBooksDto, IbDayCancelDto, IbRunDto } from '../../api.ib.types';
 import type { OpenSplitDto, TodayAnswerDto } from '../../api.splitpause.types';
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { causeOf, foundText, SplitPauseLine } from '../SplitPauseLine';
+import { bannerOwnsResume, CancelOrders, SplitResume } from '../SplitPauseParts';
 import type { SplitNote } from '../TodayAnswerNote';
 import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
@@ -22,9 +23,31 @@ import { useCycleEndAccept } from './useCycleEndAccept';
 
 type Open = 'split' | 'manual' | 'none' | null;
 
+const BANNER = 'space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4';
+
 /** Keyed on the split's day: what was refused or said about one split is not shown over the next. */
-export function IbHoldBanner({ hold, ...props }: Props) {
-  return hold === null ? null : <HoldBanner key={hold.effectiveOn} hold={hold} {...props} />;
+export function IbHoldBanner({ hold, dayCancel = null, ...props }: Props) {
+  // A voided day's orders; once a new list stands, the orders card names what it replaces.
+  const cancel = dayCancel !== null && dayCancel.replacesAt === null ? dayCancel : null;
+  if (hold !== null) return <HoldBanner key={hold.effectiveOn} hold={hold} cancel={cancel} {...props} />;
+  return <NothingOpen cancel={cancel} {...props} />;
+}
+
+/** No open split, and the run still paused by one. On a run that may be older than what was done, only the orders are left. */
+function NothingOpen({ run, cancel, stale = false, onResume }: Omit<Props, 'hold' | 'dayCancel'> & { cancel: IbDayCancelDto | null }) {
+  const named = cancel !== null && (cancel.unreadable || cancel.orders.length > 0);
+  if (!bannerOwnsResume(run, null) || (stale && !named)) return null;
+  return (
+    <div data-testid="ibHoldBanner" className={BANNER}>
+      {!stale && (
+        <h2 className="text-sm font-semibold text-warning">
+          <SplitPauseLine split={null} pauseCause={causeOf(run)} />
+        </h2>
+      )}
+      <CancelOrders list={cancel} />
+      {!stale && <SplitResume testId="ibHoldResume" onResume={async () => onResume?.()} />}
+    </div>
+  );
 }
 
 /** "No split, I am sure" was stored, and the server names another denied split, which has its own question. */
@@ -42,6 +65,11 @@ interface Props {
   /** The run's books: with the split's ratio they fill "Fix shares and price". */
   books?: IbBooksDto | null;
   today: string;
+  dayCancel?: IbDayCancelDto | null;
+  /** `plan.assumedSplits`: the card below the banner. */
+  assumedSplits?: IbAssumedSplitDto[];
+  /** The run is being read again, or that read failed: it may be older than what was just done. Only what stays true is shown. */
+  stale?: boolean;
   /** Reads the run again; the banner stays busy until it has resolved. */
   onChanged: () => Promise<void>;
   /** What an answer did, for the page to show: the banner may be gone by then. */
@@ -49,7 +77,9 @@ interface Props {
   onResume?: () => Promise<void>;
 }
 
-function HoldBanner({ run, hold, books, today, onChanged, onNote, onResume }: Props & { hold: OpenSplitDto }) {
+type HoldProps = Omit<Props, 'hold' | 'dayCancel'> & { hold: OpenSplitDto; cancel: IbDayCancelDto | null };
+
+function HoldBanner({ run, hold, books, today, cancel, assumedSplits = [], stale = false, onChanged, onNote, onResume }: HoldProps) {
   const t = useT();
   const words = (err: unknown) =>
     err instanceof ApiError && (err.code === 'split-unanswered' || err.code === 'split-counted')
@@ -106,17 +136,13 @@ function HoldBanner({ run, hold, books, today, onChanged, onNote, onResume }: Pr
         onNote?.(next);
       }
     });
-  const resume = async () => {
-    setActing(true);
-    try {
-      await onResume?.();
-    } finally {
-      setActing(false);
-    }
-  };
-
   const denied = hold.question && hold.found === 'recorded';
   const asked = hold.question && !denied;
+  const assumed = assumedSplits.find((s) => s.effectiveOn === hold.effectiveOn);
+  // The difference from the split's own figures is fills only while no later split is assumed too.
+  const alone = assumed && books && assumed.shares !== books.shares && assumedSplits.every((s) => s.effectiveOn <= hold.effectiveOn) ? assumed : null;
+  // A removed split says what to do in its own sentence; without the card below there is nothing to point at.
+  const means = assumed !== undefined && hold.found !== 'removed';
   const dialogDone = (answer?: TodayAnswerDto) => {
     noteToday(answer);
     return done();
@@ -128,8 +154,21 @@ function HoldBanner({ run, hold, books, today, onChanged, onNote, onResume }: Pr
     </Button>
   );
 
+  // How it was found and what to cancel stay true; what to do next may have been done.
+  if (stale) {
+    return (
+      <div data-testid="ibHoldBanner" className={BANNER}>
+        <p data-testid="ibHoldText" className="text-sm tabular-nums">
+          {foundText(t, hold, run.ticker)}
+        </p>
+        <CancelOrders list={cancel} />
+        {actError !== null && <ErrorNote message={actError} />}
+      </div>
+    );
+  }
+
   return (
-    <div data-testid="ibHoldBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+    <div data-testid="ibHoldBanner" className={BANNER}>
       <div className="space-y-1">
         <h2 className="text-sm font-semibold text-warning">
           <SplitPauseLine split={hold} pauseCause={causeOf(run)} />
@@ -142,11 +181,23 @@ function HoldBanner({ run, hold, books, today, onChanged, onNote, onResume }: Pr
             {t('splitPause.afterNone', { shares: books.shares })}
           </p>
         )}
-        {!hold.question && books && (
-          <p data-testid="ibHoldCounts" className="text-sm">
-            {t('splitPause.countsNow', { shares: books.shares })}
-            {hold.found !== 'removed' && ` ${t('splitPause.compare')}`}
+        {!hold.question && books && books.shares === 0 && (
+          <p data-testid="ibHoldNoShares" className="text-sm">
+            {t('splitPause.noShares')}
           </p>
+        )}
+        {!hold.question && books && books.shares !== 0 && (
+          <>
+            <p data-testid="ibHoldCounts" className="text-sm">
+              {t('splitPause.countsNow', { shares: books.shares })}
+              {hold.found !== 'removed' && ` ${t('splitPause.compare')}`}
+            </p>
+            {alone && (
+              <p data-testid="ibHoldSplitCounts" className="text-sm">
+                {t('splitPause.countsSplit', { before: alone.sharesBefore, after: alone.shares })}
+              </p>
+            )}
+          </>
         )}
         {asked && (
           <p data-testid="ibHoldAsk" className="text-sm">
@@ -154,37 +205,38 @@ function HoldBanner({ run, hold, books, today, onChanged, onNote, onResume }: Pr
           </p>
         )}
       </div>
+      <CancelOrders list={cancel} />
       {denied && countRefused && <ErrorNote message={t('splitPause.countRefused')} />}
       {actError !== null && <ErrorNote message={actError} />}
-      <div className="flex flex-wrap gap-2">
-        {asked && (
-          <>
-            <Button variant="primary" disabled={busy} onClick={() => setOpen('split')}>
-              {t('ib.hold.enterSplit')}
-            </Button>
-            {fixShares}
-            <Button disabled={busy} onClick={() => setOpen('none')}>
-              {t('ib.hold.noSplit')}
-            </Button>
-          </>
-        )}
-        {denied && (
-          <>
-            <Button variant="primary" disabled={busy} onClick={() => void count()}>
-              {t('splitPause.btn.count')}
-            </Button>
-            <Button disabled={busy} onClick={() => void sure()}>
-              {t('splitPause.btn.sure')}
-            </Button>
-            {countRefused && fixShares}
-          </>
-        )}
-        {!hold.question && run.status === 'paused' && (
-          <Button variant="primary" disabled={busy} onClick={() => void resume()}>
-            {t('splitPause.btn.resume')}
-          </Button>
-        )}
-      </div>
+      {hold.question && (
+        <div className="flex flex-wrap gap-2">
+          {asked && (
+            <>
+              <Button variant="primary" disabled={busy} onClick={() => setOpen('split')}>
+                {t('ib.hold.enterSplit')}
+              </Button>
+              {fixShares}
+              <Button disabled={busy} onClick={() => setOpen('none')}>
+                {t('ib.hold.noSplit')}
+              </Button>
+            </>
+          )}
+          {denied && (
+            <>
+              <Button variant="primary" disabled={busy} onClick={() => void count()}>
+                {t('splitPause.btn.count')}
+              </Button>
+              <Button disabled={busy} onClick={() => void sure()}>
+                {t('splitPause.btn.sure')}
+              </Button>
+              {countRefused && fixShares}
+            </>
+          )}
+        </div>
+      )}
+      {!hold.question && run.status === 'paused' && (
+        <SplitResume testId="ibHoldResume" disabled={busy} text={means ? t('splitPause.ib.resumeMeans') : undefined} onResume={async () => onResume?.()} />
+      )}
       {open === 'split' && <IbSplitDialog {...dialogProps} />}
       {open === 'manual' && <IbManualDialog {...dialogProps} ratio={suggestedRatio(hold)} booksBefore={heldBooks(books, hold.seen?.before ?? null)} />}
       {open === 'none' && (

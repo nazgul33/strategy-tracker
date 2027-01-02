@@ -5,7 +5,7 @@ import type { IbFixedDayDto } from './api.ib.fixed.types';
 export type { IbFixedDayDto, IbFixedPartDto } from './api.ib.fixed.types';
 import type { IbLastSettleDto } from './api.ib.settle.types';
 import type { IbSplitBlockDto, IbSplitMismatchDto } from './api.ib.split.types';
-import type { OpenSplitDto, RunPauseCauseDto } from './api.splitpause.types';
+import type { CancelListDto, OpenSplitDto, RowBlockDto, RunPauseCauseDto } from './api.splitpause.types';
 import type { RunStatus } from './api.types';
 
 export type * from './api.ib.assumed.types';
@@ -93,6 +93,7 @@ export type IbRunSummaryDto = IbRunDto & {
   waitingCount: number;
   /** The run's open split, or null. */
   splitHold: OpenSplitDto | null;
+  blocked: RowBlockDto | null;
 };
 
 /** A split recorded after a cycle ended; the cycle's prices and share counts are as they were before it. */
@@ -227,6 +228,15 @@ export interface IbReverseDto {
   pending: { from: string; aboveTenths: number; isDefault: boolean; onPrice: boolean } | null;
 }
 
+/** What of today's voided lists may still be at the broker; no order when a new list changes nothing (`same`). */
+export interface IbDayCancelDto extends CancelListDto {
+  /** The New York time (`HH:MM`) of the list that a new one replaced; null while no new list stands. */
+  replacesAt: string | null;
+  same: boolean;
+  /** A fill of today is booked or waits in Pending. */
+  fillToday: boolean;
+}
+
 export interface IbRunDetailDto {
   run: IbRunDto;
   today: string;
@@ -257,6 +267,8 @@ export interface IbRunDetailDto {
   undelivered: boolean;
   /** The outside calendar holds the run's orders of today as for a closed market, and today's close has not passed. */
   marketClosed: boolean;
+  /** Null: no list of today is voided, or today is not the order day. */
+  dayCancel: IbDayCancelDto | null;
   /** Absent from an older server: no line. */
   reverse?: IbReverseDto;
 }

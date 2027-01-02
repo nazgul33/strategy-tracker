@@ -27,6 +27,7 @@ const SAME: [web: string, telegram: keyof typeof telegram][] = [
   ['splitPause.line.askNoRatio', 'split-pause-line-no-ratio'],
   ['splitPause.line.check', 'split-pause-line-check'],
   ['splitPause.line.checkNoRatio', 'split-pause-line-check-no-ratio'],
+  ['splitPause.noShares', 'split-pause-no-shares'],
   ['splitPause.oneMore', 'split-pause-one-more'],
   ['splitPause.ratio', 'split-pause-ratio'],
   ['splitPause.side.buy', 'split-pause-side-buy'],
@@ -69,8 +70,13 @@ describe('split pause: the web and Telegram', () => {
     expect(WEB.ko['ib.oldPrice.text']).toBe(but(tgKo, ['{name}  {ticker} — ', ''], ['런 페이지에서 ', '']));
   });
 
-  it('a day a split voided: the page ends with the cancel message\'s last line', () => {
-    for (const lang of LANGS) expect(WEB[lang]['ib.cancelled.split']).toEndWith(` ${ibDay['ib-day-cancelled-end'][lang]}`);
+  it('a voided or replaced day: what comes next and what to do about a fill are the messages\' lines', () => {
+    for (const lang of LANGS) {
+      expect(WEB[lang]['ib.cancelled.next.maybe']).toBe(ibDay['ib-day-cancelled-end'][lang]);
+      expect(WEB[lang]['ib.cancelled.next.pause']).toBe(ibDay['ib-day-cancelled-end-pause'][lang]);
+      expect(WEB[lang]['ib.again.filled']).toBe(ibDay['ib-again-filled'][lang]);
+      expect(WEB[lang]['ib.again.filledSame']).toBe(ibDay['ib-again-filled-same'][lang]);
+    }
   });
 
   it('today\'s fill: the web\'s four parts make Telegram\'s sentence, its orders listed after each label', () => {

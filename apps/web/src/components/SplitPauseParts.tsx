@@ -62,12 +62,14 @@ interface SplitResumeProps {
   testId: string;
   /** Something else of the banner runs. */
   disabled?: boolean;
+  /** What is said above the button instead of "the run stays paused until you resume it". */
+  text?: string;
   /** The buttons beside Resume; they are told while the resume runs. */
   children?: (resuming: boolean) => ReactNode;
 }
 
 /** The Resume of a banner on a paused run, with what it means that the run waits. */
-export function SplitResume({ onResume, testId, disabled = false, children }: SplitResumeProps) {
+export function SplitResume({ onResume, testId, disabled = false, text, children }: SplitResumeProps) {
   const t = useT();
   const [resuming, setResuming] = useState(false);
   const resume = async () => {
@@ -80,7 +82,7 @@ export function SplitResume({ onResume, testId, disabled = false, children }: Sp
   };
   return (
     <>
-      <p data-testid="splitUntilResume" className="text-sm">{t('splitPause.untilResume')}</p>
+      <p data-testid="splitUntilResume" className="text-sm">{text ?? t('splitPause.untilResume')}</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" data-testid={testId} busy={resuming} disabled={disabled} onClick={() => void resume()}>
           {t('splitPause.btn.resume')}

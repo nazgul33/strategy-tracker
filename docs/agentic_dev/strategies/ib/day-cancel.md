@@ -35,6 +35,10 @@ The mark voids the day's stored orders for every reader of what was sent: `loadI
 - Code: `apps/server/src/domain/ib/load.ts` (`loadIbParts`, `IbParts`), `apps/server/src/domain/ib/day-plan.ts` (`storedDaysOf`), `apps/server/src/domain/ib/pending-days.ts` (`loadDaysExpected`), `apps/server/src/domain/ib/settle.ts` (`settleByHand`)
 - Tests: `apps/server/test/ib-cancelled-day-readers.test.ts`, `apps/server/test/ib-parts-readers.test.ts`
 
+## What the run page shows of a voided day
+The orders card says why the orders are void, what to cancel and what comes next: [a voided day](web-orders.md#a-voided-day); the split banner carries the orders while it is on the page ([the IB banner](../../shared/run-split-holds-web.md#the-ib-banner)).
+- Code: `apps/web/src/components/ib/IbDayCancelNote.tsx` (`IbVoidedDayNote`)
+
 ## The cancel message and its repeat
 `sendDayCancelled` builds the message from the stored parts (`renderIbDayCancelled`, kind `ib-day-cancelled`, [its text](telegram.md#the-cancel-message)), waits for its send turn, sends it to every allowed chat, ends the turn in a `finally` and writes the row's delivery (`telegram`, `web` or `none`; `none` also when building or sending threw). It never throws. Parts that cannot be read give the message that says to cancel every open order of the run sent today.
 

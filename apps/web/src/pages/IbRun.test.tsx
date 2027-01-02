@@ -140,12 +140,12 @@ describe('IbRunPage', () => {
     expect([...places].sort((a, b) => a - b)).toEqual(places);
   });
 
-  it('shows the hold banner above the summary for a run with an open split, with Resume still offered', async () => {
+  it('shows the hold banner above the summary for a run with an open split, with no Resume while it asks', async () => {
     detail = IB_HELD_DETAIL;
     await render();
     expect(byId('ibHoldBanner')).not.toBeNull();
     // the server refuses it while the split has no answer
-    expect(findButton('Resume')).toBeDefined();
+    expect(findButton('Resume')).toBeUndefined();
     expect(findButton('Close')).toBeDefined();
     expect(byId('ibBlocked')!.textContent).toBe('No orders for this day: the run is paused or closed.');
     expect(container.querySelector('table')).toBeNull();

@@ -17,7 +17,8 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `ReverseAboveField.tsx`, `ReverseOnPriceField.tsx`, `reverseText.ts` | The threshold field, the price-trigger box, the threshold text | [reverse-settings.md](reverse-settings.md#the-fields-on-the-web) |
 | `IbReverseLine.tsx` | The threshold line and Take back under the summary | [reverse.md](reverse.md#the-run-details-reverse-and-the-summary-line) |
 | `IbSummary.tsx` | The cycle line and the stats | [The summary](web.md#the-summary) |
-| `IbOrdersPanel.tsx`, `IbOrderTable.tsx` | The day's orders, notes and buttons; the order table | [The Orders panel](web.md#the-orders-panel) |
+| `IbOrdersPanel.tsx`, `IbOrderTable.tsx` | The day's orders, notes and buttons; the order table | [The Orders panel](web-orders.md#the-orders-panel) |
+| `IbDayCancelNote.tsx` | What the card says of a voided list and of the one that replaced it | [A voided day](web-orders.md#a-voided-day) |
 | `IbExplain.tsx`, `explainText.ts` | The explanation steps, worded | [Words of a price seen in a candle](web.md#words-of-a-price-seen-in-a-candle) |
 | `ibSeenText.ts` | Where a take-profit's price was seen | [Words of a price seen in a candle](web.md#words-of-a-price-seen-in-a-candle) |
 | `ibText.ts`, `ibEntryText.ts` | Shared words: modes, blocks, kinds, remarks; fills and corrections | [The runs list](web.md#the-runs-list), [The Corrections tab](web.md#the-corrections-tab) |
