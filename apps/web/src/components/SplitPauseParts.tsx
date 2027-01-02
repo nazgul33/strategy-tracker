@@ -104,6 +104,7 @@ export function SplitResume({ onResume, testId, disabled = false, said = false, 
 /**
  * Whether the run page's banner offers Resume, and the header therefore does not: a run paused for a split, by an open one or by its
  * cause. Header and banner both ask here, so answering false gives every run page its header Resume back and takes the banner's.
+ * VR's ladder card and IB's nothing-open banner and orders card ask it too, for a split that paused the run: check them then.
  */
 export function bannerOwnsResume(run: { status: RunStatus; pauseCause?: RunPauseCauseDto }, splitHold: OpenSplitDto | null | undefined): boolean {
   return run.status === 'paused' && (Boolean(splitHold) || run.pauseCause === 'split');
