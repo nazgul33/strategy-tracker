@@ -26,6 +26,16 @@ async function seedVr(h: Harness, n = 0): Promise<number> {
   return runId;
 }
 
+/** A cycle of the SOXL run of the split world. */
+const heldCycle = (w: Awaited<ReturnType<typeof vrWorld>>) => w.f.repos.vrCycleRepo.open(
+  {
+    runId: w.runId, seq: 1, scheduledStart: '2026-11-02', startDate: '2026-11-02', vCents: 935000, bandMinCents: 794750, bandMaxCents: 1075250,
+    openShares: 45, openPoolCents: 1_000_000, buyBudgetCents: 40000, buyLot: 3, sellLot: 2,
+    prevClose: null, evalCents: null, poolBeforeCents: null, g: 10, formula: 'skill', depositCents: 0, vKept: false, openFillId: 0,
+  },
+  null,
+);
+
 const VR_STATUS = 'VR run #100001 TQQQ\nShares: 177  Pool: $800.00\nV: $9350.00  Band: $7947.50 – $10752.50';
 const VR_ORDERS = [
   'VR run #100001 TQQQ',
@@ -147,25 +157,16 @@ describe('VR blocks in /orders', () => {
     expect(h.sent[0]!.text).toBe('VR run #100001 TQQQ\nBuy 187 sh (target $9350.00 ÷ last close). Order type is your choice.');
   });
 
-  test('/orders fails closed: a hold that cannot be read counts as held, and a no-share run gets no buy line', async () => {
+  test('/orders fails closed: with the split check unread no ladder and no buy line are shown, and the block says why', async () => {
     const w = await vrWorld();
-    await w.f.repos.vrCycleRepo.open(
-      {
-        runId: w.runId, seq: 1, scheduledStart: '2026-11-02', startDate: '2026-11-02', vCents: 935000, bandMinCents: 794750, bandMaxCents: 1075250,
-        openShares: 45, openPoolCents: 1_000_000, buyBudgetCents: 40000, buyLot: 3, sellLot: 2,
-        prevClose: null, evalCents: null, poolBeforeCents: null, g: 10, formula: 'skill', depositCents: 0, vKept: false, openFillId: 0,
-      },
-      null,
-    );
+    await heldCycle(w);
     w.f.repos.splitCalendarRepo.listForTicker = async () => { throw new Error('db-down') };
-    const held = 'Held for a split: answer it on the run page before using these orders.';
+    const why = 'The split check of this run could not be read, so its orders are not shown. Send /orders again.';
     const errors = await logged(async () => {
-      const [rungs] = await vrOrdersBlocks(w.f.repos, 'en', '2026-12-07');
-      expect(rungs!.split('\n').slice(0, 2)).toEqual([`VR run #${w.runId} SOXL`, held]);
+      expect(await vrOrdersBlocks(w.f.repos, 'en', '2026-12-07')).toEqual([`VR run #${w.runId} SOXL\n${why}`]);
       const empty = await vrWorld(undefined, 0);
       empty.f.repos.splitCalendarRepo.listForTicker = async () => { throw new Error('db-down') };
-      const [none] = await vrOrdersBlocks(empty.f.repos, 'en', '2026-12-07');
-      expect(none).toBe(`VR run #${empty.runId} SOXL\n${held}`);
+      expect(await vrOrdersBlocks(empty.f.repos, 'en', '2026-12-07')).toEqual([`VR run #${empty.runId} SOXL\n${why}`]);
     });
     expect(errors).toHaveLength(2);
   });
@@ -179,22 +180,12 @@ describe('VR blocks in /orders', () => {
     expect(reads).toBe(1);
   });
 
-  test('/orders marks a held run', async () => {
+  test('/orders leaves out a run with an open split, and lists it before the split day', async () => {
     const w = await vrWorld();
-    await w.f.repos.vrCycleRepo.open(
-      {
-        runId: w.runId, seq: 1, scheduledStart: '2026-11-02', startDate: '2026-11-02', vCents: 935000, bandMinCents: 794750, bandMaxCents: 1075250,
-        openShares: 45, openPoolCents: 1_000_000, buyBudgetCents: 40000, buyLot: 3, sellLot: 2,
-        prevClose: null, evalCents: null, poolBeforeCents: null, g: 10, formula: 'skill', depositCents: 0, vKept: false, openFillId: 0,
-      },
-      null,
-    );
-    const [block] = await vrOrdersBlocks(w.f.repos, 'en', TODAY);
-    const lines = block!.split('\n');
-    expect(lines.slice(0, 2)).toEqual([`VR run #${w.runId} SOXL`, 'Held for a split: answer it on the run page before using these orders.']);
-    expect(lines[2]).toStartWith('Sell');
+    await heldCycle(w);
+    expect(await vrOrdersBlocks(w.f.repos, 'en', TODAY)).toEqual([]);
     const [free] = await vrOrdersBlocks(w.f.repos, 'en', '2026-12-07');
-    expect(free).not.toContain('Held for a split');
+    expect(free!.split('\n')[1]).toStartWith('Sell');
   });
 
   test('a partial fill in the cycle makes the buy side list each rung', async () => {
