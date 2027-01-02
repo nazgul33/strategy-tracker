@@ -8,7 +8,7 @@ import { markCancelledLocked, type IbCancelLogged } from './cancel-day'
 import { asOfDay, refuseClosed } from './closed'
 import { closedForRun } from './closed-answer'
 import { ensureCycle } from './cycles'
-import { closeFixedOf, dayStateOf } from './day-plan'
+import { closeFixedOf, dayStateOf, mayFixAgain, type IbAgainRepos } from './day-plan'
 import { dayDelivery } from './delivery'
 import { endedNoFunds, endedNow } from './entry'
 import { expectedSplitFor } from './expected-split'
@@ -25,8 +25,8 @@ export { checkReverseFits, IbBadInput, parseIbCreate, parseIbSettings, parseIbSe
 
 /** `clock`: the writer's clock, read when a day's parts are fixed (`fixDayLocked`) or a `resend` row is written (`logStoredDay`); absent, the read clock's `now.at` stands. */
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow; clock?: () => number }
-/** What the order day's plan is read through (`readForPlan`): the run's reads and the recorder's pending splits (`priceSplitPendingRepo`). */
-export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
+/** What the order day's plan is read through (`readForPlan`): the run's reads, `mayFixAgain`'s and the recorder's pending splits (`priceSplitPendingRepo`). */
+export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & IbAgainRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
 /** What the run page and the runs list read: the plan's deps, the count of waiting screenshot rows, the run's "The market is open" mark and the open split. */
 export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibPendingRepo' | 'ibDayNoticeRepo'> }
 
@@ -44,8 +44,8 @@ export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
 /**
  * `readLocked`, the split the calendar expects for the order day, the day's stored reference and the split block the plan stands on
  * (`splitBlockFor`, the block of the order day with today's date for the jump test) and whether a split of the run's ticker is pending
- * (reported by the provider, not recorded: the stored prices are on the old basis, so the plan is `split-pending`), and whether the order day
- * has a cancel mark: what a plan is built from. Inside the run lock.
+ * (reported by the provider, not recorded: the stored prices are on the old basis, so the plan is `split-pending`), the order day's cancel
+ * mark, and whether that mark stops the day (`cancelled`: not for a day that may be fixed again): what a plan is built from. Inside the run lock.
  */
 export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
   const read = await readLocked(run, deps)
@@ -53,8 +53,9 @@ export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
     expectedSplitFor(read.parts, deps.repos, read.target), deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target),
     deps.repos.priceSplitPendingRepo.list(read.parts.run.ticker), deps.repos.ibDayCancelRepo.get(run.id, read.target),
   ])
+  const cancelled = mark !== null && (await mayFixAgain(deps.repos, run.id, read.target, deps.now.time)) !== 'yes'
   return {
-    ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0, cancelled: mark !== null, mark,
+    ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0, cancelled, mark,
     splitBlock: splitBlockFor(read.parts, storedRef, read.target, deps.now.today),
   }
 }
@@ -70,7 +71,7 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
     const { today } = deps.now
     // the order day is past today once today's close has passed: a press has nothing to start then
     const marketClosed = read.parts.run.status === 'active' && read.target === today && (await closedForRun(deps.repos, run.id, today))
-      && !closeFixedOf(await dayStateOf(deps.repos, run.id, today))
+      && !closeFixedOf(await dayStateOf(deps.repos, run.id, today, deps.now.time))
     return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold })
   })
 }
@@ -87,19 +88,19 @@ export async function loadIbSummaries(deps: IbViewDeps): Promise<IbRunSummary[]>
 export type IbStatusAnswer = 'ok' | 'invalid-transition' | { cancelled: IbCancelLogged }
 
 /** Pauses or closes a run. Resuming is `resumeRun`'s, the only way back to active. */
-export function setIbStatus(run: IbRunRow, status: Exclude<RunStatus, 'active'>, deps: IbReadDeps): Promise<IbStatusAnswer> {
+export function setIbStatus(run: IbRunRow, status: Exclude<RunStatus, 'active'>, deps: IbPlanDeps): Promise<IbStatusAnswer> {
   const { repos, now } = deps
   return withRunLock(run.id, async () => {
     const current = (await repos.ibRunRepo.get(run.id)) ?? run
     if (!(RUN_TRANSITIONS[current.status] ?? []).includes(status)) return 'invalid-transition'
     if (status === 'paused') {
-      const day = await dayStateOf(repos, current.id, now.today)
+      const day = await dayStateOf(repos, current.id, now.today, now.time)
       // Until today's close the day's orders are open at the broker: the pause and their cancel are one write. A marked day is cancelled already.
       if (orderDay(now) === now.today && (day.limit || day.close) && !day.cancelled) {
         const cancelled = await markCancelledLocked(repos, current.id, now.today, { cause: 'pause' }, 'owner')
         return cancelled === null ? 'ok' : { cancelled }
       }
-      await repos.ibHoldRepo.insert({ runId: current.id, fromDate: pauseFrom(now, day.close), toDate: null, reason: 'owner' })
+      await repos.ibHoldRepo.insert({ runId: current.id, fromDate: pauseFrom(now, closeFixedOf(day)), toDate: null, reason: 'owner' })
     } else await repos.ibHoldRepo.closeOpen(current.id, orderDay(now))
     await repos.ibRunRepo.updateStatus(current.id, status, null, status === 'closed' ? now.today : undefined)
     return 'ok'
@@ -170,7 +171,7 @@ async function writeLocked(
   // it gets the rows and the fee rate.
   const ended = endedNow(morning, waiting, await deps.repos.ibSettleRepo.latestForCycle(runId, cycle.id))
   // read under the save's lock, which a fix of the day takes too
-  const closeFixed = closeFixedOf(await dayStateOf(deps.repos, runId, target))
+  const closeFixed = closeFixedOf(await dayStateOf(deps.repos, runId, target, deps.now.time))
   const day = reverseDayFor({ target, closeFixed, choice, honoured })
   const rows = (carried.tenths !== undefined || carried.onPrice !== undefined) && !ended ? withChange(parts, cycle, day, carried) : null
   const rewrite = rows === null ? undefined : { runId, cycleId: cycle.id, from: day, rows }

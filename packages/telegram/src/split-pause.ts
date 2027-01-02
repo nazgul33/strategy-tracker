@@ -1,7 +1,7 @@
 import { formatUsd } from '@st/core'
 import { t, type Lang } from './i18n'
 
-interface OrderView {
+export interface OrderView {
   side: 'buy' | 'sell'; type: 'loc' | 'limit' | 'market' | 'stop'; shares: number; price: bigint | null
   then: { shares: number; price: bigint | null } | null
 }

@@ -43,12 +43,28 @@ export const IB_DAY_CATALOG = {
     ko: '이미 체결된 주문이 있으면 런 페이지에서 체결을 추가하세요.',
   },
   'ib-day-cancelled-end': {
-    en: 'Nothing more is sent for this day. The next orders come on the next trading morning.',
-    ko: '이 날에는 더 이상 주문을 보내지 않습니다. 다음 주문은 다음 거래일 아침에 나갑니다.',
+    en: 'These orders are not sent again. Unless a new list for today follows, the next orders come on the next trading morning.',
+    ko: '이 주문은 다시 보내지 않습니다. 오늘의 새 목록이 따로 오지 않으면 다음 주문은 다음 거래일 아침에 나갑니다.',
   },
   'ib-day-cancelled-end-pause': {
     en: 'Nothing more is sent for this day, even if you resume the run today.',
     ko: '오늘 런을 다시 시작해도 이 날에는 더 이상 주문을 보내지 않습니다.',
+  },
+  'ib-again-head': {
+    en: 'New orders for today, {ticker}, run {id}. They replace the list of {time}.',
+    ko: '오늘의 새 주문입니다: {ticker}, 런 {id}. {time}에 만든 주문 목록을 대체합니다.',
+  },
+  'ib-again-cancel': {
+    en: 'Cancel first, if they are still at the broker: {orders}.',
+    ko: '증권사에 아직 남아 있으면 먼저 취소하세요: {orders}.',
+  },
+  'ib-again-filled': {
+    en: 'If one of those has filled, do not place the new list. Book the fill, and place by hand what you still want today.',
+    ko: '그중 이미 체결된 주문이 있으면 새 목록을 주문하지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
+  },
+  'ib-again-unsent': {
+    en: '{name}  {ticker} — The new list for today was not sent.',
+    ko: '{name}  {ticker} — 오늘의 새 주문 목록을 보내지 못했습니다.',
   },
   'ib-btn-market-open': { en: 'The market is open: {name}', ko: '시장이 열렸습니다: {name}' },
   'ib-market-open-sent': {

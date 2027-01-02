@@ -12,6 +12,7 @@ import type { IbSplitBlock } from '../domain/ib/split-block'
 import { closeOn, closesMissing } from '../domain/ib/split-check'
 import { withRunLock } from '../domain/run-lock'
 import { pauseDepsOf } from '../domain/split-pause-types'
+import { broadcastNotice } from '../wire/broadcast'
 import { cancelAgain } from '../wire/ib-day-cancel'
 import { sendIbOrdersFrom } from '../wire/ib-orders'
 import { openRunEvent } from '../wire/split-events'
@@ -51,7 +52,10 @@ export async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, p
   }
 }
 
-/** Once a day: a run a split stops that is not paused gets no orders, and hears why and what to enter. A message no chat got is tried again. */
+/**
+ * Once a day: a run a split stops that is not paused gets no orders, and hears why and what to enter. A message no chat got is sent again,
+ * with no second Alerts row.
+ */
 async function tellNoOrders(deps: DayDeps, run: IbRunRow, today: ISODate, block: IbSplitBlock | null): Promise<void> {
   const key = `split-open|${run.id}|${today}`
   if (!noticeOnce(deps.repos, key, today)) return
@@ -60,7 +64,13 @@ async function tellNoOrders(deps: DayDeps, run: IbRunRow, today: ISODate, block:
   const text = block?.kind === 'jump'
     ? t('ib-no-orders-jump', lang, { ...named, before: formatUsd(block.lastClose), after: formatUsd(block.price) })
     : t('ib-no-orders-split', lang, named)
-  const { recorded, delivered } = await notifyDay(deps, run.id, text, 'ib-split-open')
+  const rowKey = `split-open-row|${run.id}|${today}`
+  const record = noticeOnce(deps.repos, rowKey, today)
+  const { recorded, delivered } = await broadcastNotice({
+    allowedChatIds: deps.allowedChatIds, send: deps.send,
+    notificationRepo: record ? deps.repos.notificationRepo : { insert: async () => {} },
+  }, run.id, text, { kind: 'ib-split-open' })
+  if (recorded === 0) forgetNotice(deps.repos, rowKey)
   // With no chat allowed the web feed is where he reads it.
   if (delivered === 0 && (deps.allowedChatIds.length > 0 || recorded === 0)) forgetNotice(deps.repos, key)
 }
@@ -73,9 +83,10 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   const afterWaiting = async (outcome: IbOutcome | 'replan'): Promise<IbOutcome> =>
     outcome === 'replan' ? planRun(deps, listed, today, { ...pass, retried: true }) : outcome
   // Before anything else, for a paused run too: a cancelled day gets no orders, only its cancel message until a chat has it.
-  const state = await dayStateOf(repos, listed.id, today)
-  if (state.cancelled) return cancelAgain(pauseDepsOf(deps), listed, today)
-  if (state.close) return sendAgain(deps, listed, today)
+  // A day that may be fixed again goes on and is planned like one with nothing fixed.
+  const state = await dayStateOf(repos, listed.id, today, ibNowOf(deps).now.time)
+  if (state.cancelled && state.again !== 'yes') return cancelAgain(pauseDepsOf(deps), listed, today)
+  if (state.close && !state.cancelled) return sendAgain(deps, listed, today)
   if (listed.status === 'paused') return pausedDay(deps, listed.id, today)
   // The stored prices are on the old basis until the split is recorded: `skippedDay` ensures the cycle, may insert a hold and logs a `skipped` row; no orders are planned for the run.
   if (splitPending) return afterWaiting(await skippedDay(deps, listed.id, today, 'split-pending', pass.retried))
@@ -119,7 +130,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     }
     // The pass's split steps pause such a run: one still here is a pause that could not be written, or a jump no event will stand for.
     if (plan.blocked === 'split-jump') return { outcome: 'split-open' as const, jump: plan.splitBlock }
-    // A marked day answers `cancelled` before it is planned.
+    // A marked day that may not be fixed again answers `cancelled` before it is planned.
     if (plan.blocked === 'cancelled') return null
     // A `blocked` answer always names its block.
     const blocked = plan.blocked!

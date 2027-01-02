@@ -65,11 +65,12 @@ Each page builds all of the cycle's days and slices them.
 - `open` (that assumed day is open);
 - `fills`: the cycle's booked fills dated that day (`cycleFillRows`), ascending id, as `fillDto` has them;
 - `notCountedYet`;
-- `fixed`: the date's stored parts (orders, price, `fixedAt` in epoch seconds) and the cause of its cancel mark in `cancelled`, as `fixedDayOf` has them with no plan to hold them against, so `differs` is empty; null with neither, and for a date whose parts are another cycle's. The rows of a cancelled day, `cancelled` among them, stay listed.
+- `fixed`: the date's stored parts (orders, price, `fixedAt` in epoch seconds) and the cause of its cancel mark in `cancelled`, as `fixedDayOf` has them with no plan to hold them against, so `differs` is empty; null with neither, and for a date whose parts are another cycle's. The rows of a cancelled day, `cancelled` among them, stay listed;
+- `voided`: the day's lists of this cycle that [a split voided and a new one replaced](second-list.md), newest first, each `{ n, fixedAt, orders }` (`n`: the voiding's number, from 1; `fixedAt` in epoch seconds; `orders` empty when they cannot be read). A day that is only marked has none.
 
 It answers 404 `not found` for a date that is not a real day or a malformed `seq` (both before any repository read), an unknown run, a cycle that is not there, or a date that is no day of the cycle (no row of the date in it and no fill of it on that date). The route is per cycle, so a date in two cycles is never ambiguous.
-- Code: `apps/server/src/domain/ib/cycle-day-detail.ts` (`cycleDayDetail`, `IbStoredDayRows`), `apps/server/src/domain/ib/day-plan.ts` (`fixedDayOf`), `apps/server/src/domain/ib/day-log.ts` (`logDto`, `logContextOf`), `apps/server/src/sim/ib-sim-run.ts` (`realDay`)
-- Tests: `apps/server/test/ib-cycle-day-detail.test.ts`, `apps/server/test/ib-cycle-days-seq.test.ts`, `apps/server/test/http-ib-cycles.test.ts`
+- Code: `apps/server/src/domain/ib/cycle-day-detail.ts` (`cycleDayDetail`, `IbStoredDayRows`), `apps/server/src/domain/ib/view-types.ts` (`IbVoidedList`), `apps/server/src/domain/ib/day-plan.ts` (`fixedDayOf`), `apps/server/src/domain/ib/day-log.ts` (`logDto`, `logContextOf`), `apps/server/src/sim/ib-sim-run.ts` (`realDay`)
+- Tests: `apps/server/test/ib-cycle-day-detail.test.ts`, `apps/server/test/ib-cycle-days-seq.test.ts`, `apps/server/test/http-ib-cycles.test.ts`, `apps/server/test/http-ib-cycles-voided.test.ts`
 
 ## The shared cycle and day tables
 `apps/web/src/components/ib/cycles/` holds `IbCycleTable`, `IbCycleDayTable` and `cycleText`: the cycle table and day table that the simulator's result page and a run's Cycles tab share. The cycles (in the order given), a day loader (`loadDays`), a detail renderer (`renderDetail`) and the page's differences (`badge`, `resultNote`, `cycleLine`, `filledText`, the optional `sentText`, `idPrefix`, `initiallyOpen`) are props.

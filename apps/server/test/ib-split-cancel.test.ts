@@ -131,9 +131,11 @@ describe('a split cancels the day', () => {
     await ibFill(f, two, 'buy', 10, 100_000n, IB_PREV)
     await runIbMorning(deps, { kind: 'early' })
     expect((await req('POST', `/api/ib/runs/${one}/splits`, { effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
-    expect(f.ib.cancels.map((c) => c.runId).sort()).toEqual([one, two].sort())
     // the acting run's own cancel message; the other run is told by the split pause, whose message is not this test's
     expect(cancels(sent).filter((s) => s.includes('Tq  TQQQ'))).toHaveLength(1)
+    // the acting run has his answer and stays active, so its day is fixed again at once and its mark is gone
+    expect(sent.filter((s) => s.startsWith('New orders for today'))).toHaveLength(1)
+    expect(f.ib.cancels.map((c) => c.runId)).toEqual([two])
     expect([(await f.repos.ibRunRepo.get(one))!.status, (await f.repos.ibRunRepo.get(two))!.status]).toEqual(['active', 'paused'])
   })
 

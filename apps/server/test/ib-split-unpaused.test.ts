@@ -112,16 +112,18 @@ describe('a run a jump blocks and nothing pauses', () => {
 })
 
 describe('the daily message while the chat is down', () => {
-  test('is sent by the next pass that has a chat, once', async () => {
+  test('is sent by the next pass that has a chat, once, and has one Alerts row whatever the tries', async () => {
     const s = await pausingSetup({ price: HALVED })
     delete s.f.settings[SPLIT_PAUSE_FROM]
     const send = s.deps.send
     s.deps.send = async () => { throw new Error('chat down') }
     await s.pass('04:30')
+    await s.slot('05:00')
     s.deps.send = send
     await s.slot('10:00')
     expect(s.sent).toHaveLength(1)
     expect(s.sent[0]).toContain('prices moved like a stock split')
+    expect(s.f.notifications.filter((n) => n.text === s.sent[0])).toHaveLength(1)
     await s.slot('15:00')
     expect(s.sent).toHaveLength(1)
   })

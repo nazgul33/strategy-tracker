@@ -9,7 +9,7 @@ import { fillDto, type IbFillDto } from './entry-views'
 import { cycleFillRows, isLatestCycle, type IbParts } from './load'
 import { loggedSeq } from './log-light'
 import type { IbCycleRow, IbDayCancelRow, IbDayLogRowAt, IbDayPartRow } from './repo-types'
-import type { IbFixedDay } from './view-types'
+import type { IbFixedDay, IbVoidedList } from './view-types'
 
 export interface IbRunDayDetail {
   date: ISODate; cycleSeq: number
@@ -25,9 +25,20 @@ export interface IbRunDayDetail {
   notCountedYet: boolean
   /** The day's stored parts and cancel mark (`fixedDayOf`), `differs` always empty; null with neither, and when the parts are another cycle's. */
   fixed: IbFixedDay | null
+  /** The day's voided lists of this cycle, newest first. */
+  voided: IbVoidedList[]
 }
-/** What is stored of one day of the run: its part rows and its cancel mark. */
-export interface IbStoredDayRows { parts: readonly IbDayPartRow[]; cancel: IbDayCancelRow | null }
+/** What is stored of one day of the run: its part rows, its cancel mark and its voided parts. */
+export interface IbStoredDayRows { parts: readonly IbDayPartRow[]; cancel: IbDayCancelRow | null; voided?: readonly (IbDayPartRow & { voided: number })[] }
+
+function voidedListsOf(parts: IbParts, rows: readonly (IbDayPartRow & { voided: number })[], cycle: IbCycleRow): IbVoidedList[] {
+  const numbers = [...new Set(rows.map((r) => r.voided))].sort((a, b) => b - a)
+  return numbers.flatMap((n) => {
+    const [day] = storedDaysOf(rows.filter((r) => r.voided === n))
+    if (!isCycleDay(parts, day!, cycle)) return []
+    return [{ n, fixedAt: Math.max(day!.limit?.fixedAt ?? 0, day!.close?.fixedAt ?? 0), orders: day!.orders ?? [] }]
+  })
+}
 
 /** Null when `date` is no day of the cycle: no row of the date in it, no fill of it on that date. */
 export function cycleDayDetail(
@@ -45,5 +56,6 @@ export function cycleDayDetail(
   return {
     date, cycleSeq: cycle.seq, rows: own.map((r) => ({ ...logDto(r, ctx), at: r.at })), headId: headOf(own)?.id ?? null,
     assumed, open: assumed?.open ?? false, fills: fills.map((f) => fillDto(f, parts.cycles)), notCountedYet: a?.notCountedYet === date, fixed,
+    voided: voidedListsOf(parts, stored.voided ?? [], cycle),
   }
 }
