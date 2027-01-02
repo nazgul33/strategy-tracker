@@ -42,7 +42,7 @@ async function cancelText(deps: IbAfterWriteDeps, run: IbRunRow, day: ISODate): 
   const events = splitOn === null ? [] : await repos.splitEventRepo.listForRun(run.id)
   const jumped = events.some((e) => near(e.effectiveOn, splitOn!) && (e.found === 'jump' || e.found === 'missing'))
   const by = jumped ? { cause: 'jump' as const } : mark!.by
-  const lists = (await listsToCancel(repos, run.id, day)).map((parts) => storedDaysOf(parts)[0]!.orders)
+  const lists = (await listsToCancel(repos, run.id, day, ibNowOf(deps).now.at)).map((parts) => storedDaysOf(parts)[0]!.orders)
   const orders = lists.every((list) => list !== null) ? mergedOrders(lists) : null
   return renderIbDayCancelled({ name: run.name, ticker: run.ticker, date: day, by, orders: linesOf(orders) }, langOf(deps.lang))
 }

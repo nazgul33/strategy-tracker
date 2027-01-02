@@ -65,7 +65,7 @@ export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbFixDeps, opts: {
     }
     const { cycle, plan, newest } = stored
     const view = ordersViewOf(current, cycle, plan)
-    const old = await listsToCancel(repos, run.id, day)
+    const old = await listsToCancel(repos, run.id, day, deps.now.at)
     const chunks = renderIbOrders(old.length === 0 ? view : { ...view, again: againHead(current, old, plan.orders) }, lang)
     // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
     const sent = (await repos.ibDayLogRepo.listForDate(run.id, day)).filter((r) => isSentKind(r.kind))

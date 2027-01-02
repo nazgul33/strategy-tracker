@@ -9,7 +9,7 @@ let restore: () => void
 beforeEach(() => { restore = silence() })
 afterEach(() => restore())
 
-test('two equal orders of one list stay two, and "nothing changed" needs every named list to be the new one', async () => {
+test('two equal orders of one list stay two, and "nothing changed" needs the one named list to be the new one', async () => {
   const s = await secondSetup()
   await s.pass('04:31')
   const parts = await s.full()
@@ -20,7 +20,7 @@ test('two equal orders of one list stay two, and "nothing changed" needs every n
 
   const run = { id: s.runId, ticker: 'TQQQ' }
   const other = parts.map((p) => ({ ...p, ordersJson: '[]' }))
-  expect(againHead(run, [parts, parts], orders).same).toBe(true)
-  expect(againHead(run, [other, parts], orders).same).toBe(false)
-  expect(againHead(run, [parts, other], orders).same).toBe(false)
+  expect(againHead(run, [parts], orders).same).toBe(true)
+  expect(againHead(run, [parts, parts], orders).same).toBe(false)
+  expect(againHead(run, [other], orders).same).toBe(false)
 })

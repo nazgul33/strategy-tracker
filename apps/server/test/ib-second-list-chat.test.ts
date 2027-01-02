@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { ordersOf } from '../src/domain/ib/sent-orders'
+import { listsToCancel } from '../src/domain/orders-out'
 import { IB_TODAY, silence } from './ib-day-fixture'
 import { HALVED } from './ib-split-pass-fixture'
 import { NEW_LIST, secondSetup, type SecondSetup } from './ib-second-list-fixture'
@@ -114,14 +115,69 @@ describe('a cancel list names every list he may still have at the broker', () =>
     expectNames(s.sent.at(-1)!.split('\n')[1]!, second, first)
   })
 
-  test('when no list reached him, the newest alone', async () => {
+  test('when no list reached him, every list is named', async () => {
     const s = await secondSetup()
-    const first = await (async () => { const up = chatDown(s); await s.voided(); const named = await lines(s); await s.resume(); up(); return named })()
+    const up = chatDown(s)
+    await s.voided()
+    const first = await lines(s)
+    await s.resume()
+    up()
     const second = await lines(s)
     await s.amended(3, 33_333n)
     await s.slot('11:30')
-    expectNames(s.sent.at(-1)!, second, first)
+    expectNames(s.sent.at(-1)!, [...second, ...first], [])
   })
+
+  test('two lists in a row that reached no chat: all three are named', async () => {
+    const { s, up, first, second } = await secondUnseen()
+    await s.amended(3, 33_333n)
+    await s.slot('11:30')
+    s.at('12:00')
+    expect(await s.resume()).toEqual(SENT)
+    const third = await lines(s)
+    up()
+    await s.amended(4, 25_000n)
+    await s.slot('12:30')
+    expectNames(s.sent.at(-1)!, [...third, ...second, ...first], [])
+  })
+
+  test('a second list whose send never ended is not one he was told, once its row is stale', async () => {
+    const s = await secondSetup()
+    await s.voided()
+    const first = await lines(s)
+    await s.resume()
+    const second = await lines(s)
+    const row = (await s.f.repos.ibDayLogRepo.latestForDate(s.runId, IB_TODAY, ['morning']))!
+    await s.f.repos.ibDayLogRepo.setDelivery(row.id, 'pending')
+    const named = async (hhmm: string) => (await listsToCancel(s.f.repos, s.runId, IB_TODAY, s.atEpoch(hhmm))).length
+    await s.amended(3, 33_333n)
+    await s.slot('11:05')
+    expect(await named('11:10')).toBe(1)
+    expect(await named('11:11')).toBe(2)
+    s.at('11:30')
+    await s.req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'none' })
+    await s.resume()
+    expect(s.sent.at(-1)).toStartWith(head(s, '11:00'))
+    expectNames(s.sent.at(-1)!.split('\n').slice(0, 3).join('\n'), [...second, ...first], [])
+  })
+
+  for (const [name, numerator, price] of [['with the second list\'s terms', 2, HALVED], ['with other terms than the second', 3, 33_333n]] as const) {
+    test(`a third list ${name}, delivered: the first is still named, and it is not "nothing changed"`, async () => {
+      const { s, up, first, second } = await secondUnseen()
+      up()
+      await s.amended(4, 25_000n)
+      await s.slot('11:30')
+      await s.amended(numerator, price)
+      s.at('12:00')
+      expect(await s.resume()).toEqual(SENT)
+      const n = s.sent.length
+      expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`)).status).toBe(200)
+      for (const text of [s.sent[n - 1]!, s.sent[n]!]) {
+        expect(text).toStartWith(head(s, '11:00'))
+        expectNames(text.split('\n')[1]!, ['Cancel first', ...second, ...first], [])
+      }
+    })
+  }
 
   test('an order that stands in both lists in the same terms is named once', async () => {
     const s = await secondSetup()
