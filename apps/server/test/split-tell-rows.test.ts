@@ -106,7 +106,7 @@ describe('part A: MR and VR', () => {
     // VR: the ladder read through the answer of 60 shares, with both lots doubled
     const list = kind === 'mr' ? LIST.mr : 'BUY limit 10 @ 33.00, SELL limit 30 @ 35.00'
     expect(only(x).text).toBe(text(
-      plainHead(run.id, kind), ...cancelLines(list),
+      plainHead(run.id, kind), ...cancelLines(list, 'book'),
       'The split of 2027-02-10 that you entered on another run was removed. This run counted it. Your answer of 60 shares stands. If it is right, resume. If not, take the answer back on the run page.',
     ))
     expect(buttons(x.sent[0]!)).toEqual([`sp:r:${run.id}:2027-02-10`])

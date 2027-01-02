@@ -106,8 +106,14 @@ export type TellWorld = ReturnType<typeof tellWorld>
 export const LIST = {
   mr: 'BUY LOC 14 @ 61.20, SELL LOC 30 @ 66.00', vr: 'BUY limit 5 @ 66.00, SELL limit 15 @ 70.00', ib: 'BUY LOC 14 @ 61.20',
 } as const
-export const cancelLines = (list: string): string[] => [
-  `Cancel at the broker, if they are still there: ${list}.`, 'If one of them has filled already, book that fill first.',
+const FILLED = {
+  book: 'If one of them has filled already, book that fill first.',
+  shot: 'If one of them has filled already, send that fill\'s screenshot before you answer. It waits in Pending.',
+  after: 'If one of them has filled today, book that fill after you answer.',
+} as const
+/** `when`: how a fill of the list is booked, by whether the split gate holds the run; MR and VR paused by the split unless said. */
+export const cancelLines = (list: string, when: keyof typeof FILLED = list === LIST.ib ? 'book' : 'shot'): string[] => [
+  `Cancel at the broker, if they are still there: ${list}.`, FILLED[when],
 ]
 /** The head of a message whose own line says what became of the split. */
 export const plainHead = (id: number, kind: PauseStrategy): string => `Run ${id} "${kind}-TQQQ" is paused.`

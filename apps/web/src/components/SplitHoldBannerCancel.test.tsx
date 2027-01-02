@@ -124,6 +124,35 @@ describe('SplitHoldBanner: what to cancel and the one Resume', () => {
     expect(posts().map((p) => p.body)).toEqual([{ effectiveOn: '2026-12-08', kind: 'confirmed', sharesBefore: 0, sharesAfter: 0, cashInLieuCents: 0 }]);
   });
 
+  const filled = () => byId('cancelOrders')!.lastElementChild!.textContent;
+  const SHOT = 'If one of them has filled already, send that fill\'s screenshot before you answer. It waits in Pending.';
+
+  it('a question: a fill of the list is sent as a screenshot before the answer', async () => {
+    setView({ ...SPLIT_HELD, cancel: CANCEL_LIST });
+    await mount();
+    expect(filled()).toBe(SHOT);
+  });
+
+  it('a question on a run he paused himself, which takes no screenshot: a fill is booked after the answer', async () => {
+    h.run = { ticker: 'SOXL', status: 'paused', pauseCause: null };
+    setView({ ...SPLIT_HELD, cancel: CANCEL_LIST });
+    await mount();
+    expect(filled()).toBe('If one of them has filled today, book that fill after you answer.');
+  });
+
+  it('nothing to answer: a fill is booked at once', async () => {
+    setView(removed);
+    await mount();
+    expect(filled()).toBe('If one of them has filled already, book that fill first.');
+  });
+
+  it('no shares below a list of orders: the fill is spoken of once', async () => {
+    setView({ ...noShares(true), cancel: CANCEL_LIST });
+    await mount();
+    expect(filled()).toBe(SHOT);
+    expect(byId('splitHoldPrefill')!.textContent).toBe('The run holds no shares, so the split changes no figure. Confirm the split, or press No split.');
+  });
+
   it('no shares without a ratio: Edit figures or No split', async () => {
     setView(noShares(false));
     await mount();

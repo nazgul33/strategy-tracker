@@ -35,11 +35,16 @@ export function OrderLines({ orders }: { orders: readonly SplitOrder[] }) {
   );
 }
 
+/** How a fill of one of the orders gets into the books: MR and VR refuse one of the split's day until the answer. */
+export type FilledKey = 'splitPause.cancel.filled' | 'splitPause.cancel.filledShot' | 'splitPause.cancel.filledAfter';
+
+export const namesOrders = (list: CancelListDto | null): boolean => Boolean(list && (list.unreadable || list.orders.length > 0));
+
 /** What to cancel at the broker, as the pause message says it; nothing when there is no order to name. */
-export function CancelOrders({ list }: { list: CancelListDto | null }) {
+export function CancelOrders({ list, filledKey = 'splitPause.cancel.filled' }: { list: CancelListDto | null; filledKey?: FilledKey }) {
   const t = useT();
-  if (!list || (!list.unreadable && list.orders.length === 0)) return null;
-  const filled = <p className="text-sm">{t('splitPause.cancel.filled')}</p>;
+  if (!list || !namesOrders(list)) return null;
+  const filled = <p className="text-sm">{t(filledKey)}</p>;
   if (list.unreadable) {
     return (
       <div data-testid="cancelOrdersUnreadable" className="space-y-1">

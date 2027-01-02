@@ -122,7 +122,7 @@ describe('part C: the run\'s state', () => {
   test.each(FINDINGS)('rows 36 and 37: MR and VR paused by him, %s', async (found) => {
     for (const kind of ['mr', 'vr'] as const) {
       const { run, message } = await paused(kind, found)
-      expect(message.text).toBe(text(headOf(found, run.id, kind), STAYS, ...cancelLines(LIST[kind]), restOf(found, kind)))
+      expect(message.text).toBe(text(headOf(found, run.id, kind), STAYS, ...cancelLines(LIST[kind], 'after'), restOf(found, kind)))
     }
   })
 
@@ -141,7 +141,7 @@ describe('part C: the run\'s state', () => {
     x.w.answer(run.id, { kind: 'auto', sharesBefore: 0, sharesAfter: 0 })
     await x.w.repos.splitEventRepo.close(run.id, TODAY, { closedBy: 'answered', at: AT })
     await x.tell(run.id)
-    const list = kind === 'mr' ? cancelLines(LIST.mr) : []
+    const list = kind === 'mr' ? cancelLines(LIST.mr, 'book') : []
     expect(only(x).text).toBe(text(head(run.id, kind), ...list, NO_SHARES))
     expect(buttons(x.sent[0]!)).toEqual([`sp:r:${run.id}:2027-02-10`])
     expect(await x.eventOf(run.id)).toMatchObject({ toldAt: AT, askedAt: null })

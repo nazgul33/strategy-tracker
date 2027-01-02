@@ -36,7 +36,7 @@ The mark voids the day's stored orders for every reader of what was sent: `loadI
 - Tests: `apps/server/test/ib-cancelled-day-readers.test.ts`, `apps/server/test/ib-parts-readers.test.ts`
 
 ## What the run page shows of a voided day
-The orders card says why the orders are void, what to cancel and what comes next: [a voided day](web-orders.md#a-voided-day); the split banner carries the orders while it is on the page ([the IB banner](../../shared/run-split-holds-web.md#the-ib-banner)).
+The orders card says why the orders are void, what to cancel and what comes next: [a voided day](web-orders.md#a-voided-day); the split banner carries the orders while it is on the page ([the IB banner](web-split-banner.md#the-ib-banner)).
 - Code: `apps/web/src/components/ib/IbDayCancelNote.tsx` (`IbVoidedDayNote`)
 
 ## The cancel message and its repeat

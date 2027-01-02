@@ -41,6 +41,15 @@ export const SPLIT_PAUSE_CATALOG = {
   'split-pause-stays': { en: 'You had paused this run yourself. It stays paused until you resume it.', ko: '직접 일시정지한 런입니다. 재개할 때까지 일시정지 상태로 남습니다.' },
   'split-pause-cancel': { en: 'Cancel at the broker, if they are still there: {orders}.', ko: '증권사에 아직 남아 있으면 취소하세요: {orders}.' },
   'split-pause-filled': { en: 'If one of them has filled already, book that fill first.', ko: '이미 체결된 주문이 있으면 그 체결을 먼저 기록하세요.' },
+  // MR and VR refuse a fill of the split's day until he answers; a run he paused himself takes no screenshot.
+  'split-pause-filled-shot': {
+    en: 'If one of them has filled already, send that fill\'s screenshot before you answer. It waits in Pending.',
+    ko: '이미 체결된 주문이 있으면 답하기 전에 그 체결의 스크린샷을 보내세요. 확인 대기에서 기다립니다.',
+  },
+  'split-pause-filled-after': {
+    en: 'If one of them has filled today, book that fill after you answer.',
+    ko: '오늘 체결된 주문이 있으면 답한 뒤에 그 체결을 기록하세요.',
+  },
   'split-pause-late-limit': {
     en: 'Your sell limit {order} can be live until 19:50. If it fills, book the fill first.',
     ko: '지정가 매도 주문 {order}은(는) 19:50까지 살아 있을 수 있습니다. 체결되면 그 체결을 먼저 기록하세요.',
@@ -65,6 +74,10 @@ export const SPLIT_PAUSE_CATALOG = {
   'split-pause-ask-no-shares-ratio': {
     en: 'The run holds no shares, so the split changes no figure. If an order from before the split has filled, book that fill first. Then confirm the split, or press No split.',
     ko: '이 런은 보유 수량이 없어 분할로 바뀌는 수치가 없습니다. 분할 전에 낸 주문이 체결되었다면 그 체결을 먼저 기록하세요. 그런 다음 분할을 확인하거나 "분할 없음"을 누르세요.',
+  },
+  'split-pause-ask-no-shares-listed': {
+    en: 'The run holds no shares, so the split changes no figure. Confirm the split, or press No split.',
+    ko: '이 런은 보유 수량이 없어 분할로 바뀌는 수치가 없습니다. 분할을 확인하거나 "분할 없음"을 누르세요.',
   },
   'split-pause-no-shares': {
     en: 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.',

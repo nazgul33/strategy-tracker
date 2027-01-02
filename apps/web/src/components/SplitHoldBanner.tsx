@@ -19,7 +19,8 @@ import { ratioWords } from '../splitratio';
 import { useAsync } from './hooks';
 import { SplitFiguresForm, type SplitFiguresBody } from './SplitFiguresForm';
 import { causeOf, foundText, SplitPauseLine } from './SplitPauseLine';
-import { bannerOwnsResume, CancelOrders, SplitResume } from './SplitPauseParts';
+import { bannerOwnsResume, CancelOrders, namesOrders, SplitResume } from './SplitPauseParts';
+import type { FilledKey } from './SplitPauseParts';
 import type { SplitNote } from './TodayAnswerNote';
 import { Button, ErrorNote } from './ui';
 
@@ -114,6 +115,9 @@ export function SplitHoldBanner(
   const answer = answers.at(-1);
   const recent = answer !== undefined && Date.now() - answer.createdAtMs <= ANSWER_DAYS * DAY_MS ? answer : undefined;
   const ownsResume = bannerOwnsResume(run, splitHold);
+  // a run he paused himself takes no screenshot
+  const filledKey: FilledKey = hold === null || prefill === null ? 'splitPause.cancel.filled'
+    : paused && run.pauseCause === null ? 'splitPause.cancel.filledAfter' : 'splitPause.cancel.filledShot';
   const frame = (children: ReactNode) => (
     <div data-testid="splitHoldBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
       {children}
@@ -156,7 +160,7 @@ export function SplitHoldBanner(
     return frame(
       <>
         {found !== null && <p data-testid="splitHoldText" className="text-sm tabular-nums">{foundText(t, found, run.ticker)}</p>}
-        <CancelOrders list={orders} />
+        <CancelOrders list={orders} filledKey={filledKey} />
         {error !== null && <ErrorNote message={error} />}
       </>,
     );
@@ -183,10 +187,10 @@ export function SplitHoldBanner(
             {blocked ? t('splitPause.afterNoneNoCount') : t('splitPause.afterNone', { shares: prefill.sharesBefore })}
           </p>
         )}
-        <CancelOrders list={cancel} />
+        <CancelOrders list={cancel} filledKey={filledKey} />
         {/* with no shares and such fills, the fills line says it all: nothing can be confirmed before they are gone */}
         {!(blocked && prefill.sharesBefore === 0) && (
-          <p data-testid="splitHoldPrefill" className="text-sm tabular-nums">{prefillText(t, prefill, readable)}</p>
+          <p data-testid="splitHoldPrefill" className="text-sm tabular-nums">{prefillText(t, prefill, readable, namesOrders(cancel))}</p>
         )}
         {blocked && <p data-testid="splitHoldFillsAfter" className="text-sm text-warning">{fillsText(t, fillsAfter)}</p>}
         {error !== null && <ErrorNote message={error} />}
@@ -262,9 +266,9 @@ function holdText(t: Translate, hold: SplitHoldDto, ticker: string): string {
   return t('splitHold.text.owner', { ratio: ratioOf(t, hold), date: isoDate(hold.effectiveOn) });
 }
 
-/** What the figures become; a run with no shares has none, and says what is left to do. */
-function prefillText(t: Translate, prefill: SplitPrefillDto, readable: boolean): string {
-  if (prefill.sharesBefore === 0) return t(readable ? 'splitHold.noShares' : 'splitHold.noSharesNoRatio');
+/** What the figures become; a run with no shares has none, and says what is left to do. `listed`: the orders above have spoken of a fill. */
+function prefillText(t: Translate, prefill: SplitPrefillDto, readable: boolean, listed: boolean): string {
+  if (prefill.sharesBefore === 0) return t(!readable ? 'splitHold.noSharesNoRatio' : listed ? 'splitHold.noSharesListed' : 'splitHold.noShares');
   const { sharesAfter: after, sharesBefore: before, cashInLieuCents: cash } = prefill;
   return after !== null && cash !== null
     ? t('splitHold.prefill', { after, before, cash: centsUsd(cash) })
