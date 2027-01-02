@@ -4,7 +4,7 @@ import { cancelDueDays } from '../src/wire/ib-due-cancels'
 import { withRunLock } from '../src/domain/run-lock'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { cancelDepsOf } from '../src/pipeline/ib-day-run'
+import { pauseDepsOf } from '../src/domain/split-pause-types'
 import { IB_TODAY, silence } from './ib-day-fixture'
 import { NEXT, PAUSED, cancelRows, pause, pauses, record, resume, runOf, turnFree, type Day } from './ib-pause-fixture'
 import { fixedDay, holdingDay } from './ib-plan-fixture'
@@ -126,7 +126,7 @@ describe('the passes owe nothing more for a day the pause cancelled', () => {
     const d = await fixedDay()
     await pause(d)
     await splitShows(d)
-    await cancelDueDays(cancelDepsOf(d.deps))
+    await cancelDueDays(pauseDepsOf(d.deps))
     await runIbMorning(d.deps, { kind: 'retry' })
     expect(d.sent).toHaveLength(2)
     expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
@@ -138,7 +138,7 @@ describe('the passes owe nothing more for a day the pause cancelled', () => {
     await pause(d)
     await resume(d)
     await splitShows(d)
-    await cancelDueDays(cancelDepsOf(d.deps))
+    await cancelDueDays(pauseDepsOf(d.deps))
     await runIbMorning(d.deps, { kind: 'retry' })
     expect(d.sent).toHaveLength(2)
     expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])

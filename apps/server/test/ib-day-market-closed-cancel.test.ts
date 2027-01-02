@@ -35,8 +35,8 @@ describe('a closed answer and a cancelled day', () => {
     expect(pauses(sent)).toHaveLength(1)
     expect(cancelRows(f).map((l) => l.delivery)).toEqual(['telegram'])
 
-    // Told, the run is served; a pass that goes through every run says it no more.
-    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
+    // Told, the run is served; no later pass says it again.
+    expect(await runIbMorning(deps, { kind: 'retry' })).toBe('market-closed')
     expect(await runIbMorning(deps, { kind: 'early' })).toBe('market-closed')
     expect(pauses(sent)).toHaveLength(1)
     expect({ plans: f.ib.plans.length, logs: f.ib.logs.length, holds: f.ib.holds.length }).toEqual(before)

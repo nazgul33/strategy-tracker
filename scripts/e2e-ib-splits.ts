@@ -206,7 +206,9 @@ export async function checkSplitHolds(k: IbKit, cycle2: IbCycleParams): Promise<
   const [prev, last, today] = [D(12), D(13), D(14)]
   const held = ibBooks(cycle2, k.ledger.second, k.ledger.secondCorrections)
   const recorded = await splitRows(k)
-  const holdText = [t('ib-split-head', 'en', { name: NAME, ticker: TICKER }), t('ib-split-closes', 'en', { prevDate: prev, prevClose: px(k.close(prev)), lastDate: last, lastClose: px(k.close(last)) })]
+  const holdText = [t('split-pause-head-jump', 'en', {
+    ticker: TICKER, id: k.state.id, name: NAME, before: px(k.close(prev)), beforeOn: prev, after: px(k.close(last)), afterOn: last, ratio: '2 for 1', day: last,
+  }), t('split-pause-ib-enter', 'en')]
 
   // ---- 6 (the hold). 04:30: the safety net holds the run; a split entered by hand resumes it
   const band = splitBand(k.close(prev), k.close(last))

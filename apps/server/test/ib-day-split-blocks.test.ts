@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
@@ -142,10 +143,11 @@ describe('the IB 04:30 job: a pair of splits that touches the run', () => {
 })
 
 describe('the IB 04:30 job: a pre-market jump', () => {
-  test('a reference stored while the run was paused, then resumed: the 04:30 loop holds it (premarket evidence) and sends the hold message', async () => {
+  test('a price of today already stored that jumped: the pass pauses the run (premarket evidence) and sends one message', async () => {
     const restore = silence()
     try {
       const s = await holding()
+      s.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
       await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' })
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, paused: 1 })
       expect(s.f.ib.holds).toMatchObject([{ runId: s.runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'premarket', priceBefore: 1_000_000n, priceAfter: 505_000n }])
@@ -153,9 +155,10 @@ describe('the IB 04:30 job: a pre-market jump', () => {
       expect(rows(s)).toEqual([['paused', IB_TODAY]])
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]!.split('\n')).toEqual([
-        t('ib-split-head-premarket', 'en', { name: 'Tq', ticker: 'TQQQ' }),
-        t('ib-split-premarket', 'en', { lastDate: IB_PREV, lastClose: '$100.00', date: IB_TODAY, price: '$50.50' }),
-        t('ib-split-answer', 'en'),
+        t('split-pause-head-jump', 'en', {
+          ticker: 'TQQQ', id: s.runId, name: 'Tq', before: '100.00', beforeOn: IB_PREV, after: '50.50', afterOn: IB_TODAY, ratio: '2 for 1', day: IB_TODAY,
+        }),
+        t('split-pause-ib-enter', 'en'),
       ])
       expect(s.f.notifications).toHaveLength(1)
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, paused: 1 })

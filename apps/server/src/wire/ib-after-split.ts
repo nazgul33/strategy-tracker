@@ -22,7 +22,7 @@ export function makeIbAfterSplit(
       const { effectiveOn } = split
       // A record with no day cancels nothing.
       if (effectiveOn !== undefined) await cancelForSplit(deps, { ticker: split.ticker, effectiveOn }, 'a recorded split')
-      await sendWaitingOrders(deps, split.ticker, [], 'a recorded split')
+      await sendWaitingOrders(deps, split.ticker, 'a recorded split')
     } catch (e) {
       console.error('ib orders after a recorded split failed:', normTicker(split.ticker), String(e))
     }

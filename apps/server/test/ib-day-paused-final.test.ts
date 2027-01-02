@@ -28,7 +28,7 @@ describe('a run the final pass itself pauses', () => {
 describe('a paused run whose orders went out before it was paused', () => {
   test('is served: a retry pass lists nothing and asks the provider nothing (#238.7)', async () => {
     const s = await ibDaySetup()
-    await seedCloses(s.f, 'TQQQ', [['2026-12-04', 1_000_000n], ['2026-12-07', 1_000_000n]])
+    await seedCloses(s.f, 'TQQQ', [['2026-12-04', 100_000n], ['2026-12-07', 100_000n]])
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     s.deps.now = at('07:00')
     await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', 'split-suspected')

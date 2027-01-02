@@ -74,7 +74,7 @@ async function sendForGone(deps: DayDeps, repo: SplitCalendarRepo, from: ISODate
       fetchPriceOfToday: deps.fetchPriceOfToday,
     }
     for (const ticker of turned) {
-      const ids = await sendWaitingOrders(senderDeps, ticker, [], 'a calendar read')
+      const ids = await sendWaitingOrders(senderDeps, ticker, 'a calendar read')
       const list = runs.filter((r) => ids.has(r.id)).map((r) => ({ id: r.id, name: r.name }))
       if (list.length > 0) sent.set(normTicker(ticker), list)
     }

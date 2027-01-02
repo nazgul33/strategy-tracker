@@ -131,7 +131,7 @@ export async function noticeSplitFractions(deps: DayDeps, runs: readonly IbRunRo
 
 /**
  * After a store of the day's reference (`storedNow`): the stored close of the trading day before `today` against the stored
- * reference, told as a split of `today` when `splitBand` finds nothing (a jump in a band is `holdSplitJumps`'s). Never throws.
+ * reference, told as a split of `today` when `splitBand` finds nothing (a jump in a band pauses the run: `jumpOn`). Never throws.
  */
 export async function noticePremarketFraction(env: PriceEnv, ticker: string, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
   try {

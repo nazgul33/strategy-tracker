@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
-import { renderIbUnsentFinal } from '@st/telegram/ib'
+import { renderIbBooksChanged, renderIbUnsentFinal } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
@@ -267,7 +267,25 @@ describe('the 04:30 IB job and the outside calendar', () => {
       const notify = { allowedChatIds: s.deps.allowedChatIds, send: s.deps.send, notificationRepo: s.f.repos.notificationRepo }
       await sendIbOrders(notify, s.f.repos.ibDayLogRepo, s.runId, logged, logged.plan, 'en')
       expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('market-closed')
+    } finally {
+      restore()
+    }
+  })
+
+  test('every run served and the outside calendar says closed: the changed books are still told, and nothing else is said', async () => {
+    const restore = silence()
+    try {
+      let answer: Answer = { agree: true, error: 'down' }
+      const s = await ibDaySetup({ crossCheck: async () => answer })
+      await seedCloses(s.f, 'TQQQ', [[IB_PREV, 100_000n]])
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, sent: 1 })
+      await ibFill(s.f, s.runId, 'buy', 10, 100_000n, IB_PREV)
+      answer = CLOSED
+      const asked = s.fetched.length
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('market-closed')
+      expect(s.sent.slice(1)).toEqual([renderIbBooksChanged({ name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, ended: false }, 'en').join('\n')])
+      expect(s.fetched).toHaveLength(asked)
     } finally {
       restore()
     }

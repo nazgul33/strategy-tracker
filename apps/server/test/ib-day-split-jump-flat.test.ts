@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { orderDayPlan } from '../src/domain/ib/day-change'
-import { nyNowOf } from '../src/domain/ib/order-day'
-import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
+import { IB_PREV, addIbRun, ibFill } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 
 const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -23,42 +22,39 @@ async function twoRuns() {
   const b = await addIbRun(s.f, 'TQQQ', 'T2')
   return { s, a: s.runId, b }
 }
-const holdMessage = (m: string) => m.includes(t('ib-split-head-premarket', 'en', { name: 'Tq', ticker: 'TQQQ' }))
+const pauseMessages = (sent: string[]) => sent.filter((m) => m.includes('A price check compared TQQQ'))
+const pausing = async () => {
+  const runs = await twoRuns()
+  runs.s.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
+  return runs
+}
 
-describe('a jump morning with a run that holds shares and one with none (the owner\'s decision 6)', () => {
-  test('at 04:30: A is held with one hold message; B is sent its orders on the pre-market price, with no hold', async () => {
-    const { s, a, b } = await twoRuns()
+describe('a jump morning with a run that holds shares and one with none', () => {
+  test('at 04:30: both are paused with one message each, and neither is sent orders', async () => {
+    const { s, a, b } = await pausing()
     s.price.value = JUMP
-    expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 1, paused: 0 })
-    expect(s.f.ib.holds.map((h) => h.runId)).toEqual([a])
-    expect((await s.f.repos.ibRunRepo.get(a))!.status).toBe('paused')
-    expect(s.kinds(a)).toEqual(['paused'])
-    expect(s.kinds(b)).toEqual(['morning'])
-    const { plan } = await orderDayPlan((await s.f.repos.ibRunRepo.get(b))!, { repos: s.f.repos, now: nyNowOf(s.deps) })
-    expect(plan).toMatchObject({ blocked: null, provisional: false, ref: { price: JUMP, source: 'premarket' } })
+    expect(await s.pass('04:30')).toEqual({ ...NONE, paused: 2 })
+    expect(s.f.ib.holds.map((h) => h.runId)).toEqual([a, b])
+    for (const id of [a, b]) {
+      expect((await s.f.repos.ibRunRepo.get(id))!.status).toBe('paused')
+      expect(s.kinds(id)).toEqual(['paused'])
+    }
     expect(s.sent).toHaveLength(2)
-    expect(s.sent.filter(holdMessage)).toHaveLength(1)
-    const orders = s.sent.find((m) => !holdMessage(m))!
-    expect(orders).toContain(`Infinite Buying orders for ${IB_TODAY}`)
-    expect(orders).toContain(t('ib-ref-premarket', 'en', { price: '$5.05' }))
-    expect(await s.sentNow(b)).toBe('same')
+    expect(pauseMessages(s.sent)).toHaveLength(2)
   })
 
-  test('no price at 04:30: both wait; the price at 05:00 holds A and sends B its orders', async () => {
-    const { s, a, b } = await twoRuns()
+  test('no price at 04:30: both wait; the price at 05:00 pauses both, with no orders to cancel', async () => {
+    const { s, a, b } = await pausing()
     expect(await s.pass('04:30')).toEqual({ ...NONE, skipped: 2 })
     expect(s.sent).toHaveLength(2)
     s.price.value = JUMP
-    expect(await s.pass('05:00')).toEqual({ ...NONE, sent: 1 })
-    expect((await s.f.repos.ibRunRepo.get(a))!.status).toBe('paused')
-    expect(s.f.ib.holds.filter((h) => h.reason === 'split-suspected').map((h) => h.runId)).toEqual([a])
-    expect(s.kinds(a)).toEqual(['skipped', 'paused'])
-    expect(s.kinds(b)).toEqual(['skipped', 'morning'])
+    expect(await s.pass('05:00')).toEqual({ ...NONE, paused: 2 })
+    expect(s.f.ib.holds.filter((h) => h.reason === 'split-suspected').map((h) => h.runId)).toEqual([a, b])
+    expect([s.kinds(a), s.kinds(b)]).toEqual([['skipped', 'paused'], ['skipped', 'paused']])
     expect(s.sent).toHaveLength(4)
-    expect(s.sent.filter(holdMessage)).toHaveLength(1)
-    expect(s.sent.find(holdMessage)).not.toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
-    expect(await s.pass('06:00')).toEqual({ ...NONE, paused: 1 })
+    expect(pauseMessages(s.sent)).toHaveLength(2)
+    for (const message of pauseMessages(s.sent)) expect(message).not.toContain(t('split-pause-filled', 'en'))
+    expect(await s.pass('06:00')).toEqual({ ...NONE, paused: 2 })
     expect(s.sent).toHaveLength(4)
-    expect(await s.sentNow(b)).toBe('same')
   })
 })

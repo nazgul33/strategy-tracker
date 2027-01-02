@@ -101,7 +101,7 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   const afterOwnerSplit = async (run: IbRunRow, effectiveOn: ISODate, label: string): Promise<{ today?: TodayAnswer }> => {
     await cancelForSplit(httpAfterWriteDeps(deps), { ticker: run.ticker, effectiveOn }, label, run.id)
     const woken = await wokenToday(run)
-    await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, [], label, new Set([run.id]))
+    await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, label, new Set([run.id]))
     await openSplitEvents(httpPauseDeps(deps), run.ticker)
     return woken
   }

@@ -3,6 +3,7 @@ import { renderIbOrders } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
+import { openSplitFor, type OpenSplitRepos } from '../split-open'
 import { bookedTakeProfitShares, logRow, ordersViewOf, wire } from './day-log'
 import { splitOrders } from './day-plan'
 import { orderDto } from './order-wire'
@@ -14,11 +15,16 @@ import { planFor, type IbPlanView } from './view'
 
 /** A day's logged orders message: what its sender takes (`sendIbOrdersFrom`), with the plan and the language of the text. */
 export interface IbLoggedDay { logId: number; chunks: string[]; turn: SendTurn; plan: IbPlanView; lang: Lang }
+/** What fixing a day reads: the plan's reads and the split pause's, which is asked again under the run lock. */
+export interface IbFixDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & OpenSplitRepos }
 export type IbFixAnswer =
   | ({ outcome: 'fixed'; run: IbRunRow } & IbLoggedDay)
   | { outcome: 'blocked'; run: IbRunRow; cycle: IbCycleRow; plan: IbPlanView }
-  /** `already`: a part of the day exists. `inactive`: the run is gone or not active. `held`: `fixDay`'s caller said the day may not start. */
-  | { outcome: 'already' | 'cancelled' | 'inactive' | 'held' }
+  /**
+   * `already`: a part of the day exists. `inactive`: the run is gone or not active. `held`: `fixDay`'s caller said the day may not start.
+   * `split-open`: a split stops the run and it is not paused (the pause could not be written, or an answer left it active with another split open).
+   */
+  | { outcome: 'already' | 'cancelled' | 'inactive' | 'held' | 'split-open' }
 
 /** The two parts of a plan that is not blocked, both on the day's reference price, with the state and explanation `logRow` writes. */
 export function partsOfPlan(i: { runId: number; cycleSeq: number; plan: IbPlanView; ref: IbRefPriceRow; at: number }): NewIbDayPart[] {
@@ -56,10 +62,10 @@ export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 
 
 /**
  * Call under the run lock. Plans the run's `day` from its stored price and writes both parts of the plan with the `morning` row, once: a day
- * that has a part or a cancel mark is left alone, and a blocked plan writes nothing. `lang` is read once, right before the text is built.
+ * that has a part or a cancel mark is left alone, and a blocked plan or an open split (`openSplitFor`) writes nothing. `lang` is read once, right before the text is built.
  * `deps.repos` must not be bound to an open transaction: `ibDayPlanRepo.fix` opens its own.
  */
-export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, deps: IbPlanDeps): Promise<IbFixAnswer> {
+export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, deps: IbFixDeps): Promise<IbFixAnswer> {
   const { repos } = deps
   const run = await repos.ibRunRepo.get(id)
   if (!run || run.status !== 'active') return { outcome: 'inactive' }
@@ -68,12 +74,13 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
   const ref = await repos.ibRefPriceRepo.get(run.ticker, day)
   const { parts, cycle, morning, waiting, waitingClose, days, expectedSplit } = await readDay(repos, run, day)
   const splitPending = (await repos.priceSplitPendingRepo.list(run.ticker)).length > 0
-  const splitBlock = splitBlockFor(parts, ref, morning, day, day)
+  const splitBlock = splitBlockFor(parts, ref, day, day)
   const plan = planFor(parts, cycle, morning, {
     storedRef: ref, date: day, waiting, waitingClose, expectedSplit, splitBlock, splitPending, assumed: { days, on: day },
   })
   // A plan that is not blocked stands on a stored price (`no-price` otherwise).
   if (plan.blocked !== null || ref === null) return { outcome: 'blocked', run, cycle, plan }
+  if ((await openSplitFor(repos, { ...run, strategy: 'ib' }, day)).open !== null) return { outcome: 'split-open' }
   const language = lang()
   const chunks = renderIbOrders(ordersViewOf(run, cycle, plan, bookedTakeProfitShares(parts.fills, day)), language)
   const at = deps.clock?.() ?? deps.now.at
@@ -88,6 +95,6 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
 }
 
 /** `fixDayLocked` under the run lock. `held` is asked first, under the same lock: true writes nothing. */
-export function fixDay(id: number, day: ISODate, lang: () => Lang, deps: IbPlanDeps, held?: () => Promise<boolean>): Promise<IbFixAnswer> {
+export function fixDay(id: number, day: ISODate, lang: () => Lang, deps: IbFixDeps, held?: () => Promise<boolean>): Promise<IbFixAnswer> {
   return withRunLock(id, async () => ((await held?.()) ? { outcome: 'held' } : fixDayLocked(id, day, lang, deps)))
 }

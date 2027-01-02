@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
-import { storePassPrices } from '../src/wire/ib-price-today'
 import { noticeSplitFractions, tellSplitFraction, type IbFractionMove, noticePremarketFraction } from '../src/wire/ib-split-fraction'
+import { testJumpNow } from '../src/wire/split-jump'
+import { pauseDepsOf } from '../src/domain/split-pause-types'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput, noneCorrection, seedCloses, seedRef } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
@@ -87,9 +88,8 @@ describe('a fractional move is told once and holds nothing', () => {
     await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
     s.at('10:03')
     s.candle(800_000n)
-    const runs = await runsOf(s)
-    await storePassPrices(s.deps, runs, runs, new Set())
-    await storePassPrices(s.deps, runs, runs, new Set())
+    await testJumpNow(pauseDepsOf(s.deps), 'TQQQ')
+    await testJumpNow(pauseDepsOf(s.deps), 'TQQQ')
     expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq`, { date: IB_TODAY })])
   })
 })

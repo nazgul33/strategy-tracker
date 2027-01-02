@@ -6,7 +6,7 @@ import { MORNING, TODAY, buy, seedIb, sellMarket, type Harness } from './wire-ib
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { t } from '@st/telegram/i18n'
 import { setIbStatus } from '../src/domain/ib/runs'
-import { pauseForSplit } from '../src/domain/ib/split-hold'
+import { pauseForSplitLocked } from '../src/domain/run-pause'
 import { ibOrdersBlocks } from '../src/wire/ib-status'
 import { IB_PREV, IB_TODAY, ibFill } from './ib-day-fixture'
 import { resumeIb } from './ib-held-fixture'
@@ -240,8 +240,12 @@ describe('/orders reads the stored day plan', () => {
 
   test('a suspected split\'s hold voids the orders in words that fit a price move', async () => {
     const { f, runId } = await fixedDay()
-    const paused = await pauseForSplit(f.repos, runId, IB_TODAY, { splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: 50_000n })
-    paused!.logged?.turn?.done()
+    const run = { ...(await f.repos.ibRunRepo.get(runId))!, strategy: 'ib' as const }
+    const seen = { before: 100_000n, beforeOn: IB_PREV, after: 50_000n, afterOn: IB_TODAY, afterAt: null, ratioNum: 2, ratioDen: 1 }
+    const written = await pauseForSplitLocked(f.repos, run, {
+      effectiveOn: IB_TODAY, found: 'jump', numerator: null, denominator: null, recorded: false, source: 'prices', seen,
+    }, { today: IB_TODAY, time: '04:30', at: 0 })
+    written.cancelled!.turn?.done()
     expect(await ibOrdersBlocks(f.repos, 'en', IB_TODAY, IB_TODAY)).toEqual([
       `IB run #${runId} TQQQ\nThe orders of ${IB_TODAY} are void after a stock split or a price move like one: cancel them at your broker.`,
     ])

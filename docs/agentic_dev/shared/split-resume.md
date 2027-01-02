@@ -19,15 +19,15 @@ Both are IB's, for a record after his "no split" of its day. `confirmNoSplit` is
 - Tests: `apps/server/test/run-resume-ib.test.ts`, `packages/telegram/test/split-pause.test.ts`
 
 ## The hooks
-`SplitHooks` is `look(ticker)`, which stores the price of now so that a split it shows is found, and `sendToday(runId)`. `resumeRun` calls `look` before the run lock and `sendToday` after it; a `look` that fails is logged and the resume goes on, a `sendToday` that throws is logged and answers `failed`, and without hooks `today` is `{ kind: 'none', why: 'off' }`. `lateSplitHooks` makes hooks whose calls wait until `ready` gives the real ones. The routes' deps come from `httpPauseDeps` (`HttpDeps.splitHooks`). The price checks behind `look` (`testJumpNow`, `lookForJumps`) do nothing yet.
-- Code: `apps/server/src/wire/run-resume.ts` (`SplitHooks`, `lateSplitHooks`), `apps/server/src/http/pause-deps.ts` (`httpPauseDeps`), `apps/server/src/http/app.ts` (`splitHooks`), `apps/server/src/wire/split-jump.ts` (`testJumpNow`, `lookForJumps`)
+`SplitHooks` is `look(ticker)`, which stores the price of now so that a split it shows is found, and `sendToday(runId)`. `resumeRun` calls `look` before the run lock and `sendToday` after it; a `look` that fails is logged and the resume goes on, a `sendToday` that throws is logged and answers `failed`, and without hooks `today` is `{ kind: 'none', why: 'off' }`. `lateSplitHooks` makes hooks whose calls wait until `ready` gives the real ones. The routes' deps come from `httpPauseDeps` (`HttpDeps.splitHooks`).
+- Code: `apps/server/src/wire/run-resume.ts` (`SplitHooks`, `lateSplitHooks`), `apps/server/src/http/pause-deps.ts` (`httpPauseDeps`), `apps/server/src/http/app.ts` (`splitHooks`)
 - Tests: `apps/server/test/run-resume.test.ts`
 
 ## Today's orders again
 `sendToday(deps, runId)` sends the orders of one run by its strategy and answers a `TodayAnswer`: `sent` (`same`: the orders are the ones he had), `none` with why (`NoOrdersWhy`), or `fill` (the fills of the day, the voided orders and the ratio). An unknown run is `inactive` and a throw is `failed`.
 - MR, `sendMrToday`: [the re-plan after an answer](run-split-holds-jobs.md#after-an-answer); planned is `sent`, a held or inactive run `inactive`, unchanged orders `already-out`, and the other reasons keep their name.
 - VR, `sendVrToday`: the ladder again; not sent is `nothing-due`.
-- IB, `sendIbToday`: `sendWaitingOrders` for this run only, so only a run with a skipped row today gets its orders; else `nothing-due`.
+- IB, `sendIbToday`: the day is fixed and sent at once (`sendIbDays`), also when no pass has served the run yet: `sent`, never `same`. A run not active is `inactive`, then `not-trading`, `after-close`, `own-pause` (the day's cancel mark is his pause's), `nothing-due` (any other cancel mark: a day a split voided gets no second list), `already-out` (a part is fixed: a day that went out is final) and `prices-pending`. A run still not sent is `no-price` without a stored price, and the next pass sends it; else `nothing-due`.
 - Code: `apps/server/src/pipeline/send-today.ts` (`sendToday`), `apps/server/src/pipeline/mr-send-today.ts` (`sendMrToday`), `apps/server/src/pipeline/vr-send-today.ts` (`sendVrToday`), `apps/server/src/wire/ib-send-today.ts` (`sendIbToday`), `apps/server/src/domain/today-answer.ts` (`TodayAnswer`, `NoOrdersWhy`)
 - Tests: `apps/server/test/send-today.test.ts`, `apps/server/test/mr-send-today.test.ts`, `apps/server/test/vr-send-today.test.ts`
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (section 5)

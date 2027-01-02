@@ -113,9 +113,10 @@ async function jumpHold(k: IbKit, http: HttpDeps, pre: Record<string, string>): 
   c.ok(mine.length === 1 && mine[0]!.splitTrigger === 'premarket' && mine[0]!.priceBefore === usd('10.00') && mine[0]!.priceAfter === usd('5.02'),
     `ib_holds has one open hold: trigger premarket, ${px(usd('10.00'))} -> ${px(usd('5.02'))}`)
   const expected = [
-    t('ib-split-head-premarket', 'en', { name: SM_NAME, ticker: SM }),
-    t('ib-split-premarket', 'en', { lastDate: M(1), lastClose: px(usd('10.00')), date: M(2), price: px(usd('5.02')) }),
-    t('ib-split-answer', 'en'),
+    t('split-pause-head-jump', 'en', {
+      ticker: SM, id, name: SM_NAME, before: px(usd('10.00')), beforeOn: M(1), after: px(usd('5.02')), afterOn: M(2), ratio: '2 for 1', day: M(2),
+    }),
+    t('split-pause-ib-enter', 'en'),
   ]
   c.ok(held.msgs.length === 1 && held.msgs[0] === expected.join('\n'), `one message: the head, both prices and the answer line, with nothing to cancel: ${held.msgs[0]}`)
   c.ok((await partsOf(k, M(2))).length === 0 && (await markOf(k, M(2))) === null && (await kindsOf(k, M(2))) === 'paused,skipped', 'day 2 has no sent row, no part and no cancel mark: only the skipped row and the row of the hold')

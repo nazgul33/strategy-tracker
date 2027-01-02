@@ -61,7 +61,7 @@ async function noFundsTold(repo: DayRepoSurface['ibDayLogRepo'], runId: number, 
 
 /**
  * A day with no orders, written at the first block: one skipped row, a day hold for the reasons that hold the day, and one message with the
- * retry line (and the held line). The plan is read again under the run lock with the day's stored price, when there is one, and no jump block (with a
+ * retry line (and the held line). The plan is read again under the run lock with the day's stored price, when there is one, and no jump block of that price (with a
  * split pending the stored close is on the old basis, so it is read without its last close), and its block names the skip, the caller's
  * reason (`asked`) only when it is `split-pending` and the plan is not blocked `unsettled` or `no-funds` (those keep their own reason and get no
  * day hold): a run that asked as `no-data` while a pair or a broken book blocks it gets
@@ -87,7 +87,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     const morning = asked === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const storedRef = await repos.ibRefPriceRepo.get(fresh.ticker, today)
     const plan = planFor(parts, cycle, morning, {
-      storedRef, date: today, waiting, waitingClose, expectedSplit, cancelled, splitBlock: splitBlockFor(parts, null, morning, today, today), assumed: { days, on: today },
+      storedRef, date: today, waiting, waitingClose, expectedSplit, cancelled, splitBlock: splitBlockFor(parts, null, today, today), assumed: { days, on: today },
     })
     if (plan.blocked === null) return retried ? ('failed' as const) : ('replan' as const)
     if (plan.blocked === 'cancelled') return null
