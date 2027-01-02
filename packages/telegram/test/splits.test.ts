@@ -165,13 +165,13 @@ describe('renderSplitRecorded, MR and VR runs of G15', () => {
     expect(renderSplitRecorded(view({ answered }), 'ko')).toBe([HEAD_KO, 'MR과 VR 런 중 이미 답한 런은 그 답을 유지합니다: #9 Done.'].join('\n'))
     expect(renderSplitRecorded(view({ answerDiffers: differs }), 'en')).toBe([
       HEAD_EN,
-      '#7 Mr answered 1-for-10, the provider records 1-for-8. Your answer stands, and no orders you already got are redone. If 1-for-8 is right, press Take back on the run\'s page and answer again. Orders at the broker are yours to judge.',
-      '#100002 Vr answered 1-for-10 (2026-12-07), the provider records 1-for-10 (2026-12-08). Your answer stands, and no orders you already got are redone. If 1-for-10 (2026-12-08) is right, press Take back on the run\'s page and answer again. Orders at the broker are yours to judge.',
+      '#7 Mr answered 1-for-10, the provider records 1-for-8. Your answer stands, and the app\'s orders go by it. If 1-for-8 is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.',
+      '#100002 Vr answered 1-for-10 (2026-12-07), the provider records 1-for-10 (2026-12-08). Your answer stands, and the app\'s orders go by it. If 1-for-10 (2026-12-08) is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.',
     ].join('\n'))
     expect(renderSplitRecorded(view({ answerDiffers: differs }), 'ko')).toBe([
       HEAD_KO,
-      '#7 Mr: 답변 1-for-10, 가격 제공처 기록 1-for-8. 답은 그대로이며, 이미 받은 주문은 다시 만들지 않습니다. 1-for-8이(가) 맞으면 런 페이지에서 \'답 취소\'을(를) 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.',
-      '#100002 Vr: 답변 1-for-10 (2026-12-07), 가격 제공처 기록 1-for-10 (2026-12-08). 답은 그대로이며, 이미 받은 주문은 다시 만들지 않습니다. 1-for-10 (2026-12-08)이(가) 맞으면 런 페이지에서 \'답 취소\'을(를) 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.',
+      '#7 Mr: 답변 1-for-10, 가격 제공처 기록 1-for-8. 답은 그대로이며, 앱의 주문은 그 답을 따릅니다. 1-for-8이(가) 맞으면 답 취소가 아직 가능한 동안 런 페이지에서 \'답 취소\'를 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.',
+      '#100002 Vr: 답변 1-for-10 (2026-12-07), 가격 제공처 기록 1-for-10 (2026-12-08). 답은 그대로이며, 앱의 주문은 그 답을 따릅니다. 1-for-10 (2026-12-08)이(가) 맞으면 답 취소가 아직 가능한 동안 런 페이지에서 \'답 취소\'를 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.',
     ].join('\n'))
 
     const all = view({ ib: IB, held: OTHER, answered, answerDiffers: differs.slice(0, 1) })
@@ -180,7 +180,7 @@ describe('renderSplitRecorded, MR and VR runs of G15', () => {
     expect(lines[1]).toBe(IB_EN)
     expect(lines[2]).toBe(HELD_EN)
     expect(lines[3]).toStartWith('MR and VR runs that already answered it')
-    expect(lines[4]).toBe('#7 Mr answered 1-for-10, the provider records 1-for-8. Your answer stands, and no orders you already got are redone. If 1-for-8 is right, press Take back on the run\'s page and answer again. Orders at the broker are yours to judge.')
+    expect(lines[4]).toBe('#7 Mr answered 1-for-10, the provider records 1-for-8. Your answer stands, and the app\'s orders go by it. If 1-for-8 is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.')
     expect(renderSplitRecorded(view({ answerDiffers: differs.slice(0, 1) }), 'en')).not.toContain(NONE_EN)
     expect(renderSplitRecorded(view({ answered }), 'en')).not.toContain(NONE_EN)
   })

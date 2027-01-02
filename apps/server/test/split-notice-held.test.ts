@@ -41,11 +41,11 @@ describe('makeSplitNotice: MR and VR runs that answered', () => {
     {
       why: 'an answer of another ratio is named with both ratios, one line for each run', runs: [mr(1, 'Mr')], vr: [mr(100001, 'Vr')],
       answers: { 1: [answer({ numerator: 1, denominator: 10 })], 100001: [answer({ numerator: 3, denominator: 2, kind: 'edited' })] },
-      lines: ['#1 Mr answered 1-for-10, the provider records 2-for-1. Your answer stands, and no orders you already got are redone. If 2-for-1 is right, press Take back on the run\'s page and answer again. Orders at the broker are yours to judge.', '#100001 Vr answered 3-for-2, the provider records 2-for-1. Your answer stands, and no orders you already got are redone. If 2-for-1 is right, press Take back on the run\'s page and answer again. Orders at the broker are yours to judge.'],
+      lines: ['#1 Mr answered 1-for-10, the provider records 2-for-1. Your answer stands, and the app\'s orders go by it. If 2-for-1 is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.', '#100001 Vr answered 3-for-2, the provider records 2-for-1. Your answer stands, and the app\'s orders go by it. If 2-for-1 is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.'],
     },
     {
       why: 'an answer dated another day within three trading days names both days', runs: [mr(1, 'Mr')], answers: { 1: [answer({ effectiveOn: '2026-12-07' })] },
-      lines: ['#1 Mr answered 2-for-1 (2026-12-07), the provider records 2-for-1 (2026-12-08). Your answer stands, and no orders you already got are redone. If 2-for-1 (2026-12-08) is right, press Take back on the run\'s page and answer again. Orders at the broker are yours to judge.'],
+      lines: ['#1 Mr answered 2-for-1 (2026-12-07), the provider records 2-for-1 (2026-12-08). Your answer stands, and the app\'s orders go by it. If 2-for-1 (2026-12-08) is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.'],
     },
     {
       why: 'a "no split" from before the record is asked again, and is not named as an answer', runs: [mr(1, 'Mr')], answers: { 1: [answer({ kind: 'none' })] },
