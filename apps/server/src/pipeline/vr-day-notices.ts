@@ -12,8 +12,8 @@ import type { NoticeText } from '../wire/broadcast'
  * Sends a VR morning notice once per (run, day, kind): nothing goes out when the day's row is there. The row is the claim: under the run's
  * lock the check and the put run together, so two morning runs at once send it once; the lock is let go before the send, which can be slow.
  * A send that recorded nothing (no copy of the notice exists) drops the row, so the next run tries again. `force` sends whatever the row says
- * (the cycle message again after a split answer, whose ladder changed) and puts the row only when a copy was recorded. Call it outside any
- * section locked on the same run. Answers whether the notice was sent.
+ * (the cycle message again after a split stop) and puts the row only when a copy was recorded. Call it outside any
+ * section locked on the same run. Answers whether a copy of the notice was recorded now.
  */
 export async function sendVrNoticeOnce(
   deps: DayDeps, runId: number, day: ISODate, kind: VrDayNoticeKind, text: NoticeText, force = false,
@@ -35,11 +35,14 @@ export async function sendVrNoticeOnce(
     throw e
   }
   if (force) {
-    if (recorded > 0) await notices.put(runId, day, kind)
+    // The notice is out: a row that cannot be written is logged, never thrown over that.
+    if (recorded > 0) {
+      await notices.put(runId, day, kind).catch((e) => console.error('vr day notice: recording a sent notice failed:', { runId, day, kind }, String(e)))
+    }
   } else if (recorded === 0) {
     await dropClaim(deps, runId, day, kind)
   }
-  return true
+  return recorded > 0
 }
 
 // A claim that cannot be dropped stays and the notice is not sent again that day: logged, never thrown over the notice's own outcome.

@@ -1,48 +1,42 @@
-import { cycleDue, vrBooks } from '@st/strategies/value-rebalancing'
-import { langOf } from '@st/telegram/i18n'
+import { cycleDue } from '@st/strategies/value-rebalancing'
 import { outsideMorningWindow } from '../domain/day-window'
-import { loadSplitHold } from '../domain/run-split-hold'
-import type { TodayAnswer } from '../domain/today-answer'
-import { vrSplitsOf } from '../domain/vr/split-read'
-import { toEngineFill } from '../domain/vr/view'
+import { openSplitFor } from '../domain/split-open'
+import type { NoOrdersWhy, TodayAnswer } from '../domain/today-answer'
+import { vrPauseRun } from '../domain/vr/split-read'
 import { fetchClose } from './close'
 import type { DayDeps } from './day'
-import { closeThrough } from './split-hold-step'
-import { processVrRun, renderVrCycleMessage } from './vr-day'
-import { sendVrNoticeOnce, storedScheduleOf } from './vr-day-notices'
+import { fillStop, ladderWaits, markLadderWaiting, processVrRun, sendVrLadderAgain } from './vr-day'
+
+const none = (why: NoOrdersWhy): TodayAnswer => ({ kind: 'none', why })
 
 /**
- * After a split answer, the message of the VR run's current cycle again, in the new terms (the ladder and the books read through the
- * answers, the close through them too), recorded as the cycle's message. Nothing is sent, and the answer is false, for a run that is not
- * active, still held or has no cycle, whose newest answer is "no split" while the cycle is not due, or when no close can be read. When the
- * cycle's next step is already due (after "no split" too), the old ladder is not sent: on a trading day between 07:30 and the day's close (`sessionCloseOf`)
- * the morning's step runs instead (`processVrRun`: it rolls the cycle, or holds it and says so, and answers true when it completed), and
- * at any other time nothing is sent and the next morning run rolls.
+ * The VR run's orders of today again, after a split answer or a Resume: in mid-cycle the ladder of the current cycle (`sendVrLadderAgain`), at any
+ * hour. When the cycle's next step is due, the old ladder is not sent: on a trading day between 07:30 and the day's close the morning's step
+ * runs instead (`processVrRun`), unless the fill rule keeps it back (`fillStop`), and at any other time the next morning run rolls. Nothing
+ * for a run that is not active or has an open split.
  */
-async function sendVrLadderAgain(deps: DayDeps, runId: number): Promise<boolean> {
-  const run = await deps.repos.vrRunRepo.get(runId)
-  if (!run || run.status !== 'active') return false
-  const today = deps.today()
-  const step = await loadSplitHold(deps.repos, { id: run.id, ticker: run.ticker, status: run.status, createdAt: run.createdAt }, today)
-  if (step.hold !== null) return false
-  const cycle = await deps.repos.vrCycleRepo.latest(run.id)
-  if (!cycle) return false
-  if (cycleDue(cycle.scheduledStart, today)) {
-    if (outsideMorningWindow((deps.now ?? (() => new Date()))(), today) !== null) return false
-    return (await processVrRun(deps, run, today)) === 'completed'
-  }
-  if (step.answers.at(-1)?.kind === 'none') return false
-  const fetched = await fetchClose(deps, run.ticker, today)
-  if (!fetched) return false
-  const [fills, moves] = await Promise.all([deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCashRepo.listForRun(run.id)])
-  const books = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(step.answers))
-  const schedule = await storedScheduleOf(deps.repos, cycle)
-  const text = renderVrCycleMessage({ kind: 'vr-cycle', cycle, books, fills, answers: step.answers, close: closeThrough(fetched, step, today), schedule }, run, langOf(deps.digestLang))
-  await sendVrNoticeOnce(deps, run.id, cycle.startDate, 'vr-cycle', text, true)
-  return true
-}
-
-/** `sendVrLadderAgain` as an answer about today's orders. */
 export async function sendVrToday(deps: DayDeps, runId: number): Promise<TodayAnswer> {
-  return (await sendVrLadderAgain(deps, runId)) ? { kind: 'sent', same: false } : { kind: 'none', why: 'nothing-due' }
+  const { repos } = deps
+  const today = deps.today()
+  // Read first: a ladder another caller sends from here on is the one.
+  const waited = await ladderWaits(repos, runId)
+  const run = await repos.vrRunRepo.get(runId)
+  if (!run || run.status !== 'active' || (await openSplitFor(repos, vrPauseRun(run), today)).open !== null) return none('inactive')
+  const cycle = await repos.vrCycleRepo.latest(run.id)
+  if (!cycle) return none('nothing-due')
+  if (!cycleDue(cycle.scheduledStart, today)) return sendVrLadderAgain(deps, run, today, waited)
+  if (outsideMorningWindow((deps.now ?? (() => new Date()))(), today) !== null) return none('step-due')
+  // No mark for a fill: the next morning rolls.
+  const { stop } = await fillStop(repos, run, today)
+  if (stop) return stop
+  // A due step waits for the record or a close like a ladder; the mark has the recorder's step send it then.
+  const wait = async (why: NoOrdersWhy) => {
+    await markLadderWaiting(repos, run.id)
+    return none(why)
+  }
+  if ((await repos.priceSplitPendingRepo.list(run.ticker)).length > 0) return wait('prices-pending')
+  if (!(await fetchClose(deps, run.ticker, today))) return wait('no-close')
+  if ((await processVrRun(deps, run, today)) === 'failed') return none('failed')
+  // A step held by waiting screenshot fills says so itself and comes with a later morning.
+  return (await repos.vrCycleRepo.latest(run.id))!.seq > cycle.seq ? { kind: 'sent', same: false } : none('step-due')
 }

@@ -6,7 +6,6 @@ import { nyNowOf } from '../src/domain/ib/order-day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { processRun } from '../src/pipeline/ib-day-run'
 import { servedToday, skippedDay, unsentAtFinal } from '../src/pipeline/ib-day-skip'
-import { releaseExplainedHolds } from '../src/wire/ib-after-split'
 import { waitingRuns } from '../src/wire/ib-waiting-send'
 import { order } from './ib-assumed-fixture'
 import { IB_TODAY, addIbRun, silence } from './ib-day-fixture'
@@ -102,18 +101,6 @@ describe('what each pass reader asks about a day', () => {
     expect(await perDay(async (s) => {
       await skippedRow(s)
       return (await waitingRuns(s.after, 'TQQQ', IB_TODAY, 'x')).map((r) => r.id).length
-    })).toEqual(byDay(0, 1, 1, 0, 0))
-  })
-
-  test('a released hold sends the day only when its close part is not fixed and it is not cancelled', async () => {
-    expect(await perDay(async (s) => {
-      await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', 'split-suspected')
-      await s.f.repos.ibHoldRepo.insert({
-        runId: s.runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'premarket', priceBefore: 1_000_000n, priceAfter: 500_000n,
-      })
-      const released = await releaseExplainedHolds(s.after, { ticker: 'TQQQ', effectiveOn: IB_TODAY }, IB_TODAY)
-      expect((await statusOf(s)).status).toBe('active')
-      return released.length
     })).toEqual(byDay(0, 1, 1, 0, 0))
   })
 

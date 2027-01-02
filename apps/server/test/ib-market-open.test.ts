@@ -7,6 +7,7 @@ import { nyNowOf } from '../src/domain/ib/order-day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { makeIbActions, type IbActionDeps } from '../src/wire/ib-actions'
 import { lateOpenMarket, openMarket } from '../src/wire/ib-market-open'
+import { resumeIb } from './ib-held-fixture'
 import { IB_TODAY, addIbRun, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 import { fixedDay, holdingDay } from './ib-plan-fixture'
 import { nyInstant } from '../src/sim/ib-sim-prices'
@@ -132,7 +133,7 @@ describe('a press', () => {
     // cancelled after its orders went out, and resumed
     const voided = await fixedDay()
     await setIbStatus(voided.run, 'paused', { repos: voided.f.repos, now: nyNowOf(voided.deps) })
-    await setIbStatus((await voided.f.repos.ibRunRepo.get(voided.runId))!, 'active', { repos: voided.f.repos, now: nyNowOf(voided.deps) })
+    await resumeIb(voided.f.repos, voided.runId, nyNowOf(voided.deps))
     expect(voided.f.ib.cancels).toHaveLength(1)
     const marked = await closedDay()
     marked.f.ib.cancels.push({ runId: marked.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } })

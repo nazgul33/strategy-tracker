@@ -17,12 +17,12 @@ A pass and its helpers ask the day's stored parts and cancel mark which part of 
 | `servedToday`, active run | cancelled and the cancel message told (`cancelToldOf`), or the close part is fixed and `dayDelivery(...).retry` is false; else the `no-funds` skip |
 | `servedToday`, paused run | cancelled: `cancelToldOf`; else a `paused` row or the close part |
 | `planRun` | cancelled: `cancelAgain`; close part fixed: `sendAgain`; else the run is planned |
-| `skippedDay`, `unsentAtFinal`, the waiting orders' sender (`waitingRuns`), a released hold (`releaseExplainedHolds`) | the close part is not fixed and the day is not cancelled (`closeFixedOf` is false) |
+| `skippedDay`, `unsentAtFinal`, the waiting orders' sender (`waitingRuns`) | the close part is not fixed and the day is not cancelled (`closeFixedOf` is false) |
 | `closedTell` | orders are out when the limit part is fixed |
 | `liftDayHold`, in `fixDayLocked` | this write fixes the close part |
 
 A morning fixes both parts in one write. A day with only its limit part is planned and skipped as a day with nothing fixed, but `fixDayLocked` answers `already` for it: nothing more is written or sent, and its day hold stays.
-- Code: `apps/server/src/domain/ib/day-plan.ts` (`dayStateOf`, `closeFixedOf`), `apps/server/src/pipeline/ib-day-skip.ts` (`servedToday`, `skippedDay`, `unsentAtFinal`), `apps/server/src/pipeline/ib-day-run.ts` (`planRun`), `apps/server/src/pipeline/ib-day.ts` (`closedTell`, `sentToday`), `apps/server/src/wire/ib-waiting-send.ts` (`waitingRuns`), `apps/server/src/wire/ib-after-split.ts` (`releaseExplainedHolds`), `apps/server/src/domain/ib/delivery.ts` (`dayDelivery`), `apps/server/src/domain/ib/fix-day.ts` (`fixDayLocked`, `liftDayHold`)
+- Code: `apps/server/src/domain/ib/day-plan.ts` (`dayStateOf`, `closeFixedOf`), `apps/server/src/pipeline/ib-day-skip.ts` (`servedToday`, `skippedDay`, `unsentAtFinal`), `apps/server/src/pipeline/ib-day-run.ts` (`planRun`), `apps/server/src/pipeline/ib-day.ts` (`closedTell`, `sentToday`), `apps/server/src/wire/ib-waiting-send.ts` (`waitingRuns`), `apps/server/src/domain/ib/delivery.ts` (`dayDelivery`), `apps/server/src/domain/ib/fix-day.ts` (`fixDayLocked`, `liftDayHold`)
 - Tests: `apps/server/test/ib-day-per-part.test.ts`
 
 ## What a pass does before it plans any run

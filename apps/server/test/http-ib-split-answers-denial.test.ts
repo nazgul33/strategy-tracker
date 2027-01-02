@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test'
+import { openHeld } from './ib-held-fixture'
 import { ibSetup, newIbRun, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 
 const THU_AM = '2026-12-10T15:00:00Z'
@@ -16,8 +17,7 @@ async function heldAfterSplit() {
   startCycleOn(s, id, '2026-12-01')
   await seedIbFill(s, id, 'buy', 10, 1_000_000n, '2026-12-02')
   s.f.priceSplits.push({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, source: 'provider', recordedAt: '' })
-  await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-  await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' })
+  await openHeld(s.f.repos, id, '2026-12-09')
   return { s, id }
 }
 
@@ -36,7 +36,7 @@ describe('a dateless "no split" on a held run', () => {
   it('denies the recorded split of the day before the hold, releases the hold, and taking it back assumes the split again', async () => {
     const { s, id } = await heldAfterSplit()
     const made = await post(s, id, { kind: 'none' })
-    expect(made).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id } })
+    expect(made).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: { kind: 'none', why: 'off' } } })
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'none', effectiveOn: '2026-12-08', ratioNum: null, ratioDen: null }])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
     expect(s.f.ib.holds).toMatchObject([{ fromDate: '2026-12-09', toDate: '2026-12-10' }])

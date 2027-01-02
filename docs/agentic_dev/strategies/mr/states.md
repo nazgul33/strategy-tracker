@@ -4,13 +4,13 @@ Read with: [states-capture.md](states-capture.md), [engine.md](engine.md), [engi
 Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/repo-types.ts`, `packages/core/src/domain.ts`, `packages/core/src/mr-fills.ts`, `apps/server/src/http/routes/mr-runs-create.ts`, `apps/server/src/http/routes/mr-runs-status.ts`, `apps/server/src/domain/mr/retire-legs.ts`
 
 ## Run status
-`strategy_runs.status` is `active`, `paused` or `closed` (`RunStatus`); the table of moves, `RUN_TRANSITIONS`, with `POST /api/mr/runs/bulk-status` ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)), which rows the status writes touch ([`runRepo`](../../shared/runs-and-locks.md#runrepo-returns-mean-reversion-runs-only)) and which routes take no run lock ([`withRunLock`](../../shared/runs-and-locks.md#withrunlock-one-in-process-lock-per-run-not-reentrant)) are shared. A mean-reversion run is created `active` by `POST /api/mr/runs`. `PATCH /api/mr/runs/:id` checks the status value (400 `invalid status`), then that the id is a mean-reversion run (404 `not found`), then the move (409 `invalid transition`).
+`strategy_runs.status` is `active`, `paused` or `closed` (`RunStatus`); the table of moves, `RUN_TRANSITIONS`, with `POST /api/mr/runs/bulk-status` ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)), which rows the status writes touch ([`runRepo`](../../shared/runs-and-locks.md#runrepo-returns-mean-reversion-runs-only)) and which routes take no run lock ([`withRunLock`](../../shared/runs-and-locks.md#withrunlock-one-in-process-lock-per-run-not-reentrant)) are shared. A mean-reversion run is created `active` by `POST /api/mr/runs`. `PATCH /api/mr/runs/:id` checks the status value (400 `invalid status`), then that the id is a mean-reversion run (404 `not found`), then the move (409 `invalid transition`). A move to `active` is made only by [`resumeRun`](../../shared/split-resume.md#what-a-resume-does), which is refused while a split has no answer (409 `split-unanswered`, with the split).
 
 ```mermaid
 stateDiagram-v2
   [*] --> active: POST /api/mr/runs
-  active --> paused: PATCH or bulk-status, paused
-  paused --> active: PATCH or bulk-status, active
+  active --> paused: PATCH or bulk-status, paused, or a split
+  paused --> active: PATCH or bulk-status, active, or the answer to the split that paused it
   active --> closed: PATCH or bulk-status, closed
   paused --> closed: PATCH or bulk-status, closed
 ```
@@ -19,15 +19,18 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `active` | `POST /api/mr/runs` (with its seed, when given) | `mrRunsCreateRouter`, `create` |
 | `active` | `paused` or `closed` | `PATCH /api/mr/runs/:id`, `POST /api/mr/runs/bulk-status` | `mrRunsStatusRouter`, `updateStatus`, `updateStatusMany` |
-| `paused` | `active` or `closed` | the same two routes | `mrRunsStatusRouter`, `updateStatusMany` |
+| `active` | `paused` (cause `split`) | [a split stops the run](../../shared/split-pause.md#the-split-that-stops-a-run) | `openSplitEvents` |
+| `paused` | `active` | the same two routes, through `resumeRun` | `mrRunsStatusRouter`, `resumeRun` |
+| `paused` (cause `split`) | `active` | the owner's answer to the split; an automatic answer (no shares) leaves the run paused | `answerSplit` |
+| `paused` | `closed` | the same two routes | `mrRunsStatusRouter`, `updateStatusMany` |
 | `closed` | (none) | `PATCH` answers 409 `invalid transition`; bulk-status skips it | `RUN_TRANSITIONS` |
 
 What each status means for mean reversion:
 - `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine-morning.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it, unless the run gets its fills from a broker account ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
-- `paused`: not planned, so no order is written and its stored ages do not move (they move only when a morning plans the run, when a buy opens a bucket ([a buy](booking.md#a-buy)), when a rebuild runs, [the state follows the fill history](booking.md#the-state-follows-the-fill-history), or when a split answer is taken back; a morning derives the age from the buy date, so the first one after a resume finds the right age; the readers show today's ages meanwhile, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
+- `paused` (`pauseCause` is `split` when a split paused it, and null when the owner did): not planned, so no order is written and its stored ages do not move (they move only when a morning plans the run, when a buy opens a bucket ([a buy](booking.md#a-buy)), when a rebuild runs, [the state follows the fill history](booking.md#the-state-follows-the-fill-history), or when a split answer is taken back; a morning derives the age from the buy date, so the first one after a resume finds the right age; the readers show today's ages meanwhile, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
 - `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final. The close cancels the run's open orders ([cancelling an order](engine-morning.md#cancelling-an-order)), and every owner write on its books is refused ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
 - Active and paused: a pinned screenshot reaches the run (a run at a broker account refuses it), and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written. Pausing cancels no order: an open one rolls to `stale` the next morning. Closed: only Reject, a correction's dismiss and the gaps and cut-loss edit remain ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
-- Code: `apps/server/src/http/routes/mr-runs-status.ts` (`mrRunsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_STATUSES_SERVER`, `RUN_TRANSITIONS`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture-status.ts` (`onStatus`), `apps/server/src/wire/capture-route-candidates.ts` (`activeCandidates`, `accountRunEvent`)
+- Code: `apps/server/src/http/routes/mr-runs-status.ts` (`mrRunsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_STATUSES_SERVER`, `RUN_TRANSITIONS`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/wire/run-resume.ts` (`resumeRun`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture-status.ts` (`onStatus`), `apps/server/src/wire/capture-route-candidates.ts` (`activeCandidates`, `accountRunEvent`)
 - Tests: `apps/server/test/http-mr-runs.test.ts`, `apps/server/test/day-split-hold.test.ts`, `apps/server/test/http-mr-closed-writes.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
 
@@ -70,11 +73,12 @@ A `force_sell` bucket takes no added buy at booking (`bucket-not-mergeable`; a m
 
 ```mermaid
 stateDiagram-v2
-  [*] --> open: the morning plan, or a re-plan after a split answer
+  [*] --> open: the morning plan, or a plan after a split answer or a Resume
   open --> stale: the next morning's roll
   open --> filled: a fill that answers it
   stale --> filled: a late fill of its day
-  open --> cancelled: the owner, a close, a split answer, or a bucket emptied
+  open --> cancelled: the owner, a close, a split, or a bucket emptied
+  cancelled --> open: "no split" to the split that cancelled it, the same day
   stale --> cancelled: a bucket emptied
   filled --> [*]
   cancelled --> [*]
@@ -82,16 +86,17 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | `open` | the morning plan, or the re-plan after a split answer, writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `planMrToday`, `computeAndSave`, `saveStateWithOrders` |
+| (none) | `open` | the morning plan, or [today's orders again](engine-morning.md#todays-orders-again), writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `sendMrToday`, `computeAndSave`, `saveStateWithOrders` |
 | `open` | `stale` | the next morning's roll: every `open` order dated before today ([stale orders](engine-morning.md#stale-orders)) | `rollStaleMr`, `markStale` |
 | `open` or `stale` | `filled` | a buy booked on its date flips the run's first `open` or `stale` `buy_loc` of that date; a sell that empties its bucket, booked or left there by an edit, replace or correction, flips its order ([the order that flips](booking-orders.md#the-order-that-flips)) | `bookUnlocked`, `retireLegs` |
 | `open` | `cancelled` | the owner's cancel with a reason ([cancelling an order](engine-morning.md#cancelling-an-order)) | `cancelMrOrder` |
 | `open` | `cancelled` | the run is closed: every `open` order of the run, on any date, reason `strategy-change` ([cancelling an order](engine-morning.md#cancelling-an-order)) | `cancelOpenMrOrders` |
-| `open` | `cancelled` | a split answer's re-plan, or its take-back: the run's `open` orders dated today, reason `split` ([after an answer](../../shared/run-split-holds-jobs.md#after-an-answer)) | `planMrToday`, `takeBackSplit` |
+| `open` | `cancelled` | a split pauses the run while the day's orders can still fill, or a split answer is taken back: the run's `open` orders dated today, reason `split` ([pausing](../../shared/split-pause.md)) | `openSplitEvents`, `takeBackSplit` |
+| `cancelled` | `open` | "no split" answered today, and today's rows cancelled with reason `split` are one list with no answer with figures of today standing: those not filled or sold since are the day's orders again, in one write, with no reason ([today's orders again](engine-morning.md#todays-orders-again)) | `sendMrToday` |
 | `open` or `stale` | `cancelled` | a sell, an edit or a delete empties the order's bucket: reason `broker-filled` after a sell, `other` after a removed buy ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `retireLegs` |
 
 A partial sell leaves its order as it was ([a partial sell](booking-sells.md#a-partial-sell)). Two columns ride along and are not states: `cancel_reason` (`broker-filled`, `strategy-change`, `stale-price` or `other`, the owner's `CANCEL_REASONS`, or `split`) and `reported_at` (set once the digest that named the stale order as unconfirmed was recorded, [the unconfirmed-orders line](engine-morning.md#the-unconfirmed-orders-line)).
-- Code: `apps/server/src/db/schema.ts` (`mrOrders`), `apps/server/src/domain/repo-types.ts` (`OrderStatus`, `OrderKind`), `apps/server/src/domain/mr/order-ops.ts` (`rollStaleMr`, `cancelMrOrder`, `cancelOpenMrOrders`, `CANCEL_REASONS`), `apps/server/src/domain/mr/retire-legs.ts` (`retireLegs`), `apps/server/src/domain/mr/booking.ts` (`bookUnlocked`), `apps/server/src/pipeline/mr-day-plan.ts` (`computeAndSave`), `apps/server/src/pipeline/mr-send-today.ts` (`planMrToday`), `apps/server/src/domain/run-split-answer.ts` (`takeBackSplit`)
+- Code: `apps/server/src/db/schema.ts` (`mrOrders`), `apps/server/src/domain/repo-types.ts` (`OrderStatus`, `OrderKind`), `apps/server/src/domain/mr/order-ops.ts` (`rollStaleMr`, `cancelMrOrder`, `cancelOpenMrOrders`, `CANCEL_REASONS`), `apps/server/src/domain/mr/retire-legs.ts` (`retireLegs`), `apps/server/src/domain/mr/booking.ts` (`bookUnlocked`), `apps/server/src/pipeline/mr-day-plan.ts` (`computeAndSave`), `apps/server/src/pipeline/mr-send-today.ts` (`sendMrToday`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`), `apps/server/src/domain/run-split-answer.ts` (`takeBackSplit`)
 - Tests: `apps/server/test/mr-booking.test.ts`, `apps/server/test/mr-retire-legs.test.ts`, `apps/server/test/http-mr-orders.test.ts`
 
 ## A simulation

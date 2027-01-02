@@ -53,14 +53,14 @@ describe('a listed split whose ratio cannot be read holds the run', () => {
     const res = await m.call('GET', `/runs/${m.runId}/split`)
     expect(res.status).toBe(200)
     expect(res.body).toEqual(VIEW_UNREAD)
-    expect((await m.call('GET', '/mr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
+    expect((await m.call('GET', '/mr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO, found: 'due', seen: null, question: true })
   })
 
   test('a VR run whose splitHoldFrom covers it is held', async () => {
     const v = await vrWorld()
     unread(v.f)
     expect((await v.call('GET', `/runs/${v.runId}/split`)).body).toEqual(VIEW_UNREAD)
-    expect((await v.call('GET', '/vr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
+    expect((await v.call('GET', '/vr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO, found: 'due', question: true, seen: null })
     v.f.settings.splitHoldFrom = '2026-12-09'
     expect((await v.call('GET', `/runs/${v.runId}/split`)).body.hold).toBeNull()
   })

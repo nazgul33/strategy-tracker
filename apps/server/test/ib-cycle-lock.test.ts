@@ -7,6 +7,7 @@ import { makeFakes } from './http-fakes'
 import { acceptEnd } from './ib-accept-end'
 import { ibRunInput } from './ib-day-fixture'
 import { detail, post as postCorrection } from './ib-corrections-fixture'
+import { openHeld } from './ib-held-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
 import { codeOf, confirmSetup } from './ib-pending-confirm-fixture'
@@ -81,7 +82,7 @@ describe('a later cycle exists', () => {
   test('a "no split" marker that answers no recorded split is not locked', async () => {
     const { s, id } = await endedRun()
     expect(await postCorrection(s, id, { kind: 'none', effectiveOn: '2026-12-08' })).toEqual({ status: 422, body: { error: 'ib-no-split-hold' } })
-    await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
+    await openHeld(s.f.repos, id, '2026-12-09')
     expect((await postCorrection(s, id, { kind: 'none', effectiveOn: '2026-12-08' })).status).toBe(201)
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'none', effectiveOn: '2026-12-08' }])
   })

@@ -380,6 +380,7 @@ Bigints are strings (`jsonBig`), in myriadths.
 | `GET /api/runs/:id/split` | as today; `hold` also has `found`, `seen`, `question`; new `fillsAfter: { date: ISODate; count: number }[]` | 7 |
 | `POST /api/runs/:id/split-answers` | 201 `{ answer, today: TodayAnswer }`; `split-fills-after` also carries `fillsAfter` | 7 |
 | `DELETE /api/runs/:id/split-answers/:answerId` | 200 `{ shares: number }` (was 204) | 7 |
+| `DELETE /api/ib/runs/:id/splits/:date` | 200 `{ paused: OpenSplitDto }` when a due or pending split, or a price jump, near the removed day still stands, else 204 | 10, 13 |
 | `POST /api/ib/runs/:id/split-confirm-none` (new) | as the PATCH | 10 |
 | `POST /api/ib/runs/:id/split-count` (new) | 200 `{ shares }`; 409 `{ error: 'ib-cycle-closed' }` | 10 |
 | `POST /api/ib/runs/:id/corrections`, `POST /api/ib/runs/:id/splits` | as today, and `today: TodayAnswer` when the entry resumed the run | 10 |

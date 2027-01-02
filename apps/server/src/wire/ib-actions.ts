@@ -2,20 +2,25 @@ import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import { buildIbCycleEndKeyboard } from '@st/telegram'
 import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
 import { renderIbCycleEndBlocked, renderIbCycleEnds } from '@st/telegram/ib'
-import { addIbCorrection } from '../domain/ib/corrections'
+import { renderTodayAnswer } from '@st/telegram/split-pause'
+import { addIbCorrection, type IbAnswerDeps } from '../domain/ib/corrections'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
 import { settleAsAssumed, type IbSettleResult } from '../domain/ib/settle'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError } from '../domain/ib/write-errors'
+import type { SplitPauseRepos } from '../domain/split-pause-types'
 import { parseId } from '../http/params'
 import type { BroadcastDeps } from './broadcast'
 import { afterSplitAnswer, afterWrite, type IbAfterWriteDeps } from './ib-after-write'
 import type { IbOpenAnswer } from './ib-market-open'
 import type { IbWaitingSendDeps } from './ib-waiting-send'
+import { sendIfWoken } from './ib-woken'
+import type { SplitHooks } from './run-resume'
+import { openSplitEvents } from './split-events'
 
 export interface IbActionDeps {
-  repos: IbPlanDeps['repos'] & Pick<IbWaitingSendDeps['repos'], 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: SplitPauseRepos & IbPlanDeps['repos'] & IbAnswerDeps['repos'] & Pick<IbWaitingSendDeps['repos'], 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
   /** Where orders messages go. A press only ever comes from one of them. */
   allowedChatIds: string[]
   /** `extra` is the inline keyboard of an orders message. */
@@ -27,6 +32,8 @@ export interface IbActionDeps {
   fetchPriceOfToday?: IbWaitingSendDeps['fetchPriceOfToday']
   /** "The market is open" (`openMarket` of the wiring); left out, a press of it answers that it did not work. */
   openMarket?: (runId: number) => Promise<IbOpenAnswer>
+  /** Today's orders of a run "Split as assumed" wakes; left out, the reply says that none went out. */
+  splitHooks?: SplitHooks
 }
 
 const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/
@@ -58,9 +65,9 @@ const hadToken = (confirm: string | null): boolean => confirm !== null && confir
 
 export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, cbData: string): Promise<void> } {
   const { repos } = deps
-  const afterDeps: IbAfterWriteDeps = {
+  const afterDeps = {
     repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.lang, today: deps.today, now: deps.now, fetchPriceOfToday: deps.fetchPriceOfToday,
-  }
+  } satisfies IbAfterWriteDeps
 
   /**
    * The reply to a press that would end the cycle: the warning with the days its acceptance books under Confirm (`confirmData` and the end's
@@ -181,9 +188,15 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     if (runId === null || !isIsoDate(day)) await deps.send(chatId, t(cbData.startsWith('ib:f:') || cbData.startsWith('ib:fc:') ? 'ib-settle-failed' : 'ib-action-failed', lang))
     else if (split) {
       const { text, extra, answered } = await answerSplit(runId, day, confirm, lang)
-      await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
+      const today = answered ? await sendIfWoken(repos, deps.splitHooks, answered) : undefined
+      const said = today === undefined ? text : [text, t('ib-split-goes-on', lang), renderTodayAnswer(today, lang)].join('\n')
+      await (extra === undefined ? deps.send(chatId, said) : deps.send(chatId, said, extra))
       // A morning skipped for the split waits for this answer: its orders, or the notice of orders already sent, follow the reply.
-      if (answered) await afterSplitAnswer(answered.ticker, afterDeps, 'a split answer')
+      if (answered) {
+        await afterSplitAnswer(answered.ticker, afterDeps, 'a split answer')
+        // A run the press did not wake may be stopped by a split he has not heard of.
+        if (answered.pauseCause === 'split' && today === undefined) await openSplitEvents(afterDeps, answered.ticker)
+      }
     } else await onFills(chatId, runId, day, confirm, lang)
   }
 

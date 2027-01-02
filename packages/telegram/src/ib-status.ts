@@ -16,7 +16,7 @@ export function renderIbOrdersCancelled(v: { runId: number; ticker: string; date
 
 export function renderIbStatus(v: IbStatusView, lang: Lang): string {
   const lines = [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker })]
-  if (v.paused !== null) lines.push(t(v.paused === 'split' ? 'ib-status-held' : 'ib-status-paused', lang))
+  if (v.paused !== null) lines.push(t('ib-status-paused', lang))
   lines.push(t('ib-holdings', lang, { shares: v.shares, cash: usd(v.cashCents) }), todayLine(v, lang))
   if (v.assumedDays > 0) lines.push(v.assumedDays === 1 ? t('ib-status-assumed-one', lang) : t('ib-status-assumed', lang, { n: v.assumedDays }))
   if (v.waitingCount > 0) lines.push(v.waitingCount === 1 ? t('ib-status-waiting-one', lang) : t('ib-status-waiting', lang, { n: v.waitingCount }))

@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { TUE_AM, ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, settingsOf } from './ib-http-fixture'
 import { seedRef } from './ib-day-fixture'
+import { openHeld } from './ib-held-fixture'
 
 describe('PATCH /api/ib/runs/:id', () => {
   test('an unknown status is 400', async () => {
@@ -20,13 +21,14 @@ describe('PATCH /api/ib/runs/:id', () => {
   test('a run held for a suspected split is not resumed by a status change', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
-    Object.assign(s.f.ib.runs[0]!, { status: 'paused', holdReason: 'split-suspected' })
-    s.f.ib.holds.push({ id: 1, runId: id, fromDate: '2026-12-08', toDate: null, reason: 'split-suspected' })
-    expect(await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'active' })).toEqual({ status: 409, body: { error: 'ib-split-hold' } })
-    expect(s.f.ib.runs[0]).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    await openHeld(s.f.repos, id, '2026-12-08')
+    expect(await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'active' })).toMatchObject({
+      status: 409, body: { error: 'split-unanswered', split: { effectiveOn: '2026-12-07', found: 'jump' } },
+    })
+    expect(s.f.ib.runs[0]).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(s.f.ib.holds[0]!.toDate).toBeNull()
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'closed' })).status).toBe(200)
-    expect(s.f.ib.runs[0]).toMatchObject({ status: 'closed', holdReason: null })
+    expect(s.f.ib.runs[0]).toMatchObject({ status: 'closed', pauseCause: null })
     expect(s.f.ib.holds[0]!.toDate).toBe('2026-12-08')
   })
 })

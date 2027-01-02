@@ -8,7 +8,7 @@ import { heldBefore } from './cycles'
 import { endsCycle, loadIbParts, type IbParts } from './load'
 import { orderDay } from './order-day'
 import type { IbRunRow } from './repo-types'
-import { brokenBy, endedBy, holds, refusedUntilSettled, releaseExplainedSiblings, type IbSplitDeps } from './split-others'
+import { brokenBy, endedBy, holds, refusedUntilSettled, type IbSplitDeps } from './split-others'
 import { bookedNothingBetween, mergedParts, mergeMoves, pairsOf, strandsAnswers, touchedBy, type IbSplitPair } from './split-merge'
 import { splitAnswerOn } from './splits'
 import { withTickerLocks } from './ticker-locks'
@@ -115,8 +115,8 @@ export function autoMergeSplit(deps: IbSplitDeps, split: NewPriceSplit): Promise
  * whose cycle would end `ib-split-ends-other-run` (with the runs), a run whose merge would move a split or manual answer onto the morning
  * the cycle before ended on `ib-end-morning-closed` (before the other refusals), and one with a live answer on the owner's day and an answer on the
  * provider's day in its latest cycle makes the merge `ib-split-merge-conflict`. Another run of any status whose answer the merge would date before its own latest cycle is
- * `ib-split-in-use` too. A run held for a split the provider's day explains is released. 404 for a day with no split near it, 409
- * `ib-split-no-pair` when no pair has that owner's day.
+ * `ib-split-in-use` too. No run is resumed by it. 404 for a day with no split near it, 409 `ib-split-no-pair` when no pair has that
+ * owner's day.
  */
 export function decideIbSplitMerge(
   run: IbRunRow, ownerOn: string, body: unknown, deps: IbSplitDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>,
@@ -169,7 +169,6 @@ export function decideIbSplitMerge(
         current.ticker, pair.ownerOn, pair.providerOn, plans.flatMap((p) => p.moves), closing === undefined ? undefined : { runId: run.id, closing },
       )
       if (!done) throw new DomainError('ib-split-no-pair')
-      await releaseExplainedSiblings(plans.filter((p) => touchedBy(p.parts, pair)).map((p) => p.parts.run), deps, pair.providerOn)
       await endWrite(current, deps, target)
     })
   })()
