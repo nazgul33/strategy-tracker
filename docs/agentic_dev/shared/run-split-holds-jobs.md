@@ -50,6 +50,6 @@ Today's orders go out through [the hooks](#the-hooks-the-server-wires) only: `se
 
 - `splitHoldStatusLines`, `renderSplitHoldStatusLine` and the key `split-hold-status-line` (the "held for the split" line of `/status` and `/orders`): `openSplitStatusLines` gives the lines of paused runs.
 - The key `split-hold-fills-after`: a press over later fills answers `split-pause-fills`.
-- `askSplitHold`, the older question (`split-hold-question-no-ratio`, its one-button keyboard) and the line `split-hold-auto-line`: [the pause message](split-pause.md#the-pause-message) asks, and a run answered by itself is told by it. `renderSplitHoldQuestion` and `renderSplitHoldDigestLine` are left for the e2e scripts only.
+- `askSplitHold`, the older question (`split-hold-question-no-ratio`, its one-button keyboard) and the line `split-hold-auto-line`: [the pause message](split-pause.md#the-pause-message) asks, and a run answered by itself is told by it. The renderers `renderSplitHoldQuestion` and `renderSplitHoldDigestLine` went with them (keys `split-hold-question`, `split-hold-digest-line`, `split-hold-source-*`).
 - `holdStep`, `holdStepOfPaused`, `sendHeldLine`, the held line of the morning digest and the notice kind `vr-split-held`: a job [stops on the split](#a-split-stop-in-a-job) and the run gets [its daily line](#the-daily-line-of-a-paused-run).
 - `makeSplitHoldStart`, `makeAfterSplitAnswer`, `lateAfterSplitAnswer`: [the recorder's steps](#the-recorders-steps) and [the hooks](#the-hooks-the-server-wires).

@@ -33,5 +33,23 @@ export async function pass(k: IbKit, day: ISODate, hhmm: string, last = false) {
   return { counts, msgs: k.texts().slice(before) }
 }
 
+/** The first line of a split's pause message. */
+export const pauseHead = (id: number, name: string, ticker: string, date: ISODate, num: number, den: number): string =>
+  t('split-pause-head', 'en', { ticker, ratio: t('split-pause-ratio', 'en', { num, den }), day: date, id, name })
+/** The message of a run paused on the day of a calendar entry, before any orders of the day: nothing to cancel, and how to answer. */
+export const duePause = (id: number, name: string, ticker: string, date: ISODate, num: number, den: number): string =>
+  [pauseHead(id, name, ticker, date, num, den), t('split-pause-ib-enter', 'en')].join('\n')
+/** IB's own line of a paused run with one assumed day to settle, which a morning pass sends once. */
+export const pausedLine = (name: string, ticker: string): string => t('ib-paused-day-one', 'en', { name, ticker })
+/** The calendar read of `day` at 04:15: the messages about the ticker it sent. */
+export async function read(k: IbKit, day: ISODate, deps: Parameters<IbKit['calendar']>[1], hhmm?: string) {
+  const before = k.texts().length
+  const result = await k.calendar(day, deps, hhmm)
+  return { result, msgs: k.texts().slice(before) }
+}
+/** What a paused run is told once the split it waits for is gone from the calendar. */
+export const gonePause = (id: number, name: string, ticker: string): string =>
+  [t('split-pause-head-plain', 'en', { id, name }), t('split-pause-gone', 'en', { ticker })].join('\n')
+
 export const head = (name: string, ticker: string, date: ISODate): string => t('ib-orders-head', 'en', { name, ticker, date, cycle: 1 })
 export const dayRows = async (k: IbKit, day: ISODate): Promise<string[]> => (await k.log()).filter((e) => e.tradeDate === day).map((e) => e.kind).sort()

@@ -6,13 +6,8 @@ export interface SplitHoldRunView {
   strategy: 'MR' | 'VR'; runId: number; name: string; ticker: string; effectiveOn: string; numerator: number | null; denominator: number | null
 }
 
-/** A view whose split has a ratio: the question and the figures answer are reached only with one. */
+/** A view whose split has a ratio: an answer with figures is reached only with one. */
 export type SplitHoldRatioView = SplitHoldRunView & { numerator: number; denominator: number }
-
-export interface SplitHoldQuestionView extends SplitHoldRatioView {
-  source: 'calendar' | 'provider' | 'owner'
-  sharesBefore: number; sharesAfter: number; cashInLieuCents: number
-}
 
 export interface SplitHoldAnswerView extends SplitHoldRunView {
   kind: 'confirmed' | 'edited' | 'none' | 'auto'
@@ -34,13 +29,6 @@ const head = (v: SplitHoldRunView, lang: Lang) => ({
 
 const withRatio = (v: SplitHoldRatioView, lang: Lang) => ({ ...head(v, lang), numerator: v.numerator, denominator: v.denominator })
 
-/** The question a held run asks: the split and its source, the pre-fill (an estimate), and where to edit the figures. */
-export function renderSplitHoldQuestion(v: SplitHoldQuestionView, lang: Lang): string {
-  return t('split-hold-question', lang, {
-    ...withRatio(v, lang), source: t(`split-hold-source-${v.source}`, lang), before: v.sharesBefore, after: v.sharesAfter, cash: cash(v.cashInLieuCents),
-  })
-}
-
 /** The figures a Confirm press finds now when its button carried other cash: what the owner answers on the run's page, or on a fresh question. */
 export const renderSplitHoldFigures = (p: { sharesBefore: number; sharesAfter: number; cashInLieuCents: number }, lang: Lang): string =>
   t('split-hold-figures', lang, { before: p.sharesBefore, after: p.sharesAfter, cash: cash(p.cashInLieuCents) })
@@ -55,6 +43,3 @@ export function renderSplitHoldAnswer(v: SplitHoldAnswerView, lang: Lang): strin
   if (!known(v)) throw new Error(`split answer with figures and no ratio: run ${v.runId}, ${v.effectiveOn}`)
   return t('split-hold-answered', lang, { ...withRatio(v, lang), before: v.sharesBefore, after: v.sharesAfter, cash: cash(v.cashInLieuCents) })
 }
-
-/** The one line a held run adds to its digest or cycle message. */
-export const renderSplitHoldDigestLine = (v: SplitHoldRunView, lang: Lang): string => t('split-hold-digest-line', lang, head(v, lang))

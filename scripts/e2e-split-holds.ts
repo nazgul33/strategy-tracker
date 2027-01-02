@@ -68,7 +68,7 @@ export async function checkSplitHolds(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     splitCalendar: calendarDeps(repos, list),
   }
   const splitHooks = splitHooksOf(deps)
-  const actions = makeSplitHoldActions({ repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: () => clock.day, splitHooks })
+  const actions = makeSplitHoldActions({ repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: () => clock.day, now, splitHooks })
   const kit: HoldKit = {
     c, repos, pool, http, deps, list, sends, replies, closes, live,
     at: (day, hms) => { clock.day = day; clock.hms = hms; http.today = () => day; http.now = now },

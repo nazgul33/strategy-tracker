@@ -1,6 +1,11 @@
-/** Shared plumbing for the e2e step modules (scripts/e2e.ts drives them in order), including the `ok` check counter. */
+/** Shared plumbing for the e2e step modules (scripts/e2e.ts drives them in order), including the `ok` check counter and the smoke's clock. */
+import type { ISODate } from '../packages/calendar/src/index'
 import type { DailyChanged } from '../apps/server/src/db/repos-bars'
+import { nyInstant } from '../apps/server/src/sim/ib-sim-prices'
 import type { DailyChangedHook } from '../apps/server/src/wire/ib-after-closes'
+
+/** The smoke's clock: New York wall time `hhmm` on `day`. The app, the jobs and the bot commands are given it, so that no step depends on the hour the smoke runs at. */
+export const storyAt = (day: ISODate, hhmm: string): Date => new Date(nyInstant(day, hhmm) * 1000)
 
 /** The smoke's late-bound daily hook: null except while a story sets it; `call` is what `getRepos` is given. */
 export const e2eDaily: { hook: DailyChangedHook | null; call: DailyChanged } = { hook: null, call: (t, d) => e2eDaily.hook?.(t, d) }
@@ -48,3 +53,12 @@ export function ok(cond: unknown, label: string): void {
   console.log(`  ok  ${label}`)
 }
 export const checksPassed = (): number => checks
+
+const faults: string[] = []
+/** A check that fails for a reported product fault (`name`): it is printed and counted, the stories go on, and the smoke ends red. */
+export function fault(cond: unknown, label: string, name: string): void {
+  if (cond) return ok(cond, label)
+  faults.push(name)
+  console.log(`  FAULT ${label}\n        ${name}`)
+}
+export const faultsFound = (): readonly string[] => faults

@@ -17,6 +17,6 @@ Whatever keeps a mid-cycle ladder back, a send that records no copy or throws in
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (section 5)
 
 ## Known limits
-- After the answered ladder went out, a Resume with a fill marks the run again; a second pause and Resume the same day then names the rungs from before the answer (`docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`, section 5).
-- A crash between taking the mark and recording the ladder (rare) loses that ladder: nothing is left to send it again. The run is active, so it gets no daily line, but `/orders` and the run page show the current ladder (same design, section 5).
-- A caller that finds the mark taken answers `already-out` while the other send is still on its way; if that send then records nothing, the mark goes back and a later morning sends the ladder.
+- After the answered ladder went out, a Resume with a fill marks the run again; a second pause and Resume the same day then names the rungs from before the answer ([followups](../../../superpowers/followups/2027-01-01-platforms-pr4-p1a-split-pause-followups.md)).
+- A crash between taking the mark and recording the ladder (rare) loses that ladder: nothing is left to send it again. The run is active, so it gets no daily line, but `/orders` and the run page show the current ladder ([followups](../../../superpowers/followups/2027-01-01-platforms-pr4-p1a-split-pause-followups.md)).
+- A caller that finds the mark taken answers `already-out` while the other send is still on its way; if that send then records nothing, the mark goes back and a later morning sends the ladder; [followups](../../../superpowers/followups/2027-01-01-platforms-pr4-p1a-split-pause-followups.md).

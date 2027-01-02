@@ -2,11 +2,12 @@
 // the planned stops and the web view model. Returns what the later steps share.
 import { makeCaptureHandlers } from '../apps/server/src/wire/capture'
 import { makeInlineLane } from '../apps/server/src/wire/capture-lane'
+import { makeStatusHandlers } from '../apps/server/src/wire/capture-status'
 import { runMorningPipeline, type DayDeps } from '../apps/server/src/pipeline/day'
 import { bucketCells } from '../apps/web/src/viewmodels'
 import { DEFAULT_MR_PARAMS } from '../packages/strategies/src/mean-reversion'
 import { parseUsd } from '../packages/core/src/money'
-import { jsonOf, ok, type E2eCtx } from './e2e-ctx'
+import { jsonOf, ok, storyAt, type E2eCtx } from './e2e-ctx'
 import { CUT_LOSS_PPM, checkPlannedStops } from './e2e-mr-cutloss'
 import { PASSWORD, PREV, TODAY, IMG, VISION_FILLS, type FakeVision, type Harness, type Repos } from './e2e-harness'
 import { makePhoto } from './e2e-photo'
@@ -49,20 +50,23 @@ export async function checkMrOpening(
 
   // ---- photo capture through wire/capture → fake vision → pending row ------
   const captureMsgs: { text: string; extra?: Record<string, unknown> }[] = []
-  const capture = makeCaptureHandlers({ maskScreenshots: false,
+  const captureDeps = { maskScreenshots: false,
     lane: makeInlineLane(),
     repos,
     getVision: httpDeps.live.vision,
     today: () => httpDeps.today(), // TODAY, except while a step moves the clock (the Infinite Buying steps do)
     allowedChatIds: ['chat-1'],
     send: async (_chatId: string, text: string, extra?: Record<string, unknown>) => { captureMsgs.push({ text, extra }) },
-  })
+  }
+  const capture = makeCaptureHandlers(captureDeps)
+  // /status and /orders judge the order day by the time, so they get the app's clock. The photo queue keeps the machine's: it compares it with the times the database stamps on a waiting photo.
+  const status = makeStatusHandlers({ ...captureDeps, now: () => httpDeps.now!() }, 'en')
   const photo = makePhoto(capture, captureMsgs, (fills) => { fake.fills = fills ?? VISION_FILLS })
   const upload: E2eCtx['upload'] = async (fills, form) => {
     fake.fills = fills
     try { return await app.request('/api/captures', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form }) } finally { fake.fills = VISION_FILLS }
   }
-  const bot: E2eCtx['bot'] = { ...capture, msgs: captureMsgs, setFills: (fills) => { fake.fills = fills ?? VISION_FILLS } }
+  const bot: E2eCtx['bot'] = { ...capture, ...status, msgs: captureMsgs, setFills: (fills) => { fake.fills = fills ?? VISION_FILLS } }
   const ctx: E2eCtx = { ok, req, token, photo, upload, bot, visionCalls: () => fake.hits.length }
   await photo(VISION_FILLS, IMG) // no run id in caption -> the question, answered for mean reversion
   ok(
@@ -97,6 +101,7 @@ export async function checkMrOpening(
   const sent: { chat: string; text: string }[] = []
   const dayDeps: DayDeps = {
     today: () => TODAY,
+    now: () => storyAt(dayDeps.today(), '07:30'),
     fetchLastClose: async () => ({ date: PREV, close: parseUsd('180.00') }),
     crossCheck: async () => ({ agree: true }),
     send: async (chatId: string, text: string) => { sent.push({ chat: chatId, text }) },

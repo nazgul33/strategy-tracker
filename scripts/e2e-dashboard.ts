@@ -27,6 +27,7 @@ interface Want { id: number; name: string; ticker: string; status: string; pendi
 
 export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps, ph: ClosesRepo, http: HttpDeps): Promise<void> {
   const prev = prevTradingDay(today)
+  const appClock = http.now
   const clock = (utc: string) => { http.now = () => new Date(utc) }
   clock(`${today}T12:45:00Z`) // 07:45 New York (EST on the script's day): the evening job has not run yet
   const get = async (path: string) => jsonOf(await c.req('GET', path, undefined, c.token))
@@ -180,4 +181,5 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
   for (const other of [newId, oldId]) c.ok((await c.req('PATCH', `/vr/runs/${other}`, { status: 'closed' }, c.token)).status === 200, `VR run ${other} closes -> 200`)
   const d3 = await get('/dashboard')
   c.ok(!d3.groups[1].runs.some((r: any) => r.id === id || r.id === oldId || r.id === newId), 'the closed VRDB, VRDN and VRDO runs are gone from the dashboard')
+  http.now = appClock
 }

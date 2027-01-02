@@ -3,14 +3,14 @@
  * trading days after the screenshot story, through the real HTTP app, the real 04:30 and calendar jobs (the calendar's list is a fake behind the real
  * reader) and the real split recorder, wired as main.ts wires it (the owner is told, then a skipped run gets its orders).
  *   IBSX  the calendar lists a 2-for-1 split on day 3 and the provider does not report it before 09:40: the first read of the empty table asks 180 days
- *         back and tells of the entry once; the 04:30 pass skips the day (one skipped row, the day hold, one message with the retry and held lines; the
- *         pre-market price is stored as the day's reference), the 05:00, 06:00 and 07:00 passes count the run waiting and say nothing more; "Resend" is
- *         refused and a settle sends nothing; at 09:40 the provider reports the split, it is recorded and announced and the orders go out once (the
- *         split shown as assumed, the day hold gone); a second report sends nothing.
+ *         back and tells of the entry once; the 04:30 pass pauses the run and asks for the split (the pre-market price is stored as the day's
+ *         reference), the later passes say nothing more; "Resend" is refused, a settle sends nothing and Resume is refused; at 09:40 the provider
+ *         reports the split, it is recorded and the owner is told to check the count; Resume sends the day's orders once (the split shown as
+ *         assumed); a second report sends nothing.
  *   IBSY  a 3-for-2 split on its day 3 that the provider never reports: the same morning; the owner enters the split by hand after a refused
- *         "Resend", and the entry itself sends the orders (the day hold gone).
- *   IBSZ  (e2e-split-calendar-ibsz.ts) entries that go away: a 2-for-1 the list drops on day 2 (the orders go out when the read finds it gone) and
- *         a 3-for-2 on day 3 that the owner dismisses (the orders go out on the dismissal).
+ *         "Resend", and the entry itself answers it and sends the orders.
+ *   IBSZ  (e2e-split-calendar-ibsz.ts) entries that go away: a 2-for-1 the list drops on day 2 and a 3-for-2 on day 3 that the owner dismisses.
+ *         Each paused the run, which is told that the split is gone and gets its orders when he resumes.
  */
 import { addDays, nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { parseUsd as usd } from '../packages/core/src/money'
@@ -21,9 +21,9 @@ import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { P } from './e2e-ib-capture-kit'
 import { makeIbKit } from './e2e-ib-kit'
-import { closeOthers, dayRows, days, head, pass, same, table, type Day3, type Real } from './e2e-split-calendar-ib-kit'
+import { closeOthers, dayRows, days, duePause, head, pass, pausedLine, pauseHead, read, same, table, type Day3, type Real } from './e2e-split-calendar-ib-kit'
 import { ibsz } from './e2e-split-calendar-ibsz'
-import { advance, calendarDeps, entryOf, makeList, runsOn, type FakeList } from './e2e-split-calendar-kit'
+import { advance, calendarDeps, entryOf, makeList, runsPaused, type FakeList } from './e2e-split-calendar-kit'
 
 export { closeOthers }
 
@@ -43,7 +43,7 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
   const name = 'E2E IB calendar'
   const splits: Record<string, { numerator: number; denominator: number }> = {}
   const k = makeIbKit(c, dayDeps, http, sent, {
-    ticker: 'IBSX', name, afterSplit: true, splits,
+    ticker: 'IBSX', name, splits,
     closes: table(prevTradingDay(d1), ['10.00', '10.00', '9.90', '4.95']),
     pre: { [d1]: '10.20', [d2]: '9.95', [d3]: '4.98' },
   })
@@ -67,7 +67,7 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
     c.ok(entry.effectiveOn === d3 && entry.numerator === 2 && entry.denominator === 1 && entry.ratioText === '2 : 1' && entry.source === 'nasdaq' && entry.missed === 0 && entry.announcedAt !== null, `IBSX's entry is stored: 2-for-1 on ${d3}, announced`)
     const old = (await repos.splitCalendarRepo.listForTicker('OLDX'))[0]
     c.ok(old?.announcedAt === null && old.effectiveOn === addDays(d1, -100), 'a row of a ticker nobody tracks is stored and not told')
-    const text = advance('IBSX', 2, 1, d3, runsOn(runList([{ id, name }])))
+    const text = advance('IBSX', 2, 1, d3, runsPaused(runList([{ id, name }]), d3))
     c.ok(same(k.texts(), [text]), `one advance notice, naming the run: ${JSON.stringify(k.texts())}`)
 
     // ---- 2. day 1 and day 2: ordinary mornings; a later read tells nothing again
@@ -82,53 +82,57 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
     c.ok(day2.counts.sent === 1 && day2.msgs.length === 1 && (await k.detail()).plan.blocked === null, `${d2}: the entry is dated later, so the orders go out as always`)
     await k.evening(d2) // the close of day 2 is stored: its orders are an assumed day on the morning after
 
-    // ---- 3. the split morning: the 04:30 pass skips the day with one message; the 05:00 and 06:00 passes find it written; the pre-market price is stored
-    await k.calendar(d3, calendar)
-    const texts0 = k.texts().length
-    const skipX = [t('ib-skipped-split-expected', 'en', { name, ticker: 'IBSX', date: d3, ratio: t('ib-expected-ratio', 'en', { num: 2, den: 1 }) }), t('ib-skipped-retry', 'en', { until: '15:00' }), t('ib-skipped-held', 'en')].join(' ')
+    // ---- 3. the split morning: the 04:15 read pauses the run and asks for the split; the passes send nothing for it
+    const morning = await read(k, d3, calendar)
+    c.ok(same(morning.msgs, [duePause(id, name, 'IBSX', d3, 2, 1)]), `the 04:15 read of the split's day pauses the run and asks for the split: ${JSON.stringify(morning.msgs)}`)
     const early = [await pass(k, d3, '04:30'), await pass(k, d3, '05:00'), await pass(k, d3, '06:00')]
-    c.ok(same(early[0]!.counts, { sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 }) && same(early[0]!.msgs, [skipX]) && early.slice(1).every((p) => same(p.counts, { sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 }) && p.msgs.length === 0) && k.texts().length === texts0 + 1,
-      `the 04:30 pass skips the day with one message, the 05:00 and 06:00 passes count the run waiting: ${JSON.stringify(early.map((p) => p.counts))}`)
+    const texts0 = k.texts().length - 1
+    c.ok(early.every((p) => same(p.counts, { sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })) && same(early[0]!.msgs, [pausedLine(name, 'IBSX')]) && early.slice(1).every((p) => p.msgs.length === 0),
+      `the passes count the run paused; the 04:30 pass says once that a day waits to be settled: ${JSON.stringify(early.map((p) => p.msgs))}`)
     const ref = await repos.ibRefPriceRepo.get('IBSX', d3)
     c.ok(ref !== null && ref.price === usd('4.98') && ref.source === 'premarket', `the pre-market price is the day's reference: ${ref?.price} ${ref?.source}`)
     k.clock(d3, '07:00')
-    const blocked = (await k.detail()).plan
-    c.ok(blocked.blocked === 'split-expected' && blocked.orders.length === 0 && blocked.expectedSplit?.entryId === entry.id && blocked.expectedSplit.effectiveOn === d3
-      && blocked.expectedSplit.numerator === 2 && blocked.expectedSplit.denominator === 1 && blocked.expectedSplit.ratioText === '2 : 1', `the run page's plan is blocked: split-expected, no orders: ${JSON.stringify(blocked.expectedSplit)}`)
-    c.ok(same(await dayRows(k, d3), ['skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 1, 'one skipped row and one hold are written for the morning')
+    const blocked = await k.detail()
+    c.ok(blocked.run.status === 'paused' && blocked.run.pauseCause === 'split' && blocked.plan.blocked === 'paused' && blocked.plan.orders.length === 0
+      && blocked.splitHold?.effectiveOn === d3 && blocked.splitHold.found === 'due' && blocked.splitHold.numerator === 2 && blocked.splitHold.denominator === 1,
+    `the run page: paused for the split of the calendar's entry, no orders: ${JSON.stringify(blocked.splitHold)}`)
+    c.ok(same(await dayRows(k, d3), ['paused']), 'one paused row is written for the morning')
 
-    // ---- 4. 07:00: the skip stands, nothing more is sent
+    // ---- 4. 07:00: the pause stands, nothing more is sent
     const last = await pass(k, d3, '07:00', true)
-    c.ok(same(last.counts, { sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 }) && last.msgs.length === 0, `the 07:00 pass counts the run waiting and sends nothing: ${JSON.stringify(last.msgs)}`)
-    c.ok(same(await dayRows(k, d3), ['skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 1 && (await k.detail()).run.status === 'active', 'one skipped row and its day hold, the run is still active')
-    const again = await pass(k, d3, '07:00', true)
-    c.ok(again.msgs.length === 0 && same(await dayRows(k, d3), ['skipped']), 'a second 07:00 pass adds neither a row nor a message')
+    c.ok(last.counts === 'idle' && last.msgs.length === 0 && same(await dayRows(k, d3), ['paused']), `the 07:00 pass counts the run paused and sends nothing: ${JSON.stringify(last.msgs)}`)
 
-    // ---- 5. "Resend" is refused and a settle sends nothing while the run is blocked
+    // ---- 5. "Resend" and Resume are refused, and a settle sends nothing, while the split is not answered
     k.clock(d3, '10:00')
     const resend = await k.send('POST', `/ib/runs/${id}/resend`)
     c.ok(resend.status === 409 && (await jsonOf(resend)).error === 'ib-nothing-to-send' && k.texts().length === texts0 + 1, 'POST /resend -> 409 ib-nothing-to-send, and nothing is sent')
+    const early409 = await k.send('PATCH', `/ib/runs/${id}`, { status: 'active' })
+    c.ok(early409.status === 409 && (await jsonOf(early409)).error === 'split-unanswered', 'Resume -> 409 split-unanswered while the split is neither recorded nor answered')
     const settle = await k.send('POST', `/ib/runs/${id}/assumed`, { through: d2 })
     const settled = await jsonOf(settle)
-    c.ok(settle.status === 200 && settled.days.length === 1 && settled.days[0].date === d2 && settled.orders === null && k.texts().length === texts0 + 1 && (await k.detail()).plan.blocked === 'split-expected',
-      `"Filled as assumed" for ${d2} -> 200 with orders null: nothing is sent and the run stays blocked: ${JSON.stringify(settled)}`)
+    c.ok(settle.status === 200 && settled.days.length === 1 && settled.days[0].date === d2 && settled.orders === null && k.texts().length === texts0 + 1 && (await k.detail()).plan.blocked === 'paused',
+      `"Filled as assumed" for ${d2} -> 200 with orders null: nothing is sent and the run stays paused: ${JSON.stringify(settled)}`)
 
-    // ---- 6. 09:40: the provider reports the split: recorded and announced, then the orders go out once
+    // ---- 6. 09:40: the provider reports the split: recorded and announced, and the owner is told to check the count; Resume sends the orders
     k.clock(d3, '09:40')
     splits[d3] = { numerator: 2, denominator: 1 }
     const before = k.texts().length
     const recorded = await k.recordReported(d3)
     const msgs = k.texts().slice(before)
-    const notice = renderSplitRecorded({ ticker: 'IBSX', effectiveOn: d3, numerator: 2, denominator: 1, replacedOwner: false, ib: [{ id, name }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null }, 'en')
+    const notice = renderSplitRecorded({ ticker: 'IBSX', effectiveOn: d3, numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], paused: [{ id, name }], answerDiffers: [], nearOwnerSplit: null }, 'en')
     c.ok(recorded.recorded === 1 && recorded.pending === 0 && same((await repos.priceSplitRepo.listForTicker('IBSX')).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`), [`${d3} 2:1 provider`]), `the report is recorded as the provider's 2:1 split of ${d3}`)
-    c.ok(msgs.length === 2 && msgs[0] === notice && msgs[1]!.includes(head(name, 'IBSX', d3)), `the owner is told of the split, then the orders follow, once: ${msgs.length} messages`)
-    c.ok(msgs[1]!.includes(t('ib-assumed-split-how', 'en')) && JSON.stringify((k.extras.at(-1)!.extra as any).reply_markup.inline_keyboard).includes(`ib:s:${id}:${d3}`), 'the orders show the split as assumed, with its button')
-    c.ok(same(await dayRows(k, d3), ['morning', 'skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 0, 'the day has its skipped row and one morning row, and the day hold is gone')
+    const now = [pauseHead(id, name, 'IBSX', d3, 2, 1), t('split-pause-now-recorded', 'en', { ticker: 'IBSX' })].join('\n')
+    c.ok(same(msgs, [now, notice]), `the owner is told to check the count, then of the record; no orders go out: ${JSON.stringify(msgs)}`)
+    const resumed = await k.send('PATCH', `/ib/runs/${id}`, { status: 'active' })
+    const orders = k.texts().slice(before + 2)
+    c.ok(resumed.status === 200 && same((await jsonOf(resumed)).today, { kind: 'sent', same: false }) && orders.length === 1 && orders[0]!.includes(head(name, 'IBSX', d3)), `PATCH status active -> 200: the orders of ${d3} are sent once`)
+    c.ok(orders[0]!.includes(t('ib-assumed-split-how', 'en')) && JSON.stringify((k.extras.at(-1)!.extra as any).reply_markup.inline_keyboard).includes(`ib:s:${id}:${d3}`), 'the orders show the split as assumed, with its button')
+    c.ok(same(await dayRows(k, d3), ['morning', 'paused']) && (await repos.ibHoldRepo.listForRun(id)).every((h) => h.toDate !== null), 'the day has its paused row and one morning row, and no hold is open')
     const live = await k.detail()
-    c.ok(live.plan.blocked === null && live.plan.provisional === false && live.plan.ref.source === 'premarket' && live.plan.orders.length > 0 && live.plan.expectedSplit === null && live.sent === 'same',
+    c.ok(live.plan.blocked === null && live.plan.provisional === false && live.plan.ref.source === 'premarket' && live.plan.orders.length > 0 && live.splitHold === null && live.sent === 'same',
       'the run page: not blocked, final (the pre-market reference), orders as sent')
     const second = await k.recordReported(d3)
-    c.ok(second.recorded === 0 && k.texts().length === before + 2 && same(await dayRows(k, d3), ['morning', 'skipped']), 'a second report records nothing and sends nothing')
+    c.ok(second.recorded === 0 && k.texts().length === before + 3 && same(await dayRows(k, d3), ['morning', 'paused']), 'a second report records nothing and sends nothing')
     k.clock(d3, '10:30')
     const board = await jsonOf(await c.req('GET', '/split-calendar', undefined, c.token))
     c.ok(entryOf(board, 'IBSX', d3)?.state === 'recorded', 'GET /api/split-calendar: the entry is recorded')
@@ -160,34 +164,33 @@ async function ownerEnters(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
     list.rows = [...list.rows, { symbol: 'IBSY', effectiveOn: d3, ratio: '3 : 2' }]
     const r1 = await k.calendar(d1, calendar)
     c.ok(typeof r1 === 'object' && r1.announced === 1 && list.asked.at(-1) === '2027-02-03', 'the read of the first day tells of the new entry only, from 14 days before the last complete read')
-    c.ok(same(k.texts(), [advance('IBSY', 3, 2, d3, runsOn(runList([{ id, name }])))]), `one advance notice: ${JSON.stringify(k.texts())}`)
+    c.ok(same(k.texts(), [advance('IBSY', 3, 2, d3, runsPaused(runList([{ id, name }]), d3))]), `one advance notice: ${JSON.stringify(k.texts())}`)
     c.ok((await pass(k, d1, '04:30')).counts.sent === 1, `the job sent the first buy of ${d1}`)
     k.clock(d1, '10:00')
     await k.book('buy', 98, '10.00', d1)
     await k.calendar(d2, calendar)
     c.ok((await pass(k, d2, '04:30')).counts.sent === 1, `${d2}: the orders go out as always`)
 
-    await k.calendar(d3, calendar)
+    const morning = await read(k, d3, calendar)
     const early = await pass(k, d3, '04:30')
     const last = await pass(k, d3, '07:00', true)
-    const skipText = t('ib-skipped-split-expected', 'en', { name, ticker: 'IBSY', date: d3, ratio: t('ib-expected-ratio', 'en', { num: 3, den: 2 }) })
-    c.ok(same(early.counts, { sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 }) && early.msgs.length === 1 && early.msgs[0]!.startsWith(skipText) && same(last.counts, { sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 }) && last.msgs.length === 0,
-      `the split morning: the skipped day at 04:30, nothing more at 07:00: ${JSON.stringify(early.msgs)}`)
+    c.ok(same(morning.msgs, [duePause(id, name, 'IBSY', d3, 3, 2)]) && same(early.counts, { sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 }) && same(early.msgs, [pausedLine(name, 'IBSY')]) && last.counts === 'idle' && last.msgs.length === 0,
+      `the split morning: the 04:15 read pauses the run and asks, the passes send no orders: ${JSON.stringify(morning.msgs)}`)
     k.clock(d3, '10:00')
     const texts0 = k.texts().length
     const refused = await k.send('POST', `/ib/runs/${id}/resend`)
-    c.ok(refused.status === 409 && (await jsonOf(refused)).error === 'ib-nothing-to-send' && (await k.detail()).plan.blocked === 'split-expected', 'POST /resend -> 409 ib-nothing-to-send while the run is blocked')
+    c.ok(refused.status === 409 && (await jsonOf(refused)).error === 'ib-nothing-to-send' && (await k.detail()).plan.blocked === 'paused', 'POST /resend -> 409 ib-nothing-to-send while the run is paused')
 
-    // the owner enters the split: the run is unblocked, and its orders go out at once
+    // the owner enters the split: that answers it, the run is active again, and its orders go out at once
     const entered = await k.send('POST', `/ib/runs/${id}/splits`, { effectiveOn: d3, ratioNum: 3, ratioDen: 2 })
     const body = await jsonOf(entered)
     c.ok(entered.status === 201 && body.applied === true && same((await repos.priceSplitRepo.listForTicker('IBSY')).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`), [`${d3} 3:2 owner`]), `POST /splits 3:2 effective ${d3} -> 201: recorded as the owner's`)
     const open = await k.detail()
-    c.ok(open.plan.blocked === null && open.plan.expectedSplit === null && open.plan.provisional === false && open.plan.orders.length > 0 && open.sent === 'same' && open.plan.assumedSplits.length === 0,
+    c.ok(open.run.status === 'active' && open.splitHold === null && open.plan.blocked === null && open.plan.expectedSplit === null && open.plan.provisional === false && open.plan.orders.length > 0 && open.sent === 'same' && open.plan.assumedSplits.length === 0,
       'the run page: not blocked, the orders shown, and sent')
-    const orders = k.httpSent.filter((x) => x.includes('IBSY'))
-    c.ok(k.texts().length === texts0 && orders.length === 1 && orders[0]!.includes(head(name, 'IBSY', d3)) && same(await dayRows(k, d3), ['morning', 'skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 0,
-      'the split entered by hand sends the orders once at once: one orders message, a morning row after the skipped one, and the day hold is gone')
+    const orders = k.texts().slice(texts0)
+    c.ok(orders.length === 1 && orders[0]!.includes(head(name, 'IBSY', d3)) && same(await dayRows(k, d3), ['morning', 'paused']) && (await repos.ibHoldRepo.listForRun(id)).every((h) => h.toDate !== null),
+      'the split entered by hand sends the orders once at once: one orders message, a morning row after the paused one, and no hold is open')
     c.ok(entryOf(await jsonOf(await c.req('GET', '/split-calendar', undefined, c.token)), 'IBSY', d3)?.state === 'owner', 'GET /api/split-calendar: the entry is answered by the owner')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'closed' })).status === 200, 'the run of IBSY is closed')
   } finally {

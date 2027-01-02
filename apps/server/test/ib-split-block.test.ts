@@ -103,7 +103,7 @@ describe('the jump block', () => {
   const blockAt = async (s: Awaited<ReturnType<typeof setup>>, value: bigint) => splitBlockFor(await s.parts(), price(value), IB_TODAY, IB_TODAY)
   const TWO_FOR_ONE = { kind: 'jump' as const, effectiveOn: IB_TODAY, ratioNum: 2, ratioDen: 1, lastClose: 1_000_000n, price: 505_000n }
 
-  test('for a run with shares the jump block is what splitJumpOf gave', async () => {
+  test('for a run with shares the jump block carries the last close and the price', async () => {
     const s = await setup()
     const pairs: [bigint, [number, number] | null][] = [
       [505_000n, [2, 1]], [500_000n, [2, 1]], [575_000n, [2, 1]], [576_000n, null], [424_000n, null],

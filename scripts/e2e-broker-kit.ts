@@ -35,7 +35,7 @@ export function makeBrokerStory(repos: Repos, http: HttpDeps) {
     fetch: (async () => { throw new Error('no network in the e2e') }) as unknown as typeof fetch,
     now: () => clock, sleep: async () => {}, log: () => {},
   })
-  const app = createApp({ ...http, today: () => DAY, brokerAccounts: w.accounts, runBroker: w.runCreate, brokerPanel: w.panel })
+  const app = createApp({ ...http, today: () => DAY, now: () => new Date(clock), brokerAccounts: w.accounts, runBroker: w.runCreate, brokerPanel: w.panel })
   return { w, fake, sent, app, at: (ms: number) => { clock = ms } }
 }
 export type BrokerStory = ReturnType<typeof makeBrokerStory>
