@@ -44,11 +44,13 @@ describe('renderTodayAnswer', () => {
     ['prices-pending', 'Answered. The orders follow when the prices of TQQQ are corrected.'],
     ['deleted-fills', 'You deleted fills to answer. Book them again. The next orders come tomorrow morning.'],
     ['own-pause', 'You paused this run today after its orders went out. The next orders come tomorrow morning.'],
-    ['already-out', 'Today\'s orders are out already.'],
-    ['nothing-due', 'There are no orders for today.'],
+    ['already-out', 'Today\'s orders have gone out or are on their way. If none arrive, see the run page.'],
+    ['split-open', 'A split question is open for this run, so no orders go out. Answer it on the run page, or with the buttons of the pause message.'],
+    ['blocked', 'No new orders go out now. See the run page.'],
+    ['no-more-passes', 'There is no price of today, and the app has stopped trying for today. Place by hand what you still want today. The next orders come on the next trading morning.'],
     ['step-due', 'The next cycle step comes with the next morning message.'],
     ['failed', 'The run goes on, but today\'s orders could not be sent. See the run page.'],
-    ['inactive', ''], ['off', ''],
+    ['inactive', ''],
   ] as const)('%s', (why, en) => {
     expect(renderTodayAnswer(none(why), 'en', 'TQQQ')).toBe(en)
     const ko = renderTodayAnswer(none(why), 'ko', 'TQQQ')

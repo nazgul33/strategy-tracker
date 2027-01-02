@@ -181,8 +181,20 @@ export const SPLIT_PAUSE_CATALOG = {
     en: 'You paused this run today after its orders went out. The next orders come tomorrow morning.',
     ko: '오늘 주문이 나간 뒤에 직접 일시정지한 런입니다. 다음 주문은 내일 아침에 옵니다.',
   },
-  'today-already-out': { en: 'Today\'s orders are out already.', ko: '오늘 주문은 이미 보냈습니다.' },
-  'today-nothing-due': { en: 'There are no orders for today.', ko: '오늘은 주문이 없습니다.' },
+  // It may be said while another job's send is under way, so it does not say the list has arrived.
+  'today-already-out': {
+    en: 'Today\'s orders have gone out or are on their way. If none arrive, see the run page.',
+    ko: '오늘 주문은 이미 보냈거나 보내는 중입니다. 받지 못했다면 런 페이지를 확인하세요.',
+  },
+  'today-split-open': {
+    en: 'A split question is open for this run, so no orders go out. Answer it on the run page, or with the buttons of the pause message.',
+    ko: '이 런에 답하지 않은 분할 질문이 있어 주문을 보내지 않습니다. 런 페이지나 일시정지 메시지의 버튼으로 답하세요.',
+  },
+  'today-blocked': { en: 'No new orders go out now. See the run page.', ko: '지금은 새 주문을 보내지 않습니다. 런 페이지를 확인하세요.' },
+  'today-no-more-passes': {
+    en: 'There is no price of today, and the app has stopped trying for today. Place by hand what you still want today. The next orders come on the next trading morning.',
+    ko: '오늘 가격이 없고, 앱은 오늘 더 이상 시도하지 않습니다. 오늘 넣을 주문은 직접 넣으세요. 다음 주문은 다음 거래일 아침에 옵니다.',
+  },
   'today-step-due': { en: 'The next cycle step comes with the next morning message.', ko: '다음 사이클 단계는 다음 아침 메시지로 옵니다.' },
   'today-failed': { en: 'The run goes on, but today\'s orders could not be sent. See the run page.', ko: '런은 이어지지만 오늘 주문을 보내지 못했습니다. 런 페이지를 확인하세요.' },
   'today-fill': {

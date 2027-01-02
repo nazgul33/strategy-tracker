@@ -98,7 +98,7 @@ describe('the morning run on a due day with a fill', () => {
 })
 
 describe('a plain Resume of a run that never had a split', () => {
-  const NOTHING_DUE = { kind: 'resumed', today: { kind: 'none', why: 'nothing-due' } } as const
+  const BLOCKED = { kind: 'resumed', today: { kind: 'none', why: 'blocked' } } as const
   async function pausedByHim() {
     const x = await vrSplitFixture()
     x.run().status = 'paused'
@@ -114,14 +114,26 @@ describe('a plain Resume of a run that never had a split', () => {
   test('with no close: nothing was voided, so no order is promised', async () => {
     const x = await pausedByHim()
     x.market.close = null
-    expect(await x.resume()).toEqual(NOTHING_DUE)
+    expect(await x.resume()).toEqual(BLOCKED)
     await noneFollows(x)
   })
 
   test('with a fill of today: the same', async () => {
     const x = await pausedByHim()
     await x.fill('sell', 1, TODAY)
-    expect(await x.resume()).toEqual(NOTHING_DUE)
+    expect(await x.resume()).toEqual(BLOCKED)
+    await noneFollows(x)
+  })
+
+  test('with a send that records nothing: failed, and nothing is marked to send it later', async () => {
+    const x = await pausedByHim()
+    const insert = x.repos.notificationRepo.insert
+    const send = x.deps.send
+    x.repos.notificationRepo.insert = async () => { throw new Error('db down') }
+    x.deps.send = async () => { throw new Error('telegram down') }
+    expect(await x.resume()).toEqual({ kind: 'resumed', today: { kind: 'none', why: 'failed' } })
+    x.repos.notificationRepo.insert = insert
+    x.deps.send = send
     await noneFollows(x)
   })
 })

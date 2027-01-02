@@ -1,12 +1,17 @@
 import { isTradingDay, type ISODate } from '@st/calendar'
+import { closedForRun } from '../domain/ib/closed-answer'
 import { dayStateOf, storedDaysOf } from '../domain/ib/day-plan'
 import { sameAsListed } from '../domain/ib/fix-day'
 import { ibNowOf, MORNING_PASS_AT } from '../domain/ib/order-day'
+import { blockedNow } from '../domain/ib/plan-blocked'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import { sessionCloseOf } from '../domain/ib/session-close'
+import { readForPlan } from '../domain/ib/runs'
+import { retryUntilOf, sessionCloseOf } from '../domain/ib/session-close'
 import { splitAnswerOn } from '../domain/ib/splits'
 import { listsToCancel, ordersOutOf } from '../domain/orders-out'
+import { withRunLock } from '../domain/run-lock'
 import { near } from '../domain/split-calendar'
+import { openSplitFor } from '../domain/split-open'
 import type { SplitPauseDeps, SplitPauseRepos } from '../domain/split-pause-types'
 import { scaleOrders, type NoOrdersWhy, type TodayAnswer } from '../domain/today-answer'
 import { fillsOfToday } from '../domain/today-fills'
@@ -42,6 +47,9 @@ async function fillAnswer(deps: SplitPauseDeps, run: IbRunRow, splitOn: ISODate,
   return { kind: 'fill', fills, voided: scaleOrders(voided, ratio), numerator: ratio?.numerator ?? null, denominator: ratio?.denominator ?? null }
 }
 
+const splitIsOpen = async (deps: SplitPauseDeps, run: IbRunRow, today: ISODate): Promise<boolean> =>
+  (await openSplitFor(deps.repos, { ...run, strategy: 'ib' }, today)).open !== null
+
 /** Why the day is not to be fixed, or null when it is still open: nothing fixed yet, or voided by a split and to be fixed again. */
 async function dayDone(deps: SplitPauseDeps, run: IbRunRow, today: ISODate, time: string): Promise<TodayAnswer | null> {
   const mark = await deps.repos.ibDayCancelRepo.get(run.id, today)
@@ -49,7 +57,8 @@ async function dayDone(deps: SplitPauseDeps, run: IbRunRow, today: ISODate, time
   const state = await dayStateOf(deps.repos, run.id, today, time)
   if (mark === null) return state.limit || state.close ? none('already-out') : null
   if (state.again === 'yes') return null
-  return state.again === 'fill' ? fillAnswer(deps, run, mark.by.splitOn, today) : none('nothing-due')
+  if (state.again === 'fill') return fillAnswer(deps, run, mark.by.splitOn, today)
+  return none((await splitIsOpen(deps, run, today)) ? 'split-open' : 'blocked')
 }
 
 /** Whether the list just fixed changes nothing at the broker (`sameAsListed` over `listsToCancel`); false for a day with no voided list. */
@@ -59,10 +68,23 @@ async function sameAsVoided(repos: SplitPauseRepos, runId: number, today: ISODat
   return orders != null && sameAsListed(old, orders)
 }
 
+/** Why an active run whose day is still open was sent nothing. */
+async function whyUnsent(deps: SplitPauseDeps, run: IbRunRow, today: ISODate): Promise<NoOrdersWhy> {
+  if (await splitIsOpen(deps, run, today)) return 'split-open'
+  const { repos } = deps
+  // A blocked day stays blocked with a price, so it is said before a missing price.
+  const blocked = (await closedForRun(repos, run.id, today))
+    || (await withRunLock(run.id, async () => blockedNow(await readForPlan(run, { repos, now: ibNowOf(deps).now }))))
+  if (blocked) return 'blocked'
+  if ((await repos.ibRefPriceRepo.get(run.ticker, today)) !== null) return 'failed'
+  return ibNowOf(deps).now.time < retryUntilOf(today) ? 'no-price' : 'no-more-passes'
+}
+
 /**
  * The day's orders of one active IB run, after an answer or a Resume: sent at once when the day takes orders and has a price of today
  * (`sendIbDays`, also when no pass has served the run yet); without a price the next pass sends them. A day that went out is final, but for a
- * day a split voided: it gets one new list while `mayFixAgain` says yes, and `fill` answers with what stops it.
+ * day a split voided: it gets one new list while `mayFixAgain` says yes, and `fill` answers with what stops it. Else the answer says why
+ * nothing went out (`whyUnsent`).
  */
 export async function sendIbToday(deps: SplitPauseDeps, runId: number): Promise<TodayAnswer> {
   const { repos } = deps
@@ -78,10 +100,10 @@ export async function sendIbToday(deps: SplitPauseDeps, runId: number): Promise<
   if ((await repos.priceSplitPendingRepo.list(run.ticker)).length > 0) return none('prices-pending')
   if ((await sendIbDays(deps, run.ticker, [run], 'a resumed run')).has(runId)) return { kind: 'sent', same: await sameAsVoided(repos, runId, now.today) }
   // The price look may have paused the run, and another sender may have fixed the day meanwhile.
-  if ((await repos.ibRunRepo.get(runId))?.status !== 'active') return none('inactive')
+  if ((await repos.ibRunRepo.get(runId))?.status !== 'active') return none((await splitIsOpen(deps, run, now.today)) ? 'split-open' : 'inactive')
   // The price request takes time, and the close may have passed meanwhile.
   if (ibNowOf(deps).now.time >= sessionCloseOf(now.today)) return none('after-close')
   const meanwhile = await dayDone(deps, run, now.today, now.time)
   if (meanwhile !== null) return meanwhile
-  return none((await repos.ibRefPriceRepo.get(run.ticker, now.today)) === null ? 'no-price' : 'nothing-due')
+  return none(await whyUnsent(deps, run, now.today))
 }

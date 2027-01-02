@@ -36,7 +36,7 @@ describe('a dateless "no split" on a held run', () => {
   it('denies the recorded split of the day before the hold, releases the hold, and taking it back assumes the split again', async () => {
     const { s, id } = await heldAfterSplit()
     const made = await post(s, id, { kind: 'none' })
-    expect(made).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: { kind: 'none', why: 'off' } } })
+    expect(made).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: { kind: 'none', why: 'inactive' } } })
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'none', effectiveOn: '2026-12-08', ratioNum: null, ratioDen: null }])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ fromDate: '2026-12-09', toDate: '2026-12-10' }])

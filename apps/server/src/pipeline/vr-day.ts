@@ -191,14 +191,15 @@ const ALREADY_OUT: TodayAnswer = { kind: 'none', why: 'already-out' }
  * Sends the ladder of the current cycle again, for an active run in mid-cycle that a split stopped, one copy whoever asks. `waited`: the
  * caller found the mark standing. The mark is the claim: taken under the run lock before the send and put back when no copy was recorded, so
  * a caller that finds its mark gone neither sends nor marks. Nothing goes out, and the run is marked, while the books miss a fill
- * (`fillStop`), while a split of the ticker is pending, or with no close; a run with no event cannot be marked and answers `nothing-due`,
- * as its old orders stand. Takes the run lock, so call it outside one.
+ * (`fillStop`), while a split of the ticker is pending, or with no close; a run with no event cannot be marked, so nothing sends this ladder
+ * later: it answers `blocked`, or `failed` after a send that recorded no copy. Takes the run lock, so call it outside one.
  */
 export async function sendVrLadderAgain(deps: DayDeps, run: VrRunRow, today: ISODate, waited: boolean): Promise<TodayAnswer> {
   const { repos } = deps
   const taken = async () => waited && !(await ladderWaits(repos, run.id))
+  // With no event to mark, the reasons that promise a later ladder or orders would be false.
   const keepBack = async (why: TodayAnswer): Promise<TodayAnswer> => (
-    (await markLadderWaiting(repos, run.id)) ? why : { kind: 'none', why: 'nothing-due' }
+    (await markLadderWaiting(repos, run.id)) || (why.kind === 'none' && why.why === 'failed') ? why : { kind: 'none', why: 'blocked' }
   )
   const wait = (why: TodayAnswer) => withRunLock(run.id, async () => ((await taken()) ? ALREADY_OUT : keepBack(why)))
   const { same, stop } = await fillStop(repos, run, today)
@@ -208,11 +209,13 @@ export async function sendVrLadderAgain(deps: DayDeps, run: VrRunRow, today: ISO
   if (!fetched) return wait({ kind: 'none', why: 'no-close' })
   // Read under the lock and after the close fetch, which can itself record a split.
   const claimed = await withRunLock(run.id, async () => {
-    const inactive: TodayAnswer = { kind: 'none', why: 'inactive' }
-    if ((await repos.vrRunRepo.get(run.id))?.status !== 'active') return inactive
+    const none = (why: 'inactive' | 'split-open' | 'step-due'): TodayAnswer => ({ kind: 'none', why })
+    if ((await repos.vrRunRepo.get(run.id))?.status !== 'active') return none('inactive')
     const read = await openSplitFor(repos, vrPauseRun(run), today)
+    if (read.open !== null) return none('split-open')
     const cycle = await repos.vrCycleRepo.latest(run.id)
-    if (read.open !== null || !cycle || cycleDue(cycle.scheduledStart, today)) return inactive
+    // The cycle step sends its own ladder.
+    if (!cycle || cycleDue(cycle.scheduledStart, today)) return none('step-due')
     if (await taken()) return ALREADY_OUT
     const [fills, moves] = await Promise.all([repos.vrFillRepo.listForRun(run.id), repos.vrCashRepo.listForRun(run.id)])
     const decision: Extract<Decision, { kind: 'vr-cycle' }> = {

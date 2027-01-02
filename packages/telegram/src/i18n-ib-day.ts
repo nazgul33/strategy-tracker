@@ -66,6 +66,16 @@ export const IB_DAY_CATALOG = {
     en: 'If one of the old orders has filled, do not place the new list. Book the fill, and place by hand what you still want today.',
     ko: '이전 주문 중 이미 체결된 것이 있으면 새 목록을 주문하지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
   },
+  // The head of a skip line that says no list went out yet, and what stands for it on a voided day that may be fixed again.
+  'ib-skipped-lead': { en: 'No orders yet today ({date}):', ko: '오늘({date}) 주문이 아직 나가지 않았습니다:' },
+  'ib-again-lead': {
+    en: 'The first list of today ({date}) went out and was voided. The new list waits:',
+    ko: '오늘({date}) 처음 보낸 주문 목록은 무효가 되었습니다. 새 목록이 기다리는 이유:',
+  },
+  'ib-again-split-expected': {
+    en: '{name} ({ticker}): the first list of today went out and was voided. The new list waits: the split calendar lists {ratio} for {date} and the price provider has not reported it. It goes out by itself once the provider reports the split, and at once when you dismiss the calendar entry on the run\'s page (if it is wrong), enter the split or fix shares and price there.',
+    ko: '{name} ({ticker}): 오늘 처음 보낸 주문 목록은 무효가 되었습니다. 새 목록이 기다리는 이유: 분할 일정에 {date}에 {ratio} 분할이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 가격 제공처가 분할을 보고하면 새 목록이 자동으로 나가고, 런 페이지에서 (일정이 잘못되었다면) 그 항목을 무시하거나 분할을 입력하거나 수량과 가격을 수정하면 바로 나갑니다.',
+  },
   'ib-again-no-price': {
     en: '{name}  {ticker} — The new list for today ({date}) waits for a price: there is no price of today for this ticker.',
     ko: '{name}  {ticker} — 오늘({date})의 새 주문 목록은 가격을 기다리고 있습니다: 이 티커의 오늘 가격이 없습니다.',

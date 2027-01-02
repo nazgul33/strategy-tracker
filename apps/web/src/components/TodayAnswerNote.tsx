@@ -40,19 +40,20 @@ function fillText(t: Translate, answer: Extract<TodayAnswerDto, { kind: 'fill' }
   return parts.join(' ');
 }
 
-/** Null: there is nothing to say (a run that is not active, or orders that are off). */
-function todayText(t: Translate, answer: TodayAnswerDto, ticker: string): string | null {
+/** Null: there is nothing to say (a run that is not active). `page`: how the sentence names the run's page. */
+function todayText(t: Translate, answer: TodayAnswerDto, ticker: string, page: string): string | null {
   if (answer.kind === 'sent') return t(answer.same ? 'splitPause.today.same' : 'splitPause.today.sent');
   if (answer.kind === 'fill') return fillText(t, answer);
-  return answer.why === 'inactive' || answer.why === 'off' ? null : t(`splitPause.today.${answer.why}`, { ticker });
+  return answer.why === 'inactive' ? null : t(`splitPause.today.${answer.why}`, { ticker, page });
 }
 
-export function TodayAnswerNote({ answer, ticker }: { answer: TodayAnswerDto; ticker: string }) {
+/** `name`: the run it is about, on the runs list. Without it the note stands on the run's own page. */
+export function TodayAnswerNote({ answer, ticker, name }: { answer: TodayAnswerDto; ticker: string; name?: string }) {
   const t = useT();
-  const text = todayText(t, answer, ticker);
+  const text = todayText(t, answer, ticker, t(name === undefined ? 'splitPause.page.this' : 'splitPause.page.run'));
   return text === null ? null : (
     <p data-testid="todayAnswerNote" role="status" className="text-sm">
-      {text}
+      {name === undefined ? text : `${name}: ${text}`}
     </p>
   );
 }

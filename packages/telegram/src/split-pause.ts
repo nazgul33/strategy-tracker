@@ -10,8 +10,8 @@ export type TodayAnswerView =
   | { kind: 'sent'; same: boolean }
   | {
     kind: 'none'
-    why: 'after-close' | 'not-trading' | 'before-morning' | 'no-price' | 'no-close' | 'prices-pending' | 'deleted-fills' | 'already-out' | 'own-pause'
-      | 'step-due' | 'inactive' | 'nothing-due' | 'failed' | 'off'
+    why: 'after-close' | 'not-trading' | 'before-morning' | 'no-price' | 'no-more-passes' | 'no-close' | 'prices-pending' | 'deleted-fills'
+      | 'already-out' | 'own-pause' | 'step-due' | 'split-open' | 'blocked' | 'inactive' | 'failed'
   }
   | {
     kind: 'fill'; fills: { side: 'buy' | 'sell'; shares: number; price: bigint; waiting: boolean }[]; voided: OrderView[]
@@ -50,7 +50,7 @@ function fillAnswer(a: Extract<TodayAnswerView, { kind: 'fill' }>, lang: Lang): 
 export function renderTodayAnswer(a: TodayAnswerView, lang: Lang, ticker: string): string {
   if (a.kind === 'fill') return fillAnswer(a, lang)
   if (a.kind === 'sent') return a.same ? t('today-same', lang) : ''
-  if (a.why === 'inactive' || a.why === 'off') return ''
+  if (a.why === 'inactive') return ''
   if (a.why === 'prices-pending') return t('today-prices-pending', lang, { ticker })
   return t(`today-${a.why}`, lang)
 }

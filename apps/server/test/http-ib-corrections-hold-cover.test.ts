@@ -11,7 +11,7 @@ import { noHooks } from './no-hooks'
 const manual = (effectiveOn: string) => ({ kind: 'manual', effectiveOn, shares: 4, avgPrice: '100' })
 const paused = { status: 'paused', pauseCause: 'split' }
 /** What a write that woke a run answers of today's orders when no split hooks are wired. */
-const OFF = { kind: 'none', why: 'off' }
+const NOTHING = { kind: 'none', why: 'inactive' }
 
 describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', () => {
   test('a manual that answers no split and is dated before the hold\'s day: 422 ib-manual-not-split, nothing written, still held', async () => {
@@ -33,7 +33,7 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
 
   test('a dateless no split under a premarket hold is dated the hold\'s own day and releases it', async () => {
     const { s, id } = await heldRun(undefined, 'premarket')
-    expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: OFF } })
+    expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: NOTHING } })
     expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-08' })
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-08' }])
@@ -68,7 +68,7 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
 
   test('decision 9: a dateless no split on the day of an older cycle\'s recorded split stores no row, answers { id: null } and releases the hold', async () => {
     const { s, id } = await olderSplit(true)
-    expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: null, today: OFF } })
+    expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: null, today: NOTHING } })
     expect(s.f.ib.corrections).toEqual([])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-09' }])
@@ -77,7 +77,7 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
 
   test('decision 9, the dated form: a no split dated the older split\'s day stores no row, answers { id: null } and releases the hold it covers', async () => {
     const { s, id } = await olderSplit(true)
-    expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-08' })).toEqual({ status: 201, body: { id: null, today: OFF } })
+    expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-08' })).toEqual({ status: 201, body: { id: null, today: NOTHING } })
     expect(s.f.ib.corrections).toEqual([])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-09' }])

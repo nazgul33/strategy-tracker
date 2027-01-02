@@ -174,7 +174,7 @@ describe('his answer on a run a jump blocks', () => {
   test('with no hooks the reply says no orders went out, and the next pass sends them', async () => {
     const s = await blockedOnTheWeb(false)
     s.at('10:15')
-    expect((await s.post('corrections', { kind: 'none', effectiveOn: IB_TODAY })).body.today).toEqual({ kind: 'none', why: 'off' })
+    expect((await s.post('corrections', { kind: 'none', effectiveOn: IB_TODAY })).body.today).toEqual({ kind: 'none', why: 'inactive' })
     expect(s.lists()).toEqual([0, 0])
     await s.slot('10:30')
     expect(s.lists()).toEqual([1, 1])

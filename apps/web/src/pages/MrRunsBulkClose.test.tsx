@@ -121,6 +121,30 @@ describe('MrRunsPage bulk actions', () => {
     expect(container.textContent).toContain('1 runs updated');
   });
 
+  it('a bulk Resume says per run why it got no orders', async () => {
+    restoreFetch();
+    installFetchStub([
+      {
+        method: 'POST', url: '/api/mr/runs/bulk-status',
+        json: {
+          updated: 2, refused: [],
+          noOrders: [
+            { id: 2, name: 'Paused run', ticker: 'SOXL', today: { kind: 'none', why: 'no-close' } },
+            { id: 5, name: 'Untouched paused run', ticker: 'TQQQ', today: { kind: 'none', why: 'blocked' } },
+          ],
+        },
+      },
+      { url: '/api/notifications', json: { entries: [], nextBefore: null } },
+      { url: '/api/mr/runs', json: RUNS },
+    ]);
+    await tickSome();
+    await click(button('Resume'));
+    expect([...container.querySelectorAll('[data-testid="todayAnswerNote"]')].map((n) => n.textContent)).toEqual([
+      'Paused run: There is no last close yet, so no orders go out now. Run the morning pipeline again once there is one.',
+      'Untouched paused run: No new orders go out now. See the run page.',
+    ]);
+  });
+
   it('a bulk answer without refused runs shows no such line', async () => {
     await tickSome();
     await click(button('Pause'));

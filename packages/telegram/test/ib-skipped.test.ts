@@ -123,4 +123,33 @@ describe('renderIbSkipped', () => {
       'Soxl  SOXL — 오늘(2026-12-24) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 12:00). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. 13:00 전에 막힌 것을 풀면(예: 정산) 그때 주문을 보냅니다. 그러지 않으면 오늘은 주문을 보내지 않습니다.',
     )
   })
+
+  test('a voided day that may be fixed again says its first list was voided and what the new one waits for, never that no orders went yet', () => {
+    const lead = { en: 'The first list of today (2026-12-08) went out and was voided. The new list waits:', ko: '오늘(2026-12-08) 처음 보낸 주문 목록은 무효가 되었습니다. 새 목록이 기다리는 이유:' }
+    const first = { en: 'No orders yet today (2026-12-08):', ko: '오늘(2026-12-08) 주문이 아직 나가지 않았습니다:' }
+    const views = [
+      withParts('no-data'), withParts('split-pending'), withParts('split-merge'), withParts('split-books'), withParts('unsettled'),
+      { ...withParts('unsettled'), closeDay: '2026-12-07' },
+    ]
+    for (const view of views) {
+      for (const lang of ['en', 'ko'] as const) {
+        const plain = renderIbSkipped(view, lang)
+        expect(plain).toContain(first[lang])
+        expect(renderIbSkipped({ ...view, again: true }, lang)).toBe(plain.replace(first[lang], lead[lang]))
+      }
+    }
+    for (const lang of ['en', 'ko'] as const) {
+      expect(renderIbWaiting({ ...v, assumedSplits: [], assumedDays: [], again: true }, lang)[0]).toStartWith(`Soxl  SOXL — ${lead[lang]}`)
+    }
+  })
+
+  test('a voided day waiting on the split calendar says the new list waits, not that no orders were sent', () => {
+    const view = { ...withParts('split-expected'), again: true }
+    expect(renderIbSkipped(view, 'en')).toBe(
+      `Soxl (SOXL): the first list of today went out and was voided. The new list waits: the split calendar lists 3-for-2 for 2026-12-07 and the price provider has not reported it. It goes out by itself once the provider reports the split, and at once when you dismiss the calendar entry on the run's page (if it is wrong), enter the split or fix shares and price there. ${HELD_EN}`,
+    )
+    expect(renderIbSkipped(view, 'ko')).toBe(
+      `Soxl (SOXL): 오늘 처음 보낸 주문 목록은 무효가 되었습니다. 새 목록이 기다리는 이유: 분할 일정에 2026-12-07에 3대 2 분할이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 가격 제공처가 분할을 보고하면 새 목록이 자동으로 나가고, 런 페이지에서 (일정이 잘못되었다면) 그 항목을 무시하거나 분할을 입력하거나 수량과 가격을 수정하면 바로 나갑니다. ${HELD_KO}`,
+    )
+  })
 })

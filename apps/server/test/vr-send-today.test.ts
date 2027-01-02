@@ -90,10 +90,10 @@ describe('the VR ladder after an answer', () => {
     expect(w.sent.some((s) => s.includes('VR cycle'))).toBe(false)
   })
 
-  test('a run with no cycle has nothing due, and a paused or unknown one is inactive', async () => {
+  test('a run with no cycle waits for the morning step, and a paused or unknown one is inactive', async () => {
     const open = await answered()
     open.f.vr.cycles.length = 0
-    expect(await sendVrToday(open.deps, open.vrId)).toEqual({ kind: 'none', why: 'nothing-due' })
+    expect(await sendVrToday(open.deps, open.vrId)).toEqual(STEP_DUE)
     const paused = await answered()
     paused.f.vr.runs[0]!.status = 'paused'
     expect(await sendVrToday(paused.deps, paused.vrId)).toEqual({ kind: 'none', why: 'inactive' })
