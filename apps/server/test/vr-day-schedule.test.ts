@@ -41,7 +41,7 @@ describe('VR cycle schedule', () => {
     const { f, deps, sent, fetched, vrId, setDay } = await setup()
     await f.repos.vrRunRepo.updateStatus(vrId, 'paused')
     expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(fetched).toEqual([])
+    expect(fetched).toEqual(['TQQQ']) // the jump look's: a paused run's ticker is looked at too
     expect(sent).toEqual([])
     expect(f.notifications).toEqual([])
     expect(f.vr.cycles).toHaveLength(1)

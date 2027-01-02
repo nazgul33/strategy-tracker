@@ -1,9 +1,13 @@
 import { describe, test, expect } from 'bun:test'
 import { acceptEnd } from './ib-accept-end'
 import { detail, heldRun, noBuy, post, recordSplit, TUE_AM, withPosition } from './ib-corrections-fixture'
+import { openHeld } from './ib-held-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbCorrection, seedIbFill, type IbSetup } from './ib-http-fixture'
 
 const notFound = { status: 404, body: { error: 'not found' } }
+
+/** What a write that woke a run answers of today's orders when no split hooks are wired. */
+const OFF = { kind: 'none', why: 'off' }
 
 describe('IB corrections', () => {
   test('GET lists the corrections newest first with the wire shape', async () => {
@@ -153,14 +157,15 @@ describe('IB corrections', () => {
 
     test('none without a date is dated the previous trading day of the hold and clears it', async () => {
       const { s, id } = await heldRun()
-      expect(await post(s, id, { kind: 'none', note: 'false alarm' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id } })
+      expect(await post(s, id, { kind: 'none', note: 'false alarm' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: OFF } })
       expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-07', note: 'false alarm', shares: null, amountCents: null })
       await answered(s, id)
     })
 
     test('a dated "no split" before the hold\'s day is refused ib-none-not-hold and writes nothing', async () => {
       const { s, id } = await heldRun()
-      expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-04' })).toEqual({ status: 422, body: { error: 'ib-none-not-hold' } })
+      // Four trading days before the event's day, 12-07: not the same split.
+      expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-01' })).toEqual({ status: 422, body: { error: 'ib-none-not-hold' } })
       expect(s.f.ib.corrections).toEqual([])
       expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
       expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
@@ -198,9 +203,8 @@ describe('IB corrections', () => {
       const id = await newIbRun(s)
       expect(s.f.ib.cycles[0]!.startDate).toBe('2026-12-05')
       s.setNow('2026-12-07T15:00:00Z')
-      await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-      await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-07', toDate: null, reason: 'split-suspected' })
-      expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id } })
+      await openHeld(s.f.repos, id, '2026-12-07')
+      expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: OFF } })
       expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-04' })
       expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
       expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-07' }])
@@ -220,8 +224,7 @@ describe('IB corrections', () => {
       await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 1, '100', '2026-12-09'))
       expect(s.f.ib.cycles).toHaveLength(2)
       expect(s.f.ib.cycles[1]!.startDate).toBe('2026-12-09')
-      await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-      await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' })
+      await openHeld(s.f.repos, id, '2026-12-09')
       const before = structuredClone({ fills: s.f.ib.fills, cycles: s.f.ib.cycles })
       expect((await post(s, id, { kind: 'none' })).status).toBe(201)
       expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-08' })

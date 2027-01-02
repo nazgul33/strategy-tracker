@@ -12,7 +12,7 @@ import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { parseUsd } from '../packages/core/src/money'
 import { runMorningPipeline } from '../apps/server/src/pipeline/day'
 import { runSplitCalendar } from '../apps/server/src/pipeline/split-calendar'
-import { splitHoldStatusLines } from '../apps/server/src/wire/split-hold-status'
+import { openSplitStatusLines } from '../apps/server/src/wire/split-hold-status'
 import { jsonOf } from './e2e-ctx'
 import type { HoldKit } from './e2e-split-holds'
 
@@ -55,8 +55,8 @@ export async function mrSplitHoldRatio(k: HoldKit): Promise<void> {
     && split.prefill.sharesBefore === 50 && split.prefill.sharesAfter === null && split.prefill.cashInLieuCents === null && split.answers.length === 0,
   `GET /api/runs/:id/split: held for ${TUE} with a null ratio and the pre-fill of 50 shares before: ${JSON.stringify(split)}`)
   c.ok(same(await get(`/mr/runs/${id}/orders?date=${TUE}`), []), 'no order is planned for the held run')
-  const lines = (await splitHoldStatusLines(repos, TUE, 'en')).filter((l) => l.includes('SHRT'))
-  c.ok(same(lines, [`MR run #${id} "${NAME}" (SHRT): held for the split of ${TUE}.`]), `/status says the run is held: ${JSON.stringify(lines)}`)
+  const lines = (await openSplitStatusLines(repos, TUE, 'en')).filter((l) => l.includes('SHRT'))
+  c.ok(same(lines, [`Run ${id} "${NAME}" (SHRT): Paused: a split, not answered`]), `/status says the run is paused: ${JSON.stringify(lines)}`)
 
   // ---- a confirmed answer needs a ratio
   const refused = await post(`/runs/${id}/split-answers`, { effectiveOn: TUE, kind: 'confirmed', sharesBefore: 50, cashInLieuCents: 0 })
@@ -69,7 +69,7 @@ export async function mrSplitHoldRatio(k: HoldKit): Promise<void> {
   const answer = (await jsonOf(answered)).answer
   c.ok(answered.status === 201 && answer.kind === 'edited' && answer.numerator === 7 && answer.denominator === 10 && answer.sharesBefore === 50 && answer.sharesAfter === 35 && answer.cashInLieuCents === 0,
     `POST /api/runs/:id/split-answers (edited, 7 : 10, 35 shares, no cash) -> 201: ${JSON.stringify(answer)}`)
-  c.ok((await shares()) === 35 && (await get(`/runs/${id}/split`)).hold === null && same((await splitHoldStatusLines(repos, TUE, 'en')).filter((l) => l.includes('SHRT')), []),
+  c.ok((await shares()) === 35 && (await get(`/runs/${id}/split`)).hold === null && same((await openSplitStatusLines(repos, TUE, 'en')).filter((l) => l.includes('SHRT')), []),
     `the run holds 35 shares, the hold is released and /status no longer names it: ${await shares()}`)
 
   // ---- the control: the answer's hook planned the day's orders (before any rerun), and the morning job leaves them as they are

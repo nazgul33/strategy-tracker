@@ -1,6 +1,6 @@
 import type { MsgEntry } from './i18n'
 
-/** The texts of the MR and VR split pause: the question and its buttons, the replies, the digest, status and notice lines, and what a Yes on a fill says when the run is held for a split or has answered one. */
+/** The texts of the MR and VR split pause: the question and its buttons, the replies, the digest and notice lines, and what a Yes on a fill says when the run is held for a split or has answered one. */
 export const SPLIT_HOLD_CATALOG = {
   'confirm-err-split-held': {
     en: 'This run is held for a stock split: answer the split question first (on Telegram or the run page), then confirm this fill.',
@@ -57,10 +57,6 @@ export const SPLIT_HOLD_CATALOG = {
     en: 'The figures changed since this question was sent.',
     ko: '이 질문을 보낸 뒤 수치가 바뀌었습니다.',
   },
-  'split-hold-fills-after': {
-    en: 'The run has fills dated on or after the split\'s day, so it cannot be answered here. On the run\'s page, delete them, answer, then book them again.',
-    ko: '이 런에는 분할일 이후 날짜의 체결이 있어 여기서 답할 수 없습니다. 런 페이지에서 그 체결을 삭제하고 답한 뒤 다시 기록하세요.',
-  },
   'split-hold-failed': { en: 'That did not work. Answer on the run\'s page.', ko: '처리하지 못했습니다. 런 페이지에서 답하세요.' },
   'split-hold-digest-line': {
     en: '{strategy} run #{id} "{name}" ({ticker}) is held for the split of {date} ({ratio}). Answer on Telegram or the run\'s page.',
@@ -70,19 +66,7 @@ export const SPLIT_HOLD_CATALOG = {
     en: '{strategy} run #{id} "{name}" held no shares on the split of {ticker} on {date} ({ratio}), so it was answered by itself.',
     ko: '{strategy} 런 #{id} "{name}"은(는) {date} {ticker} 분할({ratio}) 당시 보유 수량이 없어 자동으로 답했습니다.',
   },
-  'calendar-held': {
-    en: 'On {date} {list} will be held until you answer the split question.',
-    ko: '{date}에 {list} 런은 분할 질문에 답할 때까지 보류됩니다.',
-  },
   'reason-split': { en: 'the stock split', ko: '주식 분할' },
-  'split-hold-status-line': {
-    en: '{strategy} run #{id} "{name}" ({ticker}): held for the split of {date}.',
-    ko: '{strategy} 런 #{id} "{name}" ({ticker}): {date} 분할로 보류 중.',
-  },
-  'split-recorded-held': {
-    en: 'MR and VR runs on it are held until you answer: {list}. Answer on Telegram or on the run\'s page.',
-    ko: 'MR과 VR 런은 답하기 전까지 보류됩니다: {list}. 텔레그램 또는 런 페이지에서 답하세요.',
-  },
   'split-recorded-answered': {
     en: 'MR and VR runs that already answered it keep their answer: {list}.',
     ko: 'MR과 VR 런 중 이미 답한 런은 그 답을 유지합니다: {list}.',

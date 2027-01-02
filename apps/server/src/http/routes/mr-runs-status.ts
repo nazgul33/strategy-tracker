@@ -2,12 +2,40 @@ import { Hono } from 'hono'
 import { RUN_STATUSES_SERVER, RUN_TRANSITIONS } from '../../domain/run-transitions'
 import { cancelOpenMrOrders } from '../../domain/mr/order-ops'
 import { withRunLock, withRunLocks } from '../../domain/run-lock'
-import type { HttpDeps } from '../app'
+import type { OpenSplitDto } from '../../domain/split-open'
+import { resumeRun } from '../../wire/run-resume'
+import { jsonBig, type HttpDeps } from '../app'
 import { announceClosedRun } from '../close-notice'
+import { httpPauseDeps } from '../pause-deps'
 import type { RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
 
 const isRunStatus = (x: unknown): x is RunStatus => (RUN_STATUSES_SERVER as readonly unknown[]).includes(x)
+
+interface BulkResumed {
+  updated: number; refused: { id: number; name: string; split: OpenSplitDto }[]
+  /** The runs whose resume threw; left out when there is none. */
+  failed?: { id: number; name: string }[]
+}
+
+/** Resumes each paused run of the ids; one whose split has no answer stays paused and is named, as is one that fails. Takes run locks: call it under none. */
+async function resumeMany(deps: HttpDeps, ids: number[]): Promise<BulkResumed> {
+  const runs = (await deps.repos.runRepo.getMany(ids)).filter((run) => run.status === 'paused').sort((a, b) => a.id - b.id)
+  let updated = 0
+  const refused: BulkResumed['refused'] = []
+  const failed: NonNullable<BulkResumed['failed']> = []
+  for (const { id, name } of runs) {
+    try {
+      const done = await resumeRun(httpPauseDeps(deps), id)
+      if (done.kind === 'resumed') updated += 1
+      else if (done.kind === 'refused' && done.code === 'split-unanswered') refused.push({ id, name, split: done.split })
+    } catch (e) {
+      console.error('bulk resume failed:', { runId: id }, String(e))
+      failed.push({ id, name })
+    }
+  }
+  return { updated, refused, ...(failed.length > 0 ? { failed } : {}) }
+}
 
 export function mrRunsStatusRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -20,6 +48,8 @@ export function mrRunsStatusRouter(deps: HttpDeps): Hono {
       return c.json({ error: 'invalid ids' }, 400)
     }
     if (!isRunStatus(status)) return c.json({ error: 'invalid status' }, 400)
+    // a run becomes active only through `resumeRun`, which a split with no answer refuses
+    if (status === 'active') return c.json(jsonBig(await resumeMany(deps, ids)))
     // eligible sources = every status whose transition table allows -> status;
     // one batched UPDATE applies the same guard in SQL (see runRepo.updateStatusMany)
     const from = RUN_STATUSES_SERVER.filter((f) => RUN_TRANSITIONS[f].includes(status))
@@ -46,6 +76,15 @@ export function mrRunsStatusRouter(deps: HttpDeps): Hono {
     const status = body?.status
     if (!isRunStatus(status)) return c.json({ error: 'invalid status' }, 400)
     if (id === null) return c.json({ error: 'not found' }, 404)
+    if (status === 'active') {
+      // `resumeRun` takes a run of any strategy, so this route looks for its own first
+      const run = await deps.repos.runRepo.get(id)
+      if (!run) return c.json({ error: 'not found' }, 404)
+      const done = await resumeRun(httpPauseDeps(deps), id)
+      if (done.kind === 'resumed') return c.json(jsonBig({ ok: true, today: done.today }))
+      if (done.kind === 'refused' && done.code === 'split-unanswered') return c.json(jsonBig({ error: done.code, split: done.split }), 409)
+      return c.json({ error: 'invalid transition' }, 409)
+    }
     // the check and the write run under the run's lock, so a close waits for a fill edit already running on the run
     const done = await withRunLock(id, async () => {
       const run = await deps.repos.runRepo.get(id)

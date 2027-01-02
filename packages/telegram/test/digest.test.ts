@@ -83,6 +83,17 @@ describe('digest', () => {
       }
     }
   })
+  test('a list sent again begins by saying that nothing changed, in both languages', () => {
+    const plan: DayPlan = { orders: [], skips: [], notices: [] }
+    for (const [lang, first] of [['en', 'Nothing changed. Place again only what you cancelled.'], ['ko', '바뀐 것이 없습니다. 취소한 주문만 다시 넣으세요.']] as const) {
+      const plain = renderDigest(run, plan, ctx, lang)[0]!
+      expect(renderDigest(run, plan, ctx, lang, undefined, true)).toEqual([`${first}\n${plain}`])
+    }
+  })
+  test('with no close stored the trade date line is left out', () => {
+    const plan: DayPlan = { orders: [], skips: [], notices: [] }
+    expect(renderDigest(run, plan, { tradeDate: ctx.tradeDate }, 'en')).toEqual(['Alpha  AAPL'])
+  })
   test('header appears', () => {
     const plan: DayPlan = { orders: [], skips: [], notices: [] }
     const out = renderDigest(run, plan, ctx, 'en').join('\n')

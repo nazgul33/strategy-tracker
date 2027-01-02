@@ -1,7 +1,8 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { acceptEnd, endsBody } from './ib-accept-end'
+import { openHeld } from './ib-held-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
-import { addRun, books, detail, DAY, enter, remove, TUE_AM } from './ib-owner-split-fixture'
+import { addRun, books, detail, enter, remove, TUE_AM } from './ib-owner-split-fixture'
 import { answer, answerDays, days, merge, OWNER_ON, ownerEntry, paired, PROVIDER_ON, provider, sell } from './ib-split-merge-fixture'
 
 const ok = { status: 204, body: null }
@@ -140,19 +141,13 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
     expect(answerDays(s, other)).toEqual([OWNER_ON, PROVIDER_ON])
   })
 
-  test('a held run the provider\'s day explains is released by the merge', async () => {
+  test('a held run is not resumed by the merge', async () => {
     const { s, id } = await paired()
     const held = await addRun(s, 10, 'held')
-    await s.f.repos.ibRunRepo.updateStatus(held, 'paused', 'split-suspected')
-    await s.f.repos.ibHoldRepo.insert({ runId: held, fromDate: '2026-12-07', toDate: null, reason: 'split-suspected', splitTrigger: 'closes', priceBefore: 900_000n, priceAfter: 450_000n })
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      expect(await merge(s, id)).toEqual(ok)
-      expect(log.mock.calls.map((c) => c[1])).toEqual([{ runId: held, splitOn: PROVIDER_ON }])
-    } finally {
-      log.mockRestore()
-    }
-    expect([s.f.ib.runs.find((r) => r.id === held)!.status, s.f.ib.holds.find((h) => h.runId === held)!.toDate]).toEqual(['active', DAY])
+    await openHeld(s.f.repos, held, '2026-12-07')
+    expect(await merge(s, id)).toEqual(ok)
+    expect(s.f.ib.runs.find((r) => r.id === held)).toMatchObject({ status: 'paused', pauseCause: 'split' })
+    expect(s.f.ib.holds.find((h) => h.runId === held)!.toDate).toBeNull()
   })
 })
 

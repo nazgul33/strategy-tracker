@@ -5,28 +5,29 @@ import { count, ibRun, morning, mrRun, PREV, storeCloses, vrRun, type S } from '
 const WINDOW = ['2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', PREV]
 const REACH = ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16', ...WINDOW]
 
-// The morning's own plan fetches TSLA and TQQQ once each; a second request is the catch-up's.
+// The jump look and the morning's own plan fetch TSLA and TQQQ once each; a third request is the catch-up's. A ticker only paused runs hold
+// has the jump look's and the catch-up's; a closed-only one the catch-up's alone.
 const both = (days: string[]) => async (s: S) => { await storeCloses(s, 'TSLA', days); await storeCloses(s, 'TQQQ', days) }
 
 describe('the morning close catch-up: what is missing', () => {
   test('an active ticker with prev stored and nothing missing is not fetched', async () => {
     const { s } = await morning({ extra: both(REACH) })
-    expect(count(s, 'TSLA')).toBe(1)
-    expect(count(s, 'TQQQ')).toBe(1)
+    expect(count(s, 'TSLA')).toBe(2)
+    expect(count(s, 'TQQQ')).toBe(2)
   })
 
   test('an active ticker with a hole in the window is fetched; a hole older than the window is not looked for', async () => {
     const hole = await morning({ extra: async (s) => { await both(REACH.filter((d) => d !== '2026-11-18'))(s) } })
-    expect(count(hole.s, 'TSLA')).toBe(2)
+    expect(count(hole.s, 'TSLA')).toBe(3)
     const old = await morning({ extra: both(REACH.filter((d) => d !== '2026-11-12')) })
-    expect(count(old.s, 'TSLA')).toBe(1)
+    expect(count(old.s, 'TSLA')).toBe(2)
   })
 
   test('a new ticker whose first close is inside the window has no hole before it', async () => {
     const { s } = await morning({ extra: both(['2026-11-19', '2026-11-20', PREV]) })
-    expect(count(s, 'TSLA')).toBe(1)
+    expect(count(s, 'TSLA')).toBe(2)
     const later = await morning({ extra: both(['2026-11-19', PREV]) })
-    expect(count(later.s, 'TSLA')).toBe(2)
+    expect(count(later.s, 'TSLA')).toBe(3)
   })
 
   test('a closed-only ticker is fetched the morning after its close day and while its close day is missing in the window, never once it is stored and not prev', async () => {
@@ -41,13 +42,13 @@ describe('the morning close catch-up: what is missing', () => {
     expect(count(d.s, 'CLSD')).toBe(0)
   })
 
-  test('one request per ticker per morning', async () => {
+  test('one catch-up request per ticker per morning', async () => {
     const { s } = await morning({
       extra: async (s) => {
         await mrRun(s, 'SOXL', 'P1', 'paused'); await vrRun(s, 'SOXL', 'P2', 'paused')
         await ibRun(s, 'SOXL', 'C1', 'closed', PREV); await ibRun(s, 'SOXL', 'C2', 'closed', '2026-11-19')
       },
     })
-    expect(count(s, 'SOXL')).toBe(1)
+    expect(count(s, 'SOXL')).toBe(2)
   })
 })

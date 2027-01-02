@@ -263,8 +263,9 @@ describe('the evening close job', () => {
 
     expect(resultA).toBe(resultB)
     expect(a.sent).toEqual(b.sent)
-    expect(count(a, 'SOXL')).toBe(1)
-    expect(count(a, 'NVDA')).toBe(1)
+    // the jump look's request and the catch-up's
+    expect(count(a, 'SOXL')).toBe(2)
+    expect(count(a, 'NVDA')).toBe(2)
     const last = async (s: S, tk: string) => (await s.f.repos.priceHistoryRepo.listForTicker(tk)).filter((r) => r.tradeDate === '2026-11-24').map((r) => r.close)
     expect(await last(a, 'TSLA')).toEqual([521_000n])
     expect(await last(a, 'TQQQ')).toEqual([521_000n])

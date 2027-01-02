@@ -28,11 +28,23 @@ describe('VR day notices: claim, send outside the lock', () => {
     const slow = sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-held', 'slow')
     await tick(0)
     const other = await Promise.race([
-      sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-split-held', 'quick'),
+      sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-cycle', 'quick'),
       new Promise<string>((resolve) => setTimeout(() => resolve('blocked'), 50)),
     ])
     release()
     expect(other).toBe(true)
     expect(await slow).toBe(true)
+  })
+
+  test('the answer says whether a copy was recorded, forced or not', async () => {
+    const { f, deps, vrId } = await setup()
+    const insert = f.repos.notificationRepo.insert
+    f.repos.notificationRepo.insert = async () => { throw new Error('db down') }
+    expect(await sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-cycle', 'x', true)).toBe(false)
+    expect(await sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-cycle', 'x')).toBe(false)
+    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-cycle')).toBe(false)
+    f.repos.notificationRepo.insert = insert
+    expect(await sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-cycle', 'x')).toBe(true)
+    expect(await sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-cycle', 'x')).toBe(false)
   })
 })

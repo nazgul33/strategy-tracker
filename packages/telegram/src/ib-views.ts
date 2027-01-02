@@ -41,6 +41,6 @@ export interface IbStatusView {
   assumedDays: number
   /** The run's waiting screenshot rows. */
   waitingCount: number
-  /** null: active. */
-  paused: 'owner' | 'split' | null
+  /** 'owner': he paused it himself. null: active, or paused by a split, which /status tells apart. */
+  paused: 'owner' | null
 }

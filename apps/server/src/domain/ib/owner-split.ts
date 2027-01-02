@@ -6,13 +6,13 @@ import { near, sameRatio } from '../split-calendar'
 import { refuseClosed } from './closed'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { nextCycleAt, refuseEndMorning } from './cycles'
-import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
+import { closeAnsweredEvent, parseNote, wouldBeCorrection } from './corrections'
 import { beginWrite, checkWrite, endMorningOfSlice, endWrite, landing } from './entry'
 import type { IbParts } from './load'
 import { replaceableAnswer } from './replaceable-answer'
 import type { IbCorrectionRow, IbRunRow, NewIbCorrection } from './repo-types'
 import { sliceOf } from './slice'
-import { brokenBy, isLive, partsOn, refusedUntilSettled, releaseExplainedSiblings, type IbSplitDeps } from './split-others'
+import { brokenBy, isLive, partsOn, refusedUntilSettled, type IbSplitDeps } from './split-others'
 import { splitAnswerOn } from './splits'
 import { withTickerLocks } from './ticker-locks'
 import { IbAnswerExistsError, IbSplitOthersError, IbSplitTooEarlyError, type IbExistingAnswer, type IbWriteAccept } from './write-errors'
@@ -67,6 +67,7 @@ const existingOf = (a: IbCorrectionRow, kind: IbExistingAnswer['kind']): IbExist
 
 /**
  * Records the owner's split for the run's ticker and answers it for this run with a split correction: that correction's id, `applied` true.
+ * The run's open split event closes with it (`closeAnsweredEvent`); the other runs are left to `openSplitEvents`, which the caller runs.
  * A split, manual or no-split correction the run already has on that day is named in a 409 (`ib-split-answer-exists`) and replaced, in the
  * same transaction as the record, when the entry repeats with `replaceAnswer` set to its id (`replaced`); an owner's entry next to a recorded
  * provider's split of the same ratio is refused (`ib-split-near-recorded`: the owner answers that split instead).
@@ -118,8 +119,7 @@ export function enterIbSplit(
     // for that day after the parts were read.
     const written = await deps.repos.priceSplitRepo.recordOwner(split, { entry, replaceId: old?.id ?? null, closing })
     if (!written.recorded || written.correctionId === null) throw new DomainError('ib-split-recorded')
-    await releaseSplitHold(current, deps, effectiveOn)
-    await releaseExplainedSiblings(others, deps, effectiveOn)
+    await closeAnsweredEvent(deps.repos, current, 'split', effectiveOn, deps.now)
     await endWrite(current, deps, target)
     return { id: written.correctionId, applied: true, replaced: old?.id ?? null }
   })

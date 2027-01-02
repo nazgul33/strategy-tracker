@@ -51,7 +51,7 @@ describe('the Telegram question and presses on a hold with no ratio', () => {
     unread(m.f)
     const sent: string[] = []
     const actions = makeSplitHoldActions({ repos: m.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (_c, text) => { sent.push(text) } })
-    await actions.onSplitHold('c1', `sp:c:${m.runId}:${DAY}:2500`)
+    await actions.onSplitHold('c1', `sp:c:${m.runId}:${DAY}:2500:4`)
     expect(m.f.runSplits.answers).toEqual([])
     expect(sent).toEqual(["This split has no ratio yet, so Confirm cannot answer it. Answer on the run's page with the ratio, or press No split."])
     await actions.onSplitHold('c1', `sp:n:${m.runId}:${DAY}`)
@@ -65,7 +65,7 @@ describe('the Telegram question and presses on a hold with no ratio', () => {
     unread(m.f)
     const sent: string[] = []
     const actions = makeSplitHoldActions({ repos: m.f.repos, allowedChatIds: ['c1'], lang: 'ko', today: () => TODAY, send: async (_c, text) => { sent.push(text) } })
-    await actions.onSplitHold('c1', `sp:c:${m.runId}:${DAY}:2500`)
+    await actions.onSplitHold('c1', `sp:c:${m.runId}:${DAY}:2500:4`)
     expect(sent[0]).toContain('비율')
     expect(sent[0]).not.toBe('처리하지 못했습니다. 런 페이지에서 답하세요.')
   })

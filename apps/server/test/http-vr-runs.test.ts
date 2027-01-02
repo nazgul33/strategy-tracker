@@ -98,7 +98,8 @@ describe('GET /api/vr/runs', () => {
     repo.listForTicker = async (t: string, from?: string) => { lists.push(t); return listForTicker(t, from) }
     expect((await s.req('GET', '/api/vr/runs')).status).toBe(200)
     expect([...latest].sort()).toEqual(['SOXL', 'TQQQ'])
-    expect(lists).toEqual([])
+    // The price jump check of the open split reads the last days, also once per ticker.
+    expect([...lists].sort()).toEqual(['SOXL', 'TQQQ'])
   })
 })
 

@@ -11,13 +11,14 @@ import { storeReference } from '../domain/reference-price'
 import type { IbDayLogRepo, IbRepos, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanDeps } from '../domain/ib/runs'
 import { sessionCloseOf } from '../domain/ib/session-close'
+import type { SplitEventRepo } from '../domain/run-split-types'
 import { withRunLock } from '../domain/run-lock'
 import type { BroadcastDeps } from './broadcast'
 import { sendIbOrdersFrom } from './ib-orders'
 import { serveStoredPrice } from './ib-price-today'
 
 export interface IbWaitingSendDeps {
-  repos: IbPlanDeps['repos'] & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<IbRepos, 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: IbPlanDeps['repos'] & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<IbRepos, 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'> & { splitEventRepo: Pick<SplitEventRepo, 'listForRun'> }
   /** Where orders messages go. */
   allowedChatIds: string[]
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>

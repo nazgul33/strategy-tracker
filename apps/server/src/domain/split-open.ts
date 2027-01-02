@@ -68,10 +68,15 @@ export async function askedSplit(repos: OpenSplitRepos, run: SplitRunKey, today:
   return { hold: findOpenSplit(read, (s) => hasQuestion(run.strategy, s, read.answers, read.corrections)), answers: read.answers }
 }
 
-/** What a run list, a run page, the Dashboard and /status show; also for a run he paused himself. */
-export async function openSplitDto(repos: OpenSplitRepos, run: SplitRunKey, today: ISODate): Promise<OpenSplitDto | null> {
+/**
+ * What a run list, a run page, the Dashboard and /status show; also for a run he paused himself. With `wanted`, the oldest open split it takes
+ * instead of the oldest.
+ */
+export async function openSplitDto(
+  repos: OpenSplitRepos, run: SplitRunKey, today: ISODate, wanted?: (split: OpenSplit) => boolean,
+): Promise<OpenSplitDto | null> {
   const read = await readSplits(repos, run, today)
-  const open = findOpenSplit(read)
+  const open = findOpenSplit(read, wanted)
   if (open === null) return null
   const { effectiveOn, found, numerator, denominator, seen } = open
   return { effectiveOn, found, numerator, denominator, seen, question: hasQuestion(run.strategy, open, read.answers, read.corrections) }

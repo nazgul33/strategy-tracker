@@ -29,10 +29,13 @@ async function mrOut(repos: SplitPauseRepos, runId: number, today: ISODate): Pro
 }
 
 async function vrOut(repos: SplitPauseRepos, runId: number, followedAnswerId?: number): Promise<OutOrder[]> {
-  const [cycle, fills, moves, stored] = await Promise.all([
+  const [cycle, booked, moves, stored] = await Promise.all([
     repos.vrCycleRepo.latest(runId), repos.vrFillRepo.listForRun(runId), repos.vrCashRepo.listForRun(runId), repos.runSplitRepo.listForRun(runId),
   ])
-  const answers = stored.filter((a) => a.id !== followedAnswerId)
+  const followed = stored.find((a) => a.id === followedAnswerId)
+  const answers = stored.filter((a) => a !== followed)
+  // From the followed split's day on a fill counts in the new terms: it takes nothing from the ladder he placed before.
+  const fills = followed ? booked.filter((f) => f.filledOn < followed.effectiveOn) : booked
   const { shares } = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers))
   const ladder = ladderOf(cycle, shares, fills, answers)
   return (['buy', 'sell'] as const).flatMap((side) => ladder[side].map((r): OutOrder => ({ side, type: 'limit', shares: r.shares, price: r.price, then: null })))

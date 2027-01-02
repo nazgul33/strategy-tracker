@@ -6,10 +6,14 @@ import { t, bucketNo, isMsgKey } from './i18n'
 
 export type { Lang }
 
-export function renderDigest(run: Run, plan: DayPlan, ctx: DayContext, lang: Lang, ages?: Record<number, number>): string[] {
+/** `ctx` without a close leaves the trade date line out. `same`: the orders are ones he had already, and the digest begins by saying so. */
+export function renderDigest(
+  run: Run, plan: DayPlan, ctx: DayContext | Pick<DayContext, 'tradeDate'>, lang: Lang, ages?: Record<number, number>, same?: boolean,
+): string[] {
   const lines: string[] = []
+  if (same) lines.push(t('today-same', lang))
   lines.push(t('header', lang, { name: run.name, ticker: run.ticker }))
-  lines.push(t('trade-date', lang, { date: ctx.tradeDate, price: formatUsd(ctx.lastClose), lastDate: ctx.lastCloseDate }))
+  if ('lastClose' in ctx) lines.push(t('trade-date', lang, { date: ctx.tradeDate, price: formatUsd(ctx.lastClose), lastDate: ctx.lastCloseDate }))
   for (const o of plan.orders.filter((x) => x.kind === 'buy_loc')) {
     lines.push(buyLine(o, lang))
   }

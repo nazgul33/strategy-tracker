@@ -1,3 +1,4 @@
+import { formatUsd } from '@st/core'
 import { t, type Lang } from './i18n'
 
 interface OrderView {
@@ -24,7 +25,32 @@ export function splitPauseLine(s: { found: string; numerator: number | null; den
   return t(key, lang, { num: s.numerator, den: s.denominator })
 }
 
-/** A placeholder in English until the replies are written. */
-export function renderTodayAnswer(a: TodayAnswerView, _lang: Lang): string {
-  return `Today's orders: ${a.kind}`
+/** An order as a cancel list names it: "BUY LOC 14 @ 61.20", a market order without a price. */
+export function splitOrderText(o: Pick<OrderView, 'side' | 'type' | 'shares' | 'price'>, lang: Lang): string {
+  const named = { side: t(`split-pause-side-${o.side}`, lang), type: t(`split-pause-type-${o.type}`, lang), shares: o.shares }
+  return o.price === null ? t('split-pause-order-market', lang, named) : t('split-pause-order', lang, { ...named, price: formatUsd(o.price) })
+}
+
+function fillAnswer(a: Extract<TodayAnswerView, { kind: 'fill' }>, lang: Lang): string {
+  const fills = a.fills.map((f) => {
+    const fill = t('today-fill-item', lang, { side: t(`split-pause-side-${f.side}`, lang), shares: f.shares, price: formatUsd(f.price) })
+    return f.waiting ? t('today-fill-waiting', lang, { fill }) : fill
+  }).join(', ')
+  if (a.voided.length === 0) return t('today-fill', lang, { fills, voided: '', split: '' })
+  const voided = t('today-fill-voided', lang, { voided: a.voided.map((o) => splitOrderText(o, lang)).join(', ') })
+  // With a ratio, `then` is null when less than one share is left: such an order is among the voided ones only.
+  const left = a.voided.flatMap((o) => (o.then === null ? [] : [{ ...o, ...o.then }]))
+  if (a.numerator === null || a.denominator === null || left.length === 0) return t('today-fill', lang, { fills, voided, split: '' })
+  const figures = left.map((o) => splitOrderText(o, lang)).join(', ')
+  const split = t('today-fill-split', lang, { ratio: t('split-pause-ratio', lang, { num: a.numerator, den: a.denominator }), new: figures })
+  return t('today-fill', lang, { fills, voided, split })
+}
+
+/** What follows the reply to an answer or a Resume; empty when there is nothing to add. `ticker` names the prices that are awaited. */
+export function renderTodayAnswer(a: TodayAnswerView, lang: Lang, ticker: string): string {
+  if (a.kind === 'fill') return fillAnswer(a, lang)
+  if (a.kind === 'sent') return a.same ? t('today-same', lang) : ''
+  if (a.why === 'inactive' || a.why === 'off') return ''
+  if (a.why === 'prices-pending') return t('today-prices-pending', lang, { ticker })
+  return t(`today-${a.why}`, lang)
 }

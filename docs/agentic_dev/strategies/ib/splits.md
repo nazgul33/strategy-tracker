@@ -16,17 +16,17 @@ A split rounds a fraction of a share down. The owner sets the broker's result wi
 ## Answering a split
 A `split` correction is only ever the answer to a recorded split. `POST /api/ib/runs/:id/corrections` (`addIbCorrection`, under the run lock) books it with the recorded ratio: a ratio part the body gives must repeat the recorded one. It checks in this order:
 1. The body: `invalid-kind`, `invalid-date` and `correction-date-in-future` (a `cash` correction and a dateless `none` read no date), then the fields of a `manual` or `cash` correction ([writes.md](writes.md)), then `invalid-note`.
-2. A `cash` correction on a closed run: 409 `ib-run-closed`. A dateless answer on a run that is not held: 422 `ib-no-split-hold`. A dateless "no split" on a held run is dated by `falseAlarmDate`; a `cash` correction is dated by the server here (`ib-cash-after-buy`, [writes.md](writes.md#cash-corrections)). Then a date after a closed run's close date: 422 `ib-run-closed-after`.
+2. A `cash` correction on a closed run: 409 `ib-run-closed`. A dateless answer on a run with no open split event: 422 `ib-no-split-hold`. A dateless "no split" is dated the oldest open event's day; a `cash` correction is dated by the server here (`ib-cash-after-buy`, [writes.md](writes.md#cash-corrections)). Then a date after a closed run's close date: 422 `ib-run-closed-after`.
 3. The lock (`landing`: `ib-before-start`, `ib-cycle-closed`), except for a `none` that names no recorded split of the latest cycle: that marker is no books event. Then `ib-end-morning-closed` ([below](#a-correction-dated-the-end-morning)).
 4. A `split` with no recorded split that day in the latest cycle: `ib-no-recorded-split`. A second answer to a recorded split of the latest cycle: `ib-split-answered`.
 5. A "no split" on an older cycle's split day ([below](#a-no-split-on-an-older-cycles-split-day)).
-6. A `none` that names no recorded split, on a run that is not held: `ib-no-split-hold`. Then the answer rules: `ib-manual-not-split` (a `manual` that answers neither a recorded split of its day nor an expected split, and covers no hold: [writes.md](writes.md#fix-shares-and-price-only-answers-a-split)) and `ib-none-not-hold` ([which answer covers a hold](split-holds.md#which-answer-covers-a-hold)).
+6. A `none` that names no recorded split, on a run with no open split event: `ib-no-split-hold`. Then the answer rules: `ib-manual-not-split` (a `manual` that answers neither a recorded split of its day nor an expected split, and covers no open event: [writes.md](writes.md#fix-shares-and-price-only-answers-a-split)) and `ib-none-not-hold` ([which answer covers a hold](split-holds.md#which-answer-covers-a-hold)).
 7. Another ratio in the body: `ib-split-mismatch`.
 8. The write's checks (`checkWrite`: books, cycle end, settle-first) and the cycle-end step, except for a `none` marker that names no recorded split. A split answer, a correction or an owner's split that would end its cycle asks first ([409 `ib-cycle-ends`](writes-ends.md#a-write-that-ends-the-cycle), or 422 `ib-cycle-end-blocked` for an end a day blocks; nothing stored: the owner's split checks before it records anything).
-9. The insert, then `releaseSplitHold` for any answer that is not `cash`.
+9. The insert, then `closeAnsweredEvent` for any answer that is not `cash` ([which answer covers a hold](split-holds.md#which-answer-covers-a-hold)), which may wake the run. The route then answers `{ id }`, with `today` when the answer woke it; a run a split paused that did not wake gets `openSplitEvents`, which tells him of the split that still stops it ([the route](api.md#fills-and-corrections)).
 
 Every refusal is a 422 except the 409s the route lists (`ibFail`). The Telegram press "Split as assumed" books the same way and words its reply from the recorded split's ratio read before booking (`answerSplit`, 161.37).
-- Code: `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `recordedRatio`, `falseAlarmDate`), `apps/server/src/http/routes/ib-entries.ts` (`ibEntriesRouter`, `ibFail`), `apps/server/src/wire/ib-actions.ts` (`answerSplit`)
+- Code: `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `recordedRatio`, `closeAnsweredEvent`), `apps/server/src/http/routes/ib-entries.ts` (`ibEntriesRouter`, `ibFail`), `apps/server/src/wire/ib-actions.ts` (`answerSplit`)
 - Tests: `apps/server/test/http-ib-split-answers.test.ts`, `apps/server/test/http-ib-corrections.test.ts`, `apps/server/test/wire-ib-actions-split-ratio.test.ts`
 
 ## Taking an answer back
@@ -35,8 +35,8 @@ Every refusal is a 422 except the 409s the route lists (`ibFail`). The Telegram 
 - Tests: `apps/server/test/http-ib-split-cycle-end.test.ts`
 
 ## A "no split" on an older cycle's split day
-A "no split" on the day of a recorded split dated before the latest cycle's start (`splitStates` lists none for it) stores no row, so that it cannot become a marker that denies that old split for good. `addIbCorrection` then answers `null` (201 `{ id: null }`) and releases a hold the answer covers; it is refused with 422 `ib-none-not-hold` when the run is not held or the answer does not cover its hold. No lock applies, since nothing is written. A "no split" that falls on a split of the latest cycle stays an answer: a denial that can be taken back.
-- Code: `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `releaseSplitHold`)
+A "no split" on the day of a recorded split dated before the latest cycle's start (`splitStates` lists none for it) stores no row, so that it cannot become a marker that denies that old split for good. `addIbCorrection` then answers `null` (201 `{ id: null }`) and closes the open event the answer covers as `resumed`, as no correction is stored that would keep it `answered`, which may wake the run; it is refused with 422 `ib-none-not-hold` when the run has no open event or the answer covers none. No lock applies, since nothing is written. A "no split" that falls on a split of the latest cycle stays an answer: a denial that can be taken back.
+- Code: `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `coversEvent`)
 - Tests: `apps/server/test/http-ib-corrections-hold-cover.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 9)
 

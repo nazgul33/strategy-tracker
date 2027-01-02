@@ -11,22 +11,3 @@ export function openSplitHold(holds: readonly IbHoldRow[]): IbHoldRow | null {
 export function holdSplitOn(hold: Pick<IbHoldRow, 'fromDate' | 'splitTrigger'>): ISODate {
   return hold.splitTrigger === 'premarket' ? hold.fromDate : prevTradingDay(hold.fromDate)
 }
-
-/**
- * An answer dated `day` covers the hold: `day >= fromDate` for `premarket`, `day >= prevTradingDay(fromDate)` for `closes`, `missing` and a hold
- * with no trigger (the rule `splitSuspected` uses to stop asking: a correction dated the day before the hold or later).
- */
-export function coversHold(hold: Pick<IbHoldRow, 'fromDate' | 'splitTrigger'>, day: ISODate): boolean {
-  return day >= holdSplitOn(hold)
-}
-
-/**
- * A split recorded for `day` explains the hold, so recording it releases the run: `prev2 < day <= lastDate` for `closes`, `missing` and a hold with no
- * trigger (the window `splitSuspected` uses: `lastDate` is `holdSplitOn`, `prev2` the trading day before it), `day === fromDate` for `premarket`.
- * Narrower than `coversHold`, which is what a run's own answer needs: a split dated long after the days that raised the hold explains nothing.
- */
-export function explainsHold(hold: Pick<IbHoldRow, 'fromDate' | 'splitTrigger'>, day: ISODate): boolean {
-  if (hold.splitTrigger === 'premarket') return day === hold.fromDate
-  const lastDate = holdSplitOn(hold)
-  return day > prevTradingDay(lastDate) && day <= lastDate
-}
