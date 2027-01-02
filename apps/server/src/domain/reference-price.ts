@@ -41,19 +41,23 @@ export interface PriceTermsRepos {
 }
 
 /**
- * Once a split of `day` is recorded: removes the day's stored price when it is from before it (`oldTermsOf`), so that the next look asks for a
- * new one. Never rejects: what follows a split must go on, and a price that stays blocks the runs that count the split.
+ * Once a split of `day` is recorded: removes the day's stored price when it is from before it (`oldTermsOf`), or, with `amended` (the record
+ * changed a ratio), whatever it is: it was stored or kept under the other ratio. The next look asks for a new one. Never rejects: what follows a
+ * split must go on, and a price that stays blocks the runs that count the split, but for one between close ratios (`misfitOf`).
  */
-export async function dropOldTermsPrice(repos: PriceTermsRepos, ticker: string, day: ISODate): Promise<void> {
+export async function dropOldTermsPrice(repos: PriceTermsRepos, ticker: string, day: ISODate, amended = false): Promise<void> {
   try {
-    const stored = await repos.ibRefPriceRepo.get(ticker, day)
-    if (stored === null) return
-    const [splits, closes] = await Promise.all([
-      repos.priceSplitRepo.listForTicker(ticker), repos.priceHistoryRepo.listForTicker(ticker, prevTradingDay(day)),
-    ])
-    if (oldTermsOf({ day, price: stored.price, closes, splits }) !== null) await repos.ibRefPriceRepo.remove(ticker, day)
+    if (!amended) {
+      const stored = await repos.ibRefPriceRepo.get(ticker, day)
+      if (stored === null) return
+      const [splits, closes] = await Promise.all([
+        repos.priceSplitRepo.listForTicker(ticker), repos.priceHistoryRepo.listForTicker(ticker, prevTradingDay(day)),
+      ])
+      if (oldTermsOf({ day, price: stored.price, closes, splits }) === null) return
+    }
+    await repos.ibRefPriceRepo.remove(ticker, day)
   } catch (e) {
-    console.error('[splits] a price from before the split could not be dropped:', { ticker, day }, String(e))
+    console.warn('[splits] the stored price of the split day could not be dropped:', { ticker, day }, String(e))
   }
 }
 

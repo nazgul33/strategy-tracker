@@ -1,11 +1,12 @@
 // A price of the split's day that does not fit a split the run counts, fetched or kept after the record: the run is blocked, told, and sent nothing.
 import { describe, expect, it } from 'bun:test'
+import { prevTradingDay } from '@st/calendar'
 import { roundDiv } from '@st/core/money'
 import { quietConsole } from './split-events-fixture'
 import {
   FORWARD, NOT_SENT, REVERSE, SENT, THREE_FOR_TWO, detail, found, jumps, lists, newClose, newLists, none, price, ratio, record, resume, sentOnOld,
 } from './split-old-price-fixture'
-import { CLOSE, SPLIT, TODAY, allWorld, type AllWorld } from './split-pause-all-fixture'
+import { CLOSE, HALVED, PREV, SPLIT, TODAY, allWorld, type AllWorld } from './split-pause-all-fixture'
 
 quietConsole()
 
@@ -118,6 +119,32 @@ describe('his "No split" on such a day', () => {
   })
 })
 
+describe('a jump of an earlier day on a run that counts a split of today', () => {
+  it('"No split" on it is stored on that day: today\'s split stays counted, and the list goes out', async () => {
+    const x = allWorld()
+    const run = await x.run('ib')
+    x.stored()
+    x.setClock('04:00')
+    await record(x, SPLIT, null)
+    await resume(x, run.id, '04:10')
+    // the close of two days before, left as it was: against the one of the day before it is a jump nothing has answered
+    x.w.close(prevTradingDay(PREV), CLOSE)
+    x.provider.price = HALVED
+    await x.ib('04:31')
+    const blocked = (await detail(x, run.id)).plan
+    expect([blocked.blocked, blocked.splitBlock.effectiveOn, jumps(x).length]).toEqual(['split-jump', PREV, 1])
+
+    x.setClock('04:40')
+    const res = await x.req('POST', `/ib/runs/${run.id}/corrections`, { kind: 'none', effectiveOn: PREV })
+    expect([res.status, res.body.today.kind]).toEqual([201, 'sent'])
+    const now = await detail(x, run.id)
+    expect([now.plan.blocked, now.books.shares]).toEqual([null, 60])
+    const stored = (await x.req('GET', `/ib/runs/${run.id}/corrections`)).body
+    expect(stored.map((c: { kind: string; effectiveOn: string }) => [c.kind, c.effectiveOn])).toEqual([['none', PREV]])
+    expect(x.sent.at(-1)!.text).toContain('Infinite Buying orders')
+  })
+})
+
 describe('MR and VR on the ticker', () => {
   it.each(['mr', 'vr'] as const)('%s: the stale price is no second jump, and the run is paused by the record only', async (kind) => {
     const x = allWorld()
@@ -160,7 +187,7 @@ describe('an amended ratio', () => {
     expect(jumps(x)).toEqual([])
   })
 
-  // A price source still on the first ratio. Between 2-for-1 and 3-for-1 neither test can tell, which is a known limit.
+  // A price source still on the first ratio. Between ratios less than about 1.7 times apart neither test can tell, which is a known limit.
   const middle = roundDiv(CLOSE, 2n)
   it.each([['above the middle', middle + 100n], ['at the middle', middle], ['just below it', middle - 100n]])(
     '2-for-1 to 4-for-1 with a price on the first ratio, %s: blocked with the reason, no jump note, no buttons', async (_where, stale) => {

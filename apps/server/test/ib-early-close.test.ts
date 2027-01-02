@@ -3,7 +3,7 @@ import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { nyNowOf, orderDay } from '../src/domain/ib/order-day'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbStartupPass, runIbSlot } from '../src/pipeline/ib-startup'
-import { makeIbAfterSplit } from '../src/wire/ib-after-split'
+import { inOrder, makeIbAfterSplit, makeIbPriceDrop } from '../src/wire/ib-after-split'
 import { sendWaitingOrders, type IbWaitingSendDeps } from '../src/wire/ib-waiting-send'
 import { bar, waiting, type Setup } from './ib-expected-split-fixture'
 import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence, priceOfToday } from './ib-day-fixture'
@@ -143,7 +143,7 @@ describe('an early-close day: the close guard', () => {
       const record = makeSplitRecorder({
         cycleStarts: async () => [],
         fetchBars: async () => ({ bars: [bar('2026-12-21', 500_000n), bar(EVE_PREV, 500_000n)], splits: [] }),
-        repos: s.f.repos, today: () => EVE, onRecorded: async (split) => after(split),
+        repos: s.f.repos, today: () => EVE, onRecorded: inOrder('after a record:', [makeIbPriceDrop({ repos: s.f.repos }), after]),
       })
       const log = spyOn(console, 'log')
       const refs = [...s.f.ib.refs]

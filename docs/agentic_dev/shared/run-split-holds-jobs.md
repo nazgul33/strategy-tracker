@@ -15,8 +15,8 @@ The 07:30 job and every IB pass [look at the price and stop the runs](split-paus
 - Tests: `apps/server/test/split-pause-all.test.ts`, `apps/server/test/main-boot-order.test.ts`
 
 ## The recorder's steps
-`afterRecord(deps)` is the split recorder's `onRecorded`: five steps in this order, each in turn (`inOrder`: a step that rejects is logged and the next one still runs): the IB merge (`makeIbSplitMerge`, so that the notice does not point at a row that is gone), the pause (`makeSplitPauseStart`), [the split notice](split-notice.md#the-split-notice) (`makeSplitNotice`), IB's waiting orders (`makeIbAfterSplit`) and MR's and VR's (`makeWaitingAfterSplit`). What the two pause steps do: [after a record](splits.md#after-a-record). A split dated after today stops nothing; the morning of its day does.
-- Code: `apps/server/src/wire/split-hooks.ts` (`afterRecord`), `apps/server/src/wire/ib-after-split.ts` (`inOrder`, `makeIbAfterSplit`), `apps/server/src/pipeline/split-recorded.ts` (`makeSplitPauseStart`, `makeWaitingAfterSplit`)
+`afterRecord(deps)` is the split recorder's `onRecorded`: six steps in this order, each in turn (`inOrder`: a step that rejects is logged and the next one still runs): the IB merge (`makeIbSplitMerge`, so that the notice does not point at a row that is gone), IB's drop of a stale price of the split's day (`makeIbPriceDrop`, before any message a Resume can be pressed on), the pause (`makeSplitPauseStart`), [the split notice](split-notice.md#the-split-notice) (`makeSplitNotice`), IB's waiting orders (`makeIbAfterSplit`) and MR's and VR's (`makeWaitingAfterSplit`). What the two pause steps do: [after a record](splits.md#after-a-record). A split dated after today stops nothing; the morning of its day does.
+- Code: `apps/server/src/wire/split-hooks.ts` (`afterRecord`), `apps/server/src/wire/ib-after-split.ts` (`inOrder`, `makeIbAfterSplit`, `makeIbPriceDrop`), `apps/server/src/pipeline/split-recorded.ts` (`makeSplitPauseStart`, `makeWaitingAfterSplit`)
 - Tests: `apps/server/test/split-pause-all.test.ts`, `apps/server/test/split-recorded.test.ts`, `apps/server/test/main-boot-order.test.ts`
 
 ## Telegram: a press

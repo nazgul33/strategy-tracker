@@ -4,9 +4,9 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { pauseRunOf } from '../src/domain/split-open'
 import { quietConsole } from './split-events-fixture'
 import {
-  FORWARD, NEW_LIST, REVERSE, SENT, THREE_FOR_TWO, detail, found, jumps, lists, newLists, none, price, record, resume, sentOnOld,
+  FORWARD, NEW_LIST, REVERSE, SENT, THREE_FOR_TWO, detail, found, jumps, lists, newClose, newLists, none, price, ratio, record, resume, sentOnOld,
 } from './split-old-price-fixture'
-import { CLOSE, HALVED, PREV, SPLIT, TODAY, allWorld } from './split-pause-all-fixture'
+import { CLOSE, HALVED, PREV, SPLIT, TODAY, allWorld, type AllWorld } from './split-pause-all-fixture'
 
 quietConsole()
 
@@ -94,7 +94,61 @@ describe('a price in the old terms, stored before the split was recorded', () =>
   })
 })
 
+/** Makes every send take a while, and presses Resume as soon as a message with the Resume button has arrived; answers the Resume's reply. */
+function resumeOnPause(x: AllWorld, id: number) {
+  const send = x.deps.send
+  let pressed: Promise<unknown> | null = null
+  x.deps.send = async (chat, text, extra) => {
+    await send(chat, text, extra)
+    if (pressed === null && x.sent.at(-1)!.buttons.some((b) => b.startsWith('sp:r:'))) pressed = resume(x, id)
+    await Bun.sleep(30)
+  }
+  return () => pressed
+}
+
+describe('a Resume pressed while the messages of the record are still going out', () => {
+  it('after an amended ratio: the list is on the price in the new terms', async () => {
+    const { x, run } = await sentOnOld()
+    await record(x, SPLIT, HALVED)
+    await resume(x, run.id)
+    expect(price(x)).toBe(HALVED)
+    x.setClock('11:15')
+    const reply = resumeOnPause(x, run.id)
+    const third = newClose(ratio(3, 1))
+    await record(x, ratio(3, 1), third)
+    expect(await reply()).toEqual(SENT)
+    expect([price(x), newLists(x).length]).toEqual([third, 2])
+    expect(newLists(x).at(-1)!.text).toContain('Reference price: $40.03')
+  })
+
+  it('after a first record: his Resume sends the list, and does not say that none goes out', async () => {
+    const { x, run } = await sentOnOld()
+    const reply = resumeOnPause(x, run.id)
+    await record(x, SPLIT, HALVED)
+    expect(await reply()).toEqual(SENT)
+    expect([price(x), newLists(x).length]).toEqual([HALVED, 1])
+  })
+})
+
 describe('the record and the rows it leaves', () => {
+  it('a drop that fails at an amended ratio stops nothing: the run is paused, and what waits is sent', async () => {
+    const x = allWorld()
+    const run = await x.run('ib')
+    const waiting = await x.run('ib', 'TQQQ', 'w-TQQQ')
+    x.stored()
+    x.provider.price = null
+    x.setClock('10:45')
+    await record(x, SPLIT, null)
+    await resume(x, run.id)
+    await x.req('POST', `/ib/runs/${waiting.id}/corrections`, { kind: 'none', effectiveOn: TODAY })
+    await x.ib('11:00', 'retry')
+    expect(lists(x)).toEqual([])
+    x.w.repos.ibRefPriceRepo.remove = async () => { throw new Error('database down') }
+    x.setClock('11:15')
+    await record(x, ratio(3, 1), newClose(ratio(3, 1)))
+    expect([await x.status(run.id), lists(x).length]).toEqual(['paused', 1])
+  })
+
   it('a drop that fails stops nothing: the other runs are paused, and this one is blocked on the price that stayed', async () => {
     const { x, run } = await sentOnOld()
     const mr = await x.run('mr')
