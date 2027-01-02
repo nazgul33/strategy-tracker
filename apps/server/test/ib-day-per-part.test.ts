@@ -46,7 +46,7 @@ const byDay = <T>(bothParts: T, limit: T, noPart: T, told: T, notTold: T): Recor
 const statusOf = async (s: Day) => (await s.f.repos.ibRunRepo.get(s.runId))!
 const served = async (s: Day) => servedToday(s.f.repos, await statusOf(s), IB_TODAY, nyNowOf(s.deps).at)
 const serve = async (s: Day) => processRun(s.deps, await statusOf(s), IB_TODAY, { late: false, splitPending: false })
-const pause = (s: Day) => s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+const pause = (s: Day) => s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
 const skippedRow = (s: Day) => s.f.repos.ibDayLogRepo.insert({
   runId: s.runId, tradeDate: IB_TODAY, kind: 'skipped', stateJson: '{"blocked":"no-data","cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 6,
 })

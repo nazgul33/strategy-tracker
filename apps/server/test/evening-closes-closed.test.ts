@@ -9,7 +9,7 @@ const TODAY = '2026-11-24'
 async function evening(closedOn: string) {
   const s = await setup({ today: () => TODAY, now: () => new Date(`${TODAY}T22:00:00Z`) }, { mr: 'TSLA', vr: 'TQQQ' })
   const id = await s.f.repos.ibRunRepo.create({ ...defaultIbSettings('CLSI', 200_000), ticker: 'CLSI', name: 'C1', costPpm: 0, startDate: '2026-11-20' })
-  await s.f.repos.ibRunRepo.updateStatus(id, 'closed', null, closedOn)
+  await s.f.repos.ibRunRepo.updateStatus(id, 'closed', closedOn)
   s.deps.persistClose = async (tk, d, c) => {
     s.persisted.push([tk, d, c])
     await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: tk, tradeDate: d, close: c }])

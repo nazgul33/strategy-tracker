@@ -23,7 +23,7 @@ async function vrRun(s: S, ticker: string, name: string, status: Status) {
 
 async function ibRun(s: S, ticker: string, name: string, status: Status) {
   const id = await s.f.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-20' })
-  await s.f.repos.ibRunRepo.updateStatus(id, status, null)
+  await s.f.repos.ibRunRepo.updateStatus(id, status)
 }
 
 interface Opts {

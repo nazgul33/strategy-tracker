@@ -12,7 +12,7 @@ import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { getRepos } from '../apps/server/src/db/repos'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
-import { makeAfterSplitAnswer } from '../apps/server/src/pipeline/split-hold-jobs'
+import { splitHooksOf } from '../apps/server/src/wire/split-hooks'
 import { makeSplitHoldActions } from '../apps/server/src/wire/split-hold-actions'
 import { SPLIT_HOLD_FROM } from '../apps/server/src/domain/repo-types'
 import { ensureSplitHoldFrom } from '../apps/server/src/wire/split-hold-from'
@@ -67,8 +67,8 @@ export async function checkSplitHolds(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     persistClose: async (ticker, tradeDate, close) => { await repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate, close }]) },
     splitCalendar: calendarDeps(repos, list),
   }
-  const afterSplitAnswer = makeAfterSplitAnswer(deps)
-  const actions = makeSplitHoldActions({ repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: () => clock.day, afterSplitAnswer })
+  const splitHooks = splitHooksOf(deps)
+  const actions = makeSplitHoldActions({ repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: () => clock.day, splitHooks })
   const kit: HoldKit = {
     c, repos, pool, http, deps, list, sends, replies, closes, live,
     at: (day, hms) => { clock.day = day; clock.hms = hms; http.today = () => day; http.now = now },
@@ -76,16 +76,17 @@ export async function checkSplitHolds(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
   }
   const realToday = http.today
   const realNow = http.now
+  const unwired = http.splitHooks
   try {
     c.ok(!Object.prototype.hasOwnProperty.call(await repos.settingsRepo.getAll(), SPLIT_HOLD_FROM), 'splitHoldFrom is absent until this step: the earlier stories ran without it')
     await ensureSplitHoldFrom(repos.settingsRepo, clock.day)
     c.ok((await repos.settingsRepo.getAll())[SPLIT_HOLD_FROM] === clock.day, `the start-up key splitHoldFrom is stored as ${clock.day}`)
-    http.afterSplitAnswer = afterSplitAnswer
+    http.splitHooks = splitHooks
     await mrSplitHold(kit)
     await mrSplitHoldRatio(kit)
     await vrSplitHold(kit)
   } finally {
-    delete http.afterSplitAnswer
+    http.splitHooks = unwired
     http.today = realToday
     http.now = realNow
   }

@@ -37,7 +37,7 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     const second = await addIbRun(f, 'TQQQ', 'Two')
     for (const id of [runId, second]) await ibFill(f, id, 'buy', 10, 100_000n, IB_PREV)
     expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 0, paused: 2 })
-    expect((await f.repos.ibRunRepo.list()).map((r) => r.holdReason)).toEqual(['split-suspected', 'split-suspected'])
+    expect((await f.repos.ibRunRepo.list()).map((r) => r.pauseCause)).toEqual(['split', 'split'])
     expect(f.ib.logs.filter((l) => l.kind === 'morning')).toEqual([])
   })
 
@@ -101,7 +101,7 @@ describe('the IB pass stores the day\'s price before it plans', () => {
 
   test('a paused run\'s ticker is looked at too: its price is stored', async () => {
     const s = await premarketSetup()
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     s.price.value = 101_000n
     expect(await s.pass('04:30')).toEqual({ ...NONE, paused: 1 })
     expect(s.preCalls).toEqual([['TQQQ', IB_TODAY]])

@@ -56,7 +56,7 @@ describe('IB split entered by hand', () => {
     const { s, id } = await position()
     await hold(s, id)
     expect((await enter(s, id, THREE_FOR_TWO)).status).toBe(201)
-    expect(statusOf(s, id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(statusOf(s, id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ fromDate: DAY, toDate: DAY, reason: 'split-suspected' }])
   })
 
@@ -149,7 +149,7 @@ describe('IB split entered by hand', () => {
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'split', effectiveOn: DAY, ratioNum: 2, ratioDen: 1 }])
     expect(s.f.ib.corrections[0]!.id).not.toBe(manual)
     expect(await books(s, id)).toMatchObject({ shares: 20, avg: '450000' })
-    expect(statusOf(s, id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(statusOf(s, id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ toDate: DAY }])
   })
 

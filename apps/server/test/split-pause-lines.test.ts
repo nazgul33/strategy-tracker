@@ -33,7 +33,7 @@ const ASK_IB = 'TQQQ split 2 for 1. Enter the split, or answer "no split", on th
 const DENIED_IB = 'TQQQ split 2 for 1 is recorded after your "no split". On the run page, press Count the split or No split, I am sure.'
 const ask = (kind: PauseStrategy) => (kind === 'ib' ? ASK_IB : ASK)
 const pause = async (x: TellWorld, kind: PauseStrategy) => (kind === 'ib'
-  ? x.w.repos.ibRunRepo.updateStatus(x.w.f.ib.runs.at(-1)!.id, 'paused', null)
+  ? x.w.repos.ibRunRepo.updateStatus(x.w.f.ib.runs.at(-1)!.id, 'paused')
   : (kind === 'mr' ? x.w.repos.runRepo : x.w.repos.vrRunRepo).updateStatus((kind === 'mr' ? x.w.f.runs : x.w.f.vr.runs).at(-1)!.id, 'paused'))
 
 describe('sendPauseLines', () => {

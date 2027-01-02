@@ -82,11 +82,10 @@ export function splitFindingCases(setup: () => ReturnType<typeof splitEventSetup
   test('a suspicion that becomes the record ends beside a hold of his own, and no second one opens', async () => {
     const { repos, repo, ibRun, w, holds } = await setup()
     const runId = await ibRun()
-    await repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await repos.ibRunRepo.updateStatus(runId, 'paused')
     await repos.ibHoldRepo.insert({ runId, fromDate: '2027-02-09', toDate: null, reason: 'owner' })
     await repo.open(w(runId, { found: 'jump', was: 'paused', ibHold: { from: DAY, as: evidence } }))
     await repo.open(w(runId, { was: 'paused', ibHold: 'to-owner' }))
     expect((await holds(runId)).map((h) => h.slice(0, 3))).toEqual([['owner', '2027-02-09', null], ['split-suspected', DAY, DAY]])
-    expect((await repos.ibRunRepo.get(runId))!.holdReason).toBeNull()
   })
 }

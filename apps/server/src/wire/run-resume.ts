@@ -16,7 +16,7 @@ import type { TodayAnswer } from '../domain/today-answer'
 
 /** `look`: stores the price of now for the ticker, so that a split it shows is found. `sendToday`: sends the run's orders of today again. */
 export interface SplitHooks { look(ticker: string): Promise<void>; sendToday(runId: number): Promise<TodayAnswer> }
-export interface ResumeDeps extends SplitPauseDeps { splitHooks?: SplitHooks }
+export interface ResumeDeps extends SplitPauseDeps { splitHooks: SplitHooks }
 export type ResumeAnswer =
   | { kind: 'resumed'; today: TodayAnswer } | { kind: 'active' } | { kind: 'refused'; code: 'split-unanswered'; split: OpenSplitDto }
   /** `confirmNoSplit` only: his "no split" is gone, so the run counts the split. Nothing was changed (`split-pause-already-counted`). */
@@ -32,7 +32,7 @@ async function setActive(deps: ResumeDeps, run: SplitPauseRun, now: NyNow): Prom
   if (run.strategy === 'mr') return repos.runRepo.updateStatus(run.id, 'active')
   if (run.strategy === 'vr') return repos.vrRunRepo.updateStatus(run.id, 'active')
   await repos.ibHoldRepo.closeOpen(run.id, orderDay(now))
-  await repos.ibRunRepo.updateStatus(run.id, 'active', null)
+  await repos.ibRunRepo.updateStatus(run.id, 'active')
 }
 
 /** The shares an IB run counts now. Inside the run lock. */
@@ -132,8 +132,7 @@ const unresumable = (run: SplitPauseRun | null): ResumeAnswer | null => {
   return run.status === 'active' ? { kind: 'active' } : null
 }
 
-async function sendAfter(hooks: SplitHooks | undefined, runId: number): Promise<TodayAnswer> {
-  if (hooks === undefined) return { kind: 'none', why: 'off' }
+async function sendAfter(hooks: SplitHooks, runId: number): Promise<TodayAnswer> {
   try {
     return await hooks.sendToday(runId)
   } catch (e) {
@@ -147,7 +146,7 @@ async function resume(deps: ResumeDeps, runId: number, sure: boolean): Promise<R
   const early = unresumable(listed)
   if (early !== null) return early
   try {
-    await deps.splitHooks?.look(listed!.ticker)
+    await deps.splitHooks.look(listed!.ticker)
   } catch (e) {
     console.error('resume: the look at the price failed:', { runId, ticker: listed!.ticker }, String(e))
   }

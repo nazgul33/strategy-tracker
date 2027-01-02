@@ -2,7 +2,7 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { makeCaptureInflight } from '../src/wire/capture-inflight'
-import { setup as splitSetup } from './split-hold-jobs-fixture'
+import { setup as splitSetup } from './split-morning-fixture'
 import { buy, cycle1, openCycle, setup } from './vr-day-fixture'
 
 // A fake sleep: it records each wait and lets a test end the read after a given number of them.

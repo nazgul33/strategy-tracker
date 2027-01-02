@@ -4,8 +4,9 @@ import { runMorningPipeline } from '../src/pipeline/day'
 import { processVrRuns } from '../src/pipeline/vr-day'
 import { resumeRun } from '../src/wire/run-resume'
 import { openSplitEvents } from '../src/wire/split-events'
-import { SPLIT_DAY, setup } from './split-hold-jobs-fixture'
+import { SPLIT_DAY, setup } from './split-morning-fixture'
 import { buy, cycle1, openCycle } from './vr-day-fixture'
+import { noHooks } from './no-hooks'
 
 const OLD_VR_CLOSE = { date: '2026-12-04', close: 500_000n } // $50.00 in the old terms
 const world = (over: Parameters<typeof setup>[0] = {}) => setup({ vr: true, calendar: true, ...over, over: { fetchLastClose: async () => OLD_VR_CLOSE, ...over.over } })
@@ -33,8 +34,7 @@ describe('the VR cycle step around a split', () => {
     w.deps.today = () => '2026-12-08'
     await runMorningPipeline(w.deps)
     expect(w.f.vr.cycles).toHaveLength(1)
-    expect([orders(w), held(w), w.asked()]).toEqual([[], [], []])
-    expect(await w.f.repos.vrDayNoticeRepo.has(w.vrId, '2026-12-07', 'vr-split-held')).toBe(false)
+    expect([orders(w), held(w)]).toEqual([[], []])
   })
 
   test('a paused run never warns about a missing close', async () => {
@@ -66,7 +66,7 @@ describe('the VR cycle step around a split', () => {
     expect(w.f.runSplits.answers).toMatchObject([{ runId: w.vrId, kind: 'auto', sharesAfter: 0, sharesBefore: 0 }])
     await runMorningPipeline(w.deps)
     expect(orders(w)).toEqual([])
-    await resumeRun(pauseDepsOf(w.deps), w.vrId)
+    await resumeRun({ ...pauseDepsOf(w.deps), splitHooks: noHooks }, w.vrId)
     await runMorningPipeline(w.deps)
     expect(orders(w)).toHaveLength(1)
     for (const part of ['VR buy instruction', 'Last close: $500.00', 'Buy 10 sh']) expect(orders(w)[0]).toContain(part)

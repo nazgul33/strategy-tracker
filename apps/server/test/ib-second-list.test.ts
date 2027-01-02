@@ -7,6 +7,7 @@ import { openRunEvent } from '../src/wire/split-events'
 import { IB_PREV, IB_TODAY, seedCloses, silence } from './ib-day-fixture'
 import { HALVED, slotsFrom } from './ib-split-pass-fixture'
 import { NEW_LIST, NOT_SENT, secondSetup, type SecondSetup } from './ib-second-list-fixture'
+import { noHooks } from './no-hooks'
 
 const SENT = { kind: 'resumed', today: { kind: 'sent', same: false } } as const
 const SAME = { kind: 'sent', same: true } as const
@@ -243,7 +244,7 @@ describe('rows 18 to 26: what is sent then', () => {
     await s.slot('11:30')
     expect([(await s.run()).status, (await s.mark())?.by.cause]).toEqual(['paused', 'split'])
     s.at('12:00')
-    expect(await countSplit(s.pauseDeps(), s.runId)).toMatchObject({ kind: 'counted' })
+    expect(await countSplit({ ...s.pauseDeps(), splitHooks: noHooks }, s.runId)).toMatchObject({ kind: 'counted' })
     expect(s.newLists()).toHaveLength(1)
     expect(await s.resume()).toEqual(SENT)
     expect(s.newLists()).toHaveLength(2)

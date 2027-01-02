@@ -59,10 +59,10 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
 
   it('checks a paused sibling and leaves a closed one alone', async () => {
     const { s, id, other } = await withSibling()
-    await s.f.repos.ibRunRepo.updateStatus(other, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(other, 'paused')
     expect(await enter(s, id, HALVE)).toEqual({ status: 422, body: { error: 'ib-split-breaks-run', runs: [other] } })
     nothingWritten(s)
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-07')
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', '2026-12-07')
     expect(await enter(s, id, HALVE)).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true, replaced: null } })
     expect((await books(s, id)).shares).toBe(5)
   })

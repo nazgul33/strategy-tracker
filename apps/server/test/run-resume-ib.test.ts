@@ -21,7 +21,6 @@ describe('resumeRun of an Infinite Buying run', () => {
     const r = await w.stopped('ib')
     expect(await resumeRun(w.deps, r.id)).toEqual({ kind: 'resumed', today: SENT })
     expect(await w.statusOf(r.id)).toEqual(['active', null])
-    expect(w.f.ib.runs[0]!.holdReason).toBeNull()
     expect(w.f.splitEvents.events.map((e) => [e.closedBy, e.found])).toEqual([['resumed', 'recorded']])
   })
 
@@ -97,7 +96,6 @@ describe('confirmNoSplit', () => {
     w.jump()
     expect(await confirmNoSplit(w.deps, r.id)).toMatchObject({ kind: 'refused', code: 'split-unanswered', split: { found: 'jump', effectiveOn: TODAY } })
     expect(await w.statusOf(r.id)).toEqual(['paused', 'split'])
-    expect(w.f.ib.runs[0]!.holdReason).toBe('split-suspected')
     expect(w.f.ib.holds.map((h) => h.toDate)).toEqual([null])
     expect(w.f.splitEvents.events.map((e) => [e.effectiveOn, e.closedBy])).toEqual([['2027-02-01', null]])
     expect(w.calls).toEqual(['look TQQQ'])
@@ -117,16 +115,16 @@ describe('confirmNoSplit', () => {
     const w = resumeWorld()
     const r = await deniedTwice(w)
     const state = async () => ({
-      run: await w.statusOf(r.id), reason: w.f.ib.runs[0]!.holdReason, holds: w.f.ib.holds.map((h) => h.toDate),
+      run: await w.statusOf(r.id), holds: w.f.ib.holds.map((h) => h.toDate),
       events: w.f.splitEvents.events.map((e) => [e.effectiveOn, e.found, e.closedBy]),
     })
     expect(await confirmNoSplit(w.deps, r.id)).toMatchObject({ kind: 'refused', code: 'split-unanswered', split: { found: 'recorded', effectiveOn: TODAY } })
     expect(await state()).toEqual({
-      run: ['paused', 'split'], reason: 'split-suspected', holds: [null], events: [['2027-02-01', 'recorded', 'resumed'], [TODAY, 'recorded', null]],
+      run: ['paused', 'split'], holds: [null], events: [['2027-02-01', 'recorded', 'resumed'], [TODAY, 'recorded', null]],
     })
     expect(await confirmNoSplit(w.deps, r.id)).toEqual({ kind: 'resumed', today: SENT })
     expect(await state()).toEqual({
-      run: ['active', null], reason: null, holds: [TODAY], events: [['2027-02-01', 'recorded', 'resumed'], [TODAY, 'recorded', 'resumed']],
+      run: ['active', null], holds: [TODAY], events: [['2027-02-01', 'recorded', 'resumed'], [TODAY, 'recorded', 'resumed']],
     })
     expect(w.f.ib.corrections.map((c) => c.kind)).toEqual(['none', 'none'])
   })
@@ -155,7 +153,7 @@ describe('confirmNoSplit', () => {
     const w = resumeWorld()
     const r = await denied(w)
     await confirmNoSplit(w.deps, r.id)
-    await w.repos.ibRunRepo.updateStatus(r.id, 'paused', null)
+    await w.repos.ibRunRepo.updateStatus(r.id, 'paused')
     expect((await confirmNoSplit(w.deps, r.id)).kind).toBe('resumed')
     expect(await w.statusOf(r.id)).toEqual(['active', null])
   })

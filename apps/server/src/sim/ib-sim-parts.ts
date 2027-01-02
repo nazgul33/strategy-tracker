@@ -12,7 +12,7 @@ const CLOSES_LEAD_DAYS = 20
 export function simRunRow(input: IbSimInput, firstDay: ISODate): IbRunRow {
   return {
     id: 0, strategyKey: INFINITE_BUYING, ticker: input.ticker, name: 'sim', costPpm: input.costPpm, status: 'active', pauseCause: null, createdAt: '',
-    ...input.settings, holdReason: null, assumeFrom: firstDay, closedOn: null,
+    ...input.settings, assumeFrom: firstDay, closedOn: null,
   }
 }
 

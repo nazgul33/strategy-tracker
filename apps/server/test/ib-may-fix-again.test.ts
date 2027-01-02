@@ -26,7 +26,7 @@ async function marked(o: Opts = {}) {
     })
     if (closed) await s.f.repos.splitEventRepo.close(s.runId, effectiveOn, { closedBy: 'resumed', at: 2, activate: true })
   }
-  if (o.status) await s.f.repos.ibRunRepo.updateStatus(s.runId, o.status, null)
+  if (o.status) await s.f.repos.ibRunRepo.updateStatus(s.runId, o.status)
   const asked = (time = '11:00') => mayFixAgain(s.f.repos, s.runId, day, time)
   return { ...s, day, asked }
 }

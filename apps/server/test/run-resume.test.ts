@@ -145,13 +145,6 @@ describe('resumeRun', () => {
     expect(await w.statusOf(r.id)).toEqual(['paused', null])
   })
 
-  test('without hooks it resumes and says off', async () => {
-    const w = resumeWorld()
-    const r = await w.ownPause('vr')
-    expect(await resumeRun({ ...w.deps, splitHooks: undefined }, r.id)).toEqual({ kind: 'resumed', today: { kind: 'none', why: 'off' } })
-    expect(await w.statusOf(r.id)).toEqual(['active', null])
-  })
-
   test('an answered split of an earlier day leaves nothing open behind', async () => {
     const w = resumeWorld()
     w.recorded(PREV)
@@ -183,6 +176,5 @@ describe('the hooks', () => {
     expect(deps.repos).toBe(http.repos)
     expect([deps.today, deps.send, deps.lang]).toEqual([http.today, http.send, http.live.lang])
     expect(deps.splitHooks).toBe(splitHooks)
-    expect(httpPauseDeps(http).splitHooks).toBeUndefined()
   })
 })

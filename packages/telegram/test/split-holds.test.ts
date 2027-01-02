@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  renderSplitHoldAnswer, renderSplitHoldAutoLine, renderSplitHoldDigestLine, renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion,
+  renderSplitHoldAnswer, renderSplitHoldDigestLine, renderSplitHoldQuestion,
 } from '../src/split-holds'
 import { buildSplitHoldKeyboard, buildSplitHoldNoneKeyboard } from '../src/bot'
 
@@ -51,10 +51,9 @@ describe('the other split hold texts', () => {
     expect(renderSplitHoldAnswer(answer, 'ko')).toContain('$25.00')
   })
 
-  test('the digest line and the auto line', () => {
+  test('the digest line', () => {
     expect(renderSplitHoldDigestLine(base, 'en')).toBe('MR run #7 "soxl-mr" (SOXL) is held for the split of 2027-03-14 (1-for-10). Answer on Telegram or the run\'s page.')
-    expect(renderSplitHoldAutoLine(base, 'en')).toBe('MR run #7 "soxl-mr" held no shares on the split of SOXL on 2027-03-14 (1-for-10), so it was answered by itself.')
-    for (const render of [renderSplitHoldDigestLine, renderSplitHoldAutoLine]) expect(render(base, 'ko')).not.toContain('{')
+    expect(renderSplitHoldDigestLine(base, 'ko')).not.toContain('{')
     expect(renderSplitHoldDigestLine(base, 'ko')).toContain('(1대 10)')
   })
 })
@@ -62,24 +61,12 @@ describe('the other split hold texts', () => {
 describe('a hold with no ratio', () => {
   const none = { ...base, numerator: null, denominator: null }
 
-  test('the question: the ratio is unknown, answer on the run\'s page or say no split, then the run it is about', () => {
-    expect(renderSplitHoldNoRatioQuestion(none, 'en')).toBe([
-      "A split of SOXL is listed for 2027-03-14, ratio unknown. Answer it on the run's page, or say there was no split.",
-      'MR run #7 "soxl-mr" is held until you answer.',
-    ].join('\n'))
-    expect(renderSplitHoldNoRatioQuestion({ ...none, strategy: 'VR', runId: 9, name: 'other' }, 'en').split('\n')[1]).toBe('VR run #9 "other" is held until you answer.')
-    const ko = renderSplitHoldNoRatioQuestion(none, 'ko')
-    for (const part of ['SOXL', '2027-03-14', '비율', 'MR 런 #7 "soxl-mr"은(는) 답할 때까지 보류됩니다.']) expect(ko).toContain(part)
-    expect(ko).not.toContain('{')
-  })
-
   test('the lines and answers say the ratio is unknown instead of ?-for-?; only a confirmed or edited answer needs one', () => {
     expect(renderSplitHoldDigestLine(none, 'en')).toBe('MR run #7 "soxl-mr" (SOXL) is held for the split of 2027-03-14 (ratio unknown). Answer on Telegram or the run\'s page.')
-    expect(renderSplitHoldAutoLine(none, 'en')).toBe('MR run #7 "soxl-mr" held no shares on the split of SOXL on 2027-03-14 (ratio unknown), so it was answered by itself.')
     expect(renderSplitHoldAnswer({ ...none, kind: 'none', sharesBefore: 45, sharesAfter: null, cashInLieuCents: 0 }, 'en'))
       .toBe('MR run #7 "soxl-mr": the split of SOXL on 2027-03-14 (ratio unknown) answered: no split. The run goes on as it was.')
     for (const lang of ['en', 'ko'] as const) {
-      for (const text of [renderSplitHoldDigestLine(none, lang), renderSplitHoldAutoLine(none, lang), renderSplitHoldAnswer({ ...none, kind: 'none', sharesBefore: 45, sharesAfter: null, cashInLieuCents: 0 }, lang)]) {
+      for (const text of [renderSplitHoldDigestLine(none, lang), renderSplitHoldAnswer({ ...none, kind: 'none', sharesBefore: 45, sharesAfter: null, cashInLieuCents: 0 }, lang)]) {
         expect(text).not.toMatch(/\?|\{/)
       }
     }

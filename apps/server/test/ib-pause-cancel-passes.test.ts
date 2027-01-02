@@ -130,7 +130,7 @@ describe('the passes owe nothing more for a day the pause cancelled', () => {
     await runIbMorning(d.deps, { kind: 'retry' })
     expect(d.sent).toHaveLength(2)
     expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
-    expect(await runOf(d)).toMatchObject({ status: 'paused', holdReason: null })
+    expect(await runOf(d)).toMatchObject({ status: 'paused', pauseCause: null })
   })
 
   test('nor does one resumed the same day', async () => {
@@ -142,6 +142,6 @@ describe('the passes owe nothing more for a day the pause cancelled', () => {
     await runIbMorning(d.deps, { kind: 'retry' })
     expect(d.sent).toHaveLength(2)
     expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'pause' } }])
-    expect(await runOf(d)).toMatchObject({ status: 'active', holdReason: null })
+    expect(await runOf(d)).toMatchObject({ status: 'active', pauseCause: null })
   })
 })

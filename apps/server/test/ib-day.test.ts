@@ -149,7 +149,7 @@ describe('the IB 04:30 job: several runs', () => {
 describe('the IB 04:30 job: paused, closed and ended', () => {
   test('a run paused by the owner: one paused row, no message, no second row', async () => {
     const { f, deps, sent, preCalls, fetched, runId } = await ibDaySetup()
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(f.ib.logs).toHaveLength(1)
     expect(f.ib.logs[0]).toMatchObject({ runId, tradeDate: IB_TODAY, kind: 'paused' })
@@ -165,7 +165,7 @@ describe('the IB 04:30 job: paused, closed and ended', () => {
 
   test('a closed run is ignored', async () => {
     const { f, deps, sent, runId } = await ibDaySetup()
-    await f.repos.ibRunRepo.updateStatus(runId, 'closed', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'closed')
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
     expect(f.ib.logs).toEqual([])
     expect(sent).toEqual([])

@@ -56,38 +56,11 @@ describe('POST /api/runs/:id/split-answers', () => {
     expect((await none.call('POST', `/runs/${none.runId}/split-answers`, { ...confirm, kind: 'none' })).body.answer.kind).toBe('none')
   })
 
-  test('afterSplitAnswer is called with the run id after the answer', async () => {
-    const calls: number[] = []
-    const m = await mrWorld({ afterSplitAnswer: async (id) => { calls.push(id) } })
-    await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
-    expect(calls).toEqual([m.runId])
-  })
-
-  test('a throw of afterSplitAnswer is logged and the answer stands', async () => {
-    const log = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const m = await mrWorld({ afterSplitAnswer: async () => { throw new Error('boom') } })
-      const res = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
-      expect(res.status).toBe(201)
-      expect(m.f.runSplits.answers).toHaveLength(1)
-      expect(log).toHaveBeenCalled()
-    } finally {
-      log.mockRestore()
-    }
-  })
-
   test('a confirm without the cash it showed is 400 invalid cashInLieuCents and stores nothing', async () => {
     const m = await mrWorld()
     const { cashInLieuCents: _cash, ...bare } = confirm
     expect(await m.call('POST', `/runs/${m.runId}/split-answers`, bare)).toEqual({ status: 400, body: { error: 'invalid cashInLieuCents' } })
     expect(m.f.runSplits.answers).toHaveLength(0)
-  })
-
-  test('afterSplitAnswer is not called for a refused answer', async () => {
-    const calls: number[] = []
-    const m = await mrWorld({ afterSplitAnswer: async (id) => { calls.push(id) } })
-    await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesBefore: 44 })
-    expect(calls).toEqual([])
   })
 
   test('404 for a run of neither strategy', async () => {
@@ -160,9 +133,11 @@ describe('the three answers of the wire', () => {
     expect(own.calls).toEqual([])
   })
 
-  test('with no hooks wired the answer says that nothing is sent from here', async () => {
-    const m = await mrWorld()
-    expect((await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)).body.today).toEqual({ kind: 'none', why: 'off' })
+  test('a refused answer sends nothing', async () => {
+    const h = hooks()
+    const m = await mrWorld({ splitHooks: h.splitHooks })
+    await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesBefore: 44 })
+    expect(h.calls).toEqual([])
   })
 
   test('a throw of sendToday is logged, answered as failed, and the answer stands', async () => {

@@ -94,7 +94,7 @@ export function makeIbFakes(opts: {
         id, strategyKey: INFINITE_BUYING, ticker: input.ticker, name: input.name, costPpm: input.costPpm, status: 'active', pauseCause: null, createdAt: FAKE_CREATED_AT,
         splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, compounding: input.compounding,
         takeProfitPpm: input.takeProfitPpm, takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm,
-        midBigPpm: input.midBigPpm, ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, holdReason: null,
+        midBigPpm: input.midBigPpm, ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows,
         assumeFrom: input.startDate, closedOn: null, ...(input.reverseAboveTenths == null ? {} : { reverseAboveTenths: input.reverseAboveTenths }),
         ...(input.reverseOnPrice ? { reverseOnPrice: true } : {}),
       })
@@ -106,9 +106,9 @@ export function makeIbFakes(opts: {
       })
       return id
     },
-    async updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null, closedOn?: string) {
+    async updateStatus(id: number, status: RunStatus, closedOn?: string) {
       const r = runs.find((x) => x.id === id)
-      if (r) { r.status = status; r.pauseCause = null; r.holdReason = holdReason; if (status === 'closed' && closedOn !== undefined) r.closedOn ??= closedOn }
+      if (r) { r.status = status; r.pauseCause = null; if (status === 'closed' && closedOn !== undefined) r.closedOn ??= closedOn }
     },
     async updateSettings(id: number, v: IbSettings, costPpm: number | undefined, rewrite?: IbReverseRewrite, latestEnded = false) {
       const r = runs.find((x) => x.id === id)

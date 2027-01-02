@@ -9,7 +9,7 @@ const BEFORE = '2026-12-07'
 const sellOnDay = (s: IbSetup, id: number, shares: number) => fill(s, id, 'sell', shares, DAY)
 /** The fake keeps the first close date a run is given: the date is set again here so one run can be closed on two days in turn. */
 async function closeOn(s: IbSetup, id: number, day: string) {
-  await s.f.repos.ibRunRepo.updateStatus(id, 'closed', null, day)
+  await s.f.repos.ibRunRepo.updateStatus(id, 'closed', day)
   statusOf(s, id)!.closedOn = day
 }
 

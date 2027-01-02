@@ -167,7 +167,7 @@ describe('telling the owner of a split', () => {
 
   test('a day voided on a run he paused: a write that fails after it does not lose the message', async () => {
     const { x, run } = await oneRun('ib')
-    await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+    await x.w.repos.ibRunRepo.updateStatus(run.id, 'paused')
     x.w.jump()
     await x.pass()
     x.told.length = 0

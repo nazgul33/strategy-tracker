@@ -2,11 +2,12 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import type { Bucket } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import { answerAuto, splitView } from '../src/domain/run-split-answer'
-import { applyingSplits, loadSplitHold } from '../src/domain/run-split-hold'
+import { applyingSplits } from '../src/domain/run-split-hold'
+import { openSplitFor } from '../src/domain/split-open'
 import { closeThroughAnswers } from '../src/domain/run-split-prefill'
 import type { RunSplitAnswerRow } from '../src/domain/run-split-types'
 import { cycleFillsThroughAnswers, cycleThroughAnswers, vrSplitsOf } from '../src/domain/vr/split-read'
-import { splitRunView, storedAnswerText } from '../src/wire/split-hold-text'
+import { storedAnswerText } from '../src/wire/split-hold-text'
 import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
 import { HEAD, setup } from './split-notice-fixture'
 import { ctxOf } from './recorded-ctx'
@@ -194,7 +195,7 @@ describe('answering a hold with no ratio', () => {
   test('a run with no shares is not answered by itself without a ratio: it is asked', async () => {
     const v = await vrWorld({}, 0)
     unread(v.f)
-    const hold = (await loadSplitHold(v.f.repos, v.ref, TODAY)).hold!
+    const hold = (await openSplitFor(v.f.repos, v.ref, TODAY)).open!
     expect(hold).toMatchObject(NO_RATIO)
     expect(await answerAuto(v.f.repos, v.ref, hold, TODAY)).toBeNull()
     expect(v.f.runSplits.answers).toHaveLength(0)
@@ -237,7 +238,7 @@ describe('the readers of an answer skip a null ratio', () => {
 })
 
 describe('the Telegram texts do not break on a null ratio', () => {
-  test('the stored answer and the digest line name no number for it', async () => {
+  test('the stored answer names no number for it', async () => {
     const log = spyOn(console, 'error').mockImplementation(() => {})
     try {
       const m = await mrWorld()
@@ -246,8 +247,6 @@ describe('the Telegram texts do not break on a null ratio', () => {
       const text = await storedAnswerText(m.f.repos, m.ref, m.f.runSplits.answers[0]!, 'en')
       expect(text).toContain('no split')
       expect(text).not.toMatch(/null|undefined|NaN/)
-      const view = await splitRunView(m.f.repos, m.ref, { effectiveOn: DAY, ...NO_RATIO })
-      expect(view).toMatchObject({ runId: m.runId, ...NO_RATIO })
     } finally {
       log.mockRestore()
     }

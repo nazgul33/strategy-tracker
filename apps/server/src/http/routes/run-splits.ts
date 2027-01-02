@@ -6,7 +6,6 @@ import { MAX_SPLIT_PART } from '@st/market-data'
 import { findSplitRun, splitView, takeBackSplit, type SplitAnswerInput } from '../../domain/run-split-answer'
 import type { RunSplitAnswerRow } from '../../domain/run-split-types'
 import { fillsAfter } from '../../domain/run-split-view'
-import type { TodayAnswer } from '../../domain/today-answer'
 import { answerWithCycleKept, todayAfterAnswer } from '../../wire/split-hold-actions'
 import { sharesNow } from '../../wire/split-hold-text'
 import { jsonBig, type HttpDeps } from '../app'
@@ -41,17 +40,6 @@ function parseInput(body: any): { input: SplitAnswerInput } | { bad: string } {
   if (body.kind === 'edited' && body.numerator !== undefined) Object.assign(input, { numerator: body.numerator, denominator: body.denominator })
   if (body.kind !== 'none') input.cashInLieuCents = body.cashInLieuCents
   return { input }
-}
-
-/** What became of today's orders after a stored answer. With no hooks wired nothing is sent from here, and `afterSplitAnswer` follows. */
-async function todayOf(deps: HttpDeps, runId: number): Promise<TodayAnswer> {
-  if (deps.splitHooks !== undefined) return todayAfterAnswer(deps.repos, deps.splitHooks, runId)
-  try {
-    await deps.afterSplitAnswer?.(runId)
-  } catch (e) {
-    console.error('after the split answer failed:', runId, String(e))
-  }
-  return { kind: 'none', why: 'off' }
 }
 
 /** One router for both strategies: the run id is a `strategy_runs` id, a mean reversion run's first, then a Value Rebalancing run's. */
@@ -92,7 +80,7 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     }
     // `cycleKept` (VR): the latest cycle's V, band and Pool stay from the old count, which the web says as the Telegram reply does
     const kept = stored.cycleKept ? { cycleKept: true } : {}
-    return c.json(jsonBig({ answer: answerDto(stored.answer), today: await todayOf(deps, run.id), ...kept }), 201)
+    return c.json(jsonBig({ answer: answerDto(stored.answer), today: await todayAfterAnswer(deps.repos, deps.splitHooks, run.id), ...kept }), 201)
   })
 
   r.delete('/runs/:id/split-answers/:answerId', async (c) => {

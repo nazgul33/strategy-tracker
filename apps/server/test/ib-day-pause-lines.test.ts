@@ -112,7 +112,7 @@ describe('the daily line of a split pause in the IB passes', () => {
     for (const tradeDate of ['2026-12-03', '2026-12-04']) {
       await insertLogRow(s.f.repos, { runId, tradeDate, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson, explainJson: '[]', engineVersion: 1 })
     }
-    await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(runId, 'paused')
     await s.f.repos.splitEventRepo.open({
       runId, effectiveOn: IB_PREV, found: 'missing', numerator: null, denominator: null, seen: null, was: 'paused', hadFills: false, at: 1,
     })

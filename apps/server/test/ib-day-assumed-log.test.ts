@@ -43,7 +43,7 @@ describe('the IB 04:30 job logs the assumed days', () => {
     const kit = assumedKit(f, runId)
     await kit.sent(IB_PREV, [BUY])
     await kit.close(IB_PREV, 105_000n)
-    await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'paused')
     await f.repos.ibHoldRepo.insert({ runId, fromDate: IB_TODAY, toDate: null, reason: 'owner' })
     expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ paused: 1 })
     expect(f.ib.logs.at(-1)).toMatchObject({ tradeDate: IB_TODAY, kind: 'paused' })

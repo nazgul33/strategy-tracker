@@ -3,14 +3,14 @@ Scope: every state machine of an Infinite Buying run (run status, cycle, mode, d
 Read with: [states-plan.md](states-plan.md), [states-more.md](states-more.md), [Engine](engine.md), [Assumed fills](assumed.md), [Writes](writes.md), [The 04:30 job](morning.md), [Reference price](reference.md).
 Main code: `apps/server/src/db/schema-ib.ts`, `packages/strategies/src/ib/types.ts`, `packages/strategies/src/ib/replay.ts`, `apps/server/src/domain/ib/cycles.ts`, `apps/server/src/domain/ib/entry.ts`, `apps/server/src/domain/ib/assumed.ts`
 
-No state here is a rule of its own: each table row sums a transition up and links the section that owns the rule. What is stored: the run status and `hold_reason`, the cycle rows, the holds, the answers (corrections), the recorded splits with `kept_apart`, the day marks, the stored day plans and cancel marks, the logged rows, the reference prices, the waiting rows and the settle records. What is worked out on every read from them: a cycle's state, the mode, a day's state, the plan's block and a waiting row's label.
+No state here is a rule of its own: each table row sums a transition up and links the section that owns the rule. What is stored: the run status and the pause's cause, the cycle rows, the holds, the answers (corrections), the recorded splits with `kept_apart`, the day marks, the stored day plans and cancel marks, the logged rows, the reference prices, the waiting rows and the settle records. What is worked out on every read from them: a cycle's state, the mode, a day's state, the plan's block and a waiting row's label.
 
 ## Run status
-`strategy_runs.status` (`active`, `paused`, `closed`; `RunStatus`) moves along the shared `RUN_TRANSITIONS` ([run status](../../shared/runs-and-locks.md#run-status-and-its-transitions)); `PATCH /api/ib/runs/:id` moves it under the run lock ([the route](api.md#runs)). `ib_runs.hold_reason` (null or `split-suspected`) marks a paused run held for a split.
+`strategy_runs.status` (`active`, `paused`, `closed`; `RunStatus`) moves along the shared `RUN_TRANSITIONS` ([run status](../../shared/runs-and-locks.md#run-status-and-its-transitions)); `PATCH /api/ib/runs/:id` moves it under the run lock ([the route](api.md#runs)). `strategy_runs.pause_cause` (`split` or null, [the pause cause](../../shared/split-pause.md#the-pause-cause)) marks a run the app paused for a split.
 
 ```mermaid
 stateDiagram-v2
-  state "paused, hold_reason split-suspected" as held
+  state "paused, pause_cause split" as held
   [*] --> active: POST /api/ib/runs
   active --> paused: owner pauses
   paused --> active: owner resumes
@@ -28,11 +28,11 @@ stateDiagram-v2
 | `paused` | `active` | the owner's [resume](../../shared/split-resume.md#what-a-resume-does), which closes the open hold; refused 409 `split-unanswered` while a split has a question | `resumeRun` |
 | `active` | held | a [split hold](split-holds.md#a-split-hold-and-what-raised-it) (`closes`, `missing` or `premarket`) | `openSplitEvents`, `openRunEvent` |
 | held | `active` | an answer that [covers](split-holds.md#which-answer-covers-a-hold) the event, or his resume; [a record resumes nobody](split-holds.md#a-recorded-split-resumes-no-run) | `closeAnsweredEvent`, `resumeRun` |
-| any but `closed` | `closed` | close, which closes the open hold, clears `hold_reason` and the pause's cause and [stores the day](closed-run.md#a-closed-run-as-a-record) | `setIbStatus` |
+| any but `closed` | `closed` | close, which closes the open hold, clears the pause's cause and [stores the day](closed-run.md#a-closed-run-as-a-record) | `setIbStatus` |
 | `closed` | (none) | final: 409 `invalid transition` | `RUN_TRANSITIONS` |
 
 A paused or held run's plan is blocked `paused` ([plan blocked](states-plan.md#plan-blocked)); every status keeps a day whose orders went out assumed ([the day itself](assumed.md#the-day-itself-early-take-profits)).
-- Code: `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/db/repos-ib.ts` (`create`, `updateStatus`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`, `openRunEvent`), `apps/server/src/domain/ib/corrections.ts` (`closeAnsweredEvent`), `apps/server/src/wire/run-resume.ts` (`resumeRun`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/schema-ib.ts` (`holdReason`)
+- Code: `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/db/repos-ib.ts` (`create`, `updateStatus`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`, `openRunEvent`), `apps/server/src/domain/ib/corrections.ts` (`closeAnsweredEvent`), `apps/server/src/wire/run-resume.ts` (`resumeRun`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/schema.ts` (`pauseCause`)
 
 ## Cycle
 An `ib_cycles` row is frozen when it opens (pool, surplus, N, volatility, the opening reverse values), but for its fee rate, which a settings save rewrites while it is the latest and has not ended ([fee rate](engine.md#each-cycle-carries-its-own-fee-rate)). Its state is worked out: the replay of the latest cycle to the order day (`ensureCycle`) and the cycle's newest `ib_settles` record (`beginWrite`'s `ended`). Only the latest cycle takes writes, and nothing of an ended one changes ([the lock](writes.md#the-lock-beginwrite-and-landing)).

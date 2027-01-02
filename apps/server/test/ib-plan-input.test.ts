@@ -56,7 +56,7 @@ describe('planFor', () => {
   test('its run overrides the parts\' run, and the parts\' run stands without one', async () => {
     const s = await monday()
     const { parts, cycle, morning } = await readOf(s)
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     const paused = { ...parts, run: { ...parts.run, status: 'paused' as const } }
     expect(planFor(paused, cycle, morning, { ...site, assumed: null }).blocked).toBe('paused')
     expect(planFor(paused, cycle, morning, { ...site, run: { ...paused.run, status: 'active' }, assumed: null }).blocked).toBeNull()

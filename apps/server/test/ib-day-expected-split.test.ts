@@ -30,7 +30,7 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
       expect(s.sent).toEqual([TOLD])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: TOLD })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', pauseCause: null })
       expect(s.f.ib.cycles).toHaveLength(1)
     } finally {
       restore()
@@ -111,7 +111,7 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
       const s = await waiting()
       await addIbRun(s.f, 'SOXL', 'Sx')
       const paused = await addIbRun(s.f, 'TQQQ', 'T2')
-      await s.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
+      await s.f.repos.ibRunRepo.updateStatus(paused, 'paused')
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 1, skipped: 1, waiting: 0, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.runId, l.kind])).toEqual([[s.runId, 'skipped'], [s.f.ib.runs.find((r) => r.name === 'Sx')!.id, 'morning'], [paused, 'paused']])
     } finally {

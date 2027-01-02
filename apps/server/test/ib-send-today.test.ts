@@ -22,7 +22,7 @@ async function waiting(price: bigint | null = 100_000n) {
   const parts = async () => (await s.f.repos.ibDayPlanRepo.forDates(s.runId, [IB_TODAY])).length
   const status = async (to: 'active' | 'paused') => {
     if (to === 'active') await s.f.repos.ibHoldRepo.closeOpen(s.runId, IB_TODAY)
-    if (to === 'active') return s.f.repos.ibRunRepo.updateStatus(s.runId, 'active', null)
+    if (to === 'active') return s.f.repos.ibRunRepo.updateStatus(s.runId, 'active')
     await setIbStatus((await s.f.repos.ibRunRepo.get(s.runId))!, 'paused', { repos: s.f.repos, now: nyNowOf(s.deps) })
   }
   return { ...s, send, parts, status }

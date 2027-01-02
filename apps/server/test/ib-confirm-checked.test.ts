@@ -162,7 +162,7 @@ describe('a refused, stale or asking day stops the run', () => {
     const t = await threeDays()
     const p = pressTools(t)
     const row = await t.pending({ filledOn: A_NEXT, shares: 1, price: 320_000n })
-    await t.f.repos.ibRunRepo.updateStatus(t.runId, 'closed', null, A_DAY)
+    await t.f.repos.ibRunRepo.updateStatus(t.runId, 'closed', A_DAY)
     const res = await p.press({ [A_NEXT]: { take: [L(row)] } })
     expect(day0(res)).toMatchObject({ status: 'stale', refused: [{ key: L(row), error: 'pending-view-changed' }] })
     expect(await p.status(row)).toBe('pending')

@@ -17,6 +17,7 @@ import { jsonOf } from './e2e-ctx'
 import { morning, sentOf } from './e2e-ib-assumed-kit'
 import { cancelText, markOf, partsText } from './e2e-ib-day-kit'
 import { D, NAME, TICKER, head, px, usd, type IbKit } from './e2e-ib-kit'
+import { noHooks } from '../apps/server/test/no-hooks'
 
 type Later = { effectiveOn: ISODate; ratioNum: number; ratioDen: number; afterClose: boolean }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -104,7 +105,7 @@ export async function checkProviderSplit(k: IbKit): Promise<void> {
   // ---- 5. taken back again and answered with the button of the morning message ---
   const undo = await k.send('DELETE', `${runs}/corrections/${noId}`)
   const replies: string[] = []
-  await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now }).onIbAction('chat-1', data)
+  await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now, splitHooks: noHooks }).onIbAction('chat-1', data)
   const final = await k.detail()
   const answers = (await k.get(`${runs}/corrections`)) as any[]
   c.ok(undo.status === 204 && same(replies, [t('ib-split-confirmed', 'en', { name: NAME, ticker: TICKER, num: 2, den: 1, date: E })]), `the button books the split as assumed and answers: ${replies[0]}`)

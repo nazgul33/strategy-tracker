@@ -111,10 +111,6 @@ export async function writeEventWith(tx: DbOrTx, w: SplitEventWrite): Promise<Sp
     await tx.update(e).set({ toldAt: null, askedAt: null }).where(ofDay(runId, effectiveOn))
   }
   if (w.ibHold !== undefined) await writeIbHold(tx, runId, w.ibHold)
-  // Only an IB run has the row: its hold reason stays in step with the pause and the hold.
-  if (w.ibHold === 'to-owner' || res.affectedRows > 0) {
-    await tx.update(s.ibRuns).set({ holdReason: w.ibHold === 'to-owner' ? null : 'split-suspected' }).where(eq(s.ibRuns.runId, runId))
-  }
   return row
 }
 
@@ -127,9 +123,8 @@ export async function closeEventWith(tx: DbOrTx, runId: number, effectiveOn: ISO
     ...(c.numerator == null ? {} : { numerator: c.numerator, denominator: c.denominator }),
   }).where(ofDay(runId, effectiveOn))
   if (c.activate) {
-    const [run] = await tx.update(runs).set({ status: 'active', pauseCause: null })
+    await tx.update(runs).set({ status: 'active', pauseCause: null })
       .where(and(eq(runs.id, runId), eq(runs.status, 'paused'), eq(runs.pauseCause, 'split')))
-    if (run.affectedRows > 0) await tx.update(s.ibRuns).set({ holdReason: null }).where(eq(s.ibRuns.runId, runId))
   }
   if (c.ibHoldEndsOn !== undefined) await tx.update(holds).set({ toDate: c.ibHoldEndsOn }).where(openHoldsOf(runId))
   return true

@@ -8,6 +8,7 @@ import { makeCachedBarReader } from '../apps/server/src/market/bars'
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { VisionFill } from './e2e-ctx'
 import { countingUpstream } from './e2e-mr-sim-drafts'
+import { noHooks } from '../apps/server/test/no-hooks'
 
 export const PASSWORD = 'e2e-password'
 export const SECRET = 'e2e-session-secret'
@@ -48,6 +49,7 @@ export function makeHarness(repos: Repos, vision: FakeVision['server'], inTransa
     defaultSettings: { defaultCostPpm: 700 },
     live,
     triggerMorning: async () => 'sent',
+    splitHooks: noHooks,
     fetchDailyBars: makeCachedBarReader({ upstream: async (t, from, to) => ({ bars: await barSource.upstream(t, from, to), splits: [] }), repos, today: () => TODAY }),
     allowedChatIds: ['chat-1'],
     send: async (chatId: string, text: string) => { httpSends.push({ chat: chatId, text }) },

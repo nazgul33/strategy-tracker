@@ -133,7 +133,7 @@ describe('a manual correction ("fix shares and price")', () => {
 
     const b = await heldRun()
     expect((await post(b.s, b.id, manual('2026-12-07'))).status).toBe(201)
-    expect(b.s.f.ib.runs.find((r) => r.id === b.id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(b.s.f.ib.runs.find((r) => r.id === b.id)).toMatchObject({ status: 'active', pauseCause: null })
 
     const c = await assumedHttp(TUE_AM)
     priceAtLastClose(c.f)
@@ -168,6 +168,6 @@ describe('a manual correction ("fix shares and price")', () => {
     const { s, id } = await heldRun()
     expect(await post(s, id, manual('2026-11-30'))).toEqual(refused('ib-before-start'))
     expect(s.f.ib.corrections).toHaveLength(0)
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', pauseCause: 'split' })
   })
 })

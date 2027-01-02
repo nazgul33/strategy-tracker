@@ -147,7 +147,7 @@ describe('IB corrections', () => {
   describe('a run held for a suspected split', () => {
     const answered = async (s: IbSetup, id: number) => {
       const run = s.f.ib.runs.find((r) => r.id === id)!
-      expect(run).toMatchObject({ status: 'active', holdReason: null })
+      expect(run).toMatchObject({ status: 'active', pauseCause: null })
       expect(s.f.ib.holds).toMatchObject([{ fromDate: '2026-12-08', toDate: '2026-12-08', reason: 'split-suspected' }])
       const d = await detail(s, id)
       expect(d.plan.blocked).toBeNull()
@@ -167,7 +167,7 @@ describe('IB corrections', () => {
       // Four trading days before the event's day, 12-07: not the same split.
       expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-01' })).toEqual({ status: 422, body: { error: 'ib-none-not-hold' } })
       expect(s.f.ib.corrections).toEqual([])
-      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', pauseCause: 'split' })
       expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
     })
 
@@ -187,14 +187,14 @@ describe('IB corrections', () => {
     test('a cash correction leaves the run held', async () => {
       const { s, id } = await heldRun(noBuy)
       expect((await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -100 })).status).toBe(201)
-      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', pauseCause: 'split' })
       expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
     })
 
     test('a refused correction leaves the run held', async () => {
       const { s, id } = await heldRun()
       expect(await post(s, id, { kind: 'split', effectiveOn: '2026-12-08' })).toEqual({ status: 422, body: { error: 'ib-no-recorded-split' } })
-      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', pauseCause: 'split' })
       expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
     })
 
@@ -206,7 +206,7 @@ describe('IB corrections', () => {
       await openHeld(s.f.repos, id, '2026-12-07')
       expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: OFF } })
       expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-04' })
-      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
       expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-07' }])
       const list = await s.req('GET', `/api/ib/runs/${id}/corrections`)
       expect(list.body).toMatchObject([{ kind: 'none', effectiveOn: '2026-12-04', cycleSeq: 1 }])
@@ -229,7 +229,7 @@ describe('IB corrections', () => {
       expect((await post(s, id, { kind: 'none' })).status).toBe(201)
       expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-08' })
       expect(structuredClone({ fills: s.f.ib.fills, cycles: s.f.ib.cycles })).toEqual(before)
-      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
       expect((await s.req('GET', `/api/ib/runs/${id}/corrections`)).body).toMatchObject([{ kind: 'none', cycleSeq: 1 }])
     })
 
@@ -253,7 +253,7 @@ describe('IB corrections', () => {
     await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
     await recordSplit(s)
     expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: null })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ reason: 'owner', toDate: null }])
   })
 })

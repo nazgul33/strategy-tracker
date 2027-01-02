@@ -6,9 +6,10 @@ import { detail, heldRun, post } from './ib-corrections-fixture'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
 import { openHeld } from './ib-held-fixture'
 import { ibSetup, newIbRun } from './ib-http-fixture'
+import { noHooks } from './no-hooks'
 
 const manual = (effectiveOn: string) => ({ kind: 'manual', effectiveOn, shares: 4, avgPrice: '100' })
-const paused = { status: 'paused', holdReason: 'split-suspected' }
+const paused = { status: 'paused', pauseCause: 'split' }
 /** What a write that woke a run answers of today's orders when no split hooks are wired. */
 const OFF = { kind: 'none', why: 'off' }
 
@@ -34,7 +35,7 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
     const { s, id } = await heldRun(undefined, 'premarket')
     expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: OFF } })
     expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-08' })
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-08' }])
   })
 
@@ -69,7 +70,7 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
     const { s, id } = await olderSplit(true)
     expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: null, today: OFF } })
     expect(s.f.ib.corrections).toEqual([])
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-09' }])
     expect((await detail(s, id)).splitHold).toBeNull()
   })
@@ -78,7 +79,7 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
     const { s, id } = await olderSplit(true)
     expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-08' })).toEqual({ status: 201, body: { id: null, today: OFF } })
     expect(s.f.ib.corrections).toEqual([])
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-09' }])
   })
 
@@ -110,6 +111,7 @@ describe('the Telegram "Split as assumed" of an older split', () => {
     await openHeld(f.repos, runId, IB_TODAY)
     const sent: [string, string][] = []
     const actions = makeIbActions({
+      splitHooks: noHooks,
       repos: f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
       send: async (chatId, text) => { sent.push([chatId, text]) },
     })

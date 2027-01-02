@@ -18,7 +18,7 @@ async function pausedWithTwoDays(premarket?: bigint | null) {
   await seedCloses(s.f, 'TQQQ', [['2026-12-03', 100_000n], ['2026-12-04', 100_000n], ['2026-12-07', 100_000n]])
   await sentRow(s.f, runId, '2026-12-03')
   await sentRow(s.f, runId, '2026-12-04')
-  await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
+  await s.f.repos.ibRunRepo.updateStatus(runId, 'paused')
   return { ...s, runId }
 }
 
@@ -48,10 +48,10 @@ describe('the paused line of the IB 04:30 job', () => {
   test('the morning a jump pauses the run: the pause message, then the paused line of the days to settle', async () => {
     const { f, deps, sent, runId } = await pausedWithTwoDays(null)
     f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
-    await f.repos.ibRunRepo.updateStatus(runId, 'active', null)
+    await f.repos.ibRunRepo.updateStatus(runId, 'active')
     await seedCloses(f, 'TQQQ', [['2026-12-04', 100_000n], ['2026-12-07', 50_000n]])
     expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
-    expect(await f.repos.ibRunRepo.get(runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    expect(await f.repos.ibRunRepo.get(runId)).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(sent).toHaveLength(2)
     expect(sent[0]).toContain('with 5.00')
     expect(sent[0]).toContain('is paused.')

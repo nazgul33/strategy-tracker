@@ -34,7 +34,7 @@ async function setup(o: { today?: string; vrPaused?: boolean } = {}) {
   const run = () => runBarRemoval(deps)
   const ibRun = async (ticker: string, status: 'closed' | 'active' = 'closed') => {
     const id = await f.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 1_000_000), splits: 20, ticker, name: `I${ticker}`, costPpm: A_COST_PPM, startDate: '2027-02-01' })
-    await f.repos.ibRunRepo.updateStatus(id, status, null)
+    await f.repos.ibRunRepo.updateStatus(id, status)
     return { id, kit: assumedKit(f, id, ticker) }
   }
   return { ...day, settings, seed, row, run, ibRun, clock }

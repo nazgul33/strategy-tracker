@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { answerSplit, findSplitRun } from '../src/domain/run-split-answer'
 import { runMorningPipeline } from '../src/pipeline/day'
-import { OLD_CLOSE, SPLIT_DAY, setup, type World } from './split-hold-jobs-fixture'
+import { OLD_CLOSE, SPLIT_DAY, setup, type World } from './split-morning-fixture'
 
 const answer = (w: World, runId: number) => w.f.runSplits.runSplitRepo.insert({
   runId, ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10, kind: 'confirmed', sharesAfter: 1, cashInLieuCents: 0, sharesBefore: 10, stateBefore: null,

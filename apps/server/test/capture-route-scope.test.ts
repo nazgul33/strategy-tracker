@@ -26,7 +26,7 @@ function world(fetchImpl: typeof fetch = visionOf([TQ()])) {
     },
     ib: async (ticker, status = 'active') => {
       const id = await r.ibRun(ticker)
-      if (status !== 'active') await r.repos.ibRunRepo.updateStatus(id, status, null)
+      if (status !== 'active') await r.repos.ibRunRepo.updateStatus(id, status)
       return id
     },
   }

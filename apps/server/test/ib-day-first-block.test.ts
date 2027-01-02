@@ -63,7 +63,7 @@ describe('the first pass that finds a run blocked', () => {
       expect(s.sent[0]!.endsWith(` ${RETRY} ${HELD}`)).toBe(true)
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', pauseCause: null })
     } finally {
       restore()
     }

@@ -50,7 +50,7 @@ describe('two runs on one ticker: the waiting orders\' sender stores the price a
     s.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
     s.price.value = JUMP
     await dismiss('05:10')
-    for (const id of [s.runId, b]) expect((await s.f.repos.ibRunRepo.get(id))!).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+    for (const id of [s.runId, b]) expect((await s.f.repos.ibRunRepo.get(id))!).toMatchObject({ status: 'paused', pauseCause: 'split' })
     expect(s.kinds()).toEqual(['morning', 'cancelled'])
     expect(s.kinds(b)).toEqual(['skipped'])
     expect(s.sent).toHaveLength(3)

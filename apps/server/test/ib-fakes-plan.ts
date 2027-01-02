@@ -123,7 +123,7 @@ export function makeIbPlanFake(store: {
     async cancel({ runId, tradeDate: day, by, row, dayHoldTo, pause, event }: IbCancelWrite) {
       const { ibRunRepo, ibHoldRepo, ibDayLogRepo } = store.repos()
       const run = store.runs.find((r) => r.id === runId)
-      const kept = { holds: store.holds.length, logs: store.logs.length, cancels: cancels.length, status: run?.status, pauseCause: run?.pauseCause, holdReason: run?.holdReason }
+      const kept = { holds: store.holds.length, logs: store.logs.length, cancels: cancels.length, status: run?.status, pauseCause: run?.pauseCause }
       let restoreEvent: (() => void) | undefined
       try {
         if (event !== undefined) {
@@ -133,9 +133,8 @@ export function makeIbPlanFake(store: {
           await events.splitEventRepo.open(event)
         }
         if (pause !== undefined) {
-          const held = pause === 'owner' ? null : 'split-suspected'
-          await ibRunRepo.updateStatus(runId, 'paused', held)
-          await ibHoldRepo.insert({ runId, fromDate: day, toDate: null, reason: held ?? 'owner', ...(pause === 'owner' ? {} : pause) })
+          await ibRunRepo.updateStatus(runId, 'paused')
+          await ibHoldRepo.insert({ runId, fromDate: day, toDate: null, reason: pause })
         }
         if (row === null) return null
         if (!markOf(runId, day)) await ibDayCancelRepo.put(runId, day, by)
@@ -150,7 +149,7 @@ export function makeIbPlanFake(store: {
         store.holds.length = kept.holds
         store.logs.length = kept.logs
         cancels.length = kept.cancels
-        if (run) Object.assign(run, { status: kept.status, pauseCause: kept.pauseCause, holdReason: kept.holdReason })
+        if (run) Object.assign(run, { status: kept.status, pauseCause: kept.pauseCause })
         throw e
       }
     },

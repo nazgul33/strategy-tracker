@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { buildSplitHoldKeyboard } from '@st/telegram'
 import { t } from '@st/telegram/i18n'
+import { renderTodayAnswer } from '@st/telegram/split-pause'
 import { serializeState } from '../src/domain/mr/state-json'
 import { splitView } from '../src/domain/run-split-answer'
-import { lateAfterSplitAnswer, makeSplitHoldActions } from '../src/wire/split-hold-actions'
+import { makeSplitHoldActions } from '../src/wire/split-hold-actions'
 import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
 import { logged } from './split-notice-fixture'
+import { noHooks } from './no-hooks'
 
 const UNANSWERED = `SOXL split on ${DAY} is not answered. Answer it on the run page first.`
 
@@ -17,14 +19,14 @@ async function setup(kind: 'mr' | 'vr' = 'mr', lang: 'en' | 'ko' = 'en') {
   const actions = makeSplitHoldActions({
     repos: w.f.repos, allowedChatIds: ['c1'], lang, today: () => TODAY,
     send: async (chatId, text, extra) => { sent.push([chatId, text]); extras.push(extra) },
-    afterSplitAnswer: async (runId) => { after.push(runId) },
+    splitHooks: { look: noHooks.look, sendToday: async (runId) => { after.push(runId); return { kind: 'sent', same: false } } },
   })
   const press = (data: string) => actions.onSplitHold('c1', data)
   return { w, sent, extras, after, press, data: (k: 'c' | 'n', cents = 2500, shares = 4) => `sp:${k}:${w.runId}:${DAY}${k === 'c' ? `:${cents}:${shares}` : ''}`, answers: () => w.f.runSplits.answers }
 }
 
 describe('makeSplitHoldActions', () => {
-  test('Confirm stores the pre-fill as confirmed, replies with the stored figures and calls afterSplitAnswer once', async () => {
+  test('Confirm stores the pre-fill as confirmed, replies with the stored figures and asks for today\'s orders once', async () => {
     const s = await setup()
     await s.press(s.data('c'))
     expect(s.answers()).toHaveLength(1)
@@ -135,26 +137,22 @@ describe('makeSplitHoldActions', () => {
 
   test('a press from a chat that is not allowed is ignored', async () => {
     const s = await setup()
-    const actions = makeSplitHoldActions({ repos: s.w.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (c, t) => { s.sent.push([c, t]) } })
+    const actions = makeSplitHoldActions({ repos: s.w.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (c, t) => { s.sent.push([c, t]) }, splitHooks: noHooks })
     await actions.onSplitHold('intruder', s.data('c'))
     expect(s.sent).toEqual([])
     expect(s.answers()).toEqual([])
   })
 
-  test('afterSplitAnswer is optional, and one that throws is logged without hiding the reply', async () => {
-    const s = await setup()
-    const sent: string[] = []
-    const noAfter = makeSplitHoldActions({ repos: s.w.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (_c, text) => { sent.push(text) } })
-    await noAfter.onSplitHold('c1', s.data('n'))
-    expect(sent).toHaveLength(1)
+  test('a throw of the sender is logged without hiding the reply, which says the orders failed', async () => {
     const t = await setup()
     const throwing = makeSplitHoldActions({
       repos: t.w.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (c, text) => { t.sent.push([c, text]) },
-      afterSplitAnswer: async () => { throw new Error('orders-broke') },
+      splitHooks: { look: noHooks.look, sendToday: async () => { throw new Error('orders-broke') } },
     })
     const errors = await logged(() => throwing.onSplitHold('c1', t.data('c')))
     expect(t.sent).toHaveLength(1)
-    expect(errors).toEqual([['split hold: what follows the answer failed:', t.w.runId, 'Error: orders-broke']])
+    expect(t.sent[0]![1].split('\n')).toEqual([expect.stringContaining('answered. Shares after: 4'), renderTodayAnswer({ kind: 'none', why: 'failed' }, 'en', 'SOXL')])
+    expect(errors).toEqual([['sending today\'s orders after the split answer failed:', t.w.runId, 'Error: orders-broke']])
   })
 
   test('an unexpected failure is logged and answered with split-hold-failed; it never throws', async () => {
@@ -173,25 +171,6 @@ describe('makeSplitHoldActions', () => {
     await s.press(s.data('c', view.prefill!.cashInLieuCents!))
     expect(s.answers()[0]!.cashInLieuCents).toBe(view.prefill!.cashInLieuCents!)
     expect(before.prefill!.sharesBefore).toBe(s.answers()[0]!.sharesBefore)
-  })
-})
-
-describe('lateAfterSplitAnswer', () => {
-  test('a press made before ready waits and is followed once ready is called, so a press queued while the server was down is not lost', async () => {
-    const late = lateAfterSplitAnswer()
-    const s = await setup()
-    const actions = makeSplitHoldActions({
-      repos: s.w.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (c, text) => { s.sent.push([c, text]) }, afterSplitAnswer: late.run,
-    })
-    const pressed = actions.onSplitHold('c1', s.data('c'))
-    await Bun.sleep(5)
-    expect(s.answers()).toHaveLength(1)
-    const called: number[] = []
-    late.ready(async (runId) => { called.push(runId) })
-    await pressed
-    expect(called).toEqual([s.w.runId])
-    await late.run(7)
-    expect(called).toEqual([s.w.runId, 7])
   })
 })
 

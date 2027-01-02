@@ -38,12 +38,16 @@ describe('makeSplitPauseStart', () => {
     expect(await x.w.repos.ibDayPlanRepo.full(runs[2]!.id, TODAY)).toEqual([])
   })
 
-  it("leaves another ticker's run alone", async () => {
+  it("leaves another ticker's run and a closed run alone", async () => {
     const x = jumpFixture()
     const run = await x.w.run('mr', 30, 'SOXL')
+    const closed = await x.w.run('mr')
+    await x.w.repos.runRepo.updateStatus(closed.id, 'closed')
     x.w.recorded()
     await makeSplitPauseStart(x.deps)(SPLIT, ctxOf(false))
     expect(await x.status(run)).toBe('active')
+    expect(await x.status(closed)).toBe('closed')
+    expect(await x.events(closed)).toEqual([])
   })
 })
 

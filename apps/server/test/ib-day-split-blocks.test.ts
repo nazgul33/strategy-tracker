@@ -62,7 +62,7 @@ describe('the IB 04:30 job: a pair of splits that touches the run', () => {
       expect(s.sent).toEqual([told(t('ib-skipped-split-merge', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 2, den: 1, ownerOn: OWNER_ON, providerOn: FRI }))])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', pauseCause: null })
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
       expect(s.sent).toHaveLength(1)
     } finally {
@@ -84,7 +84,7 @@ describe('the IB 04:30 job: a pair of splits that touches the run', () => {
       expect(s.sent).toEqual([told(t('ib-skipped-split-books', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 1, den: 10, effectiveOn: OWNER_ON }))])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', pauseCause: null })
     } finally {
       restore()
     }
@@ -151,7 +151,7 @@ describe('the IB 04:30 job: a pre-market jump', () => {
       await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' })
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, paused: 1 })
       expect(s.f.ib.holds).toMatchObject([{ runId: s.runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'premarket', priceBefore: 1_000_000n, priceAfter: 505_000n }])
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'paused', pauseCause: 'split' })
       expect(rows(s)).toEqual([['paused', IB_TODAY]])
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]!.split('\n')).toEqual([

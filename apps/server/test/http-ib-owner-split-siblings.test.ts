@@ -53,7 +53,7 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
     const body = { effectiveOn: '2026-12-04', ratioNum: 1, ratioDen: 2 }
     expect(await enter(s, id, body)).toEqual({ status: 422, body: { error: 'ib-split-breaks-run', runs: [other] } })
     // with the sibling out of the way the entering run's own refusal shows
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed')
     expect(await enter(s, id, body)).toEqual({ status: 422, body: { error: 'ib-split-answer-first' } })
   })
 })

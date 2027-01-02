@@ -76,7 +76,7 @@ describe('the split calendar pauses the runs of a ticker', () => {
   it('a paused IB run is not sent by a dropped entry', async () => {
     const t = await world()
     t.cal.seed([{ ticker: 'TQQQ', effectiveOn: WED, announcedAt: 1, missed: 1 }])
-    await t.f.repos.ibRunRepo.updateStatus(t.ib, 'paused', null)
+    await t.f.repos.ibRunRepo.updateStatus(t.ib, 'paused')
     t.script.answer = NEXT
     await t.run()
     expect(t.cal.rows[0]!.missed).toBe(2)
@@ -98,7 +98,7 @@ describe('the split calendar pauses the runs of a ticker', () => {
     expect(await t.statuses()).toEqual([...PAUSED])
     expect(t.ordersSent()).toEqual([])
 
-    await t.f.repos.ibRunRepo.updateStatus(t.ib, 'active', null)
+    await t.f.repos.ibRunRepo.updateStatus(t.ib, 'active')
     expect((await decide('restore')).status).toBe(200)
     expect(await t.events()).toMatchObject(t.ids.map((runId) => ({ runId, found: 'due', closedAt: null })))
     expect(await t.statuses()).toEqual([...PAUSED])

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ageState } from '@st/strategies'
 import { answerAuto, findSplitRun } from '../src/domain/run-split-answer'
-import { loadSplitHold } from '../src/domain/run-split-hold'
+import { openSplitFor } from '../src/domain/split-open'
 import { createRun } from './http-fakes'
 import { DAY, TODAY, world } from './run-split-answer-fixture'
 
@@ -73,7 +73,7 @@ describe('a recalculation after a split answer rebuilds the stored state', () =>
     await w.fill('buy', 5, '100.00', '2026-12-03')
     await w.fill('sell', 5, '110.00', '2026-12-04')
     const ref = (await findSplitRun(w.f.repos, w.runId))!
-    const { hold } = await loadSplitHold(w.f.repos, ref, TODAY)
+    const { open: hold } = await openSplitFor(w.f.repos, ref, TODAY)
     expect(await answerAuto(w.f.repos, ref, hold!, TODAY)).toMatchObject({ kind: 'auto', sharesBefore: 0 })
     await w.fill('buy', 3, '50.00', '2026-12-09')
     expect(shares(await w.recalcKeeps())).toBe(3)

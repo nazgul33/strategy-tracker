@@ -26,7 +26,7 @@ async function setup(o: { listed?: boolean } = {}) {
 describe('planView with an expected split', () => {
   async function inputs(o: { status?: 'paused' } = {}) {
     const s = await setup({ listed: false })
-    if (o.status) await s.f.repos.ibRunRepo.updateStatus(s.runId, o.status, null)
+    if (o.status) await s.f.repos.ibRunRepo.updateStatus(s.runId, o.status)
     const run = await s.run()
     const read = await ensureCycle(run, s.f.repos, IB_TODAY)
     return { run, cycle: read.cycle, morning: read.morning, storedRef: await s.f.repos.ibRefPriceRepo.get('TQQQ', IB_TODAY), date: IB_TODAY, ...NO_ASSUMED }

@@ -3,7 +3,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendToday } from '../src/pipeline/send-today'
 import { silence } from './ib-day-fixture'
 import { AT_09_40, waiting } from './ib-expected-split-fixture'
-import { mondayAt, setup } from './split-hold-jobs-fixture'
+import { mondayAt, setup } from './split-morning-fixture'
 import { buy, cycle1, openCycle } from './vr-day-fixture'
 
 describe('sendToday', () => {

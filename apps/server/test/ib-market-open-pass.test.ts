@@ -34,7 +34,7 @@ describe('the closed-market message', () => {
     const d = await closedDay()
     const second = await addIbRun(d.f, 'SOXL', 'So')
     const paused = await addIbRun(d.f, 'UPRO', 'Pa')
-    await d.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
+    await d.f.repos.ibRunRepo.updateStatus(paused, 'paused')
     expect(await runIbMorning(d.deps, { kind: 'early' })).toBe('market-closed')
     expect([d.f.ib.plans, d.f.ib.logs]).toEqual([[], []])
     expect(d.sent).toEqual([pressable('ib-market-closed')])
@@ -44,7 +44,7 @@ describe('the closed-market message', () => {
 
   test('with only a paused run the message has no buttons', async () => {
     const d = await closedDay()
-    await d.f.repos.ibRunRepo.updateStatus(d.runId, 'paused', null)
+    await d.f.repos.ibRunRepo.updateStatus(d.runId, 'paused')
     expect(await runIbMorning(d.deps, { kind: 'early' })).toBe('market-closed')
     expect(d.sent).toEqual([text('ib-market-closed')])
     expect(d.sent[0]).not.toContain('If the market is open')
@@ -135,7 +135,7 @@ describe('a marked run that is paused later', () => {
   test('with nothing fixed it gets its paused row, and no part or orders', async () => {
     const d = await closedDay()
     await mark(d)
-    await d.f.repos.ibRunRepo.updateStatus(d.runId, 'paused', null)
+    await d.f.repos.ibRunRepo.updateStatus(d.runId, 'paused')
     expect(await runIbMorning(d.deps, { kind: 'early' })).toMatchObject({ sent: 0, paused: 1 })
     expect(logsOf(d, d.runId)).toEqual(['paused'])
     expect(d.f.ib.plans).toEqual([])

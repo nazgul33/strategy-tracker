@@ -255,7 +255,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
   // The real one is a database transaction: a copy of every table before `fn`, put back in place when `fn` throws. Ids already handed out stay used, as auto-increments do.
   const tables: FakeTable[] = [
     runs, orders, fills, pending, captures, ledger, captureImages, sampleMarked, settings, priceSplits,
-    corrections.store, runSplits.answers, runSplits.asks, splitEvents.events, splitEvents.lines, cal.rows, recs.calls, recs.reads, recs.decisions, recs.captureRuns,
+    corrections.store, runSplits.answers, splitEvents.events, splitEvents.lines, cal.rows, recs.calls, recs.reads, recs.decisions, recs.captureRuns,
   ]
   const inTransaction: InTransaction = async (fn) => {
     const restore = snapshotTables(tables)

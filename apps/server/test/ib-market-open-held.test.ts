@@ -91,7 +91,7 @@ describe('the run page\'s marketClosed', () => {
     expect(await closedOf(none)).toBe(false)
     const paused = await closedDay()
     await runIbMorning(paused.deps, { kind: 'early' })
-    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused', null)
+    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused')
     expect(await closedOf(paused)).toBe(false)
     const out = await fixedDay()
     noteClosedAnswer(out.f.repos, IB_TODAY)

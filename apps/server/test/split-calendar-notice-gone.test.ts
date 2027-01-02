@@ -60,8 +60,8 @@ describe('the message of an entry that turned gone', () => {
   })
 
   test.each([
-    ['a paused Infinite Buying run', {}, async (t: Gone) => { await t.f.repos.ibRunRepo.updateStatus(await addIbRun(t.f, 'AAA', 'Ib'), 'paused', null) }],
-    ['a closed one', {}, async (t: Gone) => { await t.f.repos.ibRunRepo.updateStatus(await addIbRun(t.f, 'AAA', 'Closed'), 'closed', null) }],
+    ['a paused Infinite Buying run', {}, async (t: Gone) => { await t.f.repos.ibRunRepo.updateStatus(await addIbRun(t.f, 'AAA', 'Ib'), 'paused') }],
+    ['a closed one', {}, async (t: Gone) => { await t.f.repos.ibRunRepo.updateStatus(await addIbRun(t.f, 'AAA', 'Closed'), 'closed') }],
     ['another ticker\'s active one', {}, async (t: Gone) => { await addIbRun(t.f, 'BBB', 'Other') }],
     ['other strategies\' runs', { mr: 'AAA', vr: 'AAA' }, async () => {}],
     ['a ticker with no run', {}, async () => {}],

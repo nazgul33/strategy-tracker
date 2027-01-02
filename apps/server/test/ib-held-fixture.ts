@@ -5,6 +5,7 @@ import { holdSplitOn } from '../src/domain/ib/split-hold-rule'
 import type { SplitEventRepo } from '../src/domain/run-split-types'
 import type { SplitPauseRepos } from '../src/domain/split-pause-types'
 import { resumeRun, type ResumeAnswer } from '../src/wire/run-resume'
+import { noHooks } from './no-hooks'
 
 /** A run the app paused for a suspected split from `from`: the split's event and the run's open `split-suspected` hold. */
 export async function openHeld(
@@ -17,9 +18,9 @@ export async function openHeld(
   })
 }
 
-/** The owner's Resume at `now`, with no split hooks; the answer's kind. */
+/** The owner's Resume at `now`, with hooks that send nothing; the answer's kind. */
 export async function resumeIb(repos: SplitPauseRepos, runId: number, now: NyNow): Promise<ResumeAnswer['kind']> {
   const answer = await resumeRun(
-    { repos, allowedChatIds: [], lang: 'en', today: () => now.today, now: () => new Date(now.at * 1000), send: async () => {} }, runId)
+    { repos, allowedChatIds: [], lang: 'en', today: () => now.today, now: () => new Date(now.at * 1000), send: async () => {}, splitHooks: noHooks }, runId)
   return answer.kind
 }

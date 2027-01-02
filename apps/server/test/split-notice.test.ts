@@ -204,20 +204,3 @@ describe('makeSplitNotice', () => {
     expect(s.sent).toEqual([['c1', ['TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.', ...lines].join('\n')]])
   })
 })
-
-// main() has no seam to inject a fake recorder, so the wiring is pinned on the source: the notice first, then the IB orders step, in order.
-test('main gives the split recorder the merge step first, then the MR and VR hold step, then the notice, with the allowed chats, the send and the live language, and then the IB orders step', async () => {
-  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const merge = 'makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt })'
-  const hold = '(split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx)'
-  const notice = 'makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang })'
-  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPriceOfToday: (ticker, date) => fetchPriceOfToday(ticker, date) })'
-  expect(src).toContain(`onRecorded: inOrder('[splits] what follows a recorded split failed:', [\n      ${merge},\n      ${hold},\n      ${notice},\n      ${after},\n    ])`)
-})
-
-test('main hands what follows a split answer to the web routes and to the Telegram buttons', async () => {
-  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  expect(src).toContain('const afterSplitAnswer = lateAfterSplitAnswer()')
-  expect(src).toContain('today: todayEt, afterSplitAnswer: afterSplitAnswer.run })')
-  expect(src).toContain('answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),\n    afterSplitAnswer: afterSplitAnswer.run,\n  })')
-})

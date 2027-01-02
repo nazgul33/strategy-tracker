@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { DomainError } from '@st/core'
 import { ageState } from '@st/strategies'
 import { answerSplit, splitView, takeBackSplit } from '../src/domain/run-split-answer'
-import { loadSplitHold } from '../src/domain/run-split-hold'
+import { openSplitFor } from '../src/domain/split-open'
 import { serializeState } from '../src/domain/mr/state-json'
 import { AT, DAY, TODAY, mrWorld } from './run-split-answer-fixture'
 
@@ -21,7 +21,7 @@ describe('takeBackSplit, mean reversion', () => {
     expect(serializeState(m.f.states.get(m.runId)!)).toBe(before)
     expect(m.ledger().map((l) => l.amountCents)).toEqual([2500, -2500])
     expect(m.f.runSplits.answers).toHaveLength(0)
-    expect((await loadSplitHold(m.f.repos, m.ref, TODAY)).hold?.effectiveOn).toBe(DAY)
+    expect((await openSplitFor(m.f.repos, m.ref, TODAY)).open?.effectiveOn).toBe(DAY)
   })
 
   test('a fill dated on or after the day, booked after the answer, is split-answer-used', async () => {

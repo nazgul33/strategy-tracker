@@ -126,7 +126,7 @@ describe('takeBackReverseChange', () => {
   test('a paused run: taken back', async () => {
     const s = await setup()
     await s.save(base({ reverseAboveTenths: 180 }), 'next-day')
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused')
     await s.takeBack('2026-12-09')
     expect(s.rows()).toEqual([])
     expect(await s.value()).toBeNull()
@@ -136,7 +136,7 @@ describe('takeBackReverseChange', () => {
   test('a closed run with a pending row -> ib-run-closed (checked before every other check)', async () => {
     const s = await setup()
     await s.save(base({ reverseAboveTenths: 180 }), 'next-day')
-    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'closed')
     expect(kind(await refused(s.takeBack('2026-12-09')))).toBe('ib-run-closed')
     expect(kind(await refused(s.takeBack('2026-12-20')))).toBe('ib-run-closed')
     expect(s.rows()).toEqual([[s.cycleId, '2026-12-09', 180]])

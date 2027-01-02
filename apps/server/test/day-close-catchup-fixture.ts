@@ -23,7 +23,7 @@ export async function vrRun(s: S, ticker: string, name: string, status: Status) 
 
 export async function ibRun(s: S, ticker: string, name: string, status: Status, closedOn?: string) {
   const id = await s.f.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-20' })
-  await s.f.repos.ibRunRepo.updateStatus(id, status, null, closedOn)
+  await s.f.repos.ibRunRepo.updateStatus(id, status, closedOn)
 }
 
 /** Stores a close of 500000 for each of the days, as an earlier morning or evening would have. */

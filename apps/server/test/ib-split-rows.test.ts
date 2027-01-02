@@ -4,6 +4,7 @@ import { openRunEvent } from '../src/wire/split-events'
 import { confirmNoSplit, countSplit } from '../src/wire/run-resume'
 import { quietConsole } from './split-events-fixture'
 import { ibSplitWorld, PREV, TODAY, byOwner, enter, correct, markOf, expectStopped, expectGoing, type IbSplitWorld } from './ib-split-pause-fixture'
+import { noHooks } from './no-hooks'
 
 quietConsole()
 
@@ -142,14 +143,14 @@ describe('IB split pause, row by row', () => {
     expect(await s.openHolds(s.run.id)).toEqual([expect.objectContaining(byOwner)])
     expect(s.x.told.map((t) => t.what)).toEqual(['pause'])
     expect(await s.resume(s.run.id)).toMatchObject({ kind: 'refused', code: 'split-unanswered', split: { found: 'recorded' } })
-    expect(await countSplit(s.deps, s.run.id)).toEqual({ kind: 'counted', shares: 60 })
+    expect(await countSplit({ ...s.deps, splitHooks: noHooks }, s.run.id)).toEqual({ kind: 'counted', shares: 60 })
     expect((await s.resume(s.run.id)).kind).toBe('resumed')
     await expectGoing(s, s.run.id)
   })
 
   it('row 26: "No split, I am sure" resumes, and the same record again does nothing', async () => {
     const s = await deniedThenRecorded()
-    expect((await confirmNoSplit(s.deps, s.run.id)).kind).toBe('resumed')
+    expect((await confirmNoSplit({ ...s.deps, splitHooks: noHooks }, s.run.id)).kind).toBe('resumed')
     await expectGoing(s, s.run.id)
     s.record()
     await s.x.pass()
@@ -164,7 +165,7 @@ describe('IB split pause, row by row', () => {
     await s.x.pass()
     await expectStopped(s, s.run.id, 'recorded', PREV)
     s.w.f.ib.cycles.find((c) => c.runId === s.run.id)!.startDate = TODAY
-    await expect(countSplit(s.deps, s.run.id)).resolves.toEqual({ kind: 'refused', code: 'ib-cycle-closed' })
+    await expect(countSplit({ ...s.deps, splitHooks: noHooks }, s.run.id)).resolves.toEqual({ kind: 'refused', code: 'ib-cycle-closed' })
     expect((await correct(s, s.run.id, { kind: 'manual', effectiveOn: TODAY, shares: 60, avgPrice: '50.00' })).status).toBe(201)
     await expectGoing(s, s.run.id)
     await s.x.pass()

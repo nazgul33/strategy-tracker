@@ -33,7 +33,7 @@ export function resumeWorld(over: Partial<SplitHooks> = {}) {
     const run = await w.run(kind)
     if (kind === 'ib') {
       await w.repos.ibHoldRepo.insert({ runId: run.id, fromDate: TODAY, toDate: null, reason: 'owner' })
-      await w.repos.ibRunRepo.updateStatus(run.id, 'paused', null)
+      await w.repos.ibRunRepo.updateStatus(run.id, 'paused')
     } else await (kind === 'mr' ? w.repos.runRepo : w.repos.vrRunRepo).updateStatus(run.id, 'paused')
     return (await pauseRunOf(w.repos, run.id))!
   }

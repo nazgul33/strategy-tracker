@@ -126,7 +126,7 @@ describe('tellSplitEvent through the passes', () => {
   test.each(KINDS)('a closed %s run with an open event is silent', async (kind) => {
     const { x, run } = await one(kind)
     await x.open(run.id)
-    if (kind === 'ib') await x.w.repos.ibRunRepo.updateStatus(run.id, 'closed', null)
+    if (kind === 'ib') await x.w.repos.ibRunRepo.updateStatus(run.id, 'closed')
     else await (kind === 'mr' ? x.w.repos.runRepo : x.w.repos.vrRunRepo).updateStatus(run.id, 'closed')
     x.w.recorded()
     await x.tell(run.id)

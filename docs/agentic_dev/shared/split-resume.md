@@ -19,7 +19,7 @@ Both are IB's, for a record after his "no split" of its day. `confirmNoSplit` is
 - Tests: `apps/server/test/run-resume-ib.test.ts`, `packages/telegram/test/split-pause.test.ts`
 
 ## The hooks
-`SplitHooks` is `look(ticker)`, which stores the price of now so that a split it shows is found, and `sendToday(runId)`. `resumeRun` calls `look` before the run lock and `sendToday` after it; a `look` that fails is logged and the resume goes on, a `sendToday` that throws is logged and answers `failed`, and without hooks `today` is `{ kind: 'none', why: 'off' }`. `lateSplitHooks` makes hooks whose calls wait until `ready` gives the real ones. The routes' deps come from `httpPauseDeps` (`HttpDeps.splitHooks`).
+`SplitHooks` is `look(ticker)`, which stores the price of now so that a split it shows is found, and `sendToday(runId)`. `resumeRun` calls `look` before the run lock and `sendToday` after it; a `look` that fails is logged and the resume goes on, a `sendToday` that throws is logged and answers `failed`. `lateSplitHooks` makes hooks whose calls wait until `ready` gives the real ones. The routes' deps come from `httpPauseDeps` (`HttpDeps.splitHooks`).
 - Code: `apps/server/src/wire/run-resume.ts` (`SplitHooks`, `lateSplitHooks`), `apps/server/src/http/pause-deps.ts` (`httpPauseDeps`), `apps/server/src/http/app.ts` (`splitHooks`)
 - Tests: `apps/server/test/run-resume.test.ts`
 

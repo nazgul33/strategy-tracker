@@ -23,15 +23,6 @@ export const runSplitAnswers = mysqlTable('run_split_answers', {
   runDayIdx: uniqueIndex('run_split_answers_run_day_idx').on(t.runId, t.effectiveOn),
 }))
 
-// A run's split question that was sent, once per run and split day.
-export const runSplitAsks = mysqlTable('run_split_asks', {
-  runId: int('run_id').notNull(),
-  effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
-  askedAt: timestamp('asked_at', { mode: 'string' }).notNull().defaultNow(),
-}, (t) => ({
-  pk: primaryKey({ columns: [t.runId, t.effectiveOn] }),
-}))
-
 // A split that stops a run, one row per run and split day: what was found, what the owner was told and asked, and how it ended. Moments are epoch seconds.
 export const runSplitEvents = mysqlTable('run_split_events', {
   runId: int('run_id').notNull(),

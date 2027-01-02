@@ -1,8 +1,7 @@
 import { isTradingDay, nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
-import type { PriceSplitRepo, PriceSplitRow, SplitCalendarRepo, SplitCalendarRow } from './repo-types'
-import type { RunSplitAnswerRow, RunSplitRepo } from './run-split-types'
-import { SPLIT_HOLD_FROM } from './run-split-types'
+import type { PriceSplitRow, SplitCalendarRow } from './repo-types'
+import type { RunSplitAnswerRow } from './run-split-types'
 import { answeredBy, isOpen, near } from './split-calendar'
 import { createdOnNy } from './ny-time'
 
@@ -54,29 +53,4 @@ export function applyingSplits(i: {
 /** The run's answer that covers the split: dated within three trading days of it, whatever its ratio. */
 export function answerFor(split: Pick<HeldSplit, 'effectiveOn'>, answers: readonly RunSplitAnswerRow[]): RunSplitAnswerRow | null {
   return answers.find((a) => near(a.effectiveOn, split.effectiveOn)) ?? null
-}
-
-/** The oldest applying split the run has no answer for; null when none. */
-export function splitHoldOf(i: Parameters<typeof applyingSplits>[0] & { answers: readonly RunSplitAnswerRow[] }): HeldSplit | null {
-  return applyingSplits(i).find((s) => answerFor(s, i.answers) === null) ?? null
-}
-
-export interface SplitHoldRepos {
-  priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
-  splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
-  settingsRepo: { getAll(): Promise<Record<string, string>> }
-  runSplitRepo: Pick<RunSplitRepo, 'listForRun'>
-}
-
-/** Reads what the rule needs afresh (the run's answers too, unless the caller passes the ones it just read) and answers the hold with the answers and splits it used. */
-export async function loadSplitHold(
-  repos: SplitHoldRepos, run: SplitHoldRun, today: ISODate, answersRead?: RunSplitAnswerRow[],
-): Promise<{ hold: HeldSplit | null; answers: RunSplitAnswerRow[]; splits: PriceSplitRow[] }> {
-  const [splits, entries, settings, answers] = await Promise.all([
-    repos.priceSplitRepo.listForTicker(run.ticker), repos.splitCalendarRepo.listForTicker(run.ticker),
-    repos.settingsRepo.getAll(), answersRead ?? repos.runSplitRepo.listForRun(run.id),
-  ])
-  const stored = settings[SPLIT_HOLD_FROM]
-  const holdFrom = stored === undefined || stored === '' ? null : (stored as ISODate)
-  return { hold: splitHoldOf({ run, holdFrom, today, entries, splits, answers }), answers, splits }
 }

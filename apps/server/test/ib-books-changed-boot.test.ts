@@ -38,7 +38,7 @@ describe('clearUntoldBooksMarks', () => {
       const { f, runId, marked, claim } = await moved()
       await claim()
       await f.repos.ibDayNoticeRepo.put(runId, IB_PREV, 'books-changed')
-      await f.repos.ibRunRepo.updateStatus(runId, status, null)
+      await f.repos.ibRunRepo.updateStatus(runId, status)
       await clearUntoldBooksMarks(f.repos, AT)
       expect(await marked()).toBe(left)
       expect(await f.repos.ibDayNoticeRepo.has(runId, IB_PREV, 'books-changed')).toBe(true)

@@ -117,8 +117,4 @@ export interface RunSplitRepo {
    * of `restore` are written with it. A failure leaves all of them as they were.
    */
   remove(runId: number, id: number, reopen?: SplitEventWrite, restore?: RunRestore): Promise<boolean>
-  /** Whether the question for this run and split day was sent. */
-  asked(runId: number, effectiveOn: ISODate): Promise<boolean>
-  /** Idempotent. */
-  markAsked(runId: number, effectiveOn: ISODate): Promise<void>
 }

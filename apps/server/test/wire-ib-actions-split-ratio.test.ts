@@ -4,6 +4,7 @@ import { ibOrderButtons } from '../src/wire/ib-orders'
 import { makeFakes } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses, seedRef } from './ib-day-fixture'
 import { fixSent } from './ib-plan-fixture'
+import { noHooks } from './no-hooks'
 
 const FRI = '2026-12-04'
 const NOW = () => new Date(`${IB_TODAY}T09:15:00Z`)
@@ -19,6 +20,7 @@ async function setup(ratio: [number, number]) {
   await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: ratio[0], denominator: ratio[1] }, [])
   const sent: [string, string][] = []
   const actions = makeIbActions({
+    splitHooks: noHooks,
     repos: f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: NOW,
     send: async (chatId, text) => { sent.push([chatId, text]) },
   })

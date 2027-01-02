@@ -102,7 +102,7 @@ export function setIbStatus(run: IbRunRow, status: Exclude<RunStatus, 'active'>,
       }
       await repos.ibHoldRepo.insert({ runId: current.id, fromDate: pauseFrom(now, closeFixedOf(day)), toDate: null, reason: 'owner' })
     } else await repos.ibHoldRepo.closeOpen(current.id, orderDay(now))
-    await repos.ibRunRepo.updateStatus(current.id, status, null, status === 'closed' ? now.today : undefined)
+    await repos.ibRunRepo.updateStatus(current.id, status, status === 'closed' ? now.today : undefined)
     return 'ok'
   })
 }

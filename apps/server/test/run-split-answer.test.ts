@@ -3,7 +3,7 @@ import { DomainError } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import { applyMrSplit } from '../src/domain/mr/split'
 import { answerAuto, answerSplit, findSplitRun, splitView, takeBackSplit } from '../src/domain/run-split-answer'
-import { loadSplitHold } from '../src/domain/run-split-hold'
+import { openSplitFor } from '../src/domain/split-open'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { seedMrRun } from '../src/domain/mr/booking'
 import { createRun } from './http-fakes'
@@ -61,7 +61,7 @@ describe('answerSplit, mean reversion', () => {
     expect(m.f.states.get(m.runId)).toEqual(applyMrSplit(before, { effectiveOn: DAY, ...PREFILL }))
     expect(m.ledger()).toHaveLength(1)
     expect(m.ledger()[0]).toMatchObject({ amountCents: 2500, ref: JSON.stringify({ answerId: row.id, effectiveOn: DAY }) })
-    expect((await loadSplitHold(m.f.repos, m.ref, TODAY)).hold).toBeNull()
+    expect((await openSplitFor(m.f.repos, m.ref, TODAY)).open).toBeNull()
   })
 
   test("a confirm ignores the shares it is sent: the pre-fill of the moment is stored", async () => {
@@ -243,14 +243,14 @@ describe('answerSplit and takeBackSplit, Value Rebalancing', () => {
 })
 
 describe('answerAuto (C4)', () => {
-  const holdOf = async (r: Awaited<ReturnType<typeof mrWorld>>['f']['repos'], ref: Parameters<typeof loadSplitHold>[1]) => (await loadSplitHold(r, ref, TODAY)).hold!
+  const holdOf = async (r: Awaited<ReturnType<typeof mrWorld>>['f']['repos'], ref: Parameters<typeof openSplitFor>[1]) => (await openSplitFor(r, ref, TODAY)).open!
 
   test('an MR run with no held bucket gets an auto answer of 0 shares and 0 cash', async () => {
     const m = await mrWorld()
     m.f.states.set(m.runId, { ...m.f.states.get(m.runId)!, buckets: m.f.states.get(m.runId)!.buckets.map((b) => ({ ...b, state: 'empty', shares: 0 })) })
     const row = await answerAuto(m.f.repos, m.ref, await holdOf(m.f.repos, m.ref), TODAY)
     expect(row).toMatchObject({ kind: 'auto', effectiveOn: DAY, numerator: 1, denominator: 10, sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0 })
-    expect((await loadSplitHold(m.f.repos, m.ref, TODAY)).hold).toBeNull()
+    expect((await openSplitFor(m.f.repos, m.ref, TODAY)).open).toBeNull()
     expect(m.ledger()).toHaveLength(0)
   })
 
@@ -287,7 +287,7 @@ describe('a run created on the evening before the split', () => {
   test('seeded with shares, it is held and its Confirm books the split', async () => {
     const w = await evening()
     await seedMrRun(w.runId, { cashCents: 0, buckets: [{ shares: 45, buyPrice: '100.00', filledOn: '2026-12-07' }] }, { repos: w.f.repos, today: '2026-12-07' })
-    expect((await loadSplitHold(w.f.repos, w.ref, TODAY)).hold?.effectiveOn).toBe(DAY)
+    expect((await openSplitFor(w.f.repos, w.ref, TODAY)).open?.effectiveOn).toBe(DAY)
     expect(await answerSplit(w.f.repos, w.ref, confirm, TODAY, AT)).toMatchObject({ sharesAfter: 4, cashInLieuCents: 2500 })
   })
 
@@ -308,7 +308,7 @@ describe('a run created on the evening before the split', () => {
       const books = async () => (strategy === 'mr'
         ? serializeState(await w.f.repos.bucketRepo.loadState(runId))
         : vrBooks((await w.f.repos.vrFillRepo.listForRun(runId)).map(toEngineFill), await w.f.repos.vrCashRepo.listForRun(runId), vrSplitsOf(await w.f.repos.runSplitRepo.listForRun(runId))))
-      const hold = async () => (await loadSplitHold(w.f.repos, ref, TODAY)).hold
+      const hold = async () => (await openSplitFor(w.f.repos, ref, TODAY)).open
 
       // booked while the run was not held
       delete w.f.settings[SPLIT_HOLD_FROM]

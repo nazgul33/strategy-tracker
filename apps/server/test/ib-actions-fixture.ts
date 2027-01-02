@@ -5,6 +5,7 @@ import { makeIbActions, type IbActionDeps } from '../src/wire/ib-actions'
 import { makeFakes } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedKit, assumedRun } from './ib-assumed-fixture'
 import { FRI, WED_AM, sellAtClose } from './ib-assumed-http-fixture'
+import { noHooks } from './no-hooks'
 
 type Fakes = ReturnType<typeof makeFakes>
 export interface Sent { chatId: string; text: string; extra?: Record<string, unknown> }
@@ -31,7 +32,7 @@ export async function fillsSetup(o: { lang?: LangSource; at?: string; chats?: st
   const at = o.at ?? WED_AM
   const messages: Sent[] = []
   const deps: IbActionDeps = {
-    repos: f.repos, allowedChatIds: o.chats ?? ['c1'], lang: o.lang ?? 'en', today: () => todayEt(new Date(at)), now: () => new Date(at),
+    repos: f.repos, allowedChatIds: o.chats ?? ['c1'], lang: o.lang ?? 'en', today: () => todayEt(new Date(at)), now: () => new Date(at), splitHooks: noHooks,
     send: async (chatId, text, extra) => { messages.push(extra === undefined ? { chatId, text } : { chatId, text, extra }) },
   }
   const actions = makeIbActions(deps)

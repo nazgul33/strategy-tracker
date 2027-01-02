@@ -96,16 +96,14 @@ export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
     expect(await repo.close(split, '2027-02-11', { closedBy: 'gone', at: 2000 })).toBe(false)
   })
 
-  test('an event of an IB run writes its hold and keeps the hold reason in step', async () => {
-    const { repos, repo, ibRun, w, holds } = await setup()
+  test('an event of an IB run writes its hold and pauses the run', async () => {
+    const { repo, ibRun, runRow, w, holds } = await setup()
     const runId = await ibRun()
-    const reason = async () => (await repos.ibRunRepo.get(runId))!.holdReason
     await repo.open(w(runId, { found: 'jump', ibHold: { from: DAY, as: evidence } }))
     expect(await holds(runId)).toEqual([['split-suspected', DAY, null, 'premarket', 1_201_000n, 604_000n]])
-    expect(await reason()).toBe('split-suspected')
+    expect(await runRow(runId)).toEqual({ status: 'paused', pauseCause: 'split' })
     await repo.open(w(runId, { ibHold: 'to-owner' }))
     expect(await holds(runId)).toEqual([['owner', DAY, null, null, null, null]])
-    expect(await reason()).toBeNull()
   })
 
   test('close ends the open IB holds on the given day', async () => {
@@ -116,7 +114,6 @@ export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
     await repo.close(runId, DAY, { closedBy: 'answered', at: 2000, activate: true, ibHoldEndsOn: '2027-02-11' })
     expect((await holds(runId)).map((h) => h.slice(0, 3))).toEqual([['no-data', '2027-02-09', '2027-02-10'], ['owner', DAY, '2027-02-11']])
     expect(await runRow(runId)).toEqual({ status: 'active', pauseCause: null })
-    expect((await repos.ibRunRepo.get(runId))!.holdReason).toBeNull()
   })
 
   test('close on a closed event changes who closed it', async () => {
@@ -135,7 +132,7 @@ export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
     await repos.runRepo.updateStatus(mr, 'paused')
     await repos.runRepo.updateStatusMany([many], ['paused'], 'active')
     await repos.vrRunRepo.updateStatus(vr, 'closed')
-    await repos.ibRunRepo.updateStatus(ib, 'active', null)
+    await repos.ibRunRepo.updateStatus(ib, 'active')
     await repos.ibDayCancelRepo.cancel({ runId: cancelled, tradeDate: DAY, by: { cause: 'pause' }, row: null, dayHoldTo: '2027-02-11', pause: 'owner' })
     expect(await runRow(mr)).toEqual({ status: 'paused', pauseCause: null })
     expect(await runRow(many)).toEqual({ status: 'active', pauseCause: null })
@@ -160,13 +157,12 @@ export function splitEventRepoCases(make: () => Promise<SplitEventRepos>) {
   test('put stores an open event of a paused run and its cause, and nothing else', async () => {
     const { repos, repo, ibRun, runRow, row, holds } = await setup()
     const runId = await ibRun()
-    await repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
+    await repos.ibRunRepo.updateStatus(runId, 'paused')
     await repos.ibHoldRepo.insert({ runId, fromDate: DAY, toDate: null, reason: 'split-suspected', ...evidence })
     await repos.ibDayCancelRepo.put(runId, DAY, { cause: 'split', splitOn: DAY })
     const held = await holds(runId)
     expect(await repo.put(row(runId), 'split')).toBe(true)
     expect(await runRow(runId)).toEqual({ status: 'paused', pauseCause: 'split' })
-    expect((await repos.ibRunRepo.get(runId))!.holdReason).toBe('split-suspected')
     expect(await holds(runId)).toEqual(held)
     expect(await repos.ibDayCancelRepo.get(runId, DAY)).not.toBeNull()
     expect(await repo.put(row(runId, { toldAt: 2000 }), 'split')).toBe(false)

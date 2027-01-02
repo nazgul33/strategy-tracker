@@ -37,8 +37,8 @@ export function runWriteOver(
 
 /**
  * In-memory runSplitRepo that behaves as the real one: an answer is unique by run and day (a second one throws
- * `DomainError('split-answered')`), `listForRun` is ascending by day then id, and `markAsked` is idempotent. `answers` is the table
- * itself and `asks` holds `<runId>|<day>` keys, so a test may write to them. Answers are stamped by `now`: a fixed instant, never the real
+ * `DomainError('split-answered')`), `listForRun` is ascending by day then id. `answers` is the table
+ * itself, so a test may write to it. Answers are stamped by `now`: a fixed instant, never the real
  * clock, on or after every fixture's today and the other fakes' `FAKE_CREATED_AT`. `events` is what an answer that closes or opens a split
  * event writes to.
  */
@@ -47,7 +47,6 @@ export function makeRunSplitFake(
   events?: Pick<SplitEventFake, 'splitEventRepo'>,
 ) {
   const answers: RunSplitAnswerRow[] = []
-  const asks = new Set<string>()
   let nextId = 1
 
   const eventRepo = () => {
@@ -107,9 +106,7 @@ export function makeRunSplitFake(
       answers.splice(answers.findIndex((r) => r.runId === runId && r.id === id), 1)
       return true
     },
-    async asked(runId, effectiveOn) { return asks.has(`${runId}|${effectiveOn}`) },
-    async markAsked(runId, effectiveOn) { asks.add(`${runId}|${effectiveOn}`) },
   } satisfies RunSplitRepo
 
-  return { answers, asks, runSplitRepo }
+  return { answers, runSplitRepo }
 }

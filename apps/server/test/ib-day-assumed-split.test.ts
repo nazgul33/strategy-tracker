@@ -44,7 +44,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     expect(s.sentExtras).toEqual([{ reply_markup: buildIbOrdersKeyboard(s.runId, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }], null) }])
     expect(s.sent[0]).toContain('Last close: $50.00')
     expect(s.sent[0]).toContain('Shares: 20  Average price: $50.00')
-    expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
+    expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.corrections).toEqual([])
 
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
@@ -59,7 +59,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     await addIbRun(s.f, 'TQQQ', 'T2')
     await addIbRun(s.f, 'SOXL', 'Sx')
     const paused = await addIbRun(s.f, 'UPRO', 'Up')
-    await s.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
+    await s.f.repos.ibRunRepo.updateStatus(paused, 'paused')
     const events: string[] = []
     const fetchLastClose = s.deps.fetchLastClose
     s.deps.fetchLastClose = async (ticker) => { events.push(`ask ${ticker}`); return fetchLastClose(ticker) }
@@ -149,7 +149,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
   test('a paused row and a skipped row carry the assumed split too', async () => {
     const paused = await holding()
     await paused.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
-    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused', null)
+    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused')
     expect(await runIbMorning(paused.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(paused.f.ib.logs.map((l) => l.kind)).toEqual(['paused'])
     expect(stateOf(paused).assumedSplits).toMatchObject([{ effectiveOn: IB_TODAY, sharesBefore: 10, shares: 20 }])

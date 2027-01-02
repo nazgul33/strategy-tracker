@@ -153,14 +153,13 @@ describe('IB status routes with a split', () => {
     expect(s.sent.filter((text) => text.includes('Infinite Buying orders for'))).toEqual([])
   })
 
-  it('list and detail say the open split and the pause cause, and no hold reason', async () => {
+  it('list and detail say the open split and the pause cause', async () => {
     const s = await pending()
     const detail = (await s.req('GET', s.base(s.run.id))).body
     const [row] = (await s.req('GET', '/api/ib/runs')).body
     const split = { effectiveOn: TODAY, found: 'pending', numerator: 2, denominator: 1, seen: null, question: true }
     expect([detail.splitHold, row.splitHold]).toEqual([split, split])
     expect([detail.run.pauseCause, row.pauseCause]).toEqual(['split', 'split'])
-    expect(['holdReason' in detail.run, 'holdReason' in row]).toEqual([false, false])
   })
 
   it('the detail gives a jump its two prices, and nothing for a run with no split', async () => {

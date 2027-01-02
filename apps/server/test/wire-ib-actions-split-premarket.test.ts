@@ -3,6 +3,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { makeIbActions } from '../src/wire/ib-actions'
 import { AT_09_40, waiting } from './ib-expected-split-fixture'
 import { IB_TODAY, silence, priceOfToday } from './ib-day-fixture'
+import { noHooks } from './no-hooks'
 
 const PRE = 1_010_000n
 
@@ -14,6 +15,7 @@ async function skippedWithoutPrice(fetch: ((ticker: string, date: string) => Pro
   await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
   const texts: string[] = []
   const actions = makeIbActions({
+    splitHooks: noHooks,
     repos: s.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: AT_09_40,
     send: async (_chatId, text) => { texts.push(text) },
     ...(fetch === undefined ? {} : { fetchPriceOfToday: fetch }),

@@ -38,7 +38,7 @@ describe('a dateless "no split" on a held run', () => {
     const made = await post(s, id, { kind: 'none' })
     expect(made).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, today: { kind: 'none', why: 'off' } } })
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'none', effectiveOn: '2026-12-08', ratioNum: null, ratioDen: null }])
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
     expect(s.f.ib.holds).toMatchObject([{ fromDate: '2026-12-09', toDate: '2026-12-10' }])
     expect((await detail(s, id)).books).toMatchObject({ shares: 10, avg: '1000000' })
 
@@ -46,7 +46,7 @@ describe('a dateless "no split" on a held run', () => {
     expect(await take(s, id, made.body.id)).toEqual({ status: 204, body: null })
     expect(s.f.ib.corrections).toEqual([])
     expect((await detail(s, id)).books).toMatchObject({ shares: 20, avg: '500000' })
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', pauseCause: null })
   })
 })
 
