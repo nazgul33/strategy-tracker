@@ -4,12 +4,9 @@ import { langOf, t } from '@st/telegram/i18n'
 import type { Lang } from '@st/telegram/i18n'
 import { renderTodayAnswer } from '@st/telegram/split-pause'
 import { renderVrBuyInstruction, renderVrCycle } from '@st/telegram/vr'
-import { todayEt } from '../domain/ny-time'
 import { ordersOutOf } from '../domain/orders-out'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
-import type { RunSplitAnswerRow } from '../domain/run-split-types'
-import { near } from '../domain/split-calendar'
 import { openSplitFor } from '../domain/split-open'
 import { scaleOrders, type TodayAnswer } from '../domain/today-answer'
 import { stopForFills } from '../domain/today-fills'
@@ -20,7 +17,7 @@ import { fetchClose } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
 import { closeThrough } from './split-hold-step'
-import { DELETED_FILLS, NEEDS_CLOSE, decide, heldText, type Decision } from './vr-day-decide'
+import { DELETED_FILLS, NEEDS_CLOSE, decide, heldText, splitClosedToday, type Decision } from './vr-day-decide'
 import { sendVrNoticeOnce, storedScheduleOf } from './vr-day-notices'
 import { waitForReads } from './vr-day-wait'
 
@@ -177,21 +174,12 @@ export async function markLadderWaiting(repos: DayRepoSurface, runId: number): P
   return newest !== undefined
 }
 
-/** The answer to the split closed last today, when an answer closed it: the orders at the broker are from before it. */
-async function answeredToday(repos: DayRepoSurface, runId: number, today: ISODate): Promise<RunSplitAnswerRow | undefined> {
-  const closed = (await repos.splitEventRepo.listForRun(runId))
-    .filter((e) => e.closedAt !== null && todayEt(new Date(e.closedAt * 1000)) === today)
-    .sort((a, b) => a.closedAt! - b.closedAt!).at(-1)
-  if (closed?.closedBy !== 'answered') return undefined
-  return (await repos.runSplitRepo.listForRun(runId)).find((a) => near(a.effectiveOn, closed.effectiveOn))
-}
-
 /**
  * The fill rule for a new list after a split answer or a Resume. `stop` is the reply when the books miss a fill (`stopForFills`), with the
  * orders he may have in the terms after the split. `same`: a "no split" closed the split today, so those orders stand and no fill stops.
  */
 export async function fillStop(repos: DayRepoSurface, run: VrRunRow, today: ISODate): Promise<{ same: boolean; stop: TodayAnswer | null }> {
-  const answer = await answeredToday(repos, run.id, today)
+  const answer = (await splitClosedToday(repos, run.id, today))?.answer
   if (answer?.kind === 'none') return { same: true, stop: null }
   const { stop, fills } = await stopForFills(repos, vrPauseRun(run), today)
   if (stop === null) return { same: false, stop: null }

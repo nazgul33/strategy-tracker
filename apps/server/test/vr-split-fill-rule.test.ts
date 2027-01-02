@@ -56,6 +56,47 @@ describe('a due step on a day with a fill does not roll', () => {
   })
 })
 
+describe('the morning run on a due day with a fill', () => {
+  test('after his answer of today it stays back, as the reply said, and rolls the next morning', async () => {
+    const x = await answered({ start: DUE })
+    await x.fill('sell', 66, TODAY, 511_700n)
+    expect(await x.send()).toMatchObject({ kind: 'fill' })
+    await x.morning()
+    expect([x.sent, x.f.vr.cycles.length]).toEqual([[], 1])
+    x.moveTo(NEXT)
+    await x.morning()
+    expect(x.f.vr.cycles).toHaveLength(2)
+    expect(ladders(x)).toHaveLength(1)
+  })
+
+  test('with no split closed today it rolls as on any morning', async () => {
+    const x = await vrSplitFixture({ start: DUE })
+    await x.fill('sell', 1, TODAY)
+    await x.morning()
+    expect(x.f.vr.cycles).toHaveLength(2)
+    expect(ladders(x)).toHaveLength(1)
+  })
+
+  test('after a "no split" of today it rolls', async () => {
+    const x = await vrSplitFixture({ start: DUE })
+    x.w.jump()
+    await x.pause()
+    await x.fill('sell', 1, TODAY)
+    await x.noSplit()
+    await x.morning()
+    expect(x.f.vr.cycles).toHaveLength(2)
+  })
+
+  test('a waiting fill after his answer is still named by the held message', async () => {
+    const x = await answered({ start: DUE })
+    await waiting(x, TODAY)
+    await x.morning()
+    expect(x.f.vr.cycles).toHaveLength(1)
+    expect(x.sent).toHaveLength(1)
+    expect(x.sent[0]).toContain('screenshot fills waiting to be confirmed: 1')
+  })
+})
+
 describe('a plain Resume of a run that never had a split', () => {
   const NOTHING_DUE = { kind: 'resumed', today: { kind: 'none', why: 'nothing-due' } } as const
   async function pausedByHim() {

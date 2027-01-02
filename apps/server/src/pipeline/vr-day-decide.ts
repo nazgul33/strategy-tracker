@@ -5,8 +5,10 @@ import {
 import { t } from '@st/telegram/i18n'
 import type { Lang } from '@st/telegram/i18n'
 import type { VrCycleView } from '@st/telegram/vr'
+import { todayEt } from '../domain/ny-time'
 import type { DayRepoSurface } from '../domain/repo-types'
 import type { RunSplitAnswerRow } from '../domain/run-split-types'
+import { near } from '../domain/split-calendar'
 import { openSplitFor } from '../domain/split-open'
 import { stopForFills } from '../domain/today-fills'
 import type { NewVrCashMove, NewVrCycle, VrCycleRow, VrFillRow, VrRunRow } from '../domain/vr/repo-types'
@@ -42,6 +44,19 @@ export function heldText(held: Held, run: VrRunRow, lang: Lang): string {
   return base + '\n' + t('vr-cycle-held-overdue', lang, { due: held.dueOn, reanchor: held.reanchorOn })
 }
 
+/**
+ * The split event of the run closed last today, null with none. `answer` is the answer that closed it, undefined when no answer did: the
+ * orders at the broker are from before an answer with figures, and after "no split" they stand.
+ */
+export async function splitClosedToday(repos: DayRepoSurface, runId: number, today: ISODate): Promise<{ answer: RunSplitAnswerRow | undefined } | null> {
+  const closed = (await repos.splitEventRepo.listForRun(runId))
+    .filter((e) => e.closedAt !== null && todayEt(new Date(e.closedAt * 1000)) === today)
+    .sort((a, b) => a.closedAt! - b.closedAt!).at(-1)
+  if (!closed) return null
+  if (closed.closedBy !== 'answered') return { answer: undefined }
+  return { answer: (await repos.runSplitRepo.listForRun(runId)).find((a) => near(a.effectiveOn, closed.effectiveOn)) }
+}
+
 export async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, checked: CheckedClose | null, now: Date): Promise<Outcome> {
   // Asked under the lock, after the close fetch: an open split stops the step, also when its pause could not be written.
   const split = await openSplitFor(repos, vrPauseRun(run), today)
@@ -66,7 +81,16 @@ export async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODat
   }
 
   const stepNow = !latest || cycleDue(latest.scheduledStart, today) || books.shares <= 0
-  if (stepNow && (await stopForFills(repos, vrPauseRun(run), today)).stop === 'deleted-fills') return DELETED_FILLS
+  if (stepNow) {
+    const { stop } = await stopForFills(repos, vrPauseRun(run), today)
+    if (stop === 'deleted-fills') return DELETED_FILLS
+    // On the day of a split stop a fill keeps the step back for a second run of the morning too, as the reply to him said; a hold by waiting
+    // screenshot fills says so itself. After "no split" his orders stand and nothing is kept back.
+    if (stop === 'fill' && held === null) {
+      const closed = await splitClosedToday(repos, run.id, today)
+      if (closed !== null && closed.answer?.kind !== 'none') return null
+    }
+  }
   // Waiting fills hold every step that acts on the books, before the close is looked at.
   if (!latest) {
     if (held) return held

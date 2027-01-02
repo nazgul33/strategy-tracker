@@ -65,6 +65,7 @@ stateDiagram-v2
 | In cycle, no share | same | a morning before the due day: buy instruction, target the cycle's V | `decide` |
 | any phase | same | a split of the ticker is [open for the run](../../shared/split-pause.md#the-split-that-stops-a-run): nothing is written or sent, asked under the lock after the close fetch | `decide` |
 | a step is due, or no share | same | he deleted fills today to answer a split and they are not booked again: `deleted-fills`, a message once a day, nothing written | `decide`, `stopForFills` |
+| a step is due, or no share | same | a fill of today on a day a split event of the run was closed, not by "no split": nothing ([the fill rule](split-ladder.md#a-split-stops-the-run-and-the-ladder-goes-out-again)) | `decide`, `splitClosedToday` |
 | in cycle, before the due day | same | a split stop kept the ladder back (`orders_wait`): [the ladder goes out again](split-ladder.md#a-split-stops-the-run-and-the-ladder-goes-out-again) | `processVrRun`, `sendWaitingLadder` |
 | any phase with something due | same | a waiting row, or an open Telegram photo not pinned to another run: `vr-held`, nothing written ([the hold](capture.md#waiting-fills-hold-the-next-cycle-step)) | `decide`, `processVrRun` |
 | any phase with something due | same | no usable close: `needs-close`, the data-error message, the run counts as failed | `decide`, `processVrRun` |
