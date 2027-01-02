@@ -57,8 +57,8 @@ describe('renderTodayAnswer', () => {
   })
 
   test('sent: the same orders are said to be the same, a new list needs no words', () => {
-    expect(renderTodayAnswer({ kind: 'sent', same: true }, 'en')).toBe('Nothing changed. Place again only what you cancelled.')
-    expect(renderTodayAnswer({ kind: 'sent', same: false }, 'en')).toBe('')
+    expect(renderTodayAnswer({ kind: 'sent', same: true }, 'en', 'TQQQ')).toBe('Nothing changed. Place again only what you cancelled.')
+    expect(renderTodayAnswer({ kind: 'sent', same: false }, 'en', 'TQQQ')).toBe('')
   })
 
   const fill = (over: Partial<Extract<TodayAnswerView, { kind: 'fill' }>> = {}): TodayAnswerView => ({
@@ -69,13 +69,13 @@ describe('renderTodayAnswer', () => {
   const end = ' Place by hand what you still want today. The next orders come tomorrow morning.'
 
   test('a fill of today: the voided orders as sent and in the new terms', () => {
-    expect(renderTodayAnswer(fill(), 'en'))
+    expect(renderTodayAnswer(fill(), 'en', 'TQQQ'))
       .toBe(`${start} Voided, at the old prices: BUY LOC 14 @ 61.20. The split is 2 for 1: BUY LOC 28 @ 30.60.${end}`)
   })
 
   test('without a ratio the split sentence is left out; with nothing voided, both', () => {
-    expect(renderTodayAnswer(fill({ numerator: null, denominator: null }), 'en')).toBe(`${start} Voided, at the old prices: BUY LOC 14 @ 61.20.${end}`)
-    expect(renderTodayAnswer(fill({ voided: [] }), 'en')).toBe(`${start}${end}`)
+    expect(renderTodayAnswer(fill({ numerator: null, denominator: null }), 'en', 'TQQQ')).toBe(`${start} Voided, at the old prices: BUY LOC 14 @ 61.20.${end}`)
+    expect(renderTodayAnswer(fill({ voided: [] }), 'en', 'TQQQ')).toBe(`${start}${end}`)
   })
 
   test('a waiting fill, a market order, and an order with less than one share left', () => {
@@ -85,7 +85,7 @@ describe('renderTodayAnswer', () => {
         { side: 'sell', type: 'market', shares: 30, price: null, then: { shares: 60, price: null } },
         { side: 'buy', type: 'limit', shares: 1, price: 612_000n, then: null },
       ],
-    }), 'en')
+    }), 'en', 'TQQQ')
     expect(text).toContain('SELL 30 @ 66.00 (waiting in Pending)')
     expect(text).toContain('SELL market 30, BUY limit 1 @ 61.20. The split is 2 for 1: SELL market 60.')
   })
@@ -95,16 +95,16 @@ describe('renderTodayAnswer', () => {
       { side: 'buy' as const, type: 'limit' as const, shares: 1, price: 612_000n, then: null },
       { side: 'sell' as const, type: 'limit' as const, shares: 30, price: 660_000n, then: { shares: 3, price: 6_600_000n } },
     ]
-    expect(renderTodayAnswer(fill({ voided, numerator: 1, denominator: 10 }), 'en')).toContain('The split is 1 for 10: SELL limit 3 @ 660.00.')
+    expect(renderTodayAnswer(fill({ voided, numerator: 1, denominator: 10 }), 'en', 'TQQQ')).toContain('The split is 1 for 10: SELL limit 3 @ 660.00.')
   })
 
   test('when no order has a share left, only the voided orders are listed', () => {
     const voided = [{ side: 'buy' as const, type: 'limit' as const, shares: 1, price: 612_000n, then: null }]
-    expect(renderTodayAnswer(fill({ voided, numerator: 1, denominator: 10 }), 'en')).toBe(`${start} Voided, at the old prices: BUY limit 1 @ 61.20.${end}`)
+    expect(renderTodayAnswer(fill({ voided, numerator: 1, denominator: 10 }), 'en', 'TQQQ')).toBe(`${start} Voided, at the old prices: BUY limit 1 @ 61.20.${end}`)
   })
 
   test('in Korean with no placeholder left', () => {
-    const text = renderTodayAnswer(fill(), 'ko')
+    const text = renderTodayAnswer(fill(), 'ko', 'TQQQ')
     expect(text).toContain('매도 30 @ 66.00')
     expect(text).toContain('매수 LOC 14 @ 61.20')
     expect(text).not.toMatch(/[{}]/)

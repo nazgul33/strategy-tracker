@@ -173,7 +173,6 @@ export const SPLIT_PAUSE_CATALOG = {
     ko: '아직 최근 종가가 없어 지금은 주문을 보내지 않습니다. 종가가 생기면 아침 파이프라인을 다시 실행하세요.',
   },
   'today-prices-pending': { en: 'Answered. The orders follow when the prices of {ticker} are corrected.', ko: '답했습니다. {ticker} 가격이 정정되면 주문을 보냅니다.' },
-  'today-ticker-unnamed': { en: 'the ticker', ko: '이 종목' },
   'today-deleted-fills': {
     en: 'You deleted fills to answer. Book them again. The next orders come tomorrow morning.',
     ko: '답하려고 삭제한 체결이 있습니다. 다시 기록하세요. 다음 주문은 내일 아침에 옵니다.',

@@ -48,6 +48,28 @@ describe('openSplitStatusLines', () => {
     expect(await lines()).toHaveLength(1)
   })
 
+  // No split is open any more, and the run still waits for his Resume: the IB block has no pause line and MR lists active runs only.
+  test.each(['mr', 'vr', 'ib'] as const)('a %s run a split paused is still named when nothing is open any more, once, with what is left', async (kind) => {
+    const { w, lines } = await world()
+    const run = await runNamed(w, kind)
+    const at = Date.parse('2027-02-10T15:45:00Z') / 1000
+    await w.repos.splitEventRepo.open({ runId: run.id, effectiveOn: TODAY, found: 'due', numerator: 2, denominator: 1, seen: null, was: 'active', hadFills: false, at })
+    await w.repos.splitEventRepo.close(run.id, TODAY, { closedBy: 'gone', at })
+    expect(await lines()).toEqual([`Run ${run.id} "${run.name}" is paused since ${TODAY}: the expected split is gone: resume.`])
+  })
+
+  test.each(['mr', 'ib'] as const)('an answered split on a %s run that has not resumed says so', async (kind) => {
+    const { w, lines } = await world()
+    const run = await runNamed(w, kind)
+    const at = Date.parse('2027-02-10T15:45:00Z') / 1000
+    w.recorded()
+    await w.repos.splitEventRepo.open({ runId: run.id, effectiveOn: TODAY, found: 'recorded', numerator: 2, denominator: 1, seen: null, was: 'active', hadFills: false, at })
+    if (kind === 'ib') w.correction(run.id, 'split', TODAY)
+    else w.answer(run.id)
+    await w.repos.splitEventRepo.close(run.id, TODAY, { closedBy: 'answered', at })
+    expect(await lines()).toEqual([`Run ${run.id} "${run.name}" is paused since ${TODAY}: answered. Resume it when you want it to go on.`])
+  })
+
   test('a run whose split cannot be read is logged and left out; the others are still named', async () => {
     const { w, pause, lines } = await world()
     w.due()

@@ -1,5 +1,5 @@
 # Shared: Split pause
-Scope: which split stops a run, the stored record of it (`run_split_events`), its repository and the writes that go with it, and the cause of a run's pause. How a run is paused for a split, how an event ends when its split is gone, and the first start. The migration makes events of the questions already asked. Outside the repositories the MR and VR answers, their take-back, the pause and the first start write events; nothing in the server calls the pause or the first start yet.
+Scope: which split stops a run, the stored record of it (`run_split_events`), its repository and the writes that go with it, and the cause of a run's pause. How a run is paused for a split, how an event ends when its split is gone, and the first start. The migration makes events of the questions already asked. Outside the repositories the MR and VR answers, their take-back, the pause and the first start write events; nothing in the server calls the first start yet.
 Read with: [run-split-holds.md](run-split-holds.md), [the answer and the take-back](run-split-holds-answer.md), [splits.md](splits.md), [runs-and-locks.md](runs-and-locks.md), [the IB day plan](../strategies/ib/day-plan.md).
 Main code: `apps/server/src/domain/split-open.ts`, `apps/server/src/domain/split-open-find.ts`, `apps/server/src/db/repos-split-events.ts`, `apps/server/src/wire/split-events.ts`, `apps/server/src/domain/run-pause.ts`, `apps/server/src/domain/run-split-types.ts`, `apps/server/src/db/schema-run-splits.ts`
 
@@ -50,7 +50,7 @@ The lines, in order (`pauseMessage`):
 
 For IB, a message that lists orders is the day's cancel message: it goes in the turn of the logged cancel (`sendHoldMessage`), which writes the row's delivery. With no cancel of this call, an untold `cancelled` row of today marked for a split is claimed and written the same way; while another sender holds the row, nothing is sent and the next call tells. So the cancel passes (`cancelAgain`) do not send a second message.
 - Code: `apps/server/src/wire/split-tell.ts` (`tellSplitEvent`), `apps/server/src/wire/split-hold-text.ts` (`pauseMessage`), `apps/server/src/wire/ib-day-cancel.ts` (`sendHoldMessage`), `packages/telegram/src/bot.ts` (`buildSplitPauseKeyboard`), `packages/telegram/src/i18n-split-pause.ts` (`SPLIT_PAUSE_CATALOG`)
-- Tests: `apps/server/test/split-tell-rows.test.ts`, `apps/server/test/split-tell.test.ts`, `apps/server/test/split-tell-fixture.ts`
+- Tests: `apps/server/test/split-tell-rows.test.ts`, `apps/server/test/split-tell.test.ts`, `apps/server/test/day-split-tell.test.ts`, `apps/server/test/split-tell-fixture.ts`
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (sections 6 and 8)
 
 ## A split only the caller can see

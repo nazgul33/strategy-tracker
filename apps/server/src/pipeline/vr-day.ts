@@ -91,7 +91,7 @@ export async function processVrRun(deps: DayDeps, listed: VrRunRow, today: ISODa
     const { run, outcome } = step
     if (outcome === DELETED_FILLS) {
       const lang = langOf(deps.digestLang)
-      const text = `${t('vr-run-line', lang, { id: run.id, ticker: run.ticker })}\n${renderTodayAnswer({ kind: 'none', why: 'deleted-fills' }, lang)}`
+      const text = `${t('vr-run-line', lang, { id: run.id, ticker: run.ticker })}\n${renderTodayAnswer({ kind: 'none', why: 'deleted-fills' }, lang, run.ticker)}`
       await sendVrNoticeOnce(deps, run.id, today, 'vr-held', text)
       return 'completed'
     }

@@ -47,10 +47,10 @@ function fillAnswer(a: Extract<TodayAnswerView, { kind: 'fill' }>, lang: Lang): 
 }
 
 /** What follows the reply to an answer or a Resume; empty when there is nothing to add. `ticker` names the prices that are awaited. */
-export function renderTodayAnswer(a: TodayAnswerView, lang: Lang, ticker?: string): string {
+export function renderTodayAnswer(a: TodayAnswerView, lang: Lang, ticker: string): string {
   if (a.kind === 'fill') return fillAnswer(a, lang)
   if (a.kind === 'sent') return a.same ? t('today-same', lang) : ''
   if (a.why === 'inactive' || a.why === 'off') return ''
-  if (a.why === 'prices-pending') return t('today-prices-pending', lang, { ticker: ticker ?? t('today-ticker-unnamed', lang) })
+  if (a.why === 'prices-pending') return t('today-prices-pending', lang, { ticker })
   return t(`today-${a.why}`, lang)
 }

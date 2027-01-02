@@ -197,7 +197,7 @@ async function splitStopped(deps: DayDeps, run: RunRow, split: OpenSplit): Promi
 
 async function sayNoOrders(deps: DayDeps, run: RunRow, answer: Exclude<MrTodayAnswer, { kind: 'split-open' }>): Promise<void> {
   const lang = langOf(deps.digestLang)
-  const text = `${t('status-run-line', lang, { id: run.id, ticker: run.ticker })}\n${renderTodayAnswer(answer, lang)}`
+  const text = `${t('status-run-line', lang, { id: run.id, ticker: run.ticker })}\n${renderTodayAnswer(answer, lang, run.ticker)}`
   await notifyDay(deps, run.id, text, 'no-orders')
 }
 

@@ -189,7 +189,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     else if (split) {
       const { text, extra, answered } = await answerSplit(runId, day, confirm, lang)
       const today = answered ? await sendIfWoken(repos, deps.splitHooks, answered) : undefined
-      const said = today === undefined ? text : [text, t('ib-split-goes-on', lang), renderTodayAnswer(today, lang)].join('\n')
+      const said = today === undefined ? text : [text, t('ib-split-goes-on', lang), renderTodayAnswer(today, lang, answered!.ticker)].join('\n')
       await (extra === undefined ? deps.send(chatId, said) : deps.send(chatId, said, extra))
       // A morning skipped for the split waits for this answer: its orders, or the notice of orders already sent, follow the reply.
       if (answered) {
