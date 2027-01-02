@@ -16,7 +16,7 @@ import type { SplitPauseDeps, SplitPauseRepos } from '../domain/split-pause-type
 import type { TodayAnswer } from '../domain/today-answer'
 import { ladderWaits } from '../pipeline/vr-day'
 
-/** `look`: stores the price of now for the ticker, so that a split it shows is found. `sendToday`: sends the run's orders of today again (`owed`: `sendVrToday`). */
+/** `look`: stores the price of now for the ticker, so that a split it shows is found. `sendToday`: sends the run's orders of today again (`owed`: `sendToday`). */
 export interface SplitHooks { look(ticker: string): Promise<void>; sendToday(runId: number, owed?: boolean): Promise<TodayAnswer> }
 export interface ResumeDeps extends SplitPauseDeps { splitHooks: SplitHooks }
 export type ResumeAnswer =

@@ -21,6 +21,11 @@ const none = (why: NoOrdersWhy): TodayAnswer => ({ kind: 'none', why })
 const mrRun = (run: RunRow) => ({ ...run, strategy: 'mr' as const })
 export const voidedForSplit = (o: OrderRecord): boolean => o.status === 'cancelled' && o.cancelReason === 'split'
 
+/** Whether a row of today stands in the way of a new list. `owed` (after figures): only one at the broker, or one that says a fill exists. */
+export const stopsList = (o: OrderRecord, owed: boolean): boolean => (owed
+  ? o.status === 'open' || o.status === 'filled' || o.cancelReason === 'broker-filled'
+  : !voidedForSplit(o))
+
 /** `sendMrToday`'s answer, but for a split open on a run that is still active, which here comes with the split: the morning job names it. */
 export type MrTodayAnswer = TodayAnswer | { kind: 'split-open'; split: OpenSplit }
 
@@ -69,8 +74,8 @@ async function listAgain(
   return renderDigest(run as Run, { orders, skips: [], notices: [] }, ctx, langOf(deps.digestLang), ages, true)
 }
 
-/** Why no new list may be made for the day: it has one already, or the books miss a fill. `answer`: the split answered today. */
-async function refusal(deps: DayDeps, run: RunRow, today: ISODate, answer: RunSplitAnswerRow | undefined): Promise<TodayAnswer | null> {
+/** Why no new list may be made for the day: one is out, a row stands in the way, or the books miss a fill. `answer`: the split answered today. */
+async function refusal(deps: DayDeps, run: RunRow, today: ISODate, answer: RunSplitAnswerRow | undefined, owed: boolean): Promise<TodayAnswer | null> {
   const denied = answer?.kind === 'none'
   const todays = await deps.repos.orderRepo.listForRun(run.id, today)
   if (todays.some((o) => o.status === 'open')) return none('already-out')
@@ -79,7 +84,8 @@ async function refusal(deps: DayDeps, run: RunRow, today: ISODate, answer: RunSp
   // Asked before the closed rows: a row that a fill closed, or was cancelled beside it, is no list that is out.
   const stopped = await fillRuleAnswer(deps.repos, mrRun(run), today, denied ? undefined : answer)
   if (stopped !== null) return stopped
-  return todays.some((o) => !voidedForSplit(o)) ? none('already-out') : null
+  // Not `already-out`: none of these rows is at the broker, and no list follows.
+  return todays.some((o) => stopsList(o, owed)) ? none('blocked') : null
 }
 
 /**
@@ -87,9 +93,10 @@ async function refusal(deps: DayDeps, run: RunRow, today: ISODate, answer: RunSp
  * 07:30 (before it the morning job plans) to the day's close (`sessionCloseOf`). After "no split" today the voided rows are open again when they
  * are one list (`reopenVoided`), else the day is planned from the stored state and the close read through the answers, when it has no orders but
  * voided ones and the books miss no fill. The digest is sent after the run lock is let go. `warn`: a missing close also sends
- * `warn-data-error`; the job says why itself.
+ * `warn-data-error`; the job says why itself. `owed`: an answer with figures, or the record after it, owes a new list: a row he cancelled
+ * by hand does not stop it (`stopsList`).
  */
-export async function sendMrTodayOrSplit(deps: DayDeps, runId: number, warn = false): Promise<MrTodayAnswer> {
+export async function sendMrTodayOrSplit(deps: DayDeps, runId: number, warn = false, owed = false): Promise<MrTodayAnswer> {
   const today = deps.today()
   const listed = await deps.repos.runRepo.get(runId)
   if (!listed || listed.status !== 'active') return none('inactive')
@@ -101,7 +108,7 @@ export async function sendMrTodayOrSplit(deps: DayDeps, runId: number, warn = fa
     const again = await reopenVoided(deps, runId, today)
     if (again !== null) return again
   }
-  const early = await refusal(deps, listed, today, answer)
+  const early = await refusal(deps, listed, today, answer, owed)
   if (early !== null) return early
   if ((await deps.repos.priceSplitPendingRepo.list(listed.ticker)).length > 0) return none('prices-pending')
   const checked = warn ? await fetchCheckedClose(deps, listed, today) : await fetchClose(deps, listed.ticker, today)
@@ -111,7 +118,7 @@ export async function sendMrTodayOrSplit(deps: DayDeps, runId: number, warn = fa
     const run = await deps.repos.runRepo.get(runId)
     if (!run || run.status !== 'active') return none('inactive')
     // Again under the lock: a morning job or a booking may have come in while the close was fetched.
-    const late = await refusal(deps, run, today, answer)
+    const late = await refusal(deps, run, today, answer, owed)
     if (late !== null) return late
     const read = await openSplitFor(deps.repos, mrRun(run), today)
     if (read.open !== null) return { kind: 'split-open', split: read.open }
@@ -123,7 +130,7 @@ export async function sendMrTodayOrSplit(deps: DayDeps, runId: number, warn = fa
 }
 
 /** `sendMrTodayOrSplit` in the wire's words. */
-export async function sendMrToday(deps: DayDeps, runId: number): Promise<TodayAnswer> {
-  const answer = await sendMrTodayOrSplit(deps, runId, true)
+export async function sendMrToday(deps: DayDeps, runId: number, owed = false): Promise<TodayAnswer> {
+  const answer = await sendMrTodayOrSplit(deps, runId, true, owed)
   return answer.kind === 'split-open' ? none('split-open') : answer
 }

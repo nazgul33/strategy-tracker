@@ -5,12 +5,13 @@ import { json, loginAs, makeDeps } from './http-fakes'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { NEW, PREV, TODAY, TOMORROW, mrSplit, nyAt, type MrSplit } from './mr-split-fixture'
 import { quietConsole } from './split-events-fixture'
+import { HALVED, SPLIT, TODAY as SPLIT_DAY, allWorld } from './split-pause-all-fixture'
 
 quietConsole()
 
 const SENT = { kind: 'sent', same: false } as const
 const SAME = { kind: 'sent', same: true } as const
-const none = (why: 'inactive' | 'already-out' | 'no-close' | 'deleted-fills' | 'split-open') => ({ kind: 'none' as const, why })
+const none = (why: 'inactive' | 'already-out' | 'blocked' | 'no-close' | 'deleted-fills' | 'split-open') => ({ kind: 'none' as const, why })
 const EDITED = { kind: 'edited', sharesAfter: 60, cashInLieuCents: 0, numerator: 2, denominator: 1 } as const
 /** The voided rows of the day, each with its figures after the 2-for-1. */
 const VOIDED: OutOrder[] = [
@@ -206,11 +207,66 @@ describe('today\'s orders of a mean reversion run', () => {
     expect(m.rowStates()).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
   })
 
+  const cancel = (m: MrSplit, kind: 'buy_loc' | 'sell_loc', reason: string) => (
+    m.w.repos.orderRepo.setStatus(m.orders().find((o) => o.kind === kind)!.id, 'cancelled', reason)
+  )
+
+  /** He cancels the buy by hand, then the split is recorded, which voids the sell, and he answers with figures. */
+  async function answeredOver(reason: string) {
+    const m = await recorded()
+    await cancel(m, 'buy_loc', reason)
+    await m.pass()
+    await m.answer({ kind: 'confirmed' })
+    return m
+  }
+
+  test.each(['other', 'stale-price', 'strategy-change'])('after figures a row he cancelled by hand (%s) stops no new list, which a second send finds out', async (reason) => {
+    const m = await answeredOver(reason)
+    expect(await m.send(true)).toEqual(SENT)
+    expect(listed(m)).toHaveLength(1)
+    expect(m.openOf('sell_loc')).toEqual([[60, 330_000n]])
+    expect(await m.send(true)).toEqual(none('already-out'))
+    expect(listed(m)).toHaveLength(1)
+  })
+
+  test('after figures a row he marked filled at the broker still stops it: the books miss that fill', async () => {
+    const m = await answeredOver('broker-filled')
+    expect(await m.send(true)).toEqual(none('blocked'))
+    expect(listed(m)).toEqual([])
+    expect(m.orders()).toHaveLength(2)
+  })
+
+  test('with no list owed, rows cancelled by hand stop it, and the reply does not say that orders are out', async () => {
+    const m = await mrSplit()
+    await cancel(m, 'buy_loc', 'other')
+    await cancel(m, 'sell_loc', 'other')
+    await m.w.repos.runRepo.updateStatus(m.id, 'paused')
+    expect(await m.resume()).toEqual({ kind: 'resumed', today: none('blocked') })
+    expect(listed(m)).toEqual([])
+  })
+
   test('a closed run and an unknown one are inactive', async () => {
     const m = await mrSplit()
     await m.w.repos.runRepo.updateStatus(m.id, 'closed')
     expect(await m.send()).toEqual(none('inactive'))
     m.w.f.runs.length = 0
     expect(await m.send()).toEqual(none('inactive'))
+  })
+})
+
+describe('the routes, when he cancelled today\'s only order by hand before the split', () => {
+  test('the answer with figures sends one new list', async () => {
+    const x = allWorld('10:00')
+    const run = await x.run('mr')
+    x.stored()
+    await x.w.repos.orderRepo.insertMany([{ runId: run.id, tradeDate: SPLIT_DAY, kind: 'sell_loc', bucketIdx: 0, limitPrice: 1_321_000n, shares: 30, status: 'open' }])
+    const [order] = await x.w.repos.orderRepo.listForRun(run.id, SPLIT_DAY)
+    expect((await x.req('POST', `/mr/runs/${run.id}/orders/${order!.id}/cancel`, { reason: 'other' })).status).toBe(200)
+    x.provider.close = HALVED
+    x.provider.listed = [SPLIT]
+    await x.deps.recordSplits!('TQQQ', [SPLIT])
+    const res = await x.req('POST', `/runs/${run.id}/split-answers`, { effectiveOn: SPLIT_DAY, kind: 'edited', sharesBefore: 30, sharesAfter: 60, cashInLieuCents: 0 })
+    expect(res.body.today).toEqual(SENT)
+    expect((await x.w.repos.orderRepo.listForRun(run.id, SPLIT_DAY)).filter((o) => o.status === 'open').length).toBeGreaterThan(0)
   })
 })

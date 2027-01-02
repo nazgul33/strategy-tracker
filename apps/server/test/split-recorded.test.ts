@@ -77,6 +77,17 @@ describe('makeWaitingAfterSplit', () => {
     expect(x.sent).toEqual([])
   })
 
+  it.each([['other', 1], ['broker-filled', 0]] as const)('an MR run answered with figures today, with a row cancelled as %s, is sent %i time(s)', async (reason, times) => {
+    const x = waiting()
+    const run = await x.w.run('mr')
+    await rows(x.w, run.id)
+    await cancelRows(x.w, run.id, reason)
+    x.w.answer(run.id)
+    x.w.event(run.id, { closedAt: Math.floor(Date.parse(`${TODAY}T15:00:00Z`) / 1000), closedBy: 'answered' })
+    await x.after()
+    expect(x.sent).toHaveLength(times)
+  })
+
   it('a VR run with orders_wait is, one without the mark is not', async () => {
     const x = waiting()
     const marked = await x.w.run('vr')

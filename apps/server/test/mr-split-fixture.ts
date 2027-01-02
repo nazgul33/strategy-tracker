@@ -80,8 +80,9 @@ export async function mrSplit(o: { rows?: 'today' | 'yesterday' | 'none'; shares
   const answer = async (input: Partial<SplitAnswerInput> & Pick<SplitAnswerInput, 'kind'>) => answerSplit(
     w.repos, await ref(), { effectiveOn: TODAY, sharesBefore: shares, ...input }, deps.today(), Math.floor(clock.at.getTime() / 1000),
   )
-  const send = () => sendMrToday(deps, id)
-  const resume = () => resumeRun({ ...pauseDepsOf(deps), splitHooks: { look: async () => {}, sendToday: send } }, id)
+  /** `owed`: as after an answer with figures. */
+  const send = (owed?: boolean) => sendMrToday(deps, id, owed)
+  const resume = () => resumeRun({ ...pauseDepsOf(deps), splitHooks: { look: async () => {}, sendToday: (_runId, owed) => send(owed) } }, id)
   const fill = (side: 'buy' | 'sell', qty: number, price: bigint, filledOn: ISODate) => (
     w.repos.fillRepo.insert({ runId: id, bucketIdx: 0, side, ticker: 'TQQQ', shares: qty, price, fee: 0, filledOn, source: 'manual' })
   )

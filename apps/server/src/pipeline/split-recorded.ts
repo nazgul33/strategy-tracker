@@ -2,9 +2,11 @@ import type { ISODate } from '@st/core'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { liveRuns, type SplitPauseRun } from '../domain/split-open'
 import { pauseDepsOf } from '../domain/split-pause-types'
+import { splitClosedToday } from '../domain/today-fills'
 import type { RecordedContext } from '../market/splits'
 import { openSplitEvents } from '../wire/split-events'
 import type { DayDeps } from './day'
+import { stopsList } from './mr-send-today'
 import { sendToday } from './send-today'
 
 type AfterRecord = (split: NewPriceSplit, ctx: RecordedContext) => Promise<void>
@@ -14,10 +16,12 @@ export function makeSplitPauseStart(deps: DayDeps): AfterRecord {
   return (split) => openSplitEvents(pauseDepsOf(deps), split.ticker)
 }
 
-/** Whether an active MR or VR run still has no list of today in the recorded terms: MR with no row but those a split cancelled, VR marked so. */
+/** Whether an active MR or VR run still has no list of today in the recorded terms: MR with no row that stops one (`stopsList`), VR marked so. */
 async function stillWaits(deps: DayDeps, run: SplitPauseRun, today: ISODate): Promise<boolean> {
   if (run.strategy === 'vr') return (await deps.repos.splitEventRepo.listForRun(run.id)).some((e) => e.ordersWait)
-  return (await deps.repos.orderRepo.listForRun(run.id, today)).every((o) => o.status === 'cancelled' && o.cancelReason === 'split')
+  const answer = (await splitClosedToday(deps.repos, run.id, today))?.answer
+  const figures = answer !== undefined && answer.kind !== 'none'
+  return !(await deps.repos.orderRepo.listForRun(run.id, today)).some((o) => stopsList(o, figures))
 }
 
 /**
