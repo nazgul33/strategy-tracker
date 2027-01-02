@@ -13,7 +13,8 @@ import { testJumpNow } from './split-jump'
  * The days, on or before `day`, of the recorded splits that some part may not have been fixed on: an unanswered split it assumes with another
  * ratio; an owner's split the run answers with a ratio, recorded after the second the part was fixed (the entry writes both at once); an
  * assumed split with no row any more. A part whose state cannot be read says nothing. A recorded split a part does not assume at all is not
- * looked for: it is open for the run, so the split events of the pass void the day before this step.
+ * looked for: while it is open for the run, the split events of the pass void the day before this step; one that an answer of his already
+ * covers is left to `cancelForSplit` of the record step.
  */
 function suspectDays(parts: readonly IbDayPartFull[], splits: readonly PriceSplitRow[], corrections: readonly IbCorrectionRow[], day: ISODate): ISODate[] {
   const found = new Set<ISODate>()
