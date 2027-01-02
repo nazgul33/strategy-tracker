@@ -121,3 +121,21 @@ describe('makeWaitingAfterSplit', () => {
     expect(x.sent).toEqual([good.id])
   })
 })
+
+describe('makeWaitingAfterSplit on an amended record', () => {
+  const amended = { amendedFrom: { numerator: 2, denominator: 1 } }
+
+  it.each([[1, 'a first record', {}], [0, 'an amendment', amended]] as const)(
+    'sends an MR run answered with figures, whose rows he cancelled by hand, %i time(s) on %s', async (times, _name, more) => {
+      const x = jumpFixture()
+      const sent: number[] = []
+      const step = makeWaitingAfterSplit(x.deps, async (_deps, runId) => { sent.push(runId); return { kind: 'sent', same: false } })
+      const run = await x.w.run('mr')
+      await rows(x.w, run.id)
+      await cancelRows(x.w, run.id, 'other')
+      x.w.answer(run.id)
+      x.w.event(run.id, { closedAt: Math.floor(Date.parse(`${TODAY}T15:00:00Z`) / 1000), closedBy: 'answered' })
+      await step(SPLIT, ctxOf(false, more))
+      expect(sent).toHaveLength(times)
+    })
+})

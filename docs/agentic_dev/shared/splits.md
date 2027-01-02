@@ -40,9 +40,9 @@ The repository has no single-row write of a provider's split. The tests' `record
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 24)
 
 ## After a record
-Two steps of the split pause in the chain above. `makeSplitPauseStart(deps)` calls [`openSplitEvents`](split-pause.md#pausing) for the split's ticker, quiet records included; it stops runs and sends no orders. `makeWaitingAfterSplit(deps, send)`, the chain's last step, calls `send` (`sendToday`) for each active MR and VR run of the ticker that still has no list of today in the recorded terms: an MR run with no row of today that [stops a new list](../strategies/mr/engine-morning.md#todays-orders-again) (after an answer with figures today a row he cancelled by hand does not, else any row not `cancelled` for `split` does); a VR run with an event marked `ordersWait`. A paused run is left alone, and so are IB runs, whose orders are `makeIbAfterSplit`'s. A run that fails is logged and the others go on.
+Two steps of the split pause in the chain above. `makeSplitPauseStart(deps)` calls [`openSplitEvents`](split-pause.md#pausing) for the split's ticker, quiet records included; it stops runs and sends no orders. `makeWaitingAfterSplit(deps, send)`, the chain's last step, calls `send` (`sendToday`) for each active MR and VR run of the ticker that still has no list of today in the recorded terms: an MR run with no row of today that [stops a new list](../strategies/mr/engine-morning.md#todays-orders-again) (after an answer with figures today a row he cancelled by hand does not, else, and always for an amended record, whose ratio his figures are not on, any row not `cancelled` for `split` does); a VR run with an event marked `ordersWait`. A paused run is left alone, and so are IB runs, whose orders are `makeIbAfterSplit`'s. A run that fails is logged and the others go on.
 - Code: `apps/server/src/pipeline/split-recorded.ts` (`makeSplitPauseStart`, `makeWaitingAfterSplit`), `apps/server/src/pipeline/send-today.ts` (`sendToday`)
-- Tests: `apps/server/test/split-recorded.test.ts`
+- Tests: `apps/server/test/split-recorded.test.ts`, `apps/server/test/split-amended-answered.test.ts`
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md` (2. Finding)
 
 ## The jump test
