@@ -162,7 +162,8 @@ describe('VR morning job: failures and isolation', () => {
   test('the checked close of a VR-only ticker is persisted', async () => {
     const { deps, persisted } = await setup()
     await runMorningPipeline(deps)
-    expect(persisted).toEqual([['TQQQ', '2026-12-04', 520_000n]])
+    const close: [string, string, bigint] = ['TQQQ', '2026-12-04', 520_000n]
+    expect(persisted).toEqual([close, close]) // the jump look's, then the job's
   })
 
   test('with no VR run nothing is sent and the result is unchanged', async () => {

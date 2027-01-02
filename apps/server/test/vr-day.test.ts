@@ -100,7 +100,7 @@ describe('VR morning job: an existing cycle', () => {
     expect(sent).toEqual([])
     expect(f.notifications).toEqual([])
     expect(f.vr.cycles).toHaveLength(1)
-    expect(fetched).toEqual(['TQQQ'])
+    expect(fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's, then the job's
   })
 
   async function dueDay(deposit: number) {

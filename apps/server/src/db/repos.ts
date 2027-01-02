@@ -59,6 +59,10 @@ export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {
         .set({ status, ...(cancelReason !== undefined ? { cancelReason } : {}) })
         .where(eq(s.mrOrders.id, id))
     },
+    async reopen(ids) {
+      if (!ids.length) return
+      await db.update(s.mrOrders).set({ status: 'open', cancelReason: null }).where(inArray(s.mrOrders.id, ids))
+    },
     async listForRun(runId, date?) {
       if (date) return db.select().from(s.mrOrders).where(and(eq(s.mrOrders.runId, runId), sql`${s.mrOrders.tradeDate} = ${date}`))
       return db.select().from(s.mrOrders).where(eq(s.mrOrders.runId, runId))

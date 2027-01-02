@@ -109,6 +109,8 @@ export interface OrderRepo {
   markStale(date: string): Promise<number>
   /** An omitted reason leaves the stored one; null clears it. */
   setStatus(id: number, status: OrderStatus, cancelReason?: string | null): Promise<void>
+  /** Makes these orders `open` again in one statement, their cancel reason cleared; an empty list writes nothing. */
+  reopen(ids: number[]): Promise<void>
   /** The run's stale orders no recorded digest has named yet, lowest id first. */
   listUnreportedStale(runId: number): Promise<OrderRecord[]>
   /** Stamps reported_at on these orders; an empty list writes nothing. */

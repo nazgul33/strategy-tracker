@@ -1,128 +1,161 @@
 import { describe, expect, test } from 'bun:test'
+import type { OutOrder } from '../src/domain/today-answer'
 import { runMorningPipeline } from '../src/pipeline/day'
-import { answerSplit, findSplitRun, takeBackSplit } from '../src/domain/run-split-answer'
-import { sendMrToday } from '../src/pipeline/mr-send-today'
-import { SPLIT_DAY, mondayAt, setup, type World } from './split-hold-jobs-fixture'
+import { NEW, PREV, TODAY, TOMORROW, mrSplit, nyAt, type MrSplit } from './mr-split-fixture'
+import { quietConsole } from './split-events-fixture'
+
+quietConsole()
 
 const SENT = { kind: 'sent', same: false } as const
-const none = (why: 'after-close' | 'not-trading' | 'before-morning' | 'no-close' | 'inactive' | 'already-out') => ({ kind: 'none' as const, why })
+const SAME = { kind: 'sent', same: true } as const
+const none = (why: 'inactive' | 'already-out' | 'no-close' | 'deleted-fills') => ({ kind: 'none' as const, why })
+const EDITED = { kind: 'edited', sharesAfter: 60, cashInLieuCents: 0, numerator: 2, denominator: 1 } as const
+/** The voided rows of the day, each with its figures after the 2-for-1. */
+const VOIDED: OutOrder[] = [
+  { side: 'buy', type: 'loc', shares: 14, price: 612_000n, then: { shares: 28, price: 306_000n } },
+  { side: 'sell', type: 'loc', shares: 30, price: 660_000n, then: { shares: 60, price: 330_000n } },
+]
 
-/** The run answered through the service, as a press or the web would. */
-async function answerNow(w: World, runId: number, kind: 'confirmed' | 'none' = 'confirmed') {
-  const run = (await findSplitRun(w.f.repos, runId))!
-  return answerSplit(w.f.repos, run, { effectiveOn: SPLIT_DAY, kind, sharesBefore: 10 }, w.deps.today(), 0)
+/** Recorded at 10:45, after the morning's two rows. */
+async function recorded(o: Parameters<typeof mrSplit>[0] = {}) {
+  const m = await mrSplit(o)
+  m.w.recorded()
+  m.market.close = NEW
+  return m
 }
 
-describe('the day\'s orders after an answer', () => {
-  async function planned(now: Date, shares = 10) {
-    const w = await setup({ mr: [shares], calendar: false, now })
-    await runMorningPipeline(w.deps)
-    w.f.cal.seed([{ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10 }])
-    return w
+const listed = (m: MrSplit) => m.sent.filter((s) => s.startsWith('m  TQQQ'))
+
+describe('today\'s orders of a mean reversion run', () => {
+  test('N8: passes and jobs before his resume send nothing, his resume sends one list, a second resume answers already-out', async () => {
+    const m = await recorded()
+    await m.w.repos.runRepo.updateStatus(m.id, 'paused')
+    await m.pass()
+    await m.answer({ kind: 'confirmed' })
+    await m.pass()
+    await runMorningPipeline(m.deps)
+    expect(await m.send()).toEqual(none('inactive'))
+    expect(listed(m)).toEqual([])
+    expect(await m.resume()).toEqual({ kind: 'resumed', today: SENT })
+    expect(await m.resume()).toEqual({ kind: 'active' })
+    expect(await m.send()).toEqual(none('already-out'))
+    await m.pass()
+    await runMorningPipeline(m.deps)
+    expect(listed(m)).toHaveLength(1)
+    expect(m.openOf('sell_loc')).toEqual([[60, 330_000n]])
+  })
+
+  test('planning the day again does not age the buckets twice', async () => {
+    const m = await recorded()
+    await m.pass()
+    await m.answer({ kind: 'confirmed' })
+    expect(await m.send()).toEqual(SENT)
+    expect((await m.w.repos.bucketRepo.loadState(m.id)).ages[0]).toBe(3)
+  })
+
+  test('a fill of today stops the list, with fills, voided orders and 28 @ 30.60', async () => {
+    const m = await recorded()
+    await m.pass()
+    await m.answer({ kind: 'confirmed' })
+    await m.fill('sell', 30, 660_000n, TODAY)
+    expect(await m.send()).toEqual({
+      kind: 'fill', fills: [{ side: 'sell', shares: 30, price: 660_000n, waiting: false }], voided: VOIDED, numerator: 2, denominator: 1,
+    })
+    expect(m.orders()).toHaveLength(2)
+    expect(listed(m)).toEqual([])
+  })
+
+  test('a fill waiting in Pending does too', async () => {
+    const m = await recorded()
+    await m.pass()
+    await m.waiting('sell', 30, 660_000n, TODAY)
+    await m.answer({ kind: 'confirmed' })
+    expect(await m.send()).toEqual({
+      kind: 'fill', fills: [{ side: 'sell', shares: 30, price: 660_000n, waiting: true }], voided: VOIDED, numerator: 2, denominator: 1,
+    })
+    expect(m.orders()).toHaveLength(2)
+  })
+
+  test('after "no split" fills stop nothing: the sell is back once, and any buy of today leaves the buy row out', async () => {
+    const m = await mrSplit()
+    m.w.recorded()
+    await m.fill('buy', 1, 612_000n, PREV)
+    await m.fill('buy', 1, 612_000n, TODAY)
+    await m.pass()
+    await m.answer({ kind: 'none' })
+    expect(await m.send()).toEqual(SAME)
+    expect(await m.send()).toEqual(none('already-out'))
+    // The buys were booked into bucket 1 and the row is of bucket 2: booking takes the day's buy order whatever the bucket.
+    expect(m.rowStates()).toEqual([['cancelled', 'split'], ['open', null]])
+    expect(listed(m)).toHaveLength(0)
+    expect(m.sent.filter((s) => s.startsWith('Nothing changed.'))).toHaveLength(1)
+    expect(m.sent.at(-1)).not.toContain('Buy  LOC')
+  })
+
+  test('"no split" with his Resume later the same day opens the rows then', async () => {
+    const m = await mrSplit()
+    m.w.recorded()
+    await m.w.repos.runRepo.updateStatus(m.id, 'paused')
+    await m.pass()
+    await m.answer({ kind: 'none' })
+    expect(await m.send()).toEqual(none('inactive'))
+    expect(m.rowStates()).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
+    m.clock.at = nyAt('14:00')
+    expect(await m.resume()).toEqual({ kind: 'resumed', today: SAME })
+    expect(m.rowStates()).toEqual([['open', null], ['open', null]])
+  })
+
+  test('"no split" with no plan yet today plans it', async () => {
+    const m = await mrSplit({ rows: 'none' })
+    m.w.recorded()
+    await m.fill('buy', 1, 612_000n, TODAY)
+    await m.pass()
+    await m.answer({ kind: 'none' })
+    expect(await m.send()).toEqual(SENT)
+    expect(m.openOf('sell_loc')).toEqual([[30, 660_000n]])
+    expect(listed(m)).toHaveLength(1)
+  })
+
+  /** A fill of the split's day was booked, so he deletes it to answer with figures. */
+  async function deletedFills(o: Parameters<typeof mrSplit>[0]) {
+    const m = await recorded(o)
+    await m.fill('sell', 10, 660_000n, TODAY)
+    await m.pass()
+    expect(await m.events()).toMatchObject([{ hadFills: true }])
+    await m.w.repos.fillRepo.deleteById(m.id, m.w.f.fills.at(-1)!.id)
+    await m.answer({ kind: 'confirmed' })
+    return m
   }
 
-  test('an answer at 10:00 cancels the two open orders with reason split and plans again, the ages unchanged', async () => {
-    const w = await planned(mondayAt('15:00'))
-    const first = w.f.orders.filter((o) => o.runId === w.mrIds[0])
-    expect(first.map((o) => o.status)).toEqual(['open', 'open'])
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
-    await answerNow(w, w.mrIds[0]!)
-    const before = w.sent.length
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(SENT)
-    const all = w.f.orders.filter((o) => o.runId === w.mrIds[0])
-    expect(all.slice(0, 2).map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
-    const second = all.slice(2)
-    expect(second.map((o) => o.status)).toEqual(['open', 'open'])
-    expect(second.map((o) => o.kind)).toEqual(first.map((o) => o.kind))
-    expect(second.every((o, i) => o.limitPrice !== first[i]!.limitPrice)).toBe(true)
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
-    expect(w.sent.length).toBe(before + 1)
+  test('figures after he deleted fills: deleted-fills', async () => {
+    const m = await deletedFills({})
+    expect(await m.send()).toEqual(none('deleted-fills'))
+    expect(m.orders()).toHaveLength(2)
   })
 
-  test('at 17:00 nothing is written: after-close', async () => {
-    const w = await planned(mondayAt('22:00'))
-    await answerNow(w, w.mrIds[0]!)
-    const snapshot = JSON.stringify(w.f.orders, (_k, v) => (typeof v === 'bigint' ? String(v) : v))
-    const sent = w.sent.length
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(none('after-close'))
-    expect(JSON.stringify(w.f.orders, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(snapshot)
-    expect(w.sent.length).toBe(sent)
+  test('the 07:30 job of that day plans nothing for it either; the next morning plans', async () => {
+    const m = await deletedFills({ rows: 'none', time: '06:00' })
+    m.clock.at = nyAt('07:30')
+    await runMorningPipeline(m.deps)
+    expect(m.orders()).toEqual([])
+    expect(m.w.f.notifications.filter((n) => n.runId === m.id && n.text.startsWith(`Run #${m.id} TQQQ\n`))).toHaveLength(1)
+    m.clock.at = nyAt('07:30', TOMORROW)
+    await runMorningPipeline(m.deps)
+    expect(m.openOf('sell_loc')).toEqual([[60, 330_000n]])
   })
 
-  test('on an early-close day the window ends at its 13:00 close', async () => {
-    const w = await planned(new Date('2026-12-24T18:30:00Z'))
-    await answerNow(w, w.mrIds[0]!)
-    w.deps.today = () => '2026-12-24'
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(none('after-close'))
+  test('no checked close: no-close', async () => {
+    const m = await mrSplit({ rows: 'none' })
+    m.deps.fetchLastClose = async () => ({ date: '2027-02-01', close: NEW })
+    expect(await m.send()).toEqual(none('no-close'))
+    expect(m.orders()).toEqual([])
   })
 
-  test('before the morning job the morning plans it, and on a day the market is closed nothing happens', async () => {
-    const early = await planned(mondayAt('11:00'))
-    await answerNow(early, early.mrIds[0]!)
-    expect(await sendMrToday(early.deps, early.mrIds[0]!)).toEqual(none('before-morning'))
-    const weekend = await planned(mondayAt('15:00'))
-    await answerNow(weekend, weekend.mrIds[0]!)
-    weekend.deps.today = () => '2026-12-12'
-    expect(await sendMrToday(weekend.deps, weekend.mrIds[0]!)).toEqual(none('not-trading'))
-  })
-
-  test('a run that is still held plans nothing', async () => {
-    const w = await planned(mondayAt('15:00'))
-    const count = w.f.orders.length
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(none('inactive'))
-    expect(w.f.orders).toHaveLength(count)
-    expect(w.f.orders.every((o) => o.status === 'open')).toBe(true)
-  })
-
-  test('a run held at the morning (nothing planned today) is planned and aged once by the answer', async () => {
-    const w = await setup({ mr: [10], now: mondayAt('15:00') })
-    await runMorningPipeline(w.deps)
-    expect(w.f.orders).toEqual([])
-    await answerNow(w, w.mrIds[0]!)
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(SENT)
-    expect(w.f.orders.map((o) => o.status)).toEqual(['open', 'open'])
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(SENT)
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
-  })
-
-  test('held at 07:30, confirmed at 10:00 and re-planned (aged once): the take-back is allowed, restores the state aged once and cancels the orders; a new answer plans without ageing again', async () => {
-    const w = await setup({ mr: [10], now: mondayAt('15:00') })
-    await runMorningPipeline(w.deps)
-    const id = w.mrIds[0]!
-    const answered = await answerNow(w, id)
-    expect(await sendMrToday(w.deps, id)).toEqual(SENT)
-    expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(3)
-    await takeBackSplit(w.f.repos, (await findSplitRun(w.f.repos, id))!, answered.id, w.deps.today(), 0)
-    const state = await w.f.repos.bucketRepo.loadState(id)
-    expect(state.ages[1]).toBe(3)
-    expect(state.buckets[1]!.shares).toBe(10)
-    expect(w.f.orders.filter((o) => o.runId === id).map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
-    await answerNow(w, id)
-    expect(await sendMrToday(w.deps, id)).toEqual(SENT)
-    expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(3)
-    expect(w.f.orders.filter((o) => o.runId === id && o.status === 'open')).toHaveLength(2)
-  })
-
-  test('a no-split answer leaves the day\'s open orders as they are', async () => {
-    const w = await planned(mondayAt('15:00'))
-    const count = w.f.orders.length
-    await answerNow(w, w.mrIds[0]!, 'none')
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(none('already-out'))
-    expect(w.f.orders).toHaveLength(count)
-    expect(w.f.orders.every((o) => o.status === 'open')).toBe(true)
-  })
-
-  test('a paused run is not planned', async () => {
-    const w = await planned(mondayAt('15:00'))
-    await answerNow(w, w.mrIds[0]!)
-    await w.f.repos.runRepo.updateStatus(w.mrIds[0]!, 'paused')
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(none('inactive'))
-  })
-
-  test('a run with no close to plan from says so', async () => {
-    const w = await setup({ mr: [10], calendar: false, now: mondayAt('15:00'), over: { fetchLastClose: async () => ({ date: '2026-11-02', close: 50_000n }) } })
-    expect(await sendMrToday(w.deps, w.mrIds[0]!)).toEqual(none('no-close'))
-    expect(w.f.orders).toEqual([])
+  test('a closed run and an unknown one are inactive', async () => {
+    const m = await mrSplit()
+    await m.w.repos.runRepo.updateStatus(m.id, 'closed')
+    expect(await m.send()).toEqual(none('inactive'))
+    m.w.f.runs.length = 0
+    expect(await m.send()).toEqual(none('inactive'))
   })
 })
