@@ -65,6 +65,3 @@ export const renderSplitHoldDigestLine = (v: SplitHoldRunView, lang: Lang): stri
 
 /** The one line for a run that held no shares on the split's day and answered by itself. */
 export const renderSplitHoldAutoLine = (v: SplitHoldRunView, lang: Lang): string => t('split-hold-auto-line', lang, head(v, lang))
-
-/** The line `/status` and `/orders` give a held run. */
-export const renderSplitHoldStatusLine = (v: SplitHoldRunView, lang: Lang): string => t('split-hold-status-line', lang, head(v, lang))

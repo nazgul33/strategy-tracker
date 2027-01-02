@@ -183,8 +183,13 @@ describe('the rows of a split, mean reversion', () => {
     await paused(m)
     await m.w.repos.splitEventRepo.setAsked(m.id, TODAY, 1)
     m.w.f.priceSplits[0]!.numerator = 3
+    m.sent.length = 0
     await m.pass()
-    expect(await m.events()).toMatchObject([{ numerator: 3, denominator: 1, askedAt: null, closedAt: null }])
+    expect(m.sent).toEqual([expect.stringContaining('The split of TQQQ on 2027-02-10 is 3 for 1 now, not 2 for 1.')])
+    expect(m.sent[0]).toContain('How many do you hold now?')
+    const [event] = await m.events()
+    expect(event).toMatchObject({ numerator: 3, denominator: 1, closedAt: null })
+    expect(event!.askedAt).toBeGreaterThan(1)
     expect(m.rowStates()).toEqual(VOIDED)
   })
 

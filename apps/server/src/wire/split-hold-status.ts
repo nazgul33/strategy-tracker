@@ -1,23 +1,30 @@
 import type { ISODate } from '@st/core'
-import type { Lang } from '@st/telegram/i18n'
-import { renderSplitHoldStatusLine } from '@st/telegram/split-holds'
-import { loadSplitHold, type SplitHoldRepos, type SplitHoldRun } from '../domain/run-split-hold'
+import { t, type Lang } from '@st/telegram/i18n'
+import { splitPauseLine } from '@st/telegram/split-pause'
+import { liveRuns, openSplitDto, type OpenSplitRepos } from '../domain/split-open'
+import { pauseLineText } from './split-pause-line'
 
-interface Lister { list(): Promise<(SplitHoldRun & { name: string })[]> }
-export type SplitHoldStatusRepos = SplitHoldRepos & { runRepo: Lister; vrRunRepo: Lister }
+export type SplitStatusRepos = OpenSplitRepos & Parameters<typeof liveRuns>[0]
 
-/** One line for each held MR and VR run (an active or paused run with a split no answer covers), MR first: what `/status` and `/orders` add. A run whose hold cannot be read is logged and left out. */
-export async function splitHoldStatusLines(repos: SplitHoldStatusRepos, today: ISODate, lang: Lang): Promise<string[]> {
+/**
+ * One line for each paused run of any strategy that has an open split, MR first: what `/status` and `/orders` start with. A run he paused
+ * himself counts too. A run a split paused is named also when nothing is open any more (answered, or the split is gone), with the text of the
+ * day's line: it still waits for his Resume. A run whose split cannot be read is logged and left out.
+ */
+export async function openSplitStatusLines(repos: SplitStatusRepos, today: ISODate, lang: Lang): Promise<string[]> {
   const lines: string[] = []
-  for (const [strategy, repo] of [['MR', repos.runRepo], ['VR', repos.vrRunRepo]] as const) {
-    for (const run of await repo.list()) {
-      if (run.status === 'closed') continue
-      try {
-        const { hold } = await loadSplitHold(repos, run, today)
-        if (hold !== null) lines.push(renderSplitHoldStatusLine({ strategy, runId: run.id, name: run.name, ticker: run.ticker, ...hold }, lang))
-      } catch (e) {
-        console.error('split hold status failed:', { runId: run.id }, String(e))
+  for (const run of await liveRuns(repos)) {
+    if (run.status !== 'paused') continue
+    try {
+      const split = await openSplitDto(repos, run, today)
+      if (split !== null) {
+        lines.push(t('split-pause-status', lang, { id: run.id, name: run.name, ticker: run.ticker, line: splitPauseLine(split, lang) }))
+      } else if (run.pauseCause === 'split') {
+        const left = await pauseLineText(repos, run, today, lang)
+        if (left !== null) lines.push(left)
       }
+    } catch (e) {
+      console.error('split status failed:', { runId: run.id }, String(e))
     }
   }
   return lines

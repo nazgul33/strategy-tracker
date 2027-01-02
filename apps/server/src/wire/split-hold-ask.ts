@@ -58,7 +58,7 @@ async function sendQuestion(deps: SplitHoldAskDeps, run: SplitRunRef, hold: Held
               ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents,
             }, lang,
           ),
-          reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, { confirm: t('split-hold-btn-confirm', lang), none }),
+          reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, prefill.sharesAfter, { confirm: t('split-hold-btn-confirm', lang), none }),
         }
     const { recorded } = await broadcastNotice(
       deps, run.id, { record: text, send: [text], extra: { reply_markup } },

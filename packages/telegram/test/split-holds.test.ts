@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  renderSplitHoldAnswer, renderSplitHoldAutoLine, renderSplitHoldDigestLine, renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion, renderSplitHoldStatusLine,
+  renderSplitHoldAnswer, renderSplitHoldAutoLine, renderSplitHoldDigestLine, renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion,
 } from '../src/split-holds'
 import { buildSplitHoldKeyboard, buildSplitHoldNoneKeyboard } from '../src/bot'
 
@@ -32,9 +32,9 @@ describe('renderSplitHoldQuestion', () => {
 
 describe('the split hold keyboards', () => {
   test('one row, Confirm (with the cash in lieu it shows) and No split, and the data stays under 64 bytes; only No split without a ratio', () => {
-    const kb = buildSplitHoldKeyboard(7, '2027-03-15', 2500, { confirm: 'Confirm', none: 'No split' })
-    expect(kb).toEqual({ inline_keyboard: [[{ text: 'Confirm', callback_data: 'sp:c:7:2027-03-15:2500' }, { text: 'No split', callback_data: 'sp:n:7:2027-03-15' }]] })
-    const long = buildSplitHoldKeyboard(2_000_000_000, '2027-03-15', Number.MAX_SAFE_INTEGER, { confirm: 'a', none: 'b' })
+    const kb = buildSplitHoldKeyboard(7, '2027-03-15', 2500, 4, { confirm: 'Confirm', none: 'No split' })
+    expect(kb).toEqual({ inline_keyboard: [[{ text: 'Confirm', callback_data: 'sp:c:7:2027-03-15:2500:4' }, { text: 'No split', callback_data: 'sp:n:7:2027-03-15' }]] })
+    const long = buildSplitHoldKeyboard(2_000_000_000, '2027-03-15', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, { confirm: 'a', none: 'b' })
     for (const b of long.inline_keyboard[0]!) expect(Buffer.byteLength(b.callback_data)).toBeLessThan(64)
     expect(buildSplitHoldNoneKeyboard(7, '2027-03-15', 'No split')).toEqual({ inline_keyboard: [[{ text: 'No split', callback_data: 'sp:n:7:2027-03-15' }]] })
   })
@@ -51,11 +51,10 @@ describe('the other split hold texts', () => {
     expect(renderSplitHoldAnswer(answer, 'ko')).toContain('$25.00')
   })
 
-  test('the digest line, the auto line and the status line', () => {
+  test('the digest line and the auto line', () => {
     expect(renderSplitHoldDigestLine(base, 'en')).toBe('MR run #7 "soxl-mr" (SOXL) is held for the split of 2027-03-14 (1-for-10). Answer on Telegram or the run\'s page.')
     expect(renderSplitHoldAutoLine(base, 'en')).toBe('MR run #7 "soxl-mr" held no shares on the split of SOXL on 2027-03-14 (1-for-10), so it was answered by itself.')
-    expect(renderSplitHoldStatusLine(base, 'en')).toBe('MR run #7 "soxl-mr" (SOXL): held for the split of 2027-03-14.')
-    for (const render of [renderSplitHoldDigestLine, renderSplitHoldAutoLine, renderSplitHoldStatusLine]) expect(render(base, 'ko')).not.toContain('{')
+    for (const render of [renderSplitHoldDigestLine, renderSplitHoldAutoLine]) expect(render(base, 'ko')).not.toContain('{')
     expect(renderSplitHoldDigestLine(base, 'ko')).toContain('(1대 10)')
   })
 })

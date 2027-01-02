@@ -40,7 +40,7 @@ The fill gate, the answers and the split view take [the split that stops a run](
 - Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (call C9)
 
 ## Telegram and the jobs
-What an answer does to the books: [Run split holds: what an answer does to the books](run-split-holds-books.md). The answer, the take-back and the routes: [Run split holds: the answer, the take-back and the routes](run-split-holds-answer.md). The web (the banner, the list badge, the client): [Run split holds: the web](run-split-holds-web.md). The question and its buttons, a press, `/status` and `/orders`, the jobs (the morning plan, the VR step, the recorder step, the re-send after an answer): [Run split holds: Telegram and the jobs](run-split-holds-jobs.md).
+What an answer does to the books: [Run split holds: what an answer does to the books](run-split-holds-books.md). The answer, the take-back and the routes: [Run split holds: the answer, the take-back and the routes](run-split-holds-answer.md). The web (the banner, the list badge, the client): [Run split holds: the web](run-split-holds-web.md). The pause message with the question of a held run: [what the owner is told](split-pause.md#the-pause-message). The older question and its buttons, a press, `/status` and `/orders`, the jobs (the morning plan, the VR step, the recorder step, the re-send after an answer): [Run split holds: Telegram and the jobs](run-split-holds-jobs.md).
 
 ## Known limits
 - C9: a provider that adjusted its daily prices before reporting the split is read through the answer twice for a day.

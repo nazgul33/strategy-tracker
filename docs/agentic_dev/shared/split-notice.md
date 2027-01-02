@@ -29,4 +29,4 @@ The notice carries that line (`notOnCalendar` of `SplitRecordedView`, `split-rec
 - Tests: `apps/server/test/split-notice-calendar.test.ts`
 
 ## Removed or legacy
-- `split-recorded-held` (still in the catalog, sent by nothing) named the mean reversion and VR runs held for a split.
+- `split-recorded-held` named the mean reversion and VR runs held for a split.
