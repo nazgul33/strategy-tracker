@@ -191,6 +191,27 @@ describe('IB, recorded after "no split"', () => {
     expect(await w.statusOf(run.id)).toEqual(['paused', 'split'])
   })
 
+  test('a count that lands while "I am sure" is on its way: the "sure" confirms no other split', async () => {
+    const x = tellWorld()
+    const run = await x.run('ib')
+    for (const day of ['2027-01-20', TODAY]) {
+      x.w.recorded(day)
+      x.w.correction(run.id, 'none', day)
+    }
+    await x.open(run.id, { effectiveOn: '2027-01-20' })
+    let between = async () => {}
+    const actions = makeSplitHoldActions({
+      ...x.deps, lang: 'en', splitHooks: { look: () => between(), sendToday: async () => LATE },
+    })
+    between = () => actions.onSplitHold('42', k(run.id, '2027-01-20'))
+    await actions.onSplitHold('42', s(run.id, '2027-01-20'))
+    expect(x.sent.map((m) => m.text)).toEqual([
+      'The run counts 60 shares now. Check the count, then resume.', expect.stringContaining('This question is out of date'),
+    ])
+    expect(x.w.f.ib.corrections.map((c) => c.effectiveOn)).toEqual([TODAY])
+    expect((await x.runOf(run.id)).status).toBe('paused')
+  })
+
   test('Resume is refused while the "no split" stands against the record', async () => {
     const w = world()
     const run = await w.denied()

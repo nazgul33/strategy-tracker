@@ -135,7 +135,7 @@ describe('IbHoldBanner on a split pause', () => {
   it('a count says the new count', async () => {
     await mount(DENIED);
     await h.click('Count the split');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/split-count', body: {} }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/split-count', body: { effectiveOn: '2026-12-08' } }]);
     expect(notes).toEqual([{ key: 'splitPause.counted', params: { shares: 60 } }]);
     expect(changed).toBe(1);
   });
@@ -143,7 +143,7 @@ describe('IbHoldBanner on a split pause', () => {
   it('"No split, I am sure" confirms, and a run that counts the split already says so', async () => {
     await mount(DENIED);
     await h.click('No split, I am sure');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/split-confirm-none', body: {} }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/split-confirm-none', body: { effectiveOn: '2026-12-08' } }]);
     expect(notes).toEqual([{ today: TODAY_SENT }]);
     confirm.status = 409;
     confirm.json = { error: 'split-counted', shares: 60 };
@@ -164,6 +164,17 @@ describe('IbHoldBanner on a split pause', () => {
     expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(notes).toEqual([{ key: 'splitPause.oneMore', params: { ticker: 'SOXL', num: 3, den: 1, day: '2026-12-09' }, openOn: '2026-12-09' }]);
     expect(changed).toBe(1);
+  });
+
+  it('both presses carry the day of the split shown, and a refusal of a stale one reads the page again', async () => {
+    await mount(openSplit({ found: 'recorded', effectiveOn: '2026-12-09' }));
+    count.status = 409;
+    count.json = { error: 'split-not-held' };
+    await h.click('Count the split');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The run is no longer held for that split.');
+    await h.click('No split, I am sure');
+    expect(calls.map((c) => c.body)).toEqual([{ effectiveOn: '2026-12-09' }, { effectiveOn: '2026-12-09' }]);
+    expect(changed).toBe(2);
   });
 
   it('a refused count is not said about another split', async () => {

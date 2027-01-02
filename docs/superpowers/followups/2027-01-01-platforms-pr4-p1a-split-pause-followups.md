@@ -76,7 +76,6 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 - After a refused Resume closed an older removed split, the page shows no Take back for its answer until the newer split is answered; the route still takes it back.
 - An answer makes the run active while another split is still open: no orders go out, and the next pass pauses it again with one more message.
 - An IB run page can show a split's question before a pass has opened its event; "No split" is then refused (`ib-no-split-hold`, or `ib-none-not-hold` with another split's event open) until the next pass.
-- IB: "Count the split" and "No split, I am sure" on the run page post no day, so on a stale page they act on whichever denied record waits now: "I am sure" can confirm a "no split" the page never showed and resume the run, which sends its orders, and "Count the split" can remove it (probed, two denied records). Telegram's buttons carry the day. The cure is to post the shown day and refuse another's.
 - A move of an event onto an occupied day drops the replaced row's sent and asked marks, so one pause message can go out twice in a rare two-row case.
 - After "Count the split" and then a removal of that record, a stale "No split, I am sure" button says the run counts it; nothing is written.
 - An IB `updateStatus` and `updateSettings` still read before they update: with snapshot isolation on (off by default in the compose image) and a writer outside the run lock, the press fails and can be repeated.

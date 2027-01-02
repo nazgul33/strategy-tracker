@@ -23,6 +23,8 @@ export type ResumeAnswer =
   | { kind: 'resumed'; today: TodayAnswer } | { kind: 'active' } | { kind: 'refused'; code: 'split-unanswered'; split: OpenSplitDto }
   /** `confirmNoSplit` only: his "no split" is gone, so the run counts the split. Nothing was changed (`split-pause-already-counted`). */
   | { kind: 'refused'; code: 'split-counted'; shares: number }
+  /** `confirmNoSplit` only: the split the press showed is not the one asked, and its "no split" is gone. Nothing was changed. */
+  | { kind: 'refused'; code: 'split-not-held' }
   | { kind: 'not-found' } | { kind: 'closed' }
 
 /** Each round of a resume closes one split. More than this many means one is found again after it was closed, or a very long row of them. */
@@ -58,13 +60,19 @@ async function stillDenied(repos: SplitPauseRepos, runId: number): Promise<boole
   return last !== undefined && splitAnswerOn(await repos.ibCorrectionRepo.listForRun(runId), last.effectiveOn)?.kind === 'none'
 }
 
+/** Whether his "no split" of the split of `day` is there. */
+export async function deniesSplit(repos: Pick<SplitPauseRepos, 'ibCorrectionRepo'>, runId: number, day: ISODate): Promise<boolean> {
+  return (await repos.ibCorrectionRepo.listForRun(runId)).some((c) => c.kind === 'none' && near(c.effectiveOn, day))
+}
+
 /**
  * Closes every open split of the run and makes the run active, unless one of them has a question: then it answers the refusal. A refusal first
  * closes the older splits with nothing to answer and gives the named one its event: the split he is shown is the oldest open one, and every press
  * acts on it. `sure`: he said "No split, I am sure", which answers the question of an IB run's recorded split. With another denied record left
- * it closes the confirmed one too, and the refusal names that other; the run stays paused. Inside the run lock.
+ * it closes the confirmed one too, and the refusal names that other; the run stays paused. `shown`: the split's day that press showed (a page or a
+ * message read before another press shows an older one); no other split is confirmed by it. Inside the run lock.
  */
-async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean): Promise<ResumeAnswer | null> {
+async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean, shown: ISODate | null): Promise<ResumeAnswer | null> {
   const { repos } = deps
   const today = deps.today()
   const now = nyNowOf(deps)
@@ -72,6 +80,9 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
   const confirming = sure && run.strategy === 'ib'
   const confirmed = confirming && hold?.found === 'recorded' ? hold.effectiveOn : null
   const was = run.status === 'paused' ? 'paused' : 'active'
+  if (confirmed !== null && shown !== null && !near(confirmed, shown)) {
+    return await deniesSplit(repos, run.id, shown) ? refusal(hold!) : { kind: 'refused', code: 'split-not-held' }
+  }
   const close = (effectiveOn: ISODate, closedBy: 'resumed' | 'answered' | 'gone', split: Pick<SplitEventRow, 'found' | 'numerator' | 'denominator'>) =>
     repos.splitEventRepo.close(run.id, effectiveOn, {
       closedBy, at: now.at, found: split.found, numerator: split.numerator, denominator: split.denominator, activate: false,
@@ -131,7 +142,7 @@ async function resumeLocked(deps: ResumeDeps, run: SplitPauseRun, sure: boolean)
       await closeUnasked()
       return refuse(asked)
     }
-  } else if (confirming && !(await stillDenied(repos, run.id))) {
+  } else if (confirming && !(await (shown === null ? stillDenied(repos, run.id) : deniesSplit(repos, run.id, shown)))) {
     const ib = (await repos.ibRunRepo.get(run.id))!
     return { kind: 'refused', code: 'split-counted', shares: await ibShares(ib, repos, now) }
   }
@@ -164,7 +175,7 @@ async function sendAfter(hooks: SplitHooks, runId: number, owed: boolean): Promi
   }
 }
 
-async function resume(deps: ResumeDeps, runId: number, sure: boolean): Promise<ResumeAnswer> {
+async function resume(deps: ResumeDeps, runId: number, sure: boolean, shown: ISODate | null): Promise<ResumeAnswer> {
   const listed = await pauseRunOf(deps.repos, runId)
   const early = unresumable(listed)
   if (early !== null) return early
@@ -180,7 +191,7 @@ async function resume(deps: ResumeDeps, runId: number, sure: boolean): Promise<R
     if (no !== null) return no
     // Read while the run is still paused: once it is active, the morning job can send an owed ladder before `sendAfter` does.
     owed = await ladderWaits(deps.repos, runId)
-    return resumeLocked(deps, run!, sure)
+    return resumeLocked(deps, run!, sure, shown)
   })
   if (refused !== null) return refused
   return { kind: 'resumed', today: await sendAfter(deps.splitHooks, runId, owed) }
@@ -191,24 +202,24 @@ async function resume(deps: ResumeDeps, runId: number, sure: boolean): Promise<R
  * its splits and makes it active, then sends today's orders. Takes the run lock, so call it outside one.
  */
 export function resumeRun(deps: ResumeDeps, runId: number): Promise<ResumeAnswer> {
-  return resume(deps, runId, false)
+  return resume(deps, runId, false, null)
 }
 
 /**
  * IB, a record after his "no split": [No split, I am sure]. A `split-unanswered` refusal whose split is `recorded` is another denied record:
- * the one he confirmed is closed, and this one waits for the next press (`split-pause-one-more`).
+ * the one he confirmed is closed, and this one waits for the next press (`split-pause-one-more`). `shown`: the split's day the press showed.
  */
-export function confirmNoSplit(deps: ResumeDeps, runId: number): Promise<ResumeAnswer> {
-  return resume(deps, runId, true)
+export function confirmNoSplit(deps: ResumeDeps, runId: number, shown?: ISODate): Promise<ResumeAnswer> {
+  return resume(deps, runId, true, shown ?? null)
 }
 
 /**
  * IB, the same: [Count the split]. Removes the "no split"; the run counts the record and stays paused. Any other refusal of
  * `removeIbSplitAnswer` is thrown as it is (a `DomainError`: the books check without the "no split", `ib-run-closed-after`), and the caller
- * answers it as the corrections route does.
+ * answers it as the corrections route does. `shown`: as in `confirmNoSplit`; another split's "no split" is not removed.
  */
 export async function countSplit(
-  deps: ResumeDeps, runId: number,
+  deps: ResumeDeps, runId: number, shown?: ISODate,
 ): Promise<{ kind: 'counted'; shares: number } | { kind: 'refused'; code: 'ib-cycle-closed' | 'split-not-held' } | { kind: 'not-found' }> {
   const { repos } = deps
   const notHeld = { kind: 'refused', code: 'split-not-held' } as const
@@ -217,7 +228,7 @@ export async function countSplit(
   const ib = await repos.ibRunRepo.get(runId)
   const { hold } = await askedSplit(repos, run, deps.today())
   // A recorded split of an IB run asks only after a "no split" of its day.
-  if (ib === null || hold === null || hold.found !== 'recorded') return notHeld
+  if (ib === null || hold === null || hold.found !== 'recorded' || (shown !== undefined && !near(hold.effectiveOn, shown))) return notHeld
   // Both reads are outside the lock: a second press can have removed it in between, or before the lock below.
   const denial = splitAnswerOn(await repos.ibCorrectionRepo.listForRun(runId), hold.effectiveOn)
   if (denial === null) return notHeld

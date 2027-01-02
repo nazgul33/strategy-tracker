@@ -120,13 +120,13 @@ function HoldBanner({ run, hold, books, today, cancel, assumedSplits = [], stale
   const count = () =>
     act(async () => {
       // not inside `onNote?.(...)`: without an `onNote` that call would skip the request too
-      const { shares } = await ibApi.countSplit(run.id);
+      const { shares } = await ibApi.countSplit(run.id, hold.effectiveOn);
       onNote?.({ key: 'splitPause.counted', params: { shares } });
     });
   const sure = () =>
     act(async () => {
       try {
-        noteToday(await ibApi.confirmNoSplit(run.id));
+        noteToday(await ibApi.confirmNoSplit(run.id, hold.effectiveOn));
       } catch (err) {
         const next = nextDenied(err, run.ticker);
         if (next === null) throw err;

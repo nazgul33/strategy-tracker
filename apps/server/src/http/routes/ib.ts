@@ -1,3 +1,4 @@
+import { isIsoDate, type ISODate } from '@st/core'
 import { Hono, type Context } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { ibCyclesRouter } from './ib-cycles'
@@ -28,9 +29,18 @@ function resumeReply(c: Context, answer: ResumeAnswer) {
   if (answer.kind === 'resumed') return c.json(jsonBig({ ok: true, today: answer.today }))
   if (answer.kind === 'not-found') return c.json(NOT_FOUND, 404)
   if (answer.kind !== 'refused') return c.json(INVALID_TRANSITION, 409)
-  const why = answer.code === 'split-unanswered' ? { split: answer.split } : { shares: answer.shares }
+  const why = answer.code === 'split-unanswered' ? { split: answer.split } : answer.code === 'split-counted' ? { shares: answer.shares } : {}
   return c.json(jsonBig({ error: answer.code, ...why }), 409)
 }
+
+/** The split's day the page showed with the press; undefined: none sent; null: not a day. */
+async function shownDay(c: Context): Promise<ISODate | undefined | null> {
+  const day = (await c.req.json().catch(() => ({})))?.effectiveOn
+  if (day === undefined) return undefined
+  return isIsoDate(day) ? day : null
+}
+
+const BAD_DAY = { error: 'effectiveOn' }
 
 /** The orders of today he may still have live at the broker: none once the close has passed, or on a cancelled day. */
 async function liveOrderCount(repos: HttpDeps['repos'], run: IbRunRow, now: NyNow): Promise<number> {
@@ -79,9 +89,14 @@ export function ibRouter(deps: HttpDeps): Hono {
     else if (status === 'closed') await announceClosedRun(deps, run, await liveOrderCount(deps.repos, run, now))
     return c.json({ ok: true })
   })
-  r.post('/runs/:id/split-confirm-none', route(async (c, run) => resumeReply(c, await confirmNoSplit(httpPauseDeps(deps), run.id))))
+  r.post('/runs/:id/split-confirm-none', route(async (c, run) => {
+    const day = await shownDay(c)
+    return day === null ? c.json(BAD_DAY, 400) : resumeReply(c, await confirmNoSplit(httpPauseDeps(deps), run.id, day))
+  }))
   r.post('/runs/:id/split-count', route(async (c, run) => {
-    const answer = await countSplit(httpPauseDeps(deps), run.id)
+    const day = await shownDay(c)
+    if (day === null) return c.json(BAD_DAY, 400)
+    const answer = await countSplit(httpPauseDeps(deps), run.id, day)
     if (answer.kind === 'counted') return c.json({ shares: answer.shares })
     return answer.kind === 'not-found' ? c.json(NOT_FOUND, 404) : c.json({ error: answer.code }, 409)
   }))

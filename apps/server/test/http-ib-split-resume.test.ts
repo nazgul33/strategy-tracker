@@ -8,7 +8,8 @@ quietConsole()
 const patch = (s: IbSplitWorld, id: number, status: string) => s.req('PATCH', s.base(id), { status })
 const correct = (s: IbSplitWorld, id: number, body: Record<string, unknown>) => s.req('POST', `${s.base(id)}/corrections`, body)
 const enter = (s: IbSplitWorld, id: number) => s.req('POST', `${s.base(id)}/splits`, TWO_FOR_ONE)
-const press = (s: IbSplitWorld, id: number, route: 'split-confirm-none' | 'split-count') => s.req('POST', `${s.base(id)}/${route}`)
+const press = (s: IbSplitWorld, id: number, route: 'split-confirm-none' | 'split-count', body?: Record<string, unknown>) =>
+  s.req('POST', `${s.base(id)}/${route}`, body)
 const sendsOf = (s: IbSplitWorld) => s.calls.filter((c) => c.startsWith('sendToday'))
 const refusedFor = (found: string) => ({ status: 409, body: { error: 'split-unanswered', split: { effectiveOn: TODAY, found, question: true } } })
 
@@ -62,6 +63,17 @@ describe('IB status routes with a split', () => {
     expect(await s.state(s.run.id)).toEqual(['paused', null])
     expect((await patch(s, s.run.id, 'active')).status).toBe(200)
     expect(await s.openHolds(s.run.id)).toEqual([])
+  })
+
+  it('the two presses act on the day the page shows and on no other, and refuse a day that is none', async () => {
+    const s = await denied()
+    for (const route of ['split-count', 'split-confirm-none'] as const) {
+      expect(await press(s, s.run.id, route, { effectiveOn: '2026-11-02' })).toMatchObject({ status: 409 })
+      expect(await press(s, s.run.id, route, { effectiveOn: 'soon' })).toEqual({ status: 400, body: { error: 'effectiveOn' } })
+    }
+    expect(await s.state(s.run.id)).toEqual(['paused', 'split'])
+    expect(sendsOf(s)).toEqual([])
+    expect(await press(s, s.run.id, 'split-count', { effectiveOn: TODAY })).toEqual({ status: 200, body: { shares: 60 } })
   })
 
   it('split-confirm-none resumes a run whose record he denied, and split-count counts it', async () => {
