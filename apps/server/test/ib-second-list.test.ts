@@ -63,6 +63,18 @@ describe('N8: sent, voided, resumed', () => {
     expect(s.newLists()).toEqual([])
   })
 
+  test('a Resume at 15:59 whose price request ends at 16:01: nothing is fixed or sent, after-close', async () => {
+    const s = await secondSetup()
+    await s.voided()
+    s.f.ib.refs.length = 0
+    s.price.value = HALVED
+    const fetch = s.deps.fetchPriceOfToday!
+    s.deps.fetchPriceOfToday = async (ticker, day) => { const price = await fetch(ticker, day); s.at('16:01'); return price }
+    s.at('15:59')
+    expect(await s.resume()).toEqual({ kind: 'resumed', today: { kind: 'none', why: 'after-close' } })
+    expect([s.newLists(), await s.voidedParts(), (await s.mark())?.by.cause]).toEqual([[], [], 'split'])
+  })
+
   test('no price at the Resume: no-price, and the next pass sends it once', async () => {
     const s = await secondSetup()
     await s.voided()
@@ -75,14 +87,16 @@ describe('N8: sent, voided, resumed', () => {
     await oneNewList(s)
   })
 
-  test('no price up to the last pass: one line says the new list was not sent', async () => {
+  test('no price up to the last pass: first that the new list waits for a price, last that it was not sent', async () => {
     const s = await secondSetup()
     await s.voided()
     s.f.ib.refs.length = 0
     s.price.value = null
     await s.resume()
+    const n = s.sent.length
     await passes(s, slotsFrom('11:30'))
-    expect(s.sent.filter((text) => text.includes(NOT_SENT))).toEqual([`Tq  TQQQ — ${NOT_SENT}`])
+    expect(s.sent.slice(n)).toEqual([expect.stringContaining('The new list for today (2026-12-08) waits for a price'), `Tq  TQQQ — ${NOT_SENT}`])
+    expect(s.sent.filter((text) => text.includes('No orders yet today'))).toEqual([])
     expect(s.newLists()).toEqual([])
   })
 
@@ -95,7 +109,8 @@ describe('N8: sent, voided, resumed', () => {
     const old = (await s.full()).map((p) => p.ordersJson)
     const res = await s.req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'none' })
     expect([res.status, res.body.today]).toEqual([201, SAME])
-    expect(s.sent.at(-1)).toStartWith(`${t('today-same', 'en')}\n${NEW_LIST}, TQQQ, run ${s.runId}. They replace the list of 04:31.\n`)
+    expect(s.sent.at(-1)).toStartWith(`${t('today-same', 'en')}\n${NEW_LIST}, TQQQ, run ${s.runId}. They replace the list of 04:31.\nIf one of the old orders has filled`)
+    expect(s.sent.at(-1)).not.toContain('Cancel first')
     expect((await s.full()).map((p) => [p.ordersJson, p.fixedAt])).toEqual(old.map((o) => [o, s.atEpoch('11:00')]))
     await oneNewList(s)
   })

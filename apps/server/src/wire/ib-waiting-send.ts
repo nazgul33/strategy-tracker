@@ -105,7 +105,7 @@ export async function sendWaitingOrders(
 export async function sendIbDays(deps: IbWaitingSendDeps, ticker: string, candidates: readonly IbRunRow[], label: string): Promise<Set<number>> {
   const sent = new Set<number>()
   const { repos } = deps
-  const { now, clock } = ibNowOf(deps)
+  const { now } = ibNowOf(deps)
   const runs = await unblocked(deps, candidates, now.today, label)
   if (runs.length === 0) return sent
   // The event came before the close of the day the runs were skipped. After it the order day is tomorrow's: storing its reference price
@@ -127,7 +127,13 @@ export async function sendIbDays(deps: IbWaitingSendDeps, ticker: string, candid
   const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
   for (const run of runs) {
     try {
-      if (!(await sendDay(run.id, day, { repos, now, clock }, deps.lang, notify))) continue
+      // The price request and the sends before this one take time: a list stored after the close would be assumed filled that evening.
+      const read = ibNowOf(deps)
+      if (read.now.time >= sessionCloseOf(day)) {
+        console.log(`ib orders after ${label}: the day's close has passed, nothing is sent:`, { runId: run.id, day, time: read.now.time })
+        continue
+      }
+      if (!(await sendDay(run.id, day, { repos, ...read }, deps.lang, notify))) continue
       sent.add(run.id)
       console.log(`ib orders sent after ${label}:`, { runId: run.id, ticker: normTicker(ticker) })
     } catch (e) {

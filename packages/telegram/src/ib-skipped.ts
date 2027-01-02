@@ -16,6 +16,8 @@ type IbSkippedView = {
   runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason; expected?: IbExpectedSplitLine; split?: IbSplitBlockLine
   /** For `unsettled`: the day whose close is not stored yet, when that is all the plan waits for. */
   closeDay?: string
+  /** A voided day that may be fixed again: for `no-price`, what waits is its new list. */
+  again?: boolean
 }
 
 /**
@@ -33,6 +35,8 @@ export function renderIbSkipped(v: IbSkippedView & { until?: string }, lang: Lan
 }
 
 function skippedHead(v: IbSkippedView, lang: Lang): string {
+  // The day's first list went out, so "no orders yet today" would be wrong.
+  if (v.again && v.reason === 'no-price') return t('ib-again-no-price', lang, { name: v.name, ticker: v.ticker, date: v.date })
   if (v.reason === 'split-merge' || v.reason === 'split-books') {
     const { split } = v
     if (split === undefined || split.kind !== v.reason.slice('split-'.length)) throw new Error(`ib run ${v.runId}: no ${v.reason} split to word the skipped day of ${v.date}`)

@@ -16,7 +16,7 @@ A pass and its helpers ask the day's stored parts and cancel mark which part of 
 | --- | --- |
 | `servedToday`, active run | cancelled, not [to be fixed again](second-list.md), and the cancel message told (`cancelToldOf`), or the close part is fixed and `dayDelivery(...).retry` is false; else the `no-funds` skip |
 | `servedToday`, paused run | cancelled: `cancelToldOf`; else a `paused` row or the close part |
-| `planRun` | cancelled and not to be fixed again: `cancelAgain`; close part fixed and no mark: `sendAgain`; else the run is planned |
+| `planRun` | cancelled: `cancelAgain`, and on a day to be fixed again the run is then planned; no mark and close part fixed: `sendAgain`; else the run is planned |
 | `skippedDay`, `unsentAtFinal`, the waiting orders' sender (`waitingRuns`) | `closeFixedOf` is false: no close part and no mark, or a day to be fixed again |
 | `closedTell` | orders are out when the limit part is fixed |
 | `liftDayHold`, in `fixDayLocked` | this write fixes the close part |
@@ -48,7 +48,7 @@ Last, after `unsentAtFinal` on a `final` pass, the pass calls `noticeChangedRuns
 
 ## How a pass serves one run
 `planRun` takes the first case that holds:
-A day with a cancel mark that is not [to be fixed again](second-list.md) comes before the steps, for a paused run too: the pass sends [the cancel message](day-cancel.md#the-cancel-message-and-its-repeat) again when it is not told (`cancelAgain`), else does nothing for the run.
+A day with a cancel mark that is not [to be fixed again](second-list.md) comes before the steps, for a paused run too: the pass sends [the cancel message](day-cancel.md#the-cancel-message-and-its-repeat) again when it is not told (`cancelAgain`), else does nothing for the run. A day that may be fixed again gets the same repeat, then goes through the steps.
 
 1. The close part of today is fixed, by an earlier pass or the waiting orders' sender: nothing, unless the run is active and the day's newest orders message (a `morning` or `resend` row) has delivery `none` (`dayDelivery(...).retry`, read in `sendAgain`). Then the day's [stored orders](day-plan.md#the-retry-of-an-undelivered-message) are logged as a `resend` row and sent again to every allowed chat (`logStoredDay` with `undeliveredOnly`; null, so `nothing`, when there is nothing to send again); nothing is planned. A send with delivery `none` again is counted `failed`, so the next pass tries again; else `sent`. Every pass does this (`early`, `retry` and `final`), and the retry counts in the pass's `sent` and `failed`; a `web` row is never retried.
 2. The run is paused: one `paused` row per run and day (`pausedDay`), counted `paused`; the pass that writes it with assumed days open also sends one line ([the paused line](telegram-days.md#the-paused-line)).

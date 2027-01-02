@@ -408,10 +408,10 @@ describe('a split cancels the day', () => {
   test('a pause message that could not list the orders is followed by the cancel message', async () => {
     const d = await fixedDay()
     d.f.ib.refs[0]!.price = 50_000n
-    const forDates = d.f.repos.ibDayPlanRepo.forDates.bind(d.f.repos.ibDayPlanRepo)
+    const full = d.f.repos.ibDayPlanRepo.full.bind(d.f.repos.ibDayPlanRepo)
     let failed = false
     // the first read once the day is marked is the message's
-    d.f.repos.ibDayPlanRepo.forDates = async (...a) => { if (!failed && d.f.ib.cancels.length > 0) { failed = true; throw new Error('db down') } return forDates(...a) }
+    d.f.repos.ibDayPlanRepo.full = async (...a) => { if (!failed && d.f.ib.cancels.length > 0) { failed = true; throw new Error('db down') } return full(...a) }
     await jump(d)
     expect(d.sent).toHaveLength(2)
     expect(pauseList(d.sent)).toEqual([])

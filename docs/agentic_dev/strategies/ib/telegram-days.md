@@ -14,7 +14,7 @@ The first pass that finds a run blocked sends one message for the skipped day ([
 | `unsettled` | `ib-skipped-unsettled` | the cycle looks finished, but assumed days or an assumed split before its end are not settled yet; settle them on the run page to start the next cycle, its orders then go out (the head of the waiting message) |
 | `unsettled`, waiting for a close only | `ib-skipped-unsettled-close` | the cycle looks finished, but the close of {day} is not stored yet; "Edit and book" on the run page can settle that day now and "Filled as assumed" once its close is stored, and the next cycle's orders go out once the day is settled or its close is stored. `{day}` is the plan's `waitingClose`, passed as `closeDay` (`waitingNotice`); the retry line and the waiting body follow as for `unsettled`, and no day hold is written |
 | `split-expected` | `ib-skipped-split-expected` | below |
-| `no-price` | `ib-skipped-no-price` | there is no price of today for this ticker; the day is held and the pass that finds a price sends the orders |
+| `no-price` | `ib-skipped-no-price` | there is no price of today for this ticker; the day is held and the pass that finds a price sends the orders (on a voided day that may [be fixed again](second-list.md#who-reads-the-answer) the head is `ib-again-no-price`) |
 | `split-merge` | `ib-skipped-split-merge` | the owner's split of {ownerOn} and the provider's of {providerOn} may be one; decide on the run's page, the orders go out as soon as you do |
 | `split-books` | `ib-skipped-split-books` | the assumed split of {effectiveOn} leaves the books below zero; answer fix shares and price, or no split; the orders go out as soon as you do |
 

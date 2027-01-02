@@ -82,11 +82,13 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   // time `skippedDay` writes the skip from the plan it reads, or counts the run `failed` for the next pass.
   const afterWaiting = async (outcome: IbOutcome | 'replan'): Promise<IbOutcome> =>
     outcome === 'replan' ? planRun(deps, listed, today, { ...pass, retried: true }) : outcome
-  // Before anything else, for a paused run too: a cancelled day gets no orders, only its cancel message until a chat has it.
-  // A day that may be fixed again goes on and is planned like one with nothing fixed.
+  // Before anything else, for a paused run too: a cancelled day is owed its cancel message until a chat has it, and gets no orders unless
+  // it may be fixed again: then it is planned like one with nothing fixed.
   const state = await dayStateOf(repos, listed.id, today, ibNowOf(deps).now.time)
-  if (state.cancelled && state.again !== 'yes') return cancelAgain(pauseDepsOf(deps), listed, today)
-  if (state.close && !state.cancelled) return sendAgain(deps, listed, today)
+  if (state.cancelled) {
+    const told = await cancelAgain(pauseDepsOf(deps), listed, today)
+    if (state.again !== 'yes') return told
+  } else if (state.close) return sendAgain(deps, listed, today)
   if (listed.status === 'paused') return pausedDay(deps, listed.id, today)
   // The stored prices are on the old basis until the split is recorded: `skippedDay` ensures the cycle, may insert a hold and logs a `skipped` row; no orders are planned for the run.
   if (splitPending) return afterWaiting(await skippedDay(deps, listed.id, today, 'split-pending', pass.retried))

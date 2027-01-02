@@ -4,7 +4,7 @@ import { ibNowOf, MORNING_PASS_AT } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { sessionCloseOf } from '../domain/ib/session-close'
 import { splitAnswerOn } from '../domain/ib/splits'
-import { ordersOutOf } from '../domain/orders-out'
+import { ordersOutOf, voidedToldParts } from '../domain/orders-out'
 import { near } from '../domain/split-calendar'
 import type { SplitPauseDeps, SplitPauseRepos } from '../domain/split-pause-types'
 import { scaleOrders, type NoOrdersWhy, type TodayAnswer } from '../domain/today-answer'
@@ -19,7 +19,7 @@ const none = (why: NoOrdersWhy): TodayAnswer => ({ kind: 'none', why })
  */
 async function voidedRatio(repos: SplitPauseRepos, runId: number, splitOn: ISODate, today: ISODate): Promise<{ numerator: number; denominator: number } | null> {
   const [events, corrections, parts] = await Promise.all([
-    repos.splitEventRepo.listForRun(runId), repos.ibCorrectionRepo.listForRun(runId), repos.ibDayPlanRepo.full(runId, today),
+    repos.splitEventRepo.listForRun(runId), repos.ibCorrectionRepo.listForRun(runId), voidedToldParts(repos, runId, today),
   ])
   const event = events.filter((e) => near(e.effectiveOn, splitOn) && e.closedAt !== null).sort((a, b) => b.closedAt! - a.closedAt!)[0]
   if (event === undefined || event.found === 'removed') return null
@@ -51,11 +51,11 @@ async function dayDone(deps: SplitPauseDeps, run: IbRunRow, today: ISODate, time
   return state.again === 'fill' ? fillAnswer(deps, run, mark.by.splitOn, today) : none('nothing-due')
 }
 
-/** Whether the list just fixed has the orders of the one voided before it; false for a day with no voided list. */
+/** Whether the list just fixed has the orders of the one it replaces; false for a day with no voided list. */
 async function sameAsVoided(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<boolean> {
-  const [voided, live] = await Promise.all([repos.ibDayPlanRepo.voidedParts(runId, today), repos.ibDayPlanRepo.forDates(runId, [today])])
+  const [old, live] = await Promise.all([voidedToldParts(repos, runId, today), repos.ibDayPlanRepo.forDates(runId, [today])])
   const orders = storedDaysOf(live)[0]?.orders
-  return orders != null && sameAsDay(voided.filter((p) => p.voided === voided[0]!.voided), orders)
+  return orders != null && sameAsDay(old, orders)
 }
 
 /**
@@ -78,6 +78,8 @@ export async function sendIbToday(deps: SplitPauseDeps, runId: number): Promise<
   if ((await sendIbDays(deps, run.ticker, [run], 'a resumed run')).has(runId)) return { kind: 'sent', same: await sameAsVoided(repos, runId, now.today) }
   // The price look may have paused the run, and another sender may have fixed the day meanwhile.
   if ((await repos.ibRunRepo.get(runId))?.status !== 'active') return none('inactive')
+  // The price request takes time, and the close may have passed meanwhile.
+  if (ibNowOf(deps).now.time >= sessionCloseOf(now.today)) return none('after-close')
   const meanwhile = await dayDone(deps, run, now.today, now.time)
   if (meanwhile !== null) return meanwhile
   return none((await repos.ibRefPriceRepo.get(run.ticker, now.today)) === null ? 'no-price' : 'nothing-due')

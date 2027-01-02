@@ -16,6 +16,10 @@ describe('the cancelled lists of an opened day', () => {
     const s = await secondSetup()
     await s.pass('04:31')
     expect((await day(s)).body.voided).toEqual([])
+    await s.recorded()
+    await s.slot('10:45')
+    const marked = (await day(s)).body
+    expect([marked.fixed.cancelled.cause, marked.voided]).toEqual(['split', []])
   })
 
   test('one entry per voiding, newest first, with when it was fixed and its orders', async () => {

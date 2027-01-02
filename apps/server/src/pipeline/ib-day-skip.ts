@@ -82,7 +82,8 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
   const step = await withRunLock(id, async () => {
     const fresh = await repos.ibRunRepo.get(id)
     if (!fresh || fresh.status !== 'active') return null
-    if (closeFixedOf(await dayStateOf(repos, id, today, nyNowOf(deps).time))) return null
+    const state = await dayStateOf(repos, id, today, nyNowOf(deps).time)
+    if (closeFixedOf(state)) return null
     const { parts, cycle, morning: replayed, waiting, waitingClose, days, expectedSplit } = await readDay(repos, fresh, today)
     const morning = asked === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const storedRef = await repos.ibRefPriceRepo.get(fresh.ticker, today)
@@ -103,7 +104,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     const told = reason === 'no-funds' && (await noFundsTold(repos.ibDayLogRepo, id, cycle.seq, today))
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
     if (told) return 'skipped' as const
-    return { run: fresh, plan, reason, turn: takeSendTurn(repos.ibDayLogRepo, id) }
+    return { run: fresh, plan, reason, again: state.cancelled, turn: takeSendTurn(repos.ibDayLogRepo, id) }
   })
   if (step === null) return 'nothing'
   if (typeof step === 'string') return step
@@ -111,7 +112,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today, until: retryUntilAhead(deps, today) }
     const text = step.reason === 'unsettled'
       ? waitingNotice(view, step.plan, deps)
-      : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, langOf(deps.digestLang))
+      : renderIbSkipped({ ...view, reason: step.reason, again: step.again, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, langOf(deps.digestLang))
     await step.turn.wait()
     await notifyDay(deps, id, text, step.reason === 'unsettled' ? 'ib-waiting' : 'ib-skipped')
     return 'skipped'

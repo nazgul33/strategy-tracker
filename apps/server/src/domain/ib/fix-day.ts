@@ -3,16 +3,15 @@ import type { IbOrder } from '@st/strategies/infinite-buying'
 import { renderIbOrders, type IbAgainHead } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { etTime } from '../ny-time'
-import { ibOrdersUnreadable, ordersOutOf } from '../orders-out'
+import { outOrdersOf, partsUnreadable, voidedToldParts } from '../orders-out'
 import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
-import { openSplitFor } from '../split-open'
-import type { SplitPauseRepos } from '../split-pause-types'
+import { openSplitFor, type OpenSplitRepos } from '../split-open'
 import { bookedTakeProfitShares, logRow, ordersViewOf, wire } from './day-log'
 import { dayStateOf, sameAsDay, splitOrders } from './day-plan'
 import { orderDto } from './order-wire'
 import { readDay } from './plan-input'
-import type { IbCycleRow, IbDayLogRepo, IbHoldRepo, IbRefPriceRow, IbRunRow, NewIbDayPart } from './repo-types'
+import type { IbCycleRow, IbDayLogRepo, IbDayPartFull, IbHoldRepo, IbRefPriceRow, IbRunRow, NewIbDayPart } from './repo-types'
 import type { IbPlanDeps } from './runs'
 import { splitBlockFor } from './split-block'
 import { planFor, type IbPlanView } from './view'
@@ -20,7 +19,7 @@ import { planFor, type IbPlanView } from './view'
 /** A day's logged orders message: what its sender takes (`sendIbOrdersFrom`), with the plan and the language of the text. */
 export interface IbLoggedDay { logId: number; chunks: string[]; turn: SendTurn; plan: IbPlanView; lang: Lang }
 /** What fixing a day reads: the plan's reads and the split pause's, which is asked again under the run lock. */
-export interface IbFixDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & SplitPauseRepos }
+export interface IbFixDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & OpenSplitRepos }
 export type IbFixAnswer =
   | ({ outcome: 'fixed'; run: IbRunRow } & IbLoggedDay)
   | { outcome: 'blocked'; run: IbRunRow; cycle: IbCycleRow; plan: IbPlanView }
@@ -64,15 +63,11 @@ export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 
   }
 }
 
-/** The head of a day's new list, read before the old parts are numbered: when they were fixed and what of them may still be at the broker. */
-async function againHead(repos: SplitPauseRepos, run: IbRunRow, day: ISODate, orders: readonly IbOrder[]): Promise<IbAgainHead> {
-  const of = { ...run, strategy: 'ib' as const }
-  const [old, voided, unreadable] = await Promise.all([
-    repos.ibDayPlanRepo.forDates(run.id, [day]), ordersOutOf(repos, of, day), ibOrdersUnreadable(repos, run.id, day),
-  ])
+/** The head of a new list of the day: it replaces the voided list whose parts are `old` (`voidedToldParts`). */
+export function againHead(run: Pick<IbRunRow, 'id' | 'ticker'>, old: readonly IbDayPartFull[], orders: readonly IbOrder[]): IbAgainHead {
   return {
     ticker: run.ticker, runId: run.id, replacesAt: etTime(new Date(Math.max(...old.map((p) => p.fixedAt)) * 1000)),
-    voided: unreadable ? null : voided, same: sameAsDay(old, orders),
+    voided: partsUnreadable(old) ? null : outOrdersOf(old), same: sameAsDay(old, orders),
   }
 }
 
@@ -102,7 +97,7 @@ export async function fixDayLocked(id: number, day: ISODate, lang: () => Lang, d
   if ((await openSplitFor(repos, { ...run, strategy: 'ib' }, day)).open !== null) return { outcome: 'split-open' }
   const language = lang()
   const view = ordersViewOf(run, cycle, plan, bookedTakeProfitShares(parts.fills, day))
-  const chunks = renderIbOrders(again ? { ...view, again: await againHead(repos, run, day, plan.orders) } : view, language)
+  const chunks = renderIbOrders(again ? { ...view, again: againHead(run, await voidedToldParts(repos, id, day), plan.orders) } : view, language)
   const at = deps.clock?.() ?? deps.now.at
   const written = partsOfPlan({ runId: id, cycleSeq: cycle.seq, plan, ref, at })
   const logId = await repos.ibDayPlanRepo.fix(written, logRow('morning', id, cycle.seq, plan, at, 'both'), { again })

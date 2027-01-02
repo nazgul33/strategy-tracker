@@ -62,6 +62,14 @@ export const IB_DAY_CATALOG = {
     en: 'If one of those has filled, do not place the new list. Book the fill, and place by hand what you still want today.',
     ko: '그중 이미 체결된 주문이 있으면 새 목록을 주문하지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
   },
+  'ib-again-filled-same': {
+    en: 'If one of the old orders has filled, do not place the new list. Book the fill, and place by hand what you still want today.',
+    ko: '이전 주문 중 이미 체결된 것이 있으면 새 목록을 주문하지 마세요. 체결을 기록하고, 오늘 더 필요한 주문은 직접 넣으세요.',
+  },
+  'ib-again-no-price': {
+    en: '{name}  {ticker} — The new list for today ({date}) waits for a price: there is no price of today for this ticker.',
+    ko: '{name}  {ticker} — 오늘({date})의 새 주문 목록은 가격을 기다리고 있습니다: 이 티커의 오늘 가격이 없습니다.',
+  },
   'ib-again-unsent': {
     en: '{name}  {ticker} — The new list for today was not sent.',
     ko: '{name}  {ticker} — 오늘의 새 주문 목록을 보내지 못했습니다.',

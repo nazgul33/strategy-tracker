@@ -4,6 +4,7 @@ import { describe, expect, it } from 'bun:test';
 import en from '../apps/web/src/i18n/en.json';
 import ko from '../apps/web/src/i18n/ko.json';
 import { IB_CATALOG as ib } from '../packages/telegram/src/i18n-ib';
+import { IB_DAY_CATALOG as ibDay } from '../packages/telegram/src/i18n-ib-day';
 import { SPLIT_PAUSE_CATALOG as telegram } from '../packages/telegram/src/i18n-split-pause';
 
 type Lang = 'en' | 'ko';
@@ -57,6 +58,10 @@ describe('split pause: the web and Telegram', () => {
     const { en: tgEn, ko: tgKo } = ib['ib-no-orders-jump'];
     expect(WEB.en['ib.jump.text']).toBe(but(tgEn, ['{name}  {ticker} — ', ''], [' on the run\'s page (Corrections, "Split")', ''], [' there', '']));
     expect(WEB.ko['ib.jump.text']).toBe(but(tgKo, ['{name}  {ticker} — ', ''], ['런 페이지에서 ', ''], ['(보정 탭, "분할")', ''], ['거기서 ', '']));
+  });
+
+  it('a day a split voided: the page ends with the cancel message\'s last line', () => {
+    for (const lang of LANGS) expect(WEB[lang]['ib.cancelled.split']).toEndWith(` ${ibDay['ib-day-cancelled-end'][lang]}`);
   });
 
   it('today\'s fill: the web\'s four parts make Telegram\'s sentence', () => {

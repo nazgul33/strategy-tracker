@@ -104,12 +104,24 @@ describe('after the second list', () => {
   })
 
   test('the evening and the settle read the new list only', async () => {
-    const s = await second()
+    const s = await secondSetup()
+    await s.voided()
+    const old = await liveOrders(s)
+    expect(await s.resume()).toEqual(SENT)
     const list = await liveOrders(s)
     expect((await partsOn(s)).plans.map((d) => d.orders)).toEqual([expect.arrayContaining(list)])
     await seedCloses(s.f, 'TQQQ', [[IB_TODAY, 50_000n]])
     const rows = (await assumedOn(s)).days[0]!.rows.map((r) => [r.order.price, r.order.shares])
     expect(rows.sort()).toEqual(list.map((o) => [o.price, o.shares]).sort())
+
+    s.deps.today = () => NEXT
+    s.at('09:00', NEXT)
+    expect((await s.req('POST', `/api/ib/runs/${s.runId}/assumed`, { through: IB_TODAY })).status).toBe(200)
+    const booked = (await s.f.repos.ibFillRepo.listForRun(s.runId)).filter((f) => f.filledOn === IB_TODAY)
+    const bought = (orders: typeof list) => orders.filter((o) => o.side === 'buy' && o.price !== null && o.price >= 50_000n).reduce((n, o) => n + o.shares, 0)
+    expect(bought(list)).not.toBe(bought(old))
+    expect(booked.map((f) => f.side)).toContain('buy')
+    expect(booked.reduce((n, f) => n + f.shares, 0)).toBe(bought(list))
   })
 
   test('candles before 11:00 do not fill the new take-profit', async () => {
@@ -140,7 +152,8 @@ describe('after the second list', () => {
     const n = s.sent.length
     await s.slot('11:30')
     expect(s.sent).toHaveLength(n + 1)
-    expect(s.sent.at(-1)).toStartWith(t('ib-orders-head', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, cycle: 1 }))
+    expect(s.sent.at(-1)).toStartWith(`${NEW_LIST}, TQQQ, run ${s.runId}. They replace the list of 04:31.\nCancel first`)
+    expect(s.sent.at(-1)).toContain(t('ib-orders-head', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, cycle: 1 }))
     expect(s.kinds().filter((k) => k === 'resend')).toHaveLength(1)
   })
 })
