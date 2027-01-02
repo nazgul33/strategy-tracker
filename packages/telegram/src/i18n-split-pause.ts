@@ -64,7 +64,7 @@ export const SPLIT_PAUSE_CATALOG = {
   },
   'split-pause-ask-no-shares-ratio': {
     en: 'The run holds no shares, so the split changes no figure. If an order from before the split has filled, book that fill first. Then confirm the split, or press No split.',
-    ko: '이 런은 보유 수량이 없어 분할로 바뀌는 수치가 없습니다. 분할 전에 낸 주문이 체결되었다면 먼저 그 체결을 기록하세요. 그런 다음 분할을 확인하거나 "분할 없음"을 누르세요.',
+    ko: '이 런은 보유 수량이 없어 분할로 바뀌는 수치가 없습니다. 분할 전에 낸 주문이 체결되었다면 그 체결을 먼저 기록하세요. 그런 다음 분할을 확인하거나 "분할 없음"을 누르세요.',
   },
   'split-pause-no-shares': {
     en: 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.',
