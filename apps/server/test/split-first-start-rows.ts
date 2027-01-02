@@ -3,7 +3,7 @@
 // ticker of its own, named in `RUNS`.
 import { emptyState, parseUsd, type RunState } from '@st/core'
 import { isTradingDay } from '@st/calendar'
-import { serializeState } from '../src/domain/mr/state-json'
+import { parseState, serializeState } from '../src/domain/mr/state-json'
 import type { ScratchDb } from './scratch-db-fixture'
 
 export const SPLIT_ON = '2027-02-10'
@@ -78,6 +78,13 @@ export async function insertOldRows(db: ScratchDb) {
   const mr = async (r: { id: number; ticker: string }, stateJson: string, bought = '50.00') => {
     await run(r, 'mr')
     await insert('mr_runs', { run_id: r.id, pool_cents: 1_000_000, state_json: stateJson })
+    // the old server rewrote these rows with every save of the state
+    for (const b of parseState(stateJson).buckets) {
+      await insert('mr_buckets', {
+        run_id: r.id, idx: b.index, state: b.state, shares: b.shares, buy_fee_cents: b.buyFeeCents,
+        buy_price_myriadths: b.state === 'empty' ? null : Number(b.buyPrice), filled_on: b.state === 'empty' ? null : b.filledOn,
+      })
+    }
     await insert('mr_fills', {
       run_id: r.id, bucket_idx: 0, side: 'buy', ticker: r.ticker, shares: 30, price: Number(parseUsd(bought)), fee: 0, filled_on: '2027-01-05', source: 'manual',
     })
@@ -171,6 +178,13 @@ export async function insertOldRows(db: ScratchDb) {
   await closes('OWM', '100.00', OWNER_ON, '50.00')
 
   await mr(RUNS.mrPlain, held(30, '50.00'))
+  // its buy as the old server left it: the morning's order, marked filled, and the cash the booking took
+  await insert('mr_orders', {
+    run_id: RUNS.mrPlain.id, trade_date: '2027-01-05', kind: 'buy_loc', bucket_idx: 0, limit_price: Number(parseUsd('50.00')), shares: 30, status: 'filled',
+  })
+  await insert('mr_ledger', {
+    run_id: RUNS.mrPlain.id, ts: '2027-01-05 21:30:00', kind: 'buy', amount_cents: -150_000, ref: JSON.stringify({ bookedOn: '2027-01-05', filledOn: '2027-01-05' }),
+  })
   await closes('PLM')
   await vr(RUNS.vrPlain)
   await closes('PLV')

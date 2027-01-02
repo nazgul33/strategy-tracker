@@ -174,6 +174,8 @@ describeIf('the first start with the split pause, on rows from before migration 
 
   test('no run\'s shares, cash or fills change, and no answer is lost', () => {
     expect(books.after).toEqual(books.before)
+    // "unchanged" says something only of a table with rows: these have none
+    expect(BOOKS.filter((x) => books.before[x]!.length === 0)).toEqual(['ib_settled_days'])
     expect(books.before.run_split_answers).toHaveLength(4)
     expect(books.before.ib_corrections).toHaveLength(1)
     expect(held).toEqual({
