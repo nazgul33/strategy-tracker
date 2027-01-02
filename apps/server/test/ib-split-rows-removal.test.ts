@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'bun:test'
-import { openSplitEvents } from '../src/wire/split-events'
+import { describe, expect, it, spyOn } from 'bun:test'
+import * as splitOpen from '../src/domain/split-open'
+import { openRunEvent, openSplitEvents } from '../src/wire/split-events'
 import { quietConsole } from './split-events-fixture'
 import { ibSplitWorld, TODAY, byOwner, enter, correct, remove, takeBack, expectStopped, expectGoing, type IbSplitWorld } from './ib-split-pause-fixture'
 
@@ -48,6 +49,44 @@ describe('IB split pause: a removed split and one entered again', () => {
       await expectStopped(s, s.run.id, found)
     })
   }
+
+  /** The run entered the split of TODAY and took its answer back: removing the split is what comes next. */
+  async function entered() {
+    const s = await ibSplitWorld()
+    await enter(s, s.run.id)
+    await takeBack(s, s.run.id)
+    return s
+  }
+
+  it('the reply names the standing split of the removed day when an older split is open too', async () => {
+    const s = await entered()
+    await openRunEvent(s.deps, s.run, { ...s.missing, effectiveOn: '2027-02-02' }, s.x.tell)
+    s.w.due()
+    expect(await remove(s, s.run.id)).toMatchObject({ status: 200, body: { paused: { effectiveOn: TODAY, found: 'due' } } })
+    expect(await s.state(s.run.id)).toEqual(['paused', 'split'])
+  })
+
+  it('a price jump that still stands after a removal is named in the reply', async () => {
+    const s = await entered()
+    s.w.jump()
+    expect(await remove(s, s.run.id)).toMatchObject({ status: 200, body: { paused: { effectiveOn: TODAY, found: 'jump', question: true } } })
+    await expectStopped(s, s.run.id, 'jump')
+  })
+
+  it('a failed read of what still stands answers 204, the split being removed, and is logged', async () => {
+    const s = await entered()
+    s.w.due()
+    const read = spyOn(splitOpen, 'openSplitDto').mockRejectedValue(new Error('db down'))
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await remove(s, s.run.id)).status).toBe(204)
+      expect(errors.mock.calls.map((c) => c[0])).toContain('ib split removed: reading what still stands failed:')
+    } finally {
+      read.mockRestore()
+      errors.mockRestore()
+    }
+    await expectStopped(s, s.run.id, 'due')
+  })
 
   it('row 24: a sibling that answered the split blocks the removal, and nothing changes', async () => {
     const s = await ibSplitWorld()

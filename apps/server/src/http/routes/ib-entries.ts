@@ -105,12 +105,18 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     await openSplitEvents(httpPauseDeps(deps), run.ticker)
     return woken
   }
-  // A calendar entry or a pending split of the removed day still stands: that finding pauses the run he acted on, and the reply says so.
+  // A calendar entry, a pending split or a price jump near the removed day still stands: the run he acted on is paused, and the reply names it
+  // (an older split of the run may be open too). The split is removed by now, so a failed read is only logged.
   const standingFor = async (id: number, removed: ISODate): Promise<OpenSplitDto | null> => {
-    const run = await deps.repos.ibRunRepo.get(id)
-    if (run?.status !== 'paused' || run.pauseCause !== 'split') return null
-    const split = await openSplitDto(deps.repos, { ...run, strategy: 'ib' }, deps.today())
-    return split !== null && (split.found === 'due' || split.found === 'pending') && near(split.effectiveOn, removed) ? split : null
+    try {
+      const run = await deps.repos.ibRunRepo.get(id)
+      if (run?.status !== 'paused' || run.pauseCause !== 'split') return null
+      return await openSplitDto(deps.repos, { ...run, strategy: 'ib' }, deps.today(),
+        (s) => (s.found === 'due' || s.found === 'pending' || s.found === 'jump') && near(s.effectiveOn, removed))
+    } catch (e) {
+      console.error('ib split removed: reading what still stands failed:', { runId: id }, String(e))
+      return null
+    }
   }
 
   r.get('/runs/:id/fills', route(async (c, run) => {

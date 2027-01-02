@@ -155,7 +155,8 @@ describe('a split cancels the day', () => {
     await runIbMorning(deps, { kind: 'early' })
     expect(sent.at(-1)).toContain('Assumed until you answer')
     expect(f.ib.cancels).toEqual([])
-    expect((await req('DELETE', `/api/ib/runs/${one}/splits/${IB_TODAY}`)).status).toBe(204)
+    // with the split gone, today's price against the last close is a jump again: the run is paused for it, and the reply names it
+    expect(await req('DELETE', `/api/ib/runs/${one}/splits/${IB_TODAY}`)).toMatchObject({ status: 200, body: { paused: { effectiveOn: IB_TODAY, found: 'jump', question: true } } })
     expect(f.ib.cancels.map((c) => c.runId).sort()).toEqual([one, two].sort())
     expect(sent.filter((s) => s.includes('no longer match the books'))).toEqual([])
   })
