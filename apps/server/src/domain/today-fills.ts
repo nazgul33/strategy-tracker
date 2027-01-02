@@ -15,15 +15,30 @@ async function rowsOf(repos: SplitPauseRepos, { id, strategy }: Pick<SplitPauseR
     return Promise.all([repos.fillRepo.listForRun(id), repos.pendingRepo.listPending().then((rows) => rows.filter((r) => r.runId === id))])
   }
   if (strategy === 'vr') return Promise.all([repos.vrFillRepo.listForRun(id), repos.vrPendingRepo.listForRun(id, 'pending')])
-  return Promise.all([repos.ibFillRepo.listForRun(id), repos.ibPendingRepo.listForRun(id, 'pending')])
+  return ibRowsOf(repos, id)
+}
+
+/** An IB run's fills are read from its own two repos alone. */
+type IbFills = Pick<SplitPauseRepos, 'ibFillRepo' | 'ibPendingRepo'>
+
+const ibRowsOf = (repos: IbFills, id: number): Promise<[Dated[], Dated[]]> =>
+  Promise.all([repos.ibFillRepo.listForRun(id), repos.ibPendingRepo.listForRun(id, 'pending')])
+
+/** The booked rows of `today`, then the waiting ones. */
+function datedOn([booked, waiting]: [Dated[], Dated[]], today: ISODate): TodayFill[] {
+  const of = (rows: Dated[], isWaiting: boolean): TodayFill[] => rows.filter((r) => r.filledOn === today)
+    .map((r) => ({ side: r.side, shares: r.shares, price: r.price, waiting: isWaiting }))
+  return [...of(booked, false), ...of(waiting, true)]
 }
 
 /** The run's fills dated `today`: the booked ones, then those that wait in Pending. */
 export async function fillsOfToday(repos: SplitPauseRepos, run: Pick<SplitPauseRun, 'id' | 'strategy'>, today: ISODate): Promise<TodayFill[]> {
-  const [booked, waiting] = await rowsOf(repos, run)
-  const of = (rows: Dated[], isWaiting: boolean): TodayFill[] => rows.filter((r) => r.filledOn === today)
-    .map((r) => ({ side: r.side, shares: r.shares, price: r.price, waiting: isWaiting }))
-  return [...of(booked, false), ...of(waiting, true)]
+  return datedOn(await rowsOf(repos, run), today)
+}
+
+/** `fillsOfToday` of an IB run, for a reader that holds the IB repos only. */
+export async function ibFillsOfToday(repos: IbFills, runId: number, today: ISODate): Promise<TodayFill[]> {
+  return datedOn(await ibRowsOf(repos, runId), today)
 }
 
 /** The fill rule of section 5 for MR and VR. `deleted-fills`: an event with `hadFills` was closed today by an answer with figures. */

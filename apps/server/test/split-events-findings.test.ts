@@ -107,7 +107,7 @@ describe('a later finding, and a finding only IB sees', () => {
   test('openRunEvent leaves a split answered "no split" alone (MR)', async () => {
     const { x, run } = await oneRun('mr')
     await openRunEvent(x.deps, run, missing, x.tell)
-    const ref = { id: run.id, strategy: 'mr' as const, ticker: 'TQQQ', status: 'paused' as const, createdAt: run.createdAt }
+    const ref = { id: run.id, strategy: 'mr' as const, ticker: 'TQQQ', status: 'paused' as const, pauseCause: 'split' as const, createdAt: run.createdAt }
     await answerSplit(x.w.repos, ref, { effectiveOn: PREV, kind: 'none', sharesBefore: 30 }, TODAY, 5)
     await openRunEvent(x.deps, run, missing, x.tell)
     await x.pass()

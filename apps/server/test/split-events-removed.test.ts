@@ -57,7 +57,7 @@ describe('when a split is gone', () => {
     x.w.recorded(TODAY, 2, 1, 'owner')
     await x.pass()
     for (const run of [mr, vr]) {
-      const ref = { id: run.id, strategy: run.strategy as 'mr' | 'vr', ticker: 'TQQQ', status: 'paused' as const, createdAt: run.createdAt }
+      const ref = { id: run.id, strategy: run.strategy as 'mr' | 'vr', ticker: 'TQQQ', status: 'paused' as const, pauseCause: 'split' as const, createdAt: run.createdAt }
       await answerSplit(x.w.repos, ref, { effectiveOn: TODAY, kind: 'edited', sharesAfter: 60, cashInLieuCents: 0, sharesBefore: 30 }, TODAY, 5)
     }
     await x.resume(ib.id)
@@ -157,7 +157,7 @@ async function removedAfterAnswer(x: Awaited<ReturnType<typeof oneRun>>['x'], ru
   await x.pass()
   if (run.strategy === 'ib') await x.resume(run.id)
   else {
-    const ref = { id: run.id, strategy: run.strategy, ticker: 'TQQQ', status: 'paused' as const, createdAt: run.createdAt }
+    const ref = { id: run.id, strategy: run.strategy, ticker: 'TQQQ', status: 'paused' as const, pauseCause: 'split' as const, createdAt: run.createdAt }
     await answerSplit(x.w.repos, ref, { effectiveOn: TODAY, kind: 'edited', sharesAfter: 60, cashInLieuCents: 0, sharesBefore: 30 }, TODAY, 5)
   }
   x.w.f.priceSplits.length = 0

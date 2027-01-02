@@ -62,6 +62,10 @@ export const SPLIT_PAUSE_CATALOG = {
     en: 'The run holds no shares. Enter the ratio on the run page, or press No split.',
     ko: '이 런은 보유 수량이 없습니다. 런 페이지에서 비율을 입력하거나 "분할 없음"을 누르세요.',
   },
+  'split-pause-ask-no-shares-ratio': {
+    en: 'The run holds no shares, so the split changes no figure. If an order from before the split has filled, book that fill first. Then confirm the split, or press No split.',
+    ko: '이 런은 보유 수량이 없어 분할로 바뀌는 수치가 없습니다. 분할 전에 낸 주문이 체결되었다면 그 체결을 먼저 기록하세요. 그런 다음 분할을 확인하거나 "분할 없음"을 누르세요.',
+  },
   'split-pause-no-shares': {
     en: 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.',
     ko: '이 런은 지금 0주로 계산하므로 답할 것이 없습니다. 계속하려면 재개하세요.',
@@ -144,6 +148,7 @@ export const SPLIT_PAUSE_CATALOG = {
     ko: '그 뒤에 사이클이 끝나 "분할 없음"을 삭제할 수 없습니다. 런 페이지에서 오늘의 수량과 평단가를 직접 입력하세요.',
   },
   'split-pause-btn-resume': { en: 'Resume', ko: '재개' },
+  'split-pause-btn-confirm': { en: 'Confirm split', ko: '분할 확인' },
   'split-pause-btn-none': { en: 'No split', ko: '분할 없음' },
   'split-pause-btn-shares': { en: '{shares} shares', ko: '{shares}주' },
   'split-pause-btn-count': { en: 'Count the split', ko: '분할 반영' },

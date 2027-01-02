@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { answerSplit, findSplitRun } from '../src/domain/run-split-answer'
 import { sendVrToday } from '../src/pipeline/vr-send-today'
+import { createApp } from '../src/http/app'
+import { loginAs, makeDeps } from './http-fakes'
 import { SPLIT_DAY, mondayAt, setup } from './split-morning-fixture'
+import { TODAY, vrSplitFixture } from './vr-split-fixture'
 import { buy, cycle1, openCycle } from './vr-day-fixture'
 
 const SENT = { kind: 'sent', same: false } as const
@@ -99,5 +102,21 @@ describe('the VR ladder after an answer', () => {
     expect(await sendVrToday(paused.deps, paused.vrId)).toEqual({ kind: 'none', why: 'inactive' })
     expect(await sendVrToday(paused.deps, 999)).toEqual({ kind: 'none', why: 'inactive' })
     expect([open.sent, paused.sent]).toEqual([[], []])
+  })
+})
+
+describe('the VR ladder after he deleted the fills of the split\'s day to answer', () => {
+  test('deleted-fills, as for mean reversion', async () => {
+    const x = await vrSplitFixture()
+    expect((await x.bookFill('sell', 33, '102.34', TODAY)).status).toBe(201)
+    x.w.recorded()
+    await x.pause()
+    expect(await x.event()).toMatchObject({ hadFills: true })
+    const app = createApp({ ...makeDeps(x.f), today: x.deps.today, now: x.deps.now })
+    const fillId = x.f.vr.fills.at(-1)!.id
+    expect((await app.request(`/api/vr/runs/${x.runId}/fills/${fillId}`, { method: 'DELETE', headers: await loginAs(app) })).status).toBeLessThan(300)
+    await x.confirm()
+    expect(await x.send()).toEqual({ kind: 'none', why: 'deleted-fills' })
+    expect(x.sent).toEqual([])
   })
 })

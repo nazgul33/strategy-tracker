@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { OutOrder } from '../src/domain/today-answer'
+import { createApp } from '../src/http/app'
+import { json, loginAs, makeDeps } from './http-fakes'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { NEW, PREV, TODAY, TOMORROW, mrSplit, nyAt, type MrSplit } from './mr-split-fixture'
 import { quietConsole } from './split-events-fixture'
@@ -131,6 +133,40 @@ describe('today\'s orders of a mean reversion run', () => {
     const m = await deletedFills({})
     expect(await m.send()).toEqual(none('deleted-fills'))
     expect(m.orders()).toHaveLength(2)
+  })
+
+  /** The sell of the day booked as a screenshot or the form books it (its row becomes `filled`), the split, and that fill deleted again. */
+  async function bookedThenDeleted() {
+    const m = await mrSplit()
+    const app = createApp({ ...makeDeps(m.w.f), today: m.deps.today, now: m.deps.now })
+    const headers = { ...json, ...(await loginAs(app)) }
+    const book = async (shares: number, price: string) => {
+      const body = JSON.stringify({ side: 'sell', bucketIndex: 0, shares, price, fee: '0.00', filledOn: TODAY })
+      expect((await app.request(`/api/mr/runs/${m.id}/fills`, { method: 'POST', headers, body })).status).toBe(200)
+    }
+    await book(30, '66.00')
+    m.w.recorded()
+    m.market.close = NEW
+    await m.pass()
+    expect(await m.events()).toMatchObject([{ hadFills: true }])
+    expect((await app.request(`/api/mr/runs/${m.id}/fills/${m.w.f.fills.at(-1)!.id}`, { method: 'DELETE', headers })).status).toBe(200)
+    await m.answer({ kind: 'confirmed' })
+    expect(m.rowStates()).toContainEqual(['filled', null])
+    return { m, book }
+  }
+
+  test('a row that the deleted fill had closed is not a list that is out: deleted-fills, and fill once it is booked again', async () => {
+    const { m, book } = await bookedThenDeleted()
+    expect(await m.send()).toEqual(none('deleted-fills'))
+    await book(60, '33.00')
+    await m.w.repos.runRepo.updateStatus(m.id, 'paused')
+    expect(await m.resume()).toMatchObject({ kind: 'resumed', today: { kind: 'fill', fills: [{ side: 'sell', shares: 60, price: 330_000n }] } })
+  })
+
+  test('an open row of the day answers already-out before the fill rule', async () => {
+    const { m } = await bookedThenDeleted()
+    await m.w.repos.orderRepo.insertMany([{ runId: m.id, tradeDate: TODAY, kind: 'buy_loc', bucketIdx: 2, limitPrice: 306_000n, shares: 1, status: 'open' }])
+    expect(await m.send()).toEqual(none('already-out'))
   })
 
   test('the 07:30 job of that day plans nothing for it either; the next morning plans', async () => {
