@@ -88,7 +88,7 @@ describeIf('the first start with the split pause, on rows from before migration 
       for (const x of BOOKS) before[x] = await stored(db, x, cols[x]!.filter((c) => c !== 'hold_reason'))
 
       const plan = { url, closes: CLOSES, prices: PRICES }
-      first = await boot({ ...plan, at: FIRST_START, passes: [{ run: 'start-up', at: FIRST_START }] })
+      first = await boot({ ...plan, at: FIRST_START, steps: [{ run: 'start-up', at: FIRST_START }] })
       schema.migrations[1] = await count()
       schema.after = await tables(db)
       for (const x of BOOKS) {
@@ -105,14 +105,14 @@ describeIf('the first start with the split pause, on rows from before migration 
       held = await holdings(db)
 
       const untouched = await everything(db)
-      second = await boot({ ...plan, at: SECOND_START, passes: [{ run: 'start-up', at: SECOND_START }] })
+      second = await boot({ ...plan, at: SECOND_START, steps: [{ run: 'start-up', at: SECOND_START }] })
       secondDump = [untouched, await everything(db)]
 
       // The provider's record of a new split of the run that went on over the old one.
       await db.$client.query(`INSERT INTO price_splits (ticker, effective_on, numerator, denominator, source) VALUES ('IBA', '${NEXT_DAY}', 2, 1, 'provider')`)
       const answered = await stored(db, 'run_split_answers')
       const at = (hm: string) => ({ at: `${NEXT_DAY}T${hm}:00Z` })
-      nextDay = await boot({ ...plan, ...at('09:29'), passes: [{ run: 'early', ...at('09:30') }, { run: 'morning', ...at('12:30') }] })
+      nextDay = await boot({ ...plan, ...at('09:29'), steps: [{ run: 'early', ...at('09:30') }, { run: 'morning', ...at('12:30') }] })
       answers = [answered, await stored(db, 'run_split_answers')]
       nextRuns = await rows(db, 'SELECT status, pause_cause AS cause FROM strategy_runs ORDER BY id')
     })
