@@ -27,7 +27,7 @@ stateDiagram-v2
   closed --> [*]
 ```
 
-Among what reads the status: the capture route matches a strategy's unpinned screenshots against its `active` runs only ([capture-routing.md](capture-routing.md#scoped-by-strategy-each-ticker-to-one-active-run)), while a pinned screenshot goes to its run whatever the status (a closed mean-reversion or VR run refuses it, `run-closed`); the morning jobs plan orders for `active` runs only; the dashboard and the close jobs count `active` and `paused` runs, and the close jobs also cover a closed IB run's close day ([dashboard.md](dashboard.md), [close-jobs.md](close-jobs.md#which-tickers-the-close-jobs-cover)).
+Among what reads the status: the capture route matches a strategy's unpinned screenshots against its `active` and split-paused runs ([capture-routing.md](capture-routing.md#scoped-by-strategy-each-ticker-to-one-active-run)), while a pinned screenshot goes to its run whatever the status (a closed mean-reversion or VR run refuses it, `run-closed`); the morning jobs plan orders for `active` runs only; the dashboard and the close jobs count `active` and `paused` runs, and the close jobs also cover a closed IB run's close day ([dashboard.md](dashboard.md), [close-jobs.md](close-jobs.md#which-tickers-the-close-jobs-cover)).
 - Code: `apps/server/src/http/routes/mr-runs-status.ts` (`mrRunsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_STATUSES_SERVER`, `RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/wire/capture-route.ts` (`makeCaptureRouting`)
 - Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
 

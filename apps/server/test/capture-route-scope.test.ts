@@ -69,7 +69,7 @@ describe('routing scoped to one strategy', () => {
     r.nothingTakenIn()
   })
 
-  test.each(SCOPES)('%s: a paused or closed run is no candidate, alone or beside an active one', async (scope) => {
+  test.each(SCOPES)('%s: a run he paused himself, or a closed one, is no candidate, alone or beside an active one', async (scope) => {
     for (const status of ['paused', 'closed'] as const) {
       const alone = world()
       await alone.add[scope]('TQQQ', status)
