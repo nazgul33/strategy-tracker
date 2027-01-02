@@ -28,6 +28,11 @@ Every row answers `splitHold` (the run's [open split](run-split-holds-web.md#the
 - Tests: `apps/server/test/dashboard-split-hold.test.ts`, `apps/web/src/pages/Dashboard.test.tsx`
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`, `docs/superpowers/decisions/2026-12-13-group2-fixes.md` (ruling 7)
 
+## A run whose day's price blocks it
+Every row answers `blocked`: `split-jump` or `price-old-terms` for an active IB run whose [split block](../strategies/ib/split-holds.md#the-plans-split-block) for today is a price jump or a price from before a counted split, else null (every MR and VR row too, and a paused run, and a `merge` or `books` block). The IB list (`GET /api/ib/runs`) answers the same field. Both read today's stored reference price once per IB ticker and ask the pure `rowBlockOf` with the parts they load anyway.
+- Code: `apps/server/src/domain/ib/split-block.ts` (`rowBlockOf`, `IbRowBlock`, `splitBlockFor`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`, `DashboardRow`), `apps/server/src/domain/ib/runs.ts` (`loadIbSummaries`)
+- Tests: `apps/server/test/dashboard-ib.test.ts`, `apps/server/test/http-ib-runs-read.test.ts`
+
 ## `GET /api/dashboard`
 Behind the sign-in ([web-shell.md](web-shell.md#sign-in-and-the-session)). It answers `{ today, closeDate, closesBehind, groups }`: three groups, always in the order mean reversion, Value Rebalancing, Infinite Buying, each `{ strategy, totalCents, incomplete, olderClose, runs }` with the runs in ascending id; amounts in cents, the close in myriadths as a string (`jsonBig`). It reads one New York instant (the injected clock when there is one) for the expected close and the IB order day, takes the run lock of each live IB run in turn (to open its next cycle, the only write), fetches no price: the closes are the ones stored by the jobs ([prices-and-closes.md](prices-and-closes.md)). One run whose books cannot be read does not fail the answer: [its row carries an error marker](#a-run-whose-books-cannot-be-read).
 - Code: `apps/server/src/http/routes/dashboard.ts` (`dashboardRouter`), `apps/server/src/domain/ib/order-day.ts` (`nyNowOf`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`)
