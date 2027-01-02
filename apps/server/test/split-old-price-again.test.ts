@@ -179,7 +179,8 @@ describe('a price that blocks as a jump from the last close, asked for again', (
     const { x, run } = await toldJump()
     x.provider.price = HALVED
     await pass(x, '12:00')
-    expect([price(x), newLists(x).length, late(x).length, (await detail(x, run.id)).plan.blocked]).toEqual([HALVED, 1, 1, null])
+    const head = 'No new orders went out earlier today: the price of today then ($30.00) did not fit'
+    expect([price(x), newLists(x).length, x.sent.filter((s) => s.text.startsWith(head)).length, (await detail(x, run.id)).plan.blocked]).toEqual([HALVED, 1, 1, null])
   })
 
   it('the same price again: asked at each pass, no list, no second message', async () => {
