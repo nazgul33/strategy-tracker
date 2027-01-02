@@ -6,10 +6,10 @@ import { useAsync } from '../components/hooks';
 import { IbCreateForm } from '../components/ib/IbCreateForm';
 import { countText } from '../components/ib/ibAssumedText';
 import { modeText } from '../components/ib/ibText';
+import { RunStatusCell } from '../components/RunStatusCell';
 import { Badge, Button, Card, EmptyNote, ErrorNote, Modal, Spinner, TableWrap, Td, Th } from '../components/ui';
 import { centsUsd } from '../format';
 import { useT } from '../i18n';
-import { enumLabelKey, runStatusTone } from '../viewmodels';
 
 export function IbRunsPage() {
   const t = useT();
@@ -69,8 +69,7 @@ export function IbRunsPage() {
                   </Td>
                   <Td>
                     <span className="inline-flex flex-wrap items-center gap-1">
-                      <Badge tone={runStatusTone(r.status)}>{t(enumLabelKey('status', r.status))}</Badge>
-                      {r.holdReason !== null && <Badge tone="warning">{t('ib.splitCheck')}</Badge>}
+                      <RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} pauseCause={r.pauseCause} />
                       {r.pendingCount > 0 && (
                         <a href={`#/ib/${r.id}?tab=pending`} data-testid={`ibRunPending-${r.id}`} className="hover:underline">
                           <Badge tone="warning">{countText(t, 'ib.pendingRunLine', r.pendingCount)}</Badge>

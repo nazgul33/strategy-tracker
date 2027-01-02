@@ -1,29 +1,19 @@
-// The status cell of a run list row: the status badge and, while the run is held for a split, the "Split hold" badge.
+// The status of a run in a list or on the Dashboard: the status badge and, while the run has an open split, what is left to do about it.
 import type { RunStatus } from '../api';
-import type { SplitHoldBadgeDto } from '../api.runsplits.types';
-import { isoDate } from '../format';
+import type { OpenSplitDto, RunPauseCauseDto } from '../api.splitpause.types';
 import { useT } from '../i18n';
-import { ratioWords } from '../splitratio';
 import { enumLabelKey, runStatusTone } from '../viewmodels';
+import { causeOf, SplitPauseLine } from './SplitPauseLine';
 import { Badge } from './ui';
 
-export function RunStatusCell({ id, status, splitHold }: { id: number; status: RunStatus; splitHold?: SplitHoldBadgeDto | null }) {
+export function RunStatusCell({ id, status, splitHold, pauseCause }: { id: number; status: RunStatus; splitHold?: OpenSplitDto | null; pauseCause?: RunPauseCauseDto }) {
   const t = useT();
-  const readable = splitHold?.numerator != null && splitHold.denominator != null;
-  const title = !splitHold
-    ? ''
-    : readable
-      ? t('splitHold.badgeTitle', {
-          ratio: ratioWords(t, { ...splitHold, ratioText: `${splitHold.numerator}:${splitHold.denominator}` }),
-          date: isoDate(splitHold.effectiveOn),
-        })
-      : t('splitHold.badgeTitleUnread', { date: isoDate(splitHold.effectiveOn) });
   return (
-    <span className="inline-flex flex-wrap items-center gap-1">
+    <span className="inline-flex flex-col items-start gap-1">
       <Badge tone={runStatusTone(status)}>{t(enumLabelKey('status', status))}</Badge>
       {splitHold && (
-        <span data-testid={`splitHoldBadge-${id}`} title={title}>
-          <Badge tone="warning">{t('splitHold.badge')}</Badge>
+        <span data-testid={`splitHoldBadge-${id}`} className="block min-w-40 max-w-56 whitespace-normal text-xs text-warning">
+          <SplitPauseLine split={splitHold} pauseCause={causeOf({ status, pauseCause })} />
         </span>
       )}
     </span>

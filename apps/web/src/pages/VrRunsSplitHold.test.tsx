@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { VR_SUMMARY, VR_SUMMARY_FRESH } from '../testing/vr';
 import { flush } from '../testing/flush';
+import { openSplit } from '../testing/splitPause';
 
 GlobalRegistrator.register();
 
@@ -25,7 +26,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-describe('VrRunsPage split hold badge', () => {
+describe('VrRunsPage split pause line', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
@@ -42,13 +43,12 @@ describe('VrRunsPage split hold badge', () => {
   });
 
   it('marks a summary with a splitHold and no other', async () => {
-    const hold = { effectiveOn: '2026-12-08', numerator: 1, denominator: 10 };
+    const hold = openSplit({ numerator: 1, denominator: 10 });
     installFetchStub([{ url: '/api/vr/runs', json: [{ ...VR_SUMMARY, splitHold: hold }, { ...VR_SUMMARY_FRESH, splitHold: null }] }]);
     await act(async () => root.render(d(VrRunsPage)));
     await flush();
     const badge = document.querySelector('[data-testid="splitHoldBadge-5"]')!;
-    expect(badge.textContent).toBe('Split hold');
-    expect(badge.getAttribute('title')).toBe('Held for the 1-for-10 split of 2026-12-08');
+    expect(badge.textContent).toBe('Paused: split 1 for 10, not answered');
     expect(document.querySelector('[data-testid="splitHoldBadge-6"]')).toBeNull();
   });
 });

@@ -64,7 +64,7 @@ export function VrRunsPage() {
                     </a>
                     <div className="font-mono text-[11px] text-muted-foreground">{r.ticker}</div>
                   </Td>
-                  <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} /></Td>
+                  <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} pauseCause={r.pauseCause} /></Td>
                   <Td className="text-right tabular-nums">{r.shares}</Td>
                   <Td className={`text-right tabular-nums${r.poolCents < 0 ? ' text-warning' : ''}`}>{centsUsd(r.poolCents)}</Td>
                   <Td className="text-right tabular-nums">{centsUsd(r.vCents)}</Td>

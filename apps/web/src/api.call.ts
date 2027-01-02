@@ -74,9 +74,11 @@ export type ApiErrorCode =
   | 'split-not-held'
   | 'split-ratio-needed'
   | 'invalid-split-answer'
+  // a Resume or "no split" of a run of any strategy whose split is not answered, or is counted already
+  | 'split-unanswered'
+  | 'split-counted'
   // IB routes (/api/ib)
   | 'ib-name-taken'
-  | 'ib-split-hold'
   | 'ib-log-not-checkable'
   | 'ib-nothing-to-send'
   | 'ib-before-start'

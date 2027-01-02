@@ -6,11 +6,11 @@ import { ApiError } from '../api';
 import { dashboardApi, type DashboardGroupDto, type DashboardRowDto, type DashboardStrategy } from '../api.dashboard';
 import { useAsync } from '../components/hooks';
 import { readPriceUsd } from '../components/pending/pendingText';
-import { Badge, Button, Card, EmptyNote, ErrorNote, Spinner, TableWrap, Td, Th } from '../components/ui';
+import { RunStatusCell } from '../components/RunStatusCell';
+import { Button, Card, EmptyNote, ErrorNote, Spinner, TableWrap, Td, Th } from '../components/ui';
 import { centsUsd, isoDate } from '../format';
 import { useT } from '../i18n';
 import { mrRunHash } from '../routes';
-import { enumLabelKey, runStatusTone } from '../viewmodels';
 
 function CloseCell({ row }: { row: DashboardRowDto }) {
   const t = useT();
@@ -54,7 +54,6 @@ const STRATEGY_VIEW: Record<DashboardStrategy, StrategyView> = {
 };
 
 function FigureCells({ row: r, view, strategy }: { row: DashboardRowDto; view: StrategyView; strategy: DashboardStrategy }) {
-  const t = useT();
   return (
     <>
       <Td className="text-right tabular-nums">{r.shares}</Td>
@@ -62,15 +61,7 @@ function FigureCells({ row: r, view, strategy }: { row: DashboardRowDto; view: S
         <CloseCell row={r} />
       </Td>
       <Td className="text-right tabular-nums">
-        {r.splitHold ? (
-          <span data-testid={`dashSplitHold-${strategy}-${r.id}`} className="text-warning">
-            {t('dash.rowSplitHold')}
-          </span>
-        ) : r.stockCents === null ? (
-          ''
-        ) : (
-          centsUsd(r.stockCents)
-        )}
+        {r.stockCents === null ? '' : centsUsd(r.stockCents)}
       </Td>
       <Td className={`text-right tabular-nums ${strategy === 'value-rebalancing' && r.cashCents < 0 ? 'text-warning' : ''}`}>{centsUsd(r.cashCents)}</Td>
       <Td className="text-right tabular-nums">{centsUsd(r.valueCents)}</Td>
@@ -109,7 +100,7 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
             {t('dash.totalIncomplete')}
           </p>
         )}
-        {g.runs.some((r) => r.splitHold !== undefined) && (
+        {g.runs.some((r) => r.splitHold && r.stockCents === null) && (
           <p data-testid={`dashSplitHold-${g.strategy}`} className="text-xs text-warning">
             {t('dash.totalSplitHold')}
           </p>
@@ -153,7 +144,7 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
                     <span className="font-mono">{r.ticker}</span>
                   </Td>
                   <Td>
-                    <Badge tone={runStatusTone(r.status)}>{t(enumLabelKey('status', r.status))}</Badge>
+                    <RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} pauseCause={r.pauseCause} />
                   </Td>
                   {r.error === undefined ? <FigureCells row={r} view={view} strategy={g.strategy} /> : (
                     <Td colSpan={6} className="text-warning">

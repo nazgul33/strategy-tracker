@@ -1,5 +1,6 @@
 // "Edit figures" of the split hold of an MR or VR run: the ratio as After : Before, the shares after and the cash in lieu. A ratio field that
 // loses focus with both parts valid re-fills the two figures from it (the figures stay editable). The ratio is required on save.
+// A run with no shares before the split has no figures: only the ratio is asked for.
 import { splitFigures, splitFiguresAtNewPrice, type SplitFigures } from '@st/core';
 import { useState } from 'react';
 
@@ -67,6 +68,7 @@ export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCan
     const numerator = splitRatioPart(after);
     const denominator = splitRatioPart(before);
     if (numerator === null || denominator === null) return onInvalid(t('splitErr.split-ratio-needed'));
+    if (prefill.sharesBefore === 0) return onSave({ numerator, denominator, sharesAfter: 0, cashInLieuCents: 0 });
     const sharesAfter = shares.trim();
     const cashInLieuCents = usdTextToCents(cash.trim());
     if (!/^\d+$/.test(sharesAfter) || Number(sharesAfter) < 1 || cashInLieuCents === null || cashInLieuCents < 0) return onInvalid(t('splitHold.invalid'));
@@ -85,12 +87,16 @@ export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCan
         testIdBefore="splitHoldEditBefore"
       />
       <div className="flex flex-wrap items-end gap-3">
-        <Field label={t('splitHold.sharesAfter')}>
-          <Input data-testid="splitHoldEditShares" inputMode="numeric" value={shares} onChange={(e) => setShares(e.target.value)} />
-        </Field>
-        <Field label={t('splitHold.cashInLieu')}>
-          <Input data-testid="splitHoldEditCash" inputMode="decimal" value={cash} onChange={(e) => setCash(limitDecimals(e.target.value, cash))} />
-        </Field>
+        {prefill.sharesBefore > 0 && (
+          <>
+            <Field label={t('splitHold.sharesAfter')}>
+              <Input data-testid="splitHoldEditShares" inputMode="numeric" value={shares} onChange={(e) => setShares(e.target.value)} />
+            </Field>
+            <Field label={t('splitHold.cashInLieu')}>
+              <Input data-testid="splitHoldEditCash" inputMode="decimal" value={cash} onChange={(e) => setCash(limitDecimals(e.target.value, cash))} />
+            </Field>
+          </>
+        )}
         <Button variant="primary" data-testid="splitHoldEditSave" disabled={busy} onClick={save}>
           {t('splitHold.save')}
         </Button>

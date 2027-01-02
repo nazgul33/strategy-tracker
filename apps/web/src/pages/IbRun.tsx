@@ -29,7 +29,9 @@ import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { useAsync, useMounted } from '../components/hooks';
 import { NotificationsPanel } from '../components/NotificationsPanel';
+import { RunSplitNote, type SplitNote } from '../components/TodayAnswerNote';
 import { Button, Card, ErrorNote, Spinner } from '../components/ui';
+import { ApiError } from '../api';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
 import { runActions } from '../viewmodels';
@@ -54,6 +56,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [pendingKey, setPendingKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // What became of the last split answer or Resume: held here, because the banners that ask are remounted by an answer.
+  const [splitNote, setSplitNote] = useState<SplitNote | null>(null);
   // Closing always asks; pausing asks only when it would void today's orders or today's unsettled orders would be assumed.
   const [confirming, setConfirming] = useState<'close' | 'pause' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -93,11 +97,15 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const setStatus = async (status: RunStatus) => {
     setBusyStatus(status);
     setActionError(null);
+    setSplitNote(null);
     try {
-      await ibApi.setStatus(id, status);
+      const answer = await ibApi.setStatus(id, status);
+      if (answer) setSplitNote({ today: answer });
       await reloadOwn();
     } catch (err) {
-      setActionError(errorText(err, t, 'ibErr'));
+      setActionError(errorText(err, t, 'ibErr', data?.run.ticker));
+      // A 409 says the run is not what the page shows (a split to answer, a status changed elsewhere): read it again.
+      if (err instanceof ApiError && err.status === 409) await reloadOwn();
     } finally {
       setBusyStatus(null);
     }
@@ -137,7 +145,6 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const pauseVoids = data.fixed !== null && data.fixed.date === data.today && data.fixed.cancelled === null && data.fixed.parts.length > 0 && fixedOrders(data)?.length !== 0;
   // The days to settle and the screenshot fills to confirm are both on the Pending tab.
   const openCount = data.pendingCount + data.waitingCount;
-  const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
   const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
   // The Telegram line about today's assumed take-profit invites the owner to type that fill, which is dated today; before the day's close (16:00, 13:00 on an early-close day) the server's default is the day before.
   const todayAssumed = (data.plan.early ?? []).some((e) => e.date === data.today && e.why === 'assumed');
@@ -160,7 +167,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     <>
       <IbRunHeader
         run={run}
-        actions={actions}
+        actions={runActions(run.status)}
         busyStatus={busyStatus}
         onAskClose={() => setConfirming('close')}
         onPressStatus={pressStatus}
@@ -170,9 +177,11 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <IbHoldBanner run={run} hold={data.splitHold} books={data.books} today={data.today} onChanged={splitAnswered} />
-      <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} books={data.books} lastClose={data.lastClose} onChanged={splitAnswered} />
-      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} lastClose={data.lastClose?.close ?? null} closed={closed} onChanged={splitAnswered} />
+      <RunSplitNote note={splitNote} run={run} openOn={data.splitHold?.effectiveOn} />
+
+      <IbHoldBanner run={run} hold={data.splitHold} books={data.books} today={data.today} onChanged={splitAnswered} onNote={setSplitNote} onResume={() => setStatus('active')} />
+      <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} books={data.books} lastClose={data.lastClose} onChanged={splitAnswered} onNote={setSplitNote} />
+      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} lastClose={data.lastClose?.close ?? null} closed={closed} onChanged={splitAnswered} onNote={setSplitNote} />
       {!closed && <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />}
       <IbSplitMismatchLine mismatches={data.plan.splitMismatches} />
       <IbPendingBanners pendingCount={data.pendingCount} waitingCount={data.waitingCount} onOpenPending={openPending} />
@@ -215,6 +224,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
             closed={closed}
             cycleStart={data.cycle.startDate}
             expectedSplit={expectedSplit}
+            onNote={setSplitNote}
           />}
         {tab === 'cycles' && <IbRunCyclesPanel key={`y${panelKey}`} runId={id} status={run.status} onOpenPending={openPending} />}
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}

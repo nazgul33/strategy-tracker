@@ -45,7 +45,7 @@ describe('VrCashPanel', () => {
   let calls: FetchCalls;
   let changed = 0;
   let cashGets = 0;
-  const split = { status: 200, json: { hold: null, prefill: null, answers: [] } as unknown };
+  const split = { status: 200, json: { hold: null, fillsAfter: [], prefill: null, answers: [] } as unknown };
   const cash = { status: 200, json: CASH as unknown };
   const cycles = { status: 200, json: [{ ...VR_CYCLE, id: 8, seq: 2 }] as unknown };
 
@@ -61,7 +61,7 @@ describe('VrCashPanel', () => {
     cash.json = CASH;
     cycles.status = 200;
     split.status = 200;
-    split.json = { hold: null, prefill: null, answers: [] };
+    split.json = { hold: null, fillsAfter: [], prefill: null, answers: [] };
     changed = 0;
     cashGets = 0;
     calls = installFetchStub([
@@ -169,6 +169,7 @@ describe('VrCashPanel', () => {
     cash.json = [WD, DEPOSIT, OPEN];
     split.json = {
       hold: null,
+      fillsAfter: [],
       prefill: null,
       answers: [
         splitAnswer({ id: 1, runId: 5, effectiveOn: '2026-11-30', cashInLieuCents: 2500 }),

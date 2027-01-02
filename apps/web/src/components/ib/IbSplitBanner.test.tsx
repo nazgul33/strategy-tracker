@@ -3,6 +3,8 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbAssumedSplitDto } from '../../api.ib.types';
 import { alertText, byId, inputByTestId } from '../../testing/dom';
+import { openSplit } from '../../testing/splitPause';
+import type { SplitNote } from '../TodayAnswerNote';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_ASSUMED_SPLIT } from '../../testing/ib';
@@ -40,9 +42,10 @@ describe('IbSplitBanner', () => {
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
   let changed = 0;
+  let notes: SplitNote[] = [];
 
   const mount = async (splits: IbAssumedSplitDto[]) => {
-    await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: async () => void (changed += 1) })));
+    await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: async () => void (changed += 1), onNote: (n) => void notes.push(n) })));
     await h.flush();
   };
   const text = (date = DAY) => byId(`ibSplitText-${date}`)!.textContent;
@@ -54,6 +57,7 @@ describe('IbSplitBanner', () => {
     del.status = 204;
     del.json = undefined;
     changed = 0;
+    notes = [];
     calls = installFetchStub([post, del]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -222,6 +226,25 @@ describe('IbSplitBanner', () => {
       expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/ib/runs/5/splits/2026-12-08']]);
       expect(changed).toBe(1);
       expect(h.dialogOpen()).toBe(false);
+    });
+
+    it('with the calendar still listing the split, the removal pauses the run and the note says so', async () => {
+      del.status = 200;
+      del.json = { paused: openSplit({ effectiveOn: '2026-12-10' }) };
+      await mount([OWNER]);
+      await h.clickId(`ibSplitRemove-${DAY}`);
+      await h.click('Confirm');
+      expect(notes).toEqual([{ key: 'splitPause.ib.stillOnCalendar', params: { date: '2026-12-10' }, openOn: '2026-12-10' }]);
+      expect(changed).toBe(1);
+      expect(h.dialogOpen()).toBe(false);
+    });
+
+    it('a removal that leaves nothing standing says nothing', async () => {
+      await mount([OWNER]);
+      await h.clickId(`ibSplitRemove-${DAY}`);
+      await h.click('Confirm');
+      expect(notes).toEqual([]);
+      expect(changed).toBe(1);
     });
 
     it('shows a refusal to remove it and keeps the question open', async () => {

@@ -5,7 +5,8 @@ import { createRunSplitsApi } from './api.runsplits';
 import type { RunSplitViewDto } from './api.runsplits.types';
 
 const VIEW: RunSplitViewDto = {
-  hold: { effectiveOn: '2026-12-08', numerator: 1, denominator: 10, recorded: false, source: 'calendar' },
+  hold: { effectiveOn: '2026-12-08', found: 'due', numerator: 1, denominator: 10, seen: null, question: true, recorded: false, source: 'calendar' },
+  fillsAfter: [],
   prefill: { sharesBefore: 45, close: { price: '50000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 2500 },
   answers: [],
 };
@@ -36,11 +37,12 @@ describe('runSplitsApi', () => {
     }
   });
 
-  test('answer posts the body as JSON to /api/runs/:id/split-answers and resolves to the stored answer', async () => {
+  test('answer posts the body as JSON to /api/runs/:id/split-answers and resolves to the stored answer and today\'s answer', async () => {
     const answer = { id: 3, runId: 7, kind: 'edited', effectiveOn: '2026-12-08' };
-    const { calls, api } = recorder(201, { answer });
+    const today = { kind: 'none', why: 'after-close' } as const;
+    const { calls, api } = recorder(201, { answer, today });
     const body = { effectiveOn: '2026-12-08', kind: 'edited', sharesBefore: 45, sharesAfter: 5, cashInLieuCents: 1240 } as const;
-    expect(await api.answer(7, body)).toEqual(answer as never);
+    expect(await api.answer(7, body)).toEqual({ answer, today } as never);
     expect(calls[0]!.url).toBe('/api/runs/7/split-answers');
     expect(calls[0]!.init?.method).toBe('POST');
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(body);
@@ -54,9 +56,9 @@ describe('runSplitsApi', () => {
     expect(err).toMatchObject({ status: 201, code: 'http-201' });
   });
 
-  test('takeBack sends DELETE /api/runs/:id/split-answers/:answerId and resolves on a 204', async () => {
-    const { calls, api } = recorder(204);
-    expect(await api.takeBack(7, 3)).toBeUndefined();
+  test('takeBack sends DELETE /api/runs/:id/split-answers/:answerId and resolves to the shares the run counts', async () => {
+    const { calls, api } = recorder(200, { shares: 45 });
+    expect(await api.takeBack(7, 3)).toBe(45);
     expect(calls[0]!.url).toBe('/api/runs/7/split-answers/3');
     expect(calls[0]!.init?.method).toBe('DELETE');
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');

@@ -60,7 +60,7 @@ describe('SplitHoldBanner', () => {
     await mount();
     expect([...byId('splitHoldBanner')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Edit figures', 'No split']);
     expect(byId('splitHoldConfirm')).toBeNull();
-    expect(byId('splitHoldText')!.textContent).toContain('its ratio could not be read');
+    expect(byId('splitHoldText')!.textContent).toBe('The split calendar lists a split of SOXL, ratio unknown, on 2026-12-08.');
     expect(byId('splitHoldPrefill')!.textContent).toBe('The run holds 50 shares before the split.');
     await click('splitHoldEdit');
     for (const id of ['splitHoldEditAfter', 'splitHoldEditBefore', 'splitHoldEditShares', 'splitHoldEditCash']) expect(inputByTestId(id).value).toBe('');
@@ -108,5 +108,24 @@ describe('SplitHoldBanner', () => {
     await mount();
     expect(byId('splitHoldEdit')).toBeNull();
     expect(byId('splitHoldConfirm')).not.toBeNull();
+  });
+
+  it('a split that changed under an open form re-fills it: 1 for 10 becomes 1 for 5 on another day', async () => {
+    await mount();
+    await click('splitHoldEdit');
+    h.post.status = 409;
+    h.post.json = { error: 'split-stale' };
+    setView({
+      ...SPLIT_HELD,
+      hold: { ...SPLIT_HELD.hold!, effectiveOn: '2026-12-09', denominator: 5 },
+      prefill: { sharesBefore: 50, close: { price: '50000', terms: 'old' }, sharesAfter: 10, cashInLieuCents: 0 },
+    });
+    await click('splitHoldEditSave');
+    const values = () => ['After', 'Before', 'Shares', 'Cash'].map((f) => inputByTestId(`splitHoldEdit${f}`).value);
+    expect(values()).toEqual(['1', '5', '10', '0.00']);
+    await click('splitHoldEditSave');
+    expect(posts().at(-1)!.body).toEqual(
+      { effectiveOn: '2026-12-09', kind: 'edited', sharesBefore: 50, numerator: 1, denominator: 5, sharesAfter: 10, cashInLieuCents: 0 },
+    );
   });
 });

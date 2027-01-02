@@ -1,12 +1,14 @@
-// A hold is worded by what raised it (`trigger`), not by the closes stored now; its dialogs open on `splitOn`.
+// An IB split is worded by how it was found; its dialogs open on the split's day with the ratio that is known or fits.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbRunDto, IbSplitHoldDto } from '../../api.ib.types';
+import type { IbRunDto } from '../../api.ib.types';
+import type { OpenSplitDto } from '../../api.splitpause.types';
 import { lookup } from '../../i18n/catalog';
 import { inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_RUN, IB_SPLIT_HOLD } from '../../testing/ib';
+import { openSplit } from '../../testing/splitPause';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -28,23 +30,19 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const HELD: IbRunDto = { ...IB_RUN, status: 'paused', holdReason: 'split-suspected' };
-// A pre-market hold: the last close 2026-12-07 and the pre-market price of 2026-12-08, the day the split would take effect.
-const PREMARKET: IbSplitHoldDto = {
-  prevDate: '2026-12-07',
-  prevClose: '600000',
-  lastDate: '2026-12-08',
-  lastClose: '300000',
-  suggested: { ratioNum: 2, ratioDen: 1 },
-  trigger: 'premarket',
-  splitOn: '2026-12-08',
+const HELD: IbRunDto = { ...IB_RUN, status: 'paused', pauseCause: 'split' };
+// Today's price against the last close: the day the split would take effect is today.
+const PREMARKET: OpenSplitDto = {
+  ...IB_SPLIT_HOLD,
+  effectiveOn: '2026-12-08',
+  seen: { ...IB_SPLIT_HOLD.seen!, beforeOn: '2026-12-07', afterOn: '2026-12-08', afterAt: 1_796_722_200 },
 };
 
-describe('IbHoldBanner by trigger', () => {
+describe('IbHoldBanner by how the split was found', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
-  const mount = async (hold: IbSplitHoldDto | null) => {
+  const mount = async (hold: OpenSplitDto | null) => {
     await act(async () => root.render(React.createElement(IbHoldBanner, { run: HELD, hold, today: '2026-12-09', onChanged: async () => {} })));
     await h.flush();
   };
@@ -63,37 +61,30 @@ describe('IbHoldBanner by trigger', () => {
     restoreFetch();
   });
 
-  it('a premarket hold reads ib.hold.textPremarket and the premarket line, whatever closes are stored', async () => {
+  it('a jump against today\'s price shows both prices and their days', async () => {
     await mount(PREMARKET);
-    expect(text('ibHoldText')).toBe(lookup('en', 'ib.hold.textPremarket'));
-    expect(text('ibHoldPremarket')).toBe('Last close 2026-12-07 $60.00 → today\'s price 2026-12-08 $30.00');
-    expect(text('ibHoldCloses')).toBeUndefined();
-    // No closes stored: a premarket hold still says what raised it.
-    await mount({ ...PREMARKET, prevClose: null, lastClose: null, suggested: null });
-    expect(text('ibHoldText')).toBe(lookup('en', 'ib.hold.textPremarket'));
-    expect(text('ibHoldPremarket')).toBe('Last close 2026-12-07 — → today\'s price 2026-12-08 —');
-    expect(lookup('ko', 'ib.hold.premarket', { lastDate: '2026-12-07', lastClose: '$60.00', date: '2026-12-08', price: '$30.00' })).toBe(
-      '직전 종가 2026-12-07 $60.00 → 오늘 가격 2026-12-08 $30.00',
-    );
+    expect(text('ibHoldText')).toStartWith('A price check compared SOXL $60.00 (close of 2026-12-07) with $30.00 (2026-12-08, 04:30). That fits a split of 2 for 1.');
+    expect(lookup('ko', 'splitPause.found.missing', { ticker: 'SOXL' })).toBe('SOXL의 최근 종가가 없습니다. 분할 전후에 생기는 일입니다.');
   });
 
-  it("a closes hold reads ib.hold.text from the row's prices; a missing one ib.hold.textNoBars; a hold with no trigger as before", async () => {
-    // The trigger decides, not the closes stored now: a closes hold with no close stored still says prices moved.
-    await mount({ ...IB_SPLIT_HOLD, trigger: 'closes', prevClose: null, lastClose: null });
-    expect(text('ibHoldText')).toBe(lookup('en', 'ib.hold.text'));
-    expect(text('ibHoldCloses')).toBe('Closes: 2026-12-04 — → 2026-12-07 —');
-    await mount({ ...IB_SPLIT_HOLD, trigger: 'missing' });
-    expect(text('ibHoldText')).toBe(lookup('en', 'ib.hold.textNoBars'));
-    await mount({ ...IB_SPLIT_HOLD, trigger: null });
-    expect(text('ibHoldText')).toBe(lookup('en', 'ib.hold.text'));
-    await mount({ ...IB_SPLIT_HOLD, trigger: null, prevClose: null });
-    expect(text('ibHoldText')).toBe(lookup('en', 'ib.hold.textNoBars'));
+  it.each([
+    ['due', 'The split calendar lists a split of SOXL, 2 for 1, on 2026-12-08.'],
+    ['pending', 'The provider reports a split of SOXL, 2 for 1, on 2026-12-08. Its prices are not corrected yet.'],
+  ] as const)('a %s split names the day and the ratio', async (found, words) => {
+    await mount(openSplit({ found }));
+    expect(text('ibHoldText')).toBe(words);
   });
 
-  it('the split and manual dialogs open on splitOn', async () => {
-    await mount(PREMARKET);
+  it('a calendar split whose ratio could not be read says so', async () => {
+    await mount(openSplit({ numerator: null, denominator: null }));
+    expect(text('ibHoldText')).toBe('The split calendar lists a split of SOXL, ratio unknown, on 2026-12-08.');
+  });
+
+  it('the split and manual dialogs open on the split day with the ratio', async () => {
+    await mount(openSplit({ numerator: 1, denominator: 4 }));
     await h.click('Enter split ratio');
     expect(inputByTestId('ibSplitDate').value).toBe('2026-12-08');
+    expect([inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['1', '4']);
     await h.click('Cancel');
     await h.click('Fix shares and price');
     expect(inputByTestId('ibManualDate').value).toBe('2026-12-08');
