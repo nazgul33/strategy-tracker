@@ -1,7 +1,7 @@
 // Typed client for the IB routes under /api/ib (apps/server/src/http/routes/ib*.ts). Same wire rules as api.ts.
 import { getToken } from './api';
 import { call, type Http } from './api.call';
-import type { TodayAnswerDto } from './api.splitpause.types';
+import type { OpenSplitDto, TodayAnswerDto } from './api.splitpause.types';
 import type { RunStatus } from './api.types';
 import type {
   IbAccept,
@@ -77,8 +77,11 @@ export interface IbApi {
    * (`apart`). 409 `ib-split-no-pair` when the pair is gone, 409 `ib-split-merge-conflict` and 422 refusals that name `runs`.
    */
   mergeSplit(id: number, ownerOn: string, action: 'merge' | 'apart', accept?: IbAccept): Promise<void>;
-  /** Removes a split entered by hand that no run has answered. */
-  removeSplit(id: number, effectiveOn: string, accept?: IbAccept): Promise<void>;
+  /**
+   * Removes a split entered by hand that no run has answered. `paused`: a due or pending split still stands for the run, which is
+   * paused until he answers it.
+   */
+  removeSplit(id: number, effectiveOn: string, accept?: IbAccept): Promise<{ paused?: OpenSplitDto }>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
   /** `sent`: the orders were logged; `delivered`: a chat got them. */
   resend(id: number): Promise<{ logId: number; sent: boolean; delivered: boolean }>;
@@ -210,7 +213,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     enterSplit: (id, s, accept) => send<{ id: number; applied: true; replaced: number | null; today?: TodayAnswerDto }>('POST', `${base(id)}/splits`, { ...s, ...acceptBody(accept) }),
     mergeSplit: (id, ownerOn, action, accept) =>
       send<unknown>('POST', `${base(id)}/splits/${ownerOn}/merge`, { action, ...acceptBody(accept) }).then(() => undefined),
-    removeSplit: (id, effectiveOn, accept) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)).then(() => undefined),
+    removeSplit: (id, effectiveOn, accept) => send<{ paused?: OpenSplitDto }>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean; delivered: boolean }>('POST', `${base(id)}/resend`, {}),
     openMarket: (id) => send<{ outcome: IbMarketOutcome }>('POST', `${base(id)}/market-open`),

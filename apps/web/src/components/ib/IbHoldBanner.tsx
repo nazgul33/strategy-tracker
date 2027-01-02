@@ -32,7 +32,8 @@ function nextDenied(err: unknown, ticker: string): SplitNote | null {
   if (!(err instanceof ApiError) || err.code !== 'split-unanswered') return null;
   const split = err.body.split as OpenSplitDto | undefined;
   if (split?.found !== 'recorded') return null;
-  return { key: 'splitPause.oneMore', params: { ticker, num: split.numerator ?? '', den: split.denominator ?? '', day: isoDate(split.effectiveOn) } };
+  const params = { ticker, num: split.numerator ?? '', den: split.denominator ?? '', day: isoDate(split.effectiveOn) };
+  return { key: 'splitPause.oneMore', params, openOn: split.effectiveOn };
 }
 
 interface Props {

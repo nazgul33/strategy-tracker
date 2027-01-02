@@ -177,7 +177,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <RunSplitNote note={splitNote} run={run} />
+      <RunSplitNote note={splitNote} run={run} openOn={data.splitHold?.effectiveOn} />
 
       <IbHoldBanner run={run} hold={data.splitHold} books={data.books} today={data.today} onChanged={splitAnswered} onNote={setSplitNote} onResume={() => setStatus('active')} />
       <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} books={data.books} lastClose={data.lastClose} onChanged={splitAnswered} onNote={setSplitNote} />

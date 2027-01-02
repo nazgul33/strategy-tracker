@@ -162,7 +162,7 @@ describe('IbHoldBanner on a split pause', () => {
     confirm.json = { error: 'split-unanswered', split: openSplit({ effectiveOn: '2026-12-09', found: 'recorded', numerator: 3 }) };
     await h.click('No split, I am sure');
     expect(document.querySelector('[role="alert"]')).toBeNull();
-    expect(notes).toEqual([{ key: 'splitPause.oneMore', params: { ticker: 'SOXL', num: 3, den: 1, day: '2026-12-09' } }]);
+    expect(notes).toEqual([{ key: 'splitPause.oneMore', params: { ticker: 'SOXL', num: 3, den: 1, day: '2026-12-09' }, openOn: '2026-12-09' }]);
     expect(changed).toBe(1);
   });
 

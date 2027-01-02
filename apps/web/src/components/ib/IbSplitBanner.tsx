@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAccept, IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
-import type { TodayAnswerDto } from '../../api.splitpause.types';
+import type { OpenSplitDto, TodayAnswerDto } from '../../api.splitpause.types';
+import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import type { SplitNote } from '../TodayAnswerNote';
 import { Button, ErrorNote, Modal } from '../ui';
@@ -52,9 +53,10 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
     return run(async () => {
       const sent = await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }));
       if (sent === null) return false;
-      // A removal answers nothing.
-      const answer = (sent as { today?: TodayAnswerDto } | undefined)?.today;
+      const { today: answer, paused } = (sent ?? {}) as { today?: TodayAnswerDto; paused?: OpenSplitDto };
       if (answer !== undefined) onNote?.({ today: answer });
+      // A removal with the split still standing for the run: the run is paused on it, and the open-split banner asks.
+      if (paused !== undefined) onNote?.({ key: 'splitPause.ib.stillOnCalendar', params: { date: isoDate(paused.effectiveOn) }, openOn: paused.effectiveOn });
       return true;
     });
   };

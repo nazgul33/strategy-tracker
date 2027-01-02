@@ -1597,6 +1597,7 @@
   "splitPause.found.recorded": "가격 제공처가 {ticker}의 분할({ratio})을 {day}자로 기록했습니다.",
   "splitPause.found.removed": "{day} 분할이 다른 런에서 삭제되었습니다. 이 런은 그 분할을 반영했습니다. 수량을 확인한 뒤 재개하세요.",
   "splitPause.ib.enterOrNone": "분할을 입력하거나 \"분할 없음\"으로 답하세요.",
+  "splitPause.ib.stillOnCalendar": "분할이 아직 캘린더에 {date}자로 올라 있습니다. 아래에서 답할 때까지 런은 일시정지 상태입니다.",
   "splitPause.line.ask": "일시정지: {num}대 {den} 분할, 답하지 않음",
   "splitPause.line.askNoRatio": "일시정지: 주식 분할, 답하지 않음",
   "splitPause.line.check": "일시정지: {num}대 {den} 분할, 수량을 확인하고 재개하세요",

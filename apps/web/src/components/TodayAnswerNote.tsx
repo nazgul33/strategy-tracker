@@ -6,8 +6,10 @@ import type { Translate } from '../errortext';
 import { priceUsd } from '../format';
 import { useT } from '../i18n';
 
-/** The note of a run page: today's answer, or a line of its own (a take-back, a count). */
-export type SplitNote = { today: TodayAnswerDto; cycleKept?: boolean } | { key: string; params?: Record<string, string | number> };
+/** The note of a run page: today's answer, or a line of its own (a take-back, a count). `openOn`: shown only while the run's open split is that day's. */
+export type SplitNote =
+  | { today: TodayAnswerDto; cycleKept?: boolean }
+  | { key: string; params?: Record<string, string | number>; openOn?: string };
 
 const price = (myriadths: string): string => priceUsd(myriadths).replace('$', '');
 
@@ -61,9 +63,9 @@ export function TodayAnswerNote({ answer, ticker }: { answer: TodayAnswerDto; ti
 }
 
 /** A run that is still paused after the answer, and that no split paused, is one the owner paused himself: the note says so. */
-export function RunSplitNote({ note, run }: { note: SplitNote | null; run: Pick<RunDto, 'ticker' | 'status' | 'pauseCause'> }) {
+export function RunSplitNote({ note, run, openOn }: { note: SplitNote | null; run: Pick<RunDto, 'ticker' | 'status' | 'pauseCause'>; openOn?: string }) {
   const t = useT();
-  if (note === null) return null;
+  if (note === null || ('openOn' in note && note.openOn !== openOn)) return null;
   return (
     <div className="space-y-1">
       {'today' in note ? (

@@ -16,6 +16,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { IbRunPage } = await import('./IbRun');
+const { LangProvider } = await import('../i18n');
 
 const d = React.createElement;
 
@@ -32,6 +33,7 @@ afterAll(() => {
 let detail: unknown = IB_DETAIL;
 let detailGets = 0;
 let correctionGets = 0;
+const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/splits/', status: 204, json: undefined as unknown };
 const patch = { method: 'PATCH' as const, url: '/api/ib/runs/5', status: 200, json: { ok: true } as unknown };
 
 const withStatus = (status: 'active' | 'paused' | 'closed') => ibRunDetail({ status });
@@ -57,7 +59,10 @@ describe('IbRunPage actions', () => {
     correctionGets = 0;
     patch.status = 200;
     patch.json = { ok: true };
+    del.status = 204;
+    del.json = undefined;
     calls = installFetchStub([
+      del,
       patch,
       { url: '/cycles', json: [] },
       { url: '/notifications', json: [] },
@@ -168,6 +173,35 @@ describe('IbRunPage actions', () => {
     expect(alertText()).toBe('The status of this run had changed already, so nothing was done.');
     expect(detailGets).toBeGreaterThan(before);
     expect(findButton('Pause')).toBeDefined();
+  });
+
+  it.each([
+    [undefined, 'The split is still on the calendar for 2026-12-08. The run is paused until you answer it below.'],
+    ['ko', '분할이 아직 캘린더에 2026-12-08자로 올라 있습니다. 아래에서 답할 때까지 런은 일시정지 상태입니다.'],
+  ])('removing an entered split the calendar still lists shows the note over the banner, until it is answered (%s)', async (lang, sentence) => {
+    if (lang) localStorage.setItem('st-lang', lang);
+    const note = () => document.querySelector('[data-testid="splitNote"]')?.textContent;
+    const pressId = async (id: string) => {
+      await act(async () => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+      await flush();
+    };
+    detail = ibRunDetail({}, { plan: ibPlan({ assumedSplits: [{ ...IB_ASSUMED_SPLIT, source: 'owner' }] }) });
+    await act(async () => root.render(d(LangProvider, null, d(IbRunPage, { id: 5 }))));
+    await flush();
+    del.status = 200;
+    del.json = { paused: openSplit() };
+    detail = ibRunDetail({ status: 'paused', pauseCause: 'split' }, { splitHold: openSplit() });
+    await pressId('ibSplitRemove-2026-12-08');
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].at(-1)!.click());
+    await flush();
+    expect(note()).toBe(sentence);
+    expect(document.querySelector('[data-testid="ibHoldBanner"]')).not.toBeNull();
+    // answered, and no answer about today's orders replaces the note: it goes with the split it names
+    detail = IB_DETAIL;
+    await pressId('ibTab-corrections');
+    expect(document.querySelector('[data-testid="ibHoldBanner"]')).toBeNull();
+    expect(note()).toBeUndefined();
+    localStorage.removeItem('st-lang');
   });
 
   it('Resume says what became of today\'s orders', async () => {
