@@ -73,8 +73,13 @@ async function whyUnsent(deps: SplitPauseDeps, run: IbRunRow, today: ISODate): P
   if (await splitIsOpen(deps, run, today)) return 'split-open'
   const { repos } = deps
   // A blocked day stays blocked with a price, so it is said before a missing price.
-  const blocked = (await closedForRun(repos, run.id, today))
-    || (await withRunLock(run.id, async () => blockedNow(await readForPlan(run, { repos, now: ibNowOf(deps).now }))))
+  const blocked = (await closedForRun(repos, run.id, today)) || (await withRunLock(run.id, async () => {
+    const read = await readForPlan(run, { repos, now: ibNowOf(deps).now })
+    if (!blockedNow(read)) return false
+    // For the list that comes later to name. A price he was already told stays.
+    if (read.splitBlock?.kind === 'price-old-terms') await repos.ibDayNoticeRepo.put(run.id, today, 'old-price', read.splitBlock.price)
+    return true
+  }))
   if (blocked) return 'blocked'
   if ((await repos.ibRefPriceRepo.get(run.ticker, today)) !== null) return 'failed'
   return ibNowOf(deps).now.time < retryUntilOf(today) ? 'no-price' : 'no-more-passes'

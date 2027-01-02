@@ -119,15 +119,15 @@ export async function checkSplitPause(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     mark = sends.length
     const recorded = await deps.recordSplits(TICKER, [split])
     c.ok(recorded.recorded === 1 && recorded.pending === 0, `10:45: the recorder records the 2-for-1 split of ${TUE}`)
-    const pause = (id: number, name: string, orders: string[], last: string) => [
+    const pause = (id: number, name: string, orders: string[], last: string, filled: 'split-pause-filled' | 'split-pause-filled-shot' = 'split-pause-filled-shot') => [
       t('split-pause-head', 'en', { ticker: TICKER, ratio: t('split-pause-ratio', 'en', { num: 2, den: 1 }), day: TUE, id, name }),
-      t('split-pause-cancel', 'en', { orders: orders.join(', ') }), t('split-pause-filled', 'en'), last,
+      t('split-pause-cancel', 'en', { orders: orders.join(', ') }), t(filled, 'en'), last,
     ].join('\n')
     const mrKind = { buy_loc: ['buy', 'loc'], sell_loc: ['sell', 'loc'], market_sell: ['sell', 'market'], stop_sell: ['sell', 'stop'] } as const
     const expected = [
       { text: pause(mr, names.mr, mrOrders.map((o) => orderText(mrKind[o.kind][0], mrKind[o.kind][1], o.shares, o.kind === 'market_sell' ? null : o.limitPrice)), t('split-pause-ask', 'en', { before: 50 })), buttons: [`sp:c:${mr}:${TUE}:0:100`, `sp:n:${mr}:${TUE}`] },
       { text: pause(vr, names.vr, (['buy', 'sell'] as const).flatMap((side) => ladder[side].map((r) => orderText(side, 'limit', r.shares, r.price))), t('split-pause-ask', 'en', { before: 100 })), buttons: [`sp:c:${vr}:${TUE}:0:200`, `sp:n:${vr}:${TUE}`] },
-      { text: pause(ib, names.ib, ibOrders.map((o) => orderText(o.side, o.type, o.shares, o.price)), t('split-pause-ib-recorded', 'en', { shares: 40 })), buttons: [`sp:r:${ib}:${TUE}`] },
+      { text: pause(ib, names.ib, ibOrders.map((o) => orderText(o.side, o.type, o.shares, o.price)), t('split-pause-ib-recorded', 'en', { shares: 40 }), 'split-pause-filled'), buttons: [`sp:r:${ib}:${TUE}`] },
     ]
     const notice = renderSplitRecorded({
       ticker: TICKER, effectiveOn: TUE, numerator: 2, denominator: 1, replacedOwner: false, refreshed: true, ib: [], ibAnswered: [], ibMismatch: [],

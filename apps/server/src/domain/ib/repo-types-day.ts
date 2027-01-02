@@ -33,7 +33,7 @@ export interface IbRefPriceRepo {
   remove(ticker: string, tradeDate: ISODate): Promise<void>
 }
 
-export type IbDayNoticeKind = 'take-profit' | 'settle-waiting' | 'split-fraction' | 'books-changed' | 'market-open'
+export type IbDayNoticeKind = 'take-profit' | 'settle-waiting' | 'split-fraction' | 'books-changed' | 'market-open' | 'old-price'
 /** What the owner was told about a run on a day, kept only when the message was recorded, so that it is told once. */
 export interface IbDayNoticeRepo {
   has(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<boolean>

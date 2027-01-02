@@ -9,16 +9,18 @@ import { asOfDay, refuseClosed } from './closed'
 import { closedForRun } from './closed-answer'
 import { ensureCycle } from './cycles'
 import { dayCancelView } from './day-cancel-view'
-import { closeFixedOf, dayStateOf, mayFixAgain, type IbAgainRepos } from './day-plan'
+import { closeFixedOf, dayStateOf, mayFixAgain, storedDaysOf, type IbAgainRepos } from './day-plan'
 import { dayDelivery } from './delivery'
 import { endedNoFunds, endedNow } from './entry'
 import { expectedSplitFor } from './expected-split'
+import { latePrice } from './late-price'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
+import { askAgainUntil } from './session-close'
 import { reverseChoiceApplies } from './plan-blocked'
 import { reverseDayFor, withChange, type IbReverseCarried } from './reverse-change'
 import { checkReverseFits, parseIbSettingsPatch } from './settings-parse'
-import { rowBlockOf, splitBlockFor } from './split-block'
+import { rowBlockLocked, splitBlockFor } from './split-block'
 import type { IbRepos, IbRunRow } from './repo-types'
 import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } from './view'
 
@@ -26,11 +28,11 @@ export { checkReverseFits, IbBadInput, parseIbCreate, parseIbSettings, parseIbSe
 
 /** `clock`: the writer's clock, read when a day's parts are fixed (`fixDayLocked`) or a `resend` row is written (`logStoredDay`); absent, the read clock's `now.at` stands. */
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow; clock?: () => number }
-/** What the order day's plan is read through (`readForPlan`): the run's reads, `mayFixAgain`'s and the recorder's pending splits (`priceSplitPendingRepo`). */
-export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & IbAgainRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
+/** What the order day's plan is read through (`readForPlan`): the run's reads, `mayFixAgain`'s and the recorder's pending splits (`priceSplitPendingRepo`). `ibDayNoticeRepo`: for a day that is voided. */
+export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & IbAgainRepos & Pick<IbRepos, 'ibDayNoticeRepo'> & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
 /** What the run page and the runs list read: the plan's deps, the count of waiting screenshot rows, the run's "The market is open" mark and the open split. */
 export interface IbViewDeps extends IbPlanDeps {
-  repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibPendingRepo' | 'ibDayNoticeRepo' | 'ibDayLogRepo'>
+  repos: IbPlanDeps['repos'] & OpenSplitRepos & Pick<IbRepos, 'ibPendingRepo' | 'ibDayLogRepo'>
 }
 
 const openSplitOf = (run: IbRunRow, deps: IbViewDeps) => openSplitDto(deps.repos, { ...run, strategy: 'ib' }, deps.now.today)
@@ -45,17 +47,24 @@ export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
 }
 
 /**
- * `readLocked`, the split the calendar expects for the order day, the day's stored reference and the split block the plan stands on
+ * `readLocked`, the split the calendar expects for the order day, the day's reference price (a live fixed day is judged on the price its orders
+ * were made on, so that asking for the stored one again changes nothing by itself) and the split block the plan stands on
  * (`splitBlockFor`, the block of the order day with today's date for the jump test) and whether a split of the run's ticker is pending
  * (reported by the provider, not recorded: the stored prices are on the old basis, so the plan is `split-pending`), the order day's cancel
  * mark, and whether that mark stops the day (`cancelled`: not for a day that may be fixed again): what a plan is built from. Inside the run lock.
  */
 export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
   const read = await readLocked(run, deps)
-  const [expectedSplit, storedRef, pendingRows, mark] = await Promise.all([
+  const [expectedSplit, stored, pendingRows, mark] = await Promise.all([
     expectedSplitFor(read.parts, deps.repos, read.target), deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target),
     deps.repos.priceSplitPendingRepo.list(read.parts.run.ticker), deps.repos.ibDayCancelRepo.get(run.id, read.target),
   ])
+  const [day] = mark === null ? storedDaysOf(await deps.repos.ibDayPlanRepo.forDates(run.id, [read.target])) : []
+  const made = (day?.close ?? day?.limit)?.price
+  // An old day sent on the last close has no price of the day to judge on.
+  const storedRef: typeof stored = made?.source === 'premarket' || made?.source === 'regular'
+    ? { ticker: read.parts.run.ticker, tradeDate: read.target, price: made.price, source: made.source, pricedAt: made.at }
+    : stored
   const cancelled = mark !== null && (await mayFixAgain(deps.repos, run.id, read.target, deps.now.time)) !== 'yes'
   return {
     ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0, cancelled, mark,
@@ -76,7 +85,15 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
     const marketClosed = read.parts.run.status === 'active' && read.target === today && (await closedForRun(deps.repos, run.id, today))
       && !closeFixedOf(await dayStateOf(deps.repos, run.id, today, deps.now.time))
     const dayCancel = await dayCancelView(deps.repos, read.parts.run, deps.now)
-    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold, dayCancel })
+    // Of a live list only: its orders were made on the price `readForPlan` read.
+    const late = read.mark === null && rows.length > 0 && read.storedRef
+      ? await latePrice(deps.repos, run.id, read.target, read.storedRef.price, read.parts) : undefined
+    const detail = buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered, stored: { rows, cancel: read.mark }, marketClosed, splitHold, dayCancel })
+    const askAgain = detail.plan.blocked === 'price-old-terms' ? askAgainUntil(today, deps.now.time) : null
+    return {
+      ...detail, ...(late ? { lateList: { before: String(late.before), after: String(late.after) } } : {}),
+      ...(askAgain === null ? {} : { askAgainUntil: askAgain }),
+    }
   })
 }
 
@@ -88,7 +105,7 @@ export async function loadIbSummaries(deps: IbViewDeps): Promise<IbRunSummary[]>
   const refs = new Map(await Promise.all(tickers.map(async (t) => [t, await deps.repos.ibRefPriceRepo.get(t, today)] as const)))
   return Promise.all(runs.map((run) => withRunLock(run.id, async () => {
     const [read, waitingCount] = await Promise.all([readLocked(run, deps), deps.repos.ibPendingRepo.countPending(run.id)])
-    const blocked = rowBlockOf(read.parts, refs.get(run.ticker) ?? null, read.target, today)
+    const blocked = await rowBlockLocked(deps.repos, read.parts, refs.get(run.ticker) ?? null, read.target, today)
     return { ...buildIbSummary({ ...read, waitingCount }), splitHold: await openSplitOf(read.parts.run, deps), blocked }
   })))
 }

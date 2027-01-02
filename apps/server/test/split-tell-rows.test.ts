@@ -8,7 +8,7 @@ const AT = epoch(NOW)
 const ASK = 'You held 30 shares. How many do you hold now? Other numbers: on the run page.'
 const NO_RATIO = 'If it was a split, enter the ratio and your share count on the run page. If not, press No split.'
 const NO_SHARES_ASK = 'The run holds no shares. Enter the ratio on the run page, or press No split.'
-const NO_SHARES = 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.'
+const NO_SHARES = 'The run counts no shares now, so there is no count to check. Resume it when you want it to go on.'
 const ENTER = 'Enter the split, or answer "no split", on the run page.'
 const STAYS = 'You had paused this run yourself. It stays paused until you resume it.'
 const counts = (n: number) => `The run counts ${n} shares now. Compare with the broker, then resume.`
@@ -106,7 +106,7 @@ describe('part A: MR and VR', () => {
     // VR: the ladder read through the answer of 60 shares, with both lots doubled
     const list = kind === 'mr' ? LIST.mr : 'BUY limit 10 @ 33.00, SELL limit 30 @ 35.00'
     expect(only(x).text).toBe(text(
-      plainHead(run.id, kind), ...cancelLines(list),
+      plainHead(run.id, kind), ...cancelLines(list, 'book'),
       'The split of 2027-02-10 that you entered on another run was removed. This run counted it. Your answer of 60 shares stands. If it is right, resume. If not, take the answer back on the run page.',
     ))
     expect(buttons(x.sent[0]!)).toEqual([`sp:r:${run.id}:2027-02-10`])

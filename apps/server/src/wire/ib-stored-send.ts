@@ -1,6 +1,7 @@
 import { renderIbOrders } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { ordersViewOf, wire } from '../domain/ib/day-log'
+import { latePrice } from '../domain/ib/late-price'
 import { unionOrders } from '../domain/ib/day-plan'
 import { dayDelivery } from '../domain/ib/delivery'
 import { expectedSplitNow } from '../domain/ib/expected-split'
@@ -66,7 +67,9 @@ export function logStoredDay(run: IbRunRow, lang: Lang, deps: IbFixDeps, opts: {
     const { cycle, plan, newest } = stored
     const view = ordersViewOf(current, cycle, plan)
     const old = await listsToCancel(repos, run.id, day)
-    const chunks = renderIbOrders(old.length === 0 ? view : { ...view, again: againHead(current, old, plan.orders) }, lang)
+    const [corrections, priceSplits] = await Promise.all([repos.ibCorrectionRepo.listForRun(run.id), repos.priceSplitRepo.listForTicker(current.ticker)])
+    const late = await latePrice(repos, run.id, day, plan.ref!.price, { corrections, priceSplits })
+    const chunks = renderIbOrders({ ...view, late, ...(old.length === 0 ? {} : { again: againHead(current, old, plan.orders) }) }, lang)
     // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
     const sent = (await repos.ibDayLogRepo.listForDate(run.id, day)).filter((r) => isSentKind(r.kind))
     const at = Math.max(deps.clock?.() ?? deps.now.at, ...sent.map((r) => r.at))

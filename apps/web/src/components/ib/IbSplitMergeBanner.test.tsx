@@ -135,7 +135,7 @@ describe('IbSplitMergeBanner', () => {
     await h.clickId('ibSplitMergeUse');
     await h.click('Confirm');
     expect(alertTextOrNull()).toBe('Run #7 answered both days. Take one of its answers back first.');
-    expect([changed, h.dialogOpen()]).toEqual([0, true]);
+    expect([changed, h.dialogOpen()]).toEqual([1, true]);
   });
 
   it('a merge that ends the cycle opens the cycle-end dialog and repeats with acceptCycleEnd', async () => {

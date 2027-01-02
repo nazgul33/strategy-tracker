@@ -191,12 +191,12 @@ describe('makeSplitNotice', () => {
     },
     {
       why: 'runs older than splitHoldFrom', opts: { hold: { from: '2026-12-09' }, mr: [old(1, 'Before the deploy')] },
-      lines: ['이 분할 이전에 시작한 런 중 보류되는 런은 없습니다.'],
+      lines: ['이 분할 이전에 시작한 런 중 이 분할로 일시정지되는 런은 없습니다.'],
     },
     {
       why: 'a held run and an answer that differs, with its ratios in Korean',
       opts: { hold: { answers: { 1: [{ effectiveOn: DAY, numerator: 1, denominator: 10, kind: 'confirmed' }] } }, mr: [old(1, 'Mr'), old(2, 'Held')] },
-      lines: ['답하기 전까지 일시정지됩니다: #2 Held. 분할 메시지 또는 런 페이지에서 답하세요.', '#1 Mr: 답변 1대 10, 가격 제공처 기록 2대 1. 답을 확인하세요.'],
+      lines: ['답하기 전까지 일시정지됩니다: #2 Held. 분할 메시지 또는 런 페이지에서 답하세요.', '#1 Mr: 답변 1대 10, 가격 제공처 기록 2대 1. 답은 그대로이며, 앱의 주문은 그 답을 따릅니다. 2대 1이(가) 맞으면 답 취소가 아직 가능한 동안 런 페이지에서 \'답 취소\'를 누르고 다시 답하세요. 증권사에 넣은 주문은 직접 판단하세요.'],
     },
   ])('in Korean: $why', async ({ opts, lines }) => {
     const s = setup({ ...opts, lang: 'ko' })

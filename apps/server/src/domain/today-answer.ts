@@ -8,7 +8,8 @@ export interface OutOrder {
 }
 export interface TodayFill { side: 'buy' | 'sell'; shares: number; price: bigint; waiting: boolean }
 /**
- * `split-open`: a split is open for the run. `blocked` (IB): no new orders go out, and the run page says what there is. `no-more-passes`:
+ * `split-open`: a split is open for the run. `blocked`: no new orders go out, and the run page says what there is (IB: the day's state; MR:
+ * a row of today he cancelled by hand, or marked filled at the broker). `no-more-passes`:
  * IB has no price of today and its last pass is over. `ladder-stands` (VR): no new ladder of this cycle goes out, and what he has of it stands.
  */
 export type NoOrdersWhy =

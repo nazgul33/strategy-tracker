@@ -41,6 +41,15 @@ export const SPLIT_PAUSE_CATALOG = {
   'split-pause-stays': { en: 'You had paused this run yourself. It stays paused until you resume it.', ko: '직접 일시정지한 런입니다. 재개할 때까지 일시정지 상태로 남습니다.' },
   'split-pause-cancel': { en: 'Cancel at the broker, if they are still there: {orders}.', ko: '증권사에 아직 남아 있으면 취소하세요: {orders}.' },
   'split-pause-filled': { en: 'If one of them has filled already, book that fill first.', ko: '이미 체결된 주문이 있으면 그 체결을 먼저 기록하세요.' },
+  // MR and VR refuse a fill of the split's day until he answers, and a fill from before it once he has; a run he paused himself takes no screenshot.
+  'split-pause-filled-shot': {
+    en: 'If one of them has filled already, do this before you answer: book a fill from before the split\'s day; for a fill of that day or later, send its screenshot, which waits in Pending.',
+    ko: '이미 체결된 주문이 있으면 답하기 전에 처리하세요. 분할일 전의 체결은 기록하고, 분할일 당일부터의 체결은 스크린샷을 보내세요. 스크린샷은 확인 대기에서 기다립니다.',
+  },
+  'split-pause-filled-after': {
+    en: 'If one of them has filled already: book a fill from before the split\'s day before you answer, and a fill of that day or later after you answer.',
+    ko: '이미 체결된 주문이 있으면, 분할일 전의 체결은 답하기 전에 기록하고 분할일 당일부터의 체결은 답한 뒤에 기록하세요.',
+  },
   'split-pause-late-limit': {
     en: 'Your sell limit {order} can be live until 19:50. If it fills, book the fill first.',
     ko: '지정가 매도 주문 {order}은(는) 19:50까지 살아 있을 수 있습니다. 체결되면 그 체결을 먼저 기록하세요.',
@@ -66,9 +75,13 @@ export const SPLIT_PAUSE_CATALOG = {
     en: 'The run holds no shares, so the split changes no figure. If an order from before the split has filled, book that fill first. Then confirm the split, or press No split.',
     ko: '이 런은 보유 수량이 없어 분할로 바뀌는 수치가 없습니다. 분할 전에 낸 주문이 체결되었다면 그 체결을 먼저 기록하세요. 그런 다음 분할을 확인하거나 "분할 없음"을 누르세요.',
   },
+  'split-pause-ask-no-shares-listed': {
+    en: 'The run holds no shares, so the split changes no figure. Confirm the split, or press No split.',
+    ko: '이 런은 보유 수량이 없어 분할로 바뀌는 수치가 없습니다. 분할을 확인하거나 "분할 없음"을 누르세요.',
+  },
   'split-pause-no-shares': {
-    en: 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.',
-    ko: '이 런은 지금 0주로 계산하므로 답할 것이 없습니다. 계속하려면 재개하세요.',
+    en: 'The run counts no shares now, so there is no count to check. Resume it when you want it to go on.',
+    ko: '이 런은 지금 0주로 계산하므로 확인할 수량이 없습니다. 계속하려면 재개하세요.',
   },
   'split-pause-ib-recorded': {
     en: 'The run counts {shares} shares now. Compare with the broker, then resume.',

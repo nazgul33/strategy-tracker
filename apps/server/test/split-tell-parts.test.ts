@@ -9,7 +9,7 @@ const AT = epoch(NOW)
 const ASK = 'You held 30 shares. How many do you hold now? Other numbers: on the run page.'
 const NO_RATIO = 'If it was a split, enter the ratio and your share count on the run page. If not, press No split.'
 const NO_SHARES_ASK = 'The run holds no shares. Enter the ratio on the run page, or press No split.'
-const NO_SHARES = 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.'
+const NO_SHARES = 'The run counts no shares now, so there is no count to check. Resume it when you want it to go on.'
 const ENTER = 'Enter the split, or answer "no split", on the run page.'
 const STAYS = 'You had paused this run yourself. It stays paused until you resume it.'
 const counts = (n: number) => `The run counts ${n} shares now. Compare with the broker, then resume.`
@@ -122,7 +122,7 @@ describe('part C: the run\'s state', () => {
   test.each(FINDINGS)('rows 36 and 37: MR and VR paused by him, %s', async (found) => {
     for (const kind of ['mr', 'vr'] as const) {
       const { run, message } = await paused(kind, found)
-      expect(message.text).toBe(text(headOf(found, run.id, kind), STAYS, ...cancelLines(LIST[kind]), restOf(found, kind)))
+      expect(message.text).toBe(text(headOf(found, run.id, kind), STAYS, ...cancelLines(LIST[kind], 'after'), restOf(found, kind)))
     }
   })
 
@@ -141,7 +141,7 @@ describe('part C: the run\'s state', () => {
     x.w.answer(run.id, { kind: 'auto', sharesBefore: 0, sharesAfter: 0 })
     await x.w.repos.splitEventRepo.close(run.id, TODAY, { closedBy: 'answered', at: AT })
     await x.tell(run.id)
-    const list = kind === 'mr' ? cancelLines(LIST.mr) : []
+    const list = kind === 'mr' ? cancelLines(LIST.mr, 'book') : []
     expect(only(x).text).toBe(text(head(run.id, kind), ...list, NO_SHARES))
     expect(buttons(x.sent[0]!)).toEqual([`sp:r:${run.id}:2027-02-10`])
     expect(await x.eventOf(run.id)).toMatchObject({ toldAt: AT, askedAt: null })

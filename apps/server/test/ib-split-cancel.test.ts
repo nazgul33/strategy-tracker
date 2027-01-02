@@ -18,7 +18,6 @@ import { IB_PREV, IB_TODAY, addIbRun, ibFill, priceOfToday, silence, type Fakes 
 import { fixedDay, holdingDay, insertSentDay, stateOfDay } from './ib-plan-fixture'
 
 const SPLIT = { ticker: 'TQQQ', effectiveOn: IB_TODAY }
-const FROM = { numerator: 2, denominator: 1 }
 const CANCEL = 'Cancel at your broker'
 /** The list of a pause message: the day's cancel message of a run a split paused. */
 const LIST = 'Cancel at the broker'
@@ -38,8 +37,8 @@ async function record(f: Fakes, n: number): Promise<void> {
 
 type Day = Awaited<ReturnType<typeof holdingDay>>
 
-/** The step that follows a record, taking the recorder's context as the recorder hands it. */
-const stepOf = (d: Day): ((split: typeof SPLIT, ctx?: { amendedFrom: typeof FROM }) => Promise<void>) => makeIbAfterSplit(d.after)
+/** The step that follows a record. */
+const stepOf = (d: Day) => makeIbAfterSplit(d.after)
 
 /** The day fixed at 04:30, then a 2-for-1 split dated today recorded. */
 async function splitDay() {
@@ -106,7 +105,7 @@ describe('a split cancels the day', () => {
     await afterSplit(SPLIT)
     await afterSplit(SPLIT)
     await record(f, 3)
-    await afterSplit(SPLIT, { amendedFrom: FROM })
+    await afterSplit(SPLIT)
     expect(cancels(sent)).toHaveLength(1)
     expect(f.ib.logs.filter((l) => l.kind === 'cancelled')).toHaveLength(1)
   })
@@ -119,7 +118,7 @@ describe('a split cancels the day', () => {
     await afterSplit(SPLIT)
     expect(d.f.ib.cancels).toEqual([]) // the day was fixed on 2-for-1
     await record(d.f, 3)
-    await afterSplit(SPLIT, { amendedFrom: FROM })
+    await afterSplit(SPLIT)
     expect(d.f.ib.cancels).toHaveLength(1)
     expect(cancels(d.sent)).toHaveLength(1)
   })

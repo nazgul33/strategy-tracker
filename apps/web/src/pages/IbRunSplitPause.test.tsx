@@ -95,6 +95,41 @@ describe('IbRunPage on a split pause', () => {
     restoreFetch();
   });
 
+  it('a tab press reads the run behind the banner, which stays while that read is slow or fails', async () => {
+    await render();
+    const release = holdGets('/api/ib/runs/5');
+    await click(byId('ibTab-cycles')!);
+    expect(cancelLines()).toEqual(CANCEL_LINES);
+    expect(named('Resume')).toHaveLength(1);
+    release();
+    await flush();
+    failGets('/api/ib/runs/5');
+    await click(byId('ibTab-corrections')!);
+    expect(byId('runReadError')).not.toBeNull();
+    expect(cancelLines()).toEqual(CANCEL_LINES);
+    expect(named('Resume')).toHaveLength(1);
+  });
+
+  it('after a press whose read failed, a tab press that fails too brings nothing back', async () => {
+    await render();
+    detail = RESUMED;
+    failGets('/api/ib/runs/5');
+    await click(byId('ibHoldResume')!);
+    await click(byId('ibTab-cycles')!);
+    expect(cancelLines()).toEqual([]);
+    expect(named('Resume')).toHaveLength(0);
+  });
+
+  it('when he comes back to the window it reads the run again', async () => {
+    await render();
+    // answered on Telegram
+    detail = RESUMED;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(byId('ibHoldBanner')).toBeNull();
+    expect(named('Pause')).toHaveLength(1);
+  });
+
   it('has one Resume and one primary button, and names the orders to cancel once', async () => {
     await render();
     expect(named('Resume')).toHaveLength(1);
@@ -179,8 +214,8 @@ describe('IbRunPage on a split pause', () => {
     expect(byId('splitPauseLine')).toBeNull();
     expect(page()).not.toContain('then resume');
     expect(byId('ibSplitPaused-2026-12-08')).toBeNull();
-    // what is still at the broker stays named
-    expect(cancelLines()).toEqual(CANCEL_LINES);
+    // the Resume may have changed what is at the broker
+    expect(cancelLines()).toEqual([]);
     heal();
     await click(byId('runReadError')!.querySelector('button')!);
     expect(byId('runReadError')).toBeNull();
@@ -209,7 +244,45 @@ describe('IbRunPage on a split pause', () => {
     expect(byId('runReadError')).not.toBeNull();
     expect(byId('ibSplitBanner')).toBeNull();
     expect(named('Resume')).toHaveLength(0);
-    expect(cancelLines()).toEqual(CANCEL_LINES);
+    expect(cancelLines()).toEqual([]);
+    expect(byId('ibCancelledAbove')).toBeNull();
+  });
+
+  /** "Split as assumed" refused: he answered it elsewhere, which resumed the run. */
+  const refuseAsAssumed = () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'POST' && String(input).endsWith('/corrections')
+        ? Promise.resolve(new Response(JSON.stringify({ error: 'ib-split-answered' }), { status: 422 }))
+        : real(input, init)) as typeof fetch;
+  };
+
+  it('a refused press on the split card reads the run again: the page is not left as it was', async () => {
+    await render();
+    refuseAsAssumed();
+    detail = { ...RESUMED, plan: ibPlan({}) };
+    await click(byId('ibSplitAsAssumed-2026-12-08')!);
+    expect(named('Pause')).toHaveLength(1);
+    expect(named('Resume')).toHaveLength(0);
+    expect(byId('ibHoldBanner')).toBeNull();
+    expect(byId('ibSplitBanner')).toBeNull();
+    expect(byId('cancelOrders')).toBeNull();
+  });
+
+  it('while that read is slow, the split card has the refusal alone', async () => {
+    await render();
+    refuseAsAssumed();
+    const release = holdGets('/api/ib/runs/5');
+    await click(byId('ibSplitAsAssumed-2026-12-08')!);
+    expect(byId('ibSplitBanner')!.querySelector('[role="alert"]')).not.toBeNull();
+    expect(byId('ibSplitBanner')!.querySelectorAll('button')).toHaveLength(0);
+    expect(byId('ibSplitText-2026-12-08')).toBeNull();
+    expect(cancelLines()).toEqual([]);
+    release();
+    await flush();
+    // the split still stands: the card is back, with the words under it
+    expect(byId('ibSplitText-2026-12-08')).not.toBeNull();
+    expect(byId('ibSplitBanner')!.querySelector('[role="alert"]')).not.toBeNull();
   });
 
   it('a refused Resume keeps its words after the run is read again', async () => {

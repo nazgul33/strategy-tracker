@@ -115,7 +115,7 @@ describe('IbRunsPage', () => {
     list.body = [{ ...IB_SUMMARY, blocked: 'split-jump' }, { ...IB_SUMMARY_REVERSE, blocked: 'price-old-terms' }];
     await render();
     const [jump, old] = [...container.querySelectorAll('tbody tr')];
-    expect(cells(jump!)[1]).toBe("ActiveNo orders for this day: today's price moved like a stock split.");
+    expect(cells(jump!)[1]).toBe("ActiveNo orders yet for this day: today's price moved like a stock split. Answer it on the run page.");
     expect(cells(old!)[1]).toBe("ActiveNo orders yet for this day: today's price does not fit the split this run counts.");
   });
 

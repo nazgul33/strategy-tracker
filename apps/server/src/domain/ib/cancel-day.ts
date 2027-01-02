@@ -6,7 +6,7 @@ import { takeSendTurn, type SendTurn } from '../send-turns'
 import { storedDaysOf } from './day-plan'
 import type { IbCancelBy, IbCancelWrite, IbDayLogRow, IbRepos } from './repo-types'
 
-type IbCancelRepos = Pick<IbRepos, 'ibDayCancelRepo' | 'ibDayPlanRepo' | 'ibDayLogRepo'>
+type IbCancelRepos = Pick<IbRepos, 'ibDayCancelRepo' | 'ibDayPlanRepo' | 'ibDayLogRepo' | 'ibDayNoticeRepo'>
 
 /** A logged cancel: its `cancelled` row, the day and the send turn of its message; no turn when the day was fixed with no orders: nothing is sent. */
 export interface IbCancelLogged { logId: number; day: ISODate; turn: SendTurn | null }
@@ -33,7 +33,10 @@ export async function markCancelledLocked(
       engineVersion: newest.engineVersion, parts: null, delivery: tell ? 'pending' : null,
     },
   })
-  return logId === null ? null : { logId, day, turn: tell ? takeSendTurn(repos.ibDayLogRepo, runId) : null }
+  if (logId === null) return null
+  // A list of the day has gone out since he was told why none came: a further one says only what to cancel (`latePrice`).
+  if (newest !== undefined) await repos.ibDayNoticeRepo.remove(runId, day, 'old-price')
+  return { logId, day, turn: tell ? takeSendTurn(repos.ibDayLogRepo, runId) : null }
 }
 
 /** `markCancelledLocked` under the run lock it takes. */

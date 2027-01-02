@@ -23,7 +23,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const NOTE = "No orders for this day: today's price moved like a stock split.";
+const NOTE = "No orders yet for this day: today's price moved like a stock split. Answer it on the run page.";
 const RESUME_LINE = 'Paused by a split, nothing left to answer: resume it';
 
 describe('RunStatusCell', () => {

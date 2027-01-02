@@ -12,7 +12,8 @@ export interface ConfirmAction<K> {
   done: () => Promise<void>;
   /**
    * Sends, then runs `done`. A `send` that answers `false` wrote nothing (the owner declined the cycle-end warning): no reload, the question stays.
-   * A throw is worded by `errorText`. A call while another runs does nothing.
+   * A throw is worded by `errorText` and reads the run again too: after a refusal or a lost answer it may not be what is shown. A call while
+   * another runs does nothing.
    */
   run: (send: () => Promise<boolean | void>) => Promise<void>;
 }
@@ -48,6 +49,7 @@ export function useConfirmAction<K>(onChanged: () => Promise<void>, errorText: (
       if ((await send()) !== false) await done();
     } catch (err) {
       setError(errorText(err));
+      await onChanged();
     } finally {
       running.current = false;
       setBusy(false);

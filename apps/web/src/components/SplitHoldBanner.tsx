@@ -1,8 +1,7 @@
 // The open split of an MR or VR run (GET /api/runs/:id/split). While there is a question: how the split was found, what to cancel, the
 // pre-fill and the answers (Confirm, absent while the split has no ratio; Edit figures with the ratio; No split). With nothing left to
 // answer: how it was found, the answer given, what to cancel, Resume and Take back. Paused by a split with none open: the same without
-// the finding. Else a recent answer with Take back, or nothing. While the run is read again: how it was found, what to cancel and a
-// refusal's words only.
+// the finding. Else a recent answer with Take back, or nothing. While the run is read again: a refusal's words only.
 import { prevTradingDay } from '@st/calendar';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -19,7 +18,8 @@ import { ratioWords } from '../splitratio';
 import { useAsync } from './hooks';
 import { SplitFiguresForm, type SplitFiguresBody } from './SplitFiguresForm';
 import { causeOf, foundText, SplitPauseLine } from './SplitPauseLine';
-import { bannerOwnsResume, CancelOrders, SplitResume } from './SplitPauseParts';
+import { bannerOwnsResume, CancelOrders, namesOrders, SplitResume } from './SplitPauseParts';
+import type { FilledKey } from './SplitPauseParts';
 import type { SplitNote } from './TodayAnswerNote';
 import { Button, ErrorNote } from './ui';
 
@@ -114,6 +114,9 @@ export function SplitHoldBanner(
   const answer = answers.at(-1);
   const recent = answer !== undefined && Date.now() - answer.createdAtMs <= ANSWER_DAYS * DAY_MS ? answer : undefined;
   const ownsResume = bannerOwnsResume(run, splitHold);
+  // a run he paused himself takes no screenshot
+  const filledKey: FilledKey = hold === null || prefill === null ? 'splitPause.cancel.filled'
+    : paused && run.pauseCause === null ? 'splitPause.cancel.filledAfter' : 'splitPause.cancel.filledShot';
   const frame = (children: ReactNode) => (
     <div data-testid="splitHoldBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
       {children}
@@ -140,27 +143,15 @@ export function SplitHoldBanner(
 
   const resumeAndTakeBack = (a: RunSplitAnswerDto | undefined) =>
     ownsResume ? (
-      <SplitResume testId="splitHoldResume" onResume={onResume} disabled={busy}>
+      <SplitResume testId="splitHoldResume" onResume={onResume} disabled={busy} said={causeOf(run) === null}>
         {(resuming) => a !== undefined && takeBack(a, resuming)}
       </SplitResume>
     ) : (
       a !== undefined && takeBack(a)
     );
 
-  // Read again by the page, or here after a refusal (`busy` with its words up): only what stays true is left.
-  if (rereading || (busy && error !== null)) {
-    // a removal's sentence, and that of a split he entered himself, ask him to act
-    const found = hold !== null && hold.source !== 'owner' ? hold : null;
-    const orders = (hold !== null || nothingOpen) && (cancel?.unreadable || (cancel?.orders.length ?? 0) > 0) ? cancel : null;
-    if (found === null && orders === null && error === null) return null;
-    return frame(
-      <>
-        {found !== null && <p data-testid="splitHoldText" className="text-sm tabular-nums">{foundText(t, found, run.ticker)}</p>}
-        <CancelOrders list={orders} />
-        {error !== null && <ErrorNote message={error} />}
-      </>,
-    );
-  }
+  // Read again by the page, or here after a refusal (`busy` with its words up): what is shown may have been done, the orders too.
+  if (rereading || (busy && error !== null)) return error === null ? null : frame(<ErrorNote message={error} />);
 
   if (hold !== null && prefill !== null) {
     const give = (body: Omit<SplitAnswerBody, 'effectiveOn' | 'sharesBefore'>) =>
@@ -183,10 +174,10 @@ export function SplitHoldBanner(
             {blocked ? t('splitPause.afterNoneNoCount') : t('splitPause.afterNone', { shares: prefill.sharesBefore })}
           </p>
         )}
-        <CancelOrders list={cancel} />
+        <CancelOrders list={cancel} filledKey={filledKey} />
         {/* with no shares and such fills, the fills line says it all: nothing can be confirmed before they are gone */}
         {!(blocked && prefill.sharesBefore === 0) && (
-          <p data-testid="splitHoldPrefill" className="text-sm tabular-nums">{prefillText(t, prefill, readable)}</p>
+          <p data-testid="splitHoldPrefill" className="text-sm tabular-nums">{prefillText(t, prefill, readable, namesOrders(cancel))}</p>
         )}
         {blocked && <p data-testid="splitHoldFillsAfter" className="text-sm text-warning">{fillsText(t, fillsAfter)}</p>}
         {error !== null && <ErrorNote message={error} />}
@@ -196,27 +187,31 @@ export function SplitHoldBanner(
             key={[hold.effectiveOn, hold.numerator, hold.denominator, prefill.sharesBefore, prefill.sharesAfter, prefill.cashInLieuCents].join('|')}
             hold={hold}
             prefill={prefill}
-            busy={busy || blocked}
+            busy={busy}
+            blocked={blocked}
             onSave={save}
             onInvalid={setError}
             onCancel={() => { setEditing(false); setError(null); }}
           />
         )}
-        <div className="flex flex-wrap gap-2">
-          {readable && (
-            <Button variant="primary" data-testid="splitHoldConfirm" disabled={busy || blocked} onClick={() => void give({ kind: 'confirmed', sharesAfter: prefill.sharesAfter!, cashInLieuCents: prefill.cashInLieuCents! })}>
-              {t('confirm')}
+        {/* with the form open, Save is the one way to book: Confirm would take the figures above, not the typed ones */}
+        {!editing && (
+          <div className="flex flex-wrap gap-2">
+            {readable && (
+              <Button variant="primary" data-testid="splitHoldConfirm" disabled={busy || blocked} onClick={() => void give({ kind: 'confirmed', sharesAfter: prefill.sharesAfter!, cashInLieuCents: prefill.cashInLieuCents! })}>
+                {t('confirm')}
+              </Button>
+            )}
+            {(prefill.sharesBefore > 0 || !readable) && (
+              <Button data-testid="splitHoldEdit" disabled={busy || blocked} onClick={() => { setError(null); setEditing(true); }}>
+                {t('splitHold.edit')}
+              </Button>
+            )}
+            <Button data-testid="splitHoldNone" disabled={busy} onClick={() => void give({ kind: 'none' })}>
+              {t('splitHold.none')}
             </Button>
-          )}
-          {(prefill.sharesBefore > 0 || !readable) && (
-            <Button data-testid="splitHoldEdit" disabled={busy || blocked} onClick={() => { setError(null); setEditing(true); }}>
-              {t('splitHold.edit')}
-            </Button>
-          )}
-          <Button data-testid="splitHoldNone" disabled={busy} onClick={() => void give({ kind: 'none' })}>
-            {t('splitHold.none')}
-          </Button>
-        </div>
+          </div>
+        )}
       </>,
     );
   }
@@ -262,9 +257,9 @@ function holdText(t: Translate, hold: SplitHoldDto, ticker: string): string {
   return t('splitHold.text.owner', { ratio: ratioOf(t, hold), date: isoDate(hold.effectiveOn) });
 }
 
-/** What the figures become; a run with no shares has none, and says what is left to do. */
-function prefillText(t: Translate, prefill: SplitPrefillDto, readable: boolean): string {
-  if (prefill.sharesBefore === 0) return t(readable ? 'splitHold.noShares' : 'splitHold.noSharesNoRatio');
+/** What the figures become; a run with no shares has none, and says what is left to do. `listed`: the orders above have spoken of a fill. */
+function prefillText(t: Translate, prefill: SplitPrefillDto, readable: boolean, listed: boolean): string {
+  if (prefill.sharesBefore === 0) return t(!readable ? 'splitHold.noSharesNoRatio' : listed ? 'splitHold.noSharesListed' : 'splitHold.noShares');
   const { sharesAfter: after, sharesBefore: before, cashInLieuCents: cash } = prefill;
   return after !== null && cash !== null
     ? t('splitHold.prefill', { after, before, cash: centsUsd(cash) })
@@ -278,7 +273,9 @@ function fillsText(t: Translate, days: FillDayDto[]): string {
 }
 
 function answeredText(t: Translate, a: RunSplitAnswerDto): string {
-  return t(`splitHold.answered.${a.kind}`, {
+  // a run with no shares was asked all the same: its figures would read "0 shares became 0"
+  const kind = (a.kind === 'confirmed' || a.kind === 'edited') && a.sharesBefore === 0 ? 'noShares' : a.kind;
+  return t(`splitHold.answered.${kind}`, {
     date: isoDate(a.effectiveOn),
     ratio: ratioOf(t, a),
     before: a.sharesBefore,

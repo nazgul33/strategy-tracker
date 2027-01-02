@@ -19,7 +19,7 @@ import { splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/ru
 import type { RunSplitAnswerRow, SplitEventRow } from '../domain/run-split-types'
 import { fillsAfter, prefillFor, sharesBefore, type FillDay } from '../domain/run-split-view'
 import { near } from '../domain/split-calendar'
-import { hasQuestion, type OpenSplit, type SplitPauseRun } from '../domain/split-open'
+import { askedSplit, hasQuestion, type OpenSplit, type SplitPauseRun } from '../domain/split-open'
 import { figuresAnswer } from '../domain/split-open-find'
 import type { SplitPauseRepos, TellWhat } from '../domain/split-pause-types'
 import { ibShares } from './run-resume'
@@ -159,7 +159,7 @@ async function ibBody(i: PauseMessageInput): Promise<Body> {
 }
 
 /** The question of an MR or VR run: its lines and buttons, by what is known of the split and of the run. */
-async function question(i: PauseMessageInput, run: SplitRunRef, answers: readonly RunSplitAnswerRow[]): Promise<Body> {
+async function question(i: PauseMessageInput, run: SplitRunRef, answers: readonly RunSplitAnswerRow[], listed = false): Promise<Body> {
   const { repos, event, lang, now } = i
   const day = event.effectiveOn
   const lines: string[] = []
@@ -178,7 +178,9 @@ async function question(i: PauseMessageInput, run: SplitRunRef, answers: readonl
     : await prefillFor(repos, run, splitOf(event), before, { answers, splits: await repos.priceSplitRepo.listForTicker(run.ticker), today: now.today })
   const known = event.found !== 'jump' && event.numerator !== null && event.denominator !== null
     && prefill.sharesAfter !== null && prefill.cashInLieuCents !== null
-  if (before === 0) lines.push(t(known ? 'split-pause-ask-no-shares-ratio' : 'split-pause-ask-no-shares', lang))
+  // The cancel list above has said what to do about a fill, which is then said once.
+  const ofNoShares = listed ? 'split-pause-ask-no-shares-listed' : 'split-pause-ask-no-shares-ratio'
+  if (before === 0) lines.push(t(known ? ofNoShares : 'split-pause-ask-no-shares', lang))
   else lines.push(known ? t('split-pause-ask', lang, { before }) : t('split-pause-ask-no-ratio', lang))
   if (after.length > 0) lines.push(pauseFillsText(after, lang))
   if (!known || after.length > 0) return { lines, buttons: noneOnly, asked: true }
@@ -189,10 +191,10 @@ async function question(i: PauseMessageInput, run: SplitRunRef, answers: readonl
   return { lines, buttons: buildSplitHoldKeyboard(run.id, day, cents, shares, { confirm, none: noSplit }), asked: true }
 }
 
-async function figuresBody(i: PauseMessageInput, run: SplitRunRef): Promise<Body> {
+async function figuresBody(i: PauseMessageInput, run: SplitRunRef, listed: boolean): Promise<Body> {
   const { repos, event, lang } = i
   const answers = await repos.runSplitRepo.listForRun(run.id)
-  if (hasQuestion(run.strategy, splitOf(event), answers, [])) return question(i, run, answers)
+  if (hasQuestion(run.strategy, splitOf(event), answers, [])) return question(i, run, answers, listed)
   const answer = event.found === 'removed' ? figuresAnswer(answers, event.effectiveOn) : undefined
   const lines = answer === undefined ? [] : [t('split-pause-removed-answered', lang, { day: event.effectiveOn, shares: answer.sharesAfter ?? 0 })]
   return { lines, buttons: resumeButton(i.run, event, lang) }
@@ -238,9 +240,12 @@ export async function pauseMessage(i: PauseMessageInput): Promise<PauseMessage |
   if (listed) {
     try {
       const { orders, unreadable } = await cancelListOf(repos, run, now, event)
-      if (unreadable) list.push(t('ib-day-cancelled-unreadable', lang), t('split-pause-filled', lang))
+      // MR and VR book no fill of the split's day while a split waits for its answer.
+      const held = run.strategy !== 'ib' && (await askedSplit(repos, run, now.today)).hold !== null
+      const filled = t(!held ? 'split-pause-filled' : ownPause ? 'split-pause-filled-after' : 'split-pause-filled-shot', lang)
+      if (unreadable) list.push(t('ib-day-cancelled-unreadable', lang), filled)
       else if (orders.length > 0) {
-        list.push(t('split-pause-cancel', lang, { orders: orders.map((o) => splitOrderText(o, lang)).join(', ') }), t('split-pause-filled', lang))
+        list.push(t('split-pause-cancel', lang, { orders: orders.map((o) => splitOrderText(o, lang)).join(', ') }), filled)
       }
     } catch (e) {
       listFailed = true
@@ -253,6 +258,6 @@ export async function pauseMessage(i: PauseMessageInput): Promise<PauseMessage |
   }
   const body = auto !== undefined
     ? { lines: [t('split-pause-no-shares', lang)], buttons: resumeButton(run, event, lang) }
-    : run.strategy === 'ib' ? await ibBody(i) : await figuresBody(i, mrOrVr(run))
+    : run.strategy === 'ib' ? await ibBody(i) : await figuresBody(i, mrOrVr(run), list.length > 0)
   return plain(body, list, listed, listFailed)
 }

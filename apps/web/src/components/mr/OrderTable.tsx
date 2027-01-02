@@ -77,7 +77,10 @@ export function MrOrderTable({
                   <Td>
                     <Badge tone={orderStatusTone(o.status)}>{t(enumLabelKey('orderStatus', o.status))}</Badge>
                   </Td>
-                  <Td className="text-muted-foreground">{noteText(row, t)}</Td>
+                  <Td className="text-muted-foreground">
+                    {/* on a phone the table scrolls sideways: without a width the note wraps a word to a line */}
+                    <span className="block min-w-40">{noteText(row, t)}</span>
+                  </Td>
                   {onCancel && (
                     <Td className="text-right">
                       {o.status === 'open' && (

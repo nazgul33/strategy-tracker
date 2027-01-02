@@ -198,6 +198,12 @@ describe('GET /api/ib/runs: a plan a price of today blocks', () => {
     expect(await x.blocked()).toEqual(['split-jump', null])
   })
 
+  test('a split reported and not recorded is the reason the run page gives: the row names none', async () => {
+    const x = await priced(60_000n)
+    await x.s.f.repos.priceSplitPendingRepo.put([{ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, quiet: false }])
+    expect(await x.blocked()).toEqual([null, null])
+  })
+
   test('a counted split of today and a price from before it: price-old-terms', async () => {
     const x = await priced(120_000n)
     await x.s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })

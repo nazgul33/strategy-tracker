@@ -18,6 +18,9 @@ const SAME: [web: string, telegram: keyof typeof telegram][] = [
   ['splitPause.btn.resume', 'split-pause-btn-resume'],
   ['splitPause.btn.sure', 'split-pause-btn-sure'],
   ['splitPause.cancel.filled', 'split-pause-filled'],
+  ['splitPause.cancel.filledShot', 'split-pause-filled-shot'],
+  ['splitPause.cancel.filledAfter', 'split-pause-filled-after'],
+  ['splitHold.noSharesListed', 'split-pause-ask-no-shares-listed'],
   ['splitPause.countRefused', 'split-pause-count-refused'],
   ['splitPause.counted', 'split-pause-counted'],
   ['splitPause.cycleKept', 'split-pause-cycle-kept'],
@@ -68,6 +71,17 @@ describe('split pause: the web and Telegram', () => {
     const { en: tgEn, ko: tgKo } = ib['ib-no-orders-old-price'];
     expect(WEB.en['ib.oldPrice.text']).toBe(but(tgEn, ['{name}  {ticker} — ', ''], [' on the run page', '']));
     expect(WEB.ko['ib.oldPrice.text']).toBe(but(tgKo, ['{name}  {ticker} — ', ''], ['런 페이지에서 ', '']));
+  });
+
+  it('and what comes next for that price: the same two sentences', () => {
+    for (const lang of LANGS) {
+      expect(WEB[lang]['ib.oldPrice.again']).toBe(ib['ib-old-price-again'][lang]);
+      expect(WEB[lang]['ib.oldPrice.noMore']).toBe(ib['ib-old-price-no-more'][lang]);
+    }
+  });
+
+  it('a list a price held back: the page says the message\'s head', () => {
+    for (const lang of LANGS) expect(WEB[lang]['ib.lateList']).toBe(ib['ib-late-old-price'][lang]);
   });
 
   it('a voided or replaced day: what comes next and what to do about a fill are the messages\' lines', () => {

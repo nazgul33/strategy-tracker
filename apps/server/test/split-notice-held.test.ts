@@ -41,11 +41,11 @@ describe('makeSplitNotice: MR and VR runs that answered', () => {
     {
       why: 'an answer of another ratio is named with both ratios, one line for each run', runs: [mr(1, 'Mr')], vr: [mr(100001, 'Vr')],
       answers: { 1: [answer({ numerator: 1, denominator: 10 })], 100001: [answer({ numerator: 3, denominator: 2, kind: 'edited' })] },
-      lines: ['#1 Mr answered 1-for-10, the provider recorded 2-for-1: check the answer.', '#100001 Vr answered 3-for-2, the provider recorded 2-for-1: check the answer.'],
+      lines: ['#1 Mr answered 1-for-10, the provider records 2-for-1. Your answer stands, and the app\'s orders go by it. If 2-for-1 is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.', '#100001 Vr answered 3-for-2, the provider records 2-for-1. Your answer stands, and the app\'s orders go by it. If 2-for-1 is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.'],
     },
     {
       why: 'an answer dated another day within three trading days names both days', runs: [mr(1, 'Mr')], answers: { 1: [answer({ effectiveOn: '2026-12-07' })] },
-      lines: ['#1 Mr answered 2-for-1 (2026-12-07), the provider recorded 2-for-1 (2026-12-08): check the answer.'],
+      lines: ['#1 Mr answered 2-for-1 (2026-12-07), the provider records 2-for-1 (2026-12-08). Your answer stands, and the app\'s orders go by it. If 2-for-1 (2026-12-08) is right, press Take back on the run\'s page, while it is still allowed, and answer again. Orders at the broker are yours to judge.'],
     },
     {
       why: 'a "no split" from before the record is asked again, and is not named as an answer', runs: [mr(1, 'Mr')], answers: { 1: [answer({ kind: 'none' })] },
@@ -130,6 +130,6 @@ describe('makeSplitNotice: runs older than splitHoldFrom', () => {
   test('a run started before a split dated before splitHoldFrom, also one created on the evening before it in New York, is not held, in its own wording', async () => {
     const s = setup({ hold: { from: '2026-12-09' }, mr: [mr(1, 'Evening', { createdAt: '2026-12-08 01:30:00' })] })
     await s.notice(SPLIT, ctxOf(false))
-    expect(s.sent[0]![1]).toBe([HEAD, 'No run started before this split is held.'].join('\n'))
+    expect(s.sent[0]![1]).toBe([HEAD, 'No run started before this split is paused for it.'].join('\n'))
   })
 })

@@ -65,6 +65,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [sim-web.md](sim-web.md) | The simulator pages | `apps/web/src/pages/IbSim.tsx` |
 | [web.md](web.md) | Runs list, run page | `apps/web/src/pages/IbRun.tsx` |
 | [web-orders.md](web-orders.md) | The Orders card, voided days | `apps/web/src/components/ib/IbOrdersPanel.tsx` |
+| [web-split-banner.md](web-split-banner.md) | The open-split banner | `apps/web/src/components/ib/IbHoldBanner.tsx` |
 | [web-index.md](web-index.md) | Every web component | `apps/web/src/components/ib/` |
 | [web-entries.md](web-entries.md) | Fills tab, warnings | `apps/web/src/components/ib/IbFillDialog.tsx` |
 | [web-pending.md](web-pending.md) | The Pending tab | `apps/web/src/components/ib/IbPendingPanel.tsx` |

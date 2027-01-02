@@ -8,7 +8,7 @@ import { openedParts } from './ib/read-open'
 import { sliceOf } from './ib/slice'
 import type { IbPendingRepo } from './ib/repo-types'
 import { openDays } from './ib/view'
-import { rowBlockOf, type IbRowBlock } from './ib/split-block'
+import { rowBlockLocked, type IbRowBlock } from './ib/split-block'
 import type { PendingRepo, RepoSurface, RunRepo } from './repo-types'
 import { closeThroughAnswers } from './run-split-prefill'
 import { normTicker } from './ticker'
@@ -27,7 +27,7 @@ export interface DashboardRunInput {
   unreadable?: true                                     // the run's books could not be read: its row carries the error marker and no amounts
   splitHold?: OpenSplitDto | null                       // the run's open split; an MR or VR run's shares and the stored close may not match then
   pauseCause?: RunPauseCause | null
-  blocked?: IbRowBlock | null                           // an IB run's `rowBlockOf`
+  blocked?: IbRowBlock | null                           // an IB run's `rowBlockLocked`
 }
 export interface DashboardRow {
   id: number; name: string; ticker: string; status: 'active' | 'paused'
@@ -57,7 +57,7 @@ export interface DashboardRepos extends IbLoadRepos, Pick<OpenSplitRepos, 'split
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   vrCashRepo: Pick<VrCashRepo, 'listForRun'>
   vrPendingRepo: Pick<VrPendingRepo, 'countPending'>
-  ibPendingRepo: Pick<IbPendingRepo, 'countPending'>
+  ibPendingRepo: IbPendingRepo
 }
 
 /** The repos with the closes and recorded splits of each ticker answered from what was read already (the closes from the `from` day on). */
@@ -214,7 +214,7 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
       // The books count the recorded splits, so the close is read through them too, as the run page reads it.
       const lastClose = stored === null ? null : { date: stored.date, close: ibCloseAt(stored, slice.priceSplits, deps.today) }
       const waiting = openDays(assumption(parts, cycle)) + ibWaiting
-      const blocked = rowBlockOf(parts, refs.get(normTicker(x.ticker)) ?? null, deps.ibAssumeBefore, deps.today)
+      const blocked = await rowBlockLocked(r, parts, refs.get(normTicker(x.ticker)) ?? null, deps.ibAssumeBefore, deps.today)
       return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting, lastClose, splitHold, blocked }
     }))
   }

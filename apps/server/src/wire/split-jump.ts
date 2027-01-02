@@ -1,7 +1,10 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { langOf } from '@st/telegram/i18n'
 import { MORNING_PASS_AT, nyNowOf } from '../domain/ib/order-day'
-import { storeReference } from '../domain/reference-price'
+import { readLocked } from '../domain/ib/runs'
+import { rowBlockLocked } from '../domain/ib/split-block'
+import { dropOldTermsPrice, storeReference } from '../domain/reference-price'
+import { withRunLock } from '../domain/run-lock'
 import { pauseDepsOf, type SplitPauseDeps, type TellSplit } from '../domain/split-pause-types'
 import { normTicker } from '../domain/ticker'
 import { fetchCloseOutcome } from '../pipeline/close'
@@ -21,6 +24,31 @@ function inTurn(ticker: string, step: () => Promise<void>): Promise<void> {
   turns.set(ticker, settled)
   void settled.then(() => { if (turns.get(ticker) === settled) turns.delete(ticker) })
   return mine
+}
+
+/**
+ * Before the price is stored: one that blocks an active run counting a split of the day (`price-old-terms`: from before the split, or a jump from
+ * the last close) is dropped, to be asked for again now. The run's list then says why it comes late.
+ */
+async function dropBlockingPrice(deps: SplitPauseDeps, ticker: string, today: ISODate): Promise<void> {
+  const { repos } = deps
+  try {
+    const ref = await repos.ibRefPriceRepo.get(ticker, today)
+    if (ref === null) return
+    const now = nyNowOf(deps)
+    let blocked = false
+    for (const run of (await repos.ibRunRepo.list()).filter((r) => r.status === 'active' && normTicker(r.ticker) === ticker)) {
+      const block = await withRunLock(run.id, async () => {
+        const { parts, target } = await readLocked(run, { repos, now })
+        return rowBlockLocked(repos, parts, ref, target, today)
+      })
+      if (block === 'price-old-terms') blocked = true
+    }
+    // Whatever it is: `rowBlockLocked` has just found that it does not fit, and the same price asked again changes nothing.
+    if (blocked) await dropOldTermsPrice(repos, ticker, today, true)
+  } catch (e) {
+    console.error('[splits] a price that blocks could not be asked for again:', ticker, String(e))
+  }
 }
 
 /** Stores the day's price of the ticker, from the morning pass on; true when this call's insert wrote it. */
@@ -48,8 +76,8 @@ async function noticeFraction(deps: SplitPauseDeps, ticker: string, today: ISODa
 }
 
 /**
- * Stores the price of now for the ticker, unless the day has one or it is before the morning pass (`MORNING_PASS_AT`), and stops the runs it
- * or anything recorded shows a split for; `tell` gets what `openSplitEvents` owes the owner. IB's notice of a fractional move follows when
+ * Stores the price of now for the ticker, unless the day has one (one that blocks a run may be dropped first: `dropBlockingPrice`) or it is
+ * before the morning pass (`MORNING_PASS_AT`), and stops the runs it or anything recorded shows a split for; `tell` gets what `openSplitEvents` owes the owner. IB's notice of a fractional move follows when
  * this call stored the price. With a split of the ticker pending it does nothing. Never rejects; takes run locks: never call it under one.
  */
 export async function testJumpNow(deps: SplitPauseDeps, ticker: string, tell: TellSplit = tellSplitEvent): Promise<void> {
@@ -65,6 +93,7 @@ export async function testJumpNow(deps: SplitPauseDeps, ticker: string, tell: Te
     await inTurn(symbol, async () => {
       if ((await deps.repos.priceSplitPendingRepo.list(symbol)).length > 0) return
       const { today, time, at } = nyNowOf(deps)
+      if (time >= MORNING_PASS_AT) await dropBlockingPrice(deps, symbol, today)
       if (await storePrice(deps, symbol, today, time, at)) priced = today
       await openSplitEvents(deps, symbol, collect)
     })

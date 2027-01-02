@@ -235,6 +235,6 @@ describe('correction and split callers: cycle end', () => {
       expect(document.querySelector('[role="alert"]')!.textContent).toBe(CYCLE_END_BLOCKED_TEXT);
       expect(warning()).toBeNull();
     }
-    expect(changed).toBe(0);
+    expect(changed).toBe(2);
   });
 });

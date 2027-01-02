@@ -167,6 +167,83 @@ describe('confirmNoSplit', () => {
   })
 })
 
+describe('a press of a page read before another press acts on no split it did not show', () => {
+  /** Two denied records with both events open; every page was read while 1 February was asked. */
+  async function twoOpen(w: World) {
+    w.recorded('2027-02-01')
+    w.recorded()
+    const r = await w.stopped('ib', 'recorded', { effectiveOn: '2027-02-01' })
+    w.event(r.id, { effectiveOn: TODAY })
+    w.correction(r.id, 'none', '2027-02-01')
+    w.correction(r.id, 'none', TODAY)
+    return r
+  }
+  const stored = async (w: World, id: number) => ({
+    run: await w.statusOf(id), holds: w.f.ib.holds.map((h) => h.toDate),
+    events: w.f.splitEvents.events.map((e) => [e.effectiveOn, e.closedBy]),
+    denied: w.f.ib.corrections.map((c) => c.effectiveOn),
+  })
+  const sends = (w: World) => w.calls.filter((c) => c.startsWith('sendToday'))
+
+  test('"No split, I am sure" closes the shown split\'s event; the other stays open', async () => {
+    const w = resumeWorld()
+    const r = await twoOpen(w)
+    expect(await confirmNoSplit(w.deps, r.id, '2027-02-01')).toMatchObject({ code: 'split-unanswered', split: { effectiveOn: TODAY } })
+    expect((await stored(w, r.id)).events).toEqual([['2027-02-01', 'resumed'], [TODAY, null]])
+  })
+
+  test('"Count the split" removes the shown split\'s "no split"; the other stays', async () => {
+    const w = resumeWorld()
+    const r = await twoOpen(w)
+    expect((await countSplit(w.deps, r.id, '2027-02-01')).kind).toBe('counted')
+    expect((await stored(w, r.id)).denied).toEqual([TODAY])
+  })
+
+  test('a stale "I am sure" confirms nothing it never showed: nothing stored, paused, no orders', async () => {
+    const w = resumeWorld()
+    const r = await twoOpen(w)
+    await confirmNoSplit(w.deps, r.id, '2027-02-01')
+    const before = await stored(w, r.id)
+    expect(await confirmNoSplit(w.deps, r.id, '2027-02-01')).toMatchObject({
+      kind: 'refused', code: 'split-unanswered', split: { effectiveOn: TODAY, found: 'recorded' },
+    })
+    expect(await stored(w, r.id)).toEqual(before)
+    expect(before.run).toEqual(['paused', 'split'])
+    expect(sends(w)).toEqual([])
+  })
+
+  test('a stale "Count the split" removes no other "no split"', async () => {
+    const w = resumeWorld()
+    const r = await twoOpen(w)
+    await confirmNoSplit(w.deps, r.id, '2027-02-01')
+    const before = await stored(w, r.id)
+    expect(await countSplit(w.deps, r.id, '2027-02-01')).toEqual({ kind: 'refused', code: 'split-not-held' })
+    expect(await stored(w, r.id)).toEqual(before)
+  })
+
+  test('a stale "I am sure" after the shown split was counted confirms nothing', async () => {
+    const w = resumeWorld()
+    const r = await twoOpen(w)
+    await countSplit(w.deps, r.id, '2027-02-01')
+    const before = await stored(w, r.id)
+    expect(await confirmNoSplit(w.deps, r.id, '2027-02-01')).toEqual({ kind: 'refused', code: 'split-not-held' })
+    expect(await stored(w, r.id)).toEqual(before)
+    expect(sends(w)).toEqual([])
+  })
+
+  test('with nothing left to ask, a "sure" whose own "no split" is gone does not resume', async () => {
+    const w = resumeWorld()
+    const r = await twoOpen(w)
+    await countSplit(w.deps, r.id, '2027-02-01')
+    await confirmNoSplit(w.deps, r.id, TODAY)
+    await w.repos.ibRunRepo.updateStatus(r.id, 'paused')
+    w.calls.length = 0
+    expect(await confirmNoSplit(w.deps, r.id, '2027-02-01')).toMatchObject({ kind: 'refused', code: 'split-counted' })
+    expect((await w.statusOf(r.id))[0]).toBe('paused')
+    expect(sends(w)).toEqual([])
+  })
+})
+
 describe('countSplit', () => {
   test('removes the "no split" and answers the new count; the run stays paused until he resumes', async () => {
     const w = resumeWorld()

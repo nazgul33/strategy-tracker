@@ -29,7 +29,7 @@ With an event open, refused before anything is written:
 - a `manual` that covers none and answers no split: 422 `ib-manual-not-split` (one that answers a recorded or an expected split stays allowed; see [writes.md](writes.md#fix-shares-and-price-only-answers-a-split));
 - a dated "no split" that covers none and answers no recorded split of the latest cycle: 422 `ib-none-not-hold`.
 
-A dateless "no split" is dated the oldest open event's day; with no open event it is 422 `ib-no-split-hold`.
+A dateless "no split" is dated the oldest open event's day; with no open event it is 422 `ib-no-split-hold`. The run page's "No split" posts the shown split's day, so it is never stored on another.
 
 An active run that [a jump](#the-pre-market-jump) blocks (`openJumpOf`, read with the day's stored price) takes a "no split" within three trading days of the jump's day, with or without an event; a dateless one with no event is dated the jump's day. So a run a jump blocks and nothing pauses (its pause not written, a split closed as `resumed` for it, a jump dated before [the first start](../../shared/split-pause.md#the-first-start), or no first start yet) is answered that way or by entering the split, and the next pass plans it.
 
@@ -60,6 +60,8 @@ The run detail and the runs list carry `splitHold`, the [split that stops the ru
 2. `books`: `splitBooksFault` ([below](#the-books-block-and-ib-split-answer-first)).
 3. `price-old-terms`: the stored price of `date` [does not fit a split the run counts](split-after.md#a-price-from-before-a-recorded-split).
 4. `jump`: `openJumpOf`, for the plan of `today` only ([the pre-market jump](#the-pre-market-jump)).
+
+Two rules say whether a jump is closed, on purpose: `openSplitFor` also counts a `resumed` close of its event, `openJumpOf` only the run's corrections. A Resume pressed before the price showed the jump must not send orders on a jump he never saw.
 
 The plan is then `blocked` `split-merge`, `split-books`, `price-old-terms` or `split-jump` with no orders; their place among the blocked values is in [the order `planView` checks them](states-plan.md#plan-blocked). `IbPlanView.splitBlock` keeps the block on a blocked plan and the logged state carries it (`IbSplitBlockDto`: the two prices of a jump or an old price are decimal strings); the run detail has it, and `blockedNow` passes the computed block. `readForPlan` reads the day's stored reference and works the block out under the run lock, so `orderDayPlan` (the check after a write, a gained day or a split), `loadIbDetail` and the senders of a day's first orders read it, and a blocked plan sends nothing without a check of its own; the 04:30 loop works it out with the reference it read. How the 04:30 job treats each block: [waiting](split-expected.md#merge-and-books-blocks-wait-a-jump-holds). The run page words each blocked state (`ib.blocked.splitMerge`, `splitBooks`, `splitJump` in `apps/web/src/components/ib/ibText.ts`).
 - Code: `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`, `IbSplitBlock`, `IbSplitBlockDto`), `apps/server/src/domain/ib/view-plan.ts` (`planView`), `apps/server/src/domain/ib/log-check.ts` (`loggedSplitBlock`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`)

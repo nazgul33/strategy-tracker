@@ -98,6 +98,16 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject(paused)
     expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
   })
+
+  test('with a newer split open, a "no split" of the shown one is stored on its day and the run stays paused', async () => {
+    const { s, id } = await olderSplit(false)
+    await openHeld(s.f.repos, id, '2026-12-01')
+    await openHeld(s.f.repos, id, '2026-12-15')
+    expect((await post(s, id, { kind: 'none', effectiveOn: '2026-12-01' })).status).toBe(201)
+    expect(s.f.ib.corrections.map((c) => [c.kind, c.effectiveOn])).toEqual([['none', '2026-12-01']])
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject(paused)
+    expect(s.f.splitEvents.events.filter((e) => e.closedAt === null).map((e) => e.effectiveOn)).toEqual(['2026-12-14'])
+  })
 })
 
 describe('the Telegram "Split as assumed" of an older split', () => {

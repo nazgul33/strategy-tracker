@@ -192,7 +192,7 @@ describe('IbCorrectionsPanel', () => {
     await h.click('Confirm');
     expect(document.querySelector('[role="alert"]')!.textContent).toBe('Only an answer to a reported split can be taken back.');
     expect(h.dialogOpen()).toBe(true);
-    expect(changed).toBe(0);
+    expect(changed).toBe(1);
   });
 
   it('adds a cash adjustment, then reloads the list and reports the change', async () => {

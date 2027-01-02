@@ -18,3 +18,6 @@ A statement written by hand into a generated file is dropped when the migration 
 
 ## 0063, not run in production yet
 `0063_split_leftovers` drops the table `run_split_asks` and the column `ib_runs.hold_reason`: when a question was sent is on the split's event, and why the app paused a run is `strategy_runs.pause_cause` ([the split pause](split-pause.md#what-is-stored)). Nothing is edited by hand, so there is no `migration-sql*` pin. It runs after `0062` in the same first start, whose hand-written statements read `run_split_asks` first. Neither comes back with an older image: a rollback needs the database's backup. Delete this note once production has run it.
+
+## 0064, not run in production yet
+`0064_ib_old_price_notice` appends `old-price` to `ib_day_notices.kind` ([why a list comes late](../strategies/ib/split-after.md#a-blocking-price-is-asked-for-again)). Nothing is edited by hand, so there is no `migration-sql*` pin. Delete this note once production has run it.

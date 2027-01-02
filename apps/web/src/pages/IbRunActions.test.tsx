@@ -127,7 +127,7 @@ describe('IbRunPage actions', () => {
     const before = { detailGets, correctionGets };
     await click('No split');
     await click('Confirm');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none' } }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none', effectiveOn: '2026-12-07' } }]);
     expect({ detailGets, correctionGets }).toEqual({ detailGets: before.detailGets + 1, correctionGets: before.correctionGets + 1 });
   });
 

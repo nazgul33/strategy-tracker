@@ -71,7 +71,7 @@ export async function vrSplitHold(k: HoldKit): Promise<void> {
   const rungs = (['buy', 'sell'] as const).flatMap((side) => (before.ladder[side] as { shares: number; price: string }[]).map((r) => splitOrderText({ side, type: 'limit', shares: r.shares, price: BigInt(r.price) }, 'en')))
   const question = [
     t('split-pause-head', 'en', { ticker: 'SHVR', ratio: t('split-pause-ratio', 'en', { num: 4, den: 1 }), day: FRI, id, name: NAME }),
-    t('split-pause-cancel', 'en', { orders: rungs.join(', ') }), t('split-pause-filled', 'en'), t('split-pause-ask', 'en', { before: 100 }),
+    t('split-pause-cancel', 'en', { orders: rungs.join(', ') }), t('split-pause-filled-shot', 'en'), t('split-pause-ask', 'en', { before: 100 }),
   ].join('\n')
   c.ok(said.length === 2 && said[0]!.text === question && JSON.stringify((said[0]!.extra as any)?.reply_markup?.inline_keyboard).includes(`sp:c:${id}:${FRI}:0:400`) && said[1]!.text.includes(t('split-recorded-paused-answer', 'en', { list: runList([{ id, name: NAME }]) })),
     `the run is paused and asked at once (400 shares from 100, no cash, the rungs to cancel), then the notice names it: ${JSON.stringify(said.map((s) => s.text.slice(0, 60)))}`)

@@ -42,6 +42,7 @@ describe('SplitHoldBanner', () => {
   it.each([
     ['the newest answer is the one shown, a none answer worded', [splitAnswer({ id: 1, effectiveOn: '2026-11-01' }), splitAnswer({ id: 2, kind: 'none', sharesAfter: null, cashInLieuCents: 0 })], 'Split of 2026-12-08 (1-for-10) answered: no split.'],
     ['your figures', [splitAnswer({ kind: 'edited', sharesAfter: 5, cashInLieuCents: 1240 })], 'answered with your figures: 45 shares became 5, $12.40 cash in lieu.'],
+    ['a run that held no shares, with no figures to speak of', [splitAnswer({ kind: 'confirmed', sharesBefore: 0, sharesAfter: 0, cashInLieuCents: 0 })], 'Split of 2026-12-08 (1-for-10) answered: the run held no shares, so no figure changed.'],
     ['by itself', [splitAnswer({ kind: 'auto', sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0 })], 'answered by itself: the run held no shares.'],
     ['a none answer of a hold with no ratio names it unknown', [splitAnswer({ kind: 'none', numerator: null, denominator: null, sharesAfter: null, cashInLieuCents: 0 })], 'Split of 2026-12-08 (ratio unknown) answered: no split.'],
   ])('answered: %s', async (_name, answers, line) => {

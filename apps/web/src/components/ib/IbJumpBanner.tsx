@@ -21,12 +21,14 @@ interface IbJumpBannerProps {
   /** The run's open split: its own banner offers the answers, so this one stays away. */
   hold: OpenSplitDto | null;
   today: string;
+  /** While a later pass asks again for a price that blocks, the last one's time. */
+  askAgainUntil?: string;
   /** Reads the run again; the banner stays busy until it has resolved. */
   onChanged: () => Promise<void>;
   onNote?: (note: SplitNote) => void;
 }
 
-export function IbJumpBanner({ runId, plan, hold, today, onChanged, onNote }: IbJumpBannerProps) {
+export function IbJumpBanner({ runId, plan, hold, today, askAgainUntil, onChanged, onNote }: IbJumpBannerProps) {
   const t = useT();
   const { open, ask, busy, error, done, run } = useConfirmAction<'split'>(onChanged, (err) => ibWriteErrorText(err, t));
   const { withAccept, dialog } = useCycleEndAccept();
@@ -43,17 +45,11 @@ export function IbJumpBanner({ runId, plan, hold, today, onChanged, onNote }: Ib
 
   const noSplit = (effectiveOn: string) =>
     run(async () => {
-      try {
-        const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(runId, { kind: 'none', effectiveOn }, { acceptCycleEnd }));
-        // Cancelled at the warning: nothing was written.
-        if (added === null) return false;
-        noteToday(added.today);
-        return true;
-      } catch (err) {
-        // The run is not what the page shows (paused meanwhile, the jump gone): read it again; the refusal is still said.
-        await onChanged();
-        throw err;
-      }
+      const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(runId, { kind: 'none', effectiveOn }, { acceptCycleEnd }));
+      // Cancelled at the warning: nothing was written.
+      if (added === null) return false;
+      noteToday(added.today);
+      return true;
     });
 
   const old = hold === null && plan.blocked === 'price-old-terms' && plan.splitBlock?.kind === 'price-old-terms' ? plan.splitBlock : null;
@@ -61,7 +57,10 @@ export function IbJumpBanner({ runId, plan, hold, today, onChanged, onNote }: Ib
     return (
       <div data-testid="ibOldPriceBanner" className="rounded-lg border border-warning/40 bg-warning/10 p-4">
         <p data-testid="ibOldPriceText" className="text-sm tabular-nums">
-          {t('ib.oldPrice.text', { date: isoDate(today), before: priceUsd(old.lastClose), after: priceUsd(old.price) })}
+          {t('ib.oldPrice.text', {
+            date: isoDate(today), before: priceUsd(old.lastClose), after: priceUsd(old.price),
+            next: askAgainUntil === undefined ? t('ib.oldPrice.noMore') : t('ib.oldPrice.again', { until: askAgainUntil }),
+          })}
         </p>
       </div>
     );

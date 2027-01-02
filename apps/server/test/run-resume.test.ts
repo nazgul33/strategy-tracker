@@ -56,7 +56,9 @@ describe('resumeRun', () => {
     w.recorded()
     const r = await w.stopped('mr', 'removed', { effectiveOn: '2027-02-01' })
     expect(await resumeRun(w.deps, r.id)).toEqual(ASKED)
-    expect(w.f.splitEvents.events[0]!.closedAt).toBeNull()
+    // The older one is closed and the named one has its event, so that it is the one shown and answered.
+    expect(w.f.splitEvents.events.map((e) => [e.effectiveOn, e.closedBy])).toEqual([['2027-02-01', 'resumed'], [TODAY, null]])
+    expect(await w.statusOf(r.id)).toEqual(['paused', 'split'])
   })
 
   test.each([['mr', 'due'], ['mr', 'pending'], ['vr', 'pending'], ['ib', 'pending']] as const)(

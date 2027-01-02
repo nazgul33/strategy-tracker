@@ -7,6 +7,7 @@ import { dayStateOf } from '../domain/ib/day-plan'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import { fixDayLocked } from '../domain/ib/fix-day'
 import { ibNowOf } from '../domain/ib/order-day'
+import { askAgainUntil } from '../domain/ib/session-close'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbSplitBlock } from '../domain/ib/split-block'
 import { closeOn, closesMissing } from '../domain/ib/split-check'
@@ -61,8 +62,10 @@ async function tellNoOrders(deps: DayDeps, run: IbRunRow, today: ISODate, block:
   if (!noticeOnce(deps.repos, key, today)) return
   const lang = langOf(deps.digestLang)
   const named = { name: run.name, ticker: run.ticker, date: today }
+  const until = askAgainUntil(today, ibNowOf(deps).now.time)
+  const next = until === null ? t('ib-old-price-no-more', lang) : t('ib-old-price-again', lang, { until })
   const text = block?.kind === 'jump' || block?.kind === 'price-old-terms'
-    ? t(block.kind === 'jump' ? 'ib-no-orders-jump' : 'ib-no-orders-old-price', lang, { ...named, before: formatUsd(block.lastClose), after: formatUsd(block.price) })
+    ? t(block.kind === 'jump' ? 'ib-no-orders-jump' : 'ib-no-orders-old-price', lang, { ...named, before: formatUsd(block.lastClose), after: formatUsd(block.price), next })
     : t('ib-no-orders-split', lang, named)
   const rowKey = `split-open-row|${run.id}|${today}`
   const record = noticeOnce(deps.repos, rowKey, today)
@@ -71,6 +74,13 @@ async function tellNoOrders(deps: DayDeps, run: IbRunRow, today: ISODate, block:
     notificationRepo: record ? deps.repos.notificationRepo : { insert: async () => {} },
   }, run.id, text, { kind: 'ib-split-open' })
   if (recorded === 0) forgetNotice(deps.repos, rowKey)
+  // The figure he was just told, for the list that comes later to name.
+  if (block?.kind === 'price-old-terms' && (recorded > 0 || delivered > 0)) {
+    await withRunLock(run.id, async () => {
+      await deps.repos.ibDayNoticeRepo.remove(run.id, today, 'old-price')
+      await deps.repos.ibDayNoticeRepo.put(run.id, today, 'old-price', block.price)
+    })
+  }
   // With no chat allowed the web feed is where he reads it.
   if (delivered === 0 && (deps.allowedChatIds.length > 0 || recorded === 0)) forgetNotice(deps.repos, key)
 }

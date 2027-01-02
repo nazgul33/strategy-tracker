@@ -17,6 +17,8 @@ export interface IbOrdersView {
   ref: { price: bigint; source: 'premarket' | 'regular' }; lastClose: bigint
   shares: number; avg: bigint | null; cashCents: number
   orders: IbOrderLine[]; warnings: string[]
+  /** Set for a list that today's price held back after the owner was told: the message starts with why it comes late. */
+  late?: { before: bigint; after: bigint }
   /** Set for a day's second list: the message starts with what it replaces (`renderIbAgainHead`). */
   again?: IbAgainHead
   /** The day's take-profit the app already counts as filled: said right after the head line. */

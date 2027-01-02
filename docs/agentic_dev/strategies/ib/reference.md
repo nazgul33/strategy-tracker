@@ -24,7 +24,7 @@ A day with no stored reference has no orders: `planView` answers `blocked: 'no-p
 - Tests: `apps/server/test/ib-day-no-price.test.ts`, `apps/server/test/ib-view.test.ts`, `apps/server/test/ib-price-today-pass.test.ts`, `apps/server/test/ib-day-reference-candle.test.ts`, `apps/server/test/ib-log-check-ref.test.ts`
 
 ## Who stores the reference, and readings that never store
-One path of the job and the senders stores, `testJumpNow`, which knows the split state and stores nothing while a split of the ticker is pending. Its callers:
+One path of the job and the senders stores, `testJumpNow`, which knows the split state and stores nothing while a split of the ticker is pending; a stored price that blocks a run is [asked for again](split-after.md#a-blocking-price-is-asked-for-again) by it. Its callers:
 1. Every pass's `lookForJumps`, for each ticker with an active or paused run of any strategy, before the runs are planned. It never throws: a failing ticker is logged under `[splits]`.
 2. The waiting orders' sender (`sendIbDays`): after a recorded split and after the other events that unblock a skipped day ([the sender](split-after.md#the-waiting-orders-sender)).
 3. A pass's [owed cancels](day-cancel.md#a-pass-finds-the-cancels-still-owed).

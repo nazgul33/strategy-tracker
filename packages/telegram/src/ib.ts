@@ -44,6 +44,7 @@ function starLine(v: IbOrdersView, lang: Lang): string[] {
 
 export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines: (string | string[])[] = [
+    ...(v.late === undefined ? [] : [t('ib-late-old-price', lang, { before: px(v.late.before), after: px(v.late.after) })]),
     ...(v.again === undefined ? [] : [renderIbAgainHead(v.again, lang)]),
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
     ...earlyLine(v.early, v.orders, lang),

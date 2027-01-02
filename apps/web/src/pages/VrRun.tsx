@@ -7,7 +7,7 @@ import type { RunStatus } from '../api';
 import { vrApi } from '../api.vr';
 import { BrokerPanel } from '../components/broker/BrokerPanel';
 import { useRunBroker } from '../components/broker/useRunBroker';
-import { useAsync, useMounted, useRereadRun } from '../components/hooks';
+import { useAsync, useMounted, useRefreshOnFocus, useRereadRun } from '../components/hooks';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { NotificationsPanel } from '../components/NotificationsPanel';
@@ -19,7 +19,7 @@ import { VrCashPanel } from '../components/vr/VrCashPanel';
 import { VrCycleDriftNote } from '../components/vr/VrCycleDriftNote';
 import { VrCyclesPanel } from '../components/vr/VrCyclesPanel';
 import { VrFillsPanel } from '../components/vr/VrFillsPanel';
-import { VrLadders } from '../components/vr/VrLadders';
+import { onSplit, VrLadders } from '../components/vr/VrLadders';
 import { VrPendingPanel } from '../components/vr/VrPendingPanel';
 import { VrSettingsModal } from '../components/vr/VrSettingsModal';
 import { VrSummary } from '../components/vr/VrSummary';
@@ -43,6 +43,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const t = useT();
   const stamp = useStamp();
   const { data, error, loading, reload } = useAsync(() => vrApi.getRun(id), [id]);
+  useRefreshOnFocus(() => void reload());
   const { bannerKey, rereading, reread } = useRereadRun(reload);
   // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
   const { broker, reload: reloadBroker } = useRunBroker(id);
@@ -59,10 +60,11 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [uploadOpen, setUploadOpen] = useState(false);
   const mounted = useMounted();
 
-  const selectTab = (next: Tab) => {
+  // A tab press reads the run alone: the split banner keeps what it shows. After a write pass `reread`.
+  const selectTab = (next: Tab, read = reload) => {
     setTab(next);
     setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
-    void reread();
+    void read();
   };
 
   const setStatus = async (status: RunStatus) => {
@@ -104,7 +106,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const { run } = data;
   const closed = run.status === 'closed';
   const resumeInBanner = !splitUnread && bannerOwnsResume(run, data.splitHold);
-  const panelProps = { runId: id, costPpm: run.costPpm, today: data.today, onChanged: () => void reload() };
+  const panelProps = { runId: id, costPpm: run.costPpm, today: data.today, onChanged: () => void reread() };
 
   return root(
     <>
@@ -182,7 +184,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <VrSummary detail={data} />
       </Card>
       {/* while the run is read again, or after that failed, the split of the page's older run may be answered: the card would say it is not */}
-      {!((rereading || error !== undefined) && data.splitHold) && (
+      {!((rereading || error !== undefined) && onSplit(data)) && (
         <Card>
           <VrLadders detail={data} listed={splitListed} />
         </Card>
@@ -240,7 +242,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
             if (!mounted.current) return;
             setUploadOpen(false);
-            if (uploaded) selectTab(goToPending ? 'pending' : tab);
+            if (uploaded) selectTab(goToPending ? 'pending' : tab, reread);
           }}
         />
       )}

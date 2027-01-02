@@ -9,7 +9,7 @@ import { near } from '../domain/split-calendar'
 import { askedSplit, pauseRunOf, type OpenSplit } from '../domain/split-open'
 import type { SplitPauseRepos } from '../domain/split-pause-types'
 import type { TodayAnswer } from '../domain/today-answer'
-import { confirmNoSplit, countSplit, resumeRun, type SplitHooks } from './run-resume'
+import { confirmNoSplit, countSplit, deniesSplit, resumeRun, type SplitHooks } from './run-resume'
 import { pauseFillsText, storedAnswerText } from './split-hold-text'
 
 export interface SplitHoldActionDeps {
@@ -157,19 +157,20 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
     if (run?.strategy !== 'ib' || (press === 's' && run.status !== 'paused')) return null
     const { hold } = await askedSplit(repos, run, deps.today())
     if (hold === null || hold.found !== 'recorded' || near(hold.effectiveOn, day)) return null
-    const stays = run.status === 'paused'
-      && (await repos.ibCorrectionRepo.listForRun(runId)).some((c) => c.kind === 'none' && near(c.effectiveOn, day))
+    const stays = run.status === 'paused' && await deniesSplit(repos, runId, day)
     const waiting = oneMore(runId, run.ticker, hold, lang)
     return stays ? waiting : { ...waiting, text: t('split-pause-refused', lang, { ticker: run.ticker, day: hold.effectiveOn }) }
   }
 
   /** Resume, and No split, I am sure (`sure`). */
   async function resumed(runId: number, day: ISODate, sure: boolean, lang: Lang): Promise<Reply> {
-    const result = await (sure ? confirmNoSplit : resumeRun)(deps, runId)
+    const result = await (sure ? confirmNoSplit(deps, runId, day) : resumeRun(deps, runId))
     if (result.kind === 'not-found') return { text: t('split-hold-stale', lang) }
     if (result.kind === 'active' || result.kind === 'closed') return { text: t(`split-pause-${result.kind}`, lang, { id: runId }) }
     const ticker = (await pauseRunOf(repos, runId))?.ticker ?? ''
     if (result.kind === 'resumed') return { text: join(t('split-pause-resumed', lang, { id: runId }), todayReply(result.today, lang, ticker)) }
+    // another press came between `ofAnotherSplit` and this one
+    if (result.code === 'split-not-held') return { text: t('split-hold-stale', lang) }
     if (result.code === 'split-counted') {
       const extra = buttonsOf(runId, day, [{ press: 'r', label: t('split-pause-btn-resume', lang) }])
       return { text: t('split-pause-already-counted', lang, { shares: result.shares }), extra }
@@ -180,7 +181,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
   }
 
   async function counted(runId: number, day: ISODate, lang: Lang): Promise<Reply> {
-    const result = await countSplit(deps, runId)
+    const result = await countSplit(deps, runId, day)
     if (result.kind === 'counted') {
       return {
         text: t('split-pause-counted', lang, { shares: result.shares }),

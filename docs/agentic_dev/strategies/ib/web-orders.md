@@ -37,7 +37,7 @@ Then the plan's warnings (none while it is blocked) and the explanation (a block
 - Tests: `apps/web/src/components/ib/IbOrdersPanelFixed.test.tsx`, `apps/web/src/components/ib/IbOrdersPanelNotes.test.tsx`, `apps/web/src/components/ib/IbOrdersPanelActions.test.tsx`, `apps/web/src/pages/IbRunPendingTab.test.tsx`
 
 ## A voided day
-While the day has its cancel mark, `IbVoidedDayNote` says why the orders are void (`ibCancelled`: `ib.cancelled.split`, or `ib.cancelled.pause`, which holds after a resume the same day too), in the warning tone. Then the orders to cancel, from the detail's [`dayCancel`](second-list.md#what-the-run-page-says-of-a-voided-list): while [the split banner](../../shared/run-split-holds-web.md#the-ib-banner) is on the page it has the list and the card only points at it ("The orders to cancel are listed at the top of this page.", `ib.cancelled.above`, not for a list that cannot be read); else the card carries [the cancel list](../../shared/split-pause-web-parts.md#the-cancel-list) itself. The last line (`ibCancelledNext`), the first that applies:
+While the day has its cancel mark, `IbVoidedDayNote` says why the orders are void (`ibCancelled`: `ib.cancelled.split`, or `ib.cancelled.pause`, which holds after a resume the same day too), in the warning tone. Then the orders to cancel, from the detail's [`dayCancel`](second-list.md#what-the-run-page-says-of-a-voided-list): while [the split banner](web-split-banner.md#the-ib-banner) is on the page it has the list and the card only points at it ("The orders to cancel are listed at the top of this page.", `ib.cancelled.above`, not for a list that cannot be read); else the card carries [the cancel list](../../shared/split-pause-web-parts.md#the-cancel-list) itself. The last line (`ibCancelledNext`), the first that applies:
 
 | The day | `ib.cancelled.next.*` |
 | --- | --- |
@@ -53,6 +53,8 @@ While the run is read again, and after a failed read, there is no last line. Wit
 - Spec: `docs/superpowers/specs/2027-01-01-platforms-pr4-p1a-split-pause-design.md`
 
 ## A list that replaced a voided one
+A list that a blocking price held back has why it came late above it (`ibLateList`, from `lateList`: [the rule](split-after.md#a-blocking-price-is-asked-for-again)).
+
 With `dayCancel.replacesAt` set, `IbAgainNote` (`ibAgain`) stands above the orders, as [the head of the new list's message](second-list.md#the-message-starts-with-what-it-replaces) does: "These orders replace the list of {time}." (`ib.again.head`, the server's "04:30" with "ET"), "Cancel first, if they are still at the broker:" (`ib.again.cancel`) over the orders, and what to do if one filled (`ib.again.filled`). With no order to cancel, the first line alone (and the page's note of today's orders does not name the replaced list); with `unreadable`, `splitPause.cancel.unreadable` in place of the orders. With `same`: "These orders are the ones of the list of {time}: nothing changed." (`ib.again.same`) and `ib.again.filledSame`, the latter not when the new list is empty.
 - Code: `apps/web/src/components/ib/IbDayCancelNote.tsx` (`IbAgainNote`)
 - Tests: `apps/web/src/components/ib/IbOrdersPanelDayCancel.test.tsx`

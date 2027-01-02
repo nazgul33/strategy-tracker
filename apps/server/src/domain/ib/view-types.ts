@@ -119,6 +119,6 @@ export interface IbRunSummary extends IbRunView {
   waitingCount: number
   /** As the detail's. */
   splitHold: OpenSplitDto | null
-  /** `rowBlockOf`'s: today's price blocks the orders of this active run. */
+  /** `rowBlockLocked`'s: today's price blocks the orders of this active run. */
   blocked: IbRowBlock | null
 }

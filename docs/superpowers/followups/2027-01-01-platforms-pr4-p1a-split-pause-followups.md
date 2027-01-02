@@ -49,7 +49,8 @@ From [strategies/ib/day-cancel.md](../../agentic_dev/strategies/ib/day-cancel.md
 ### Infinite Buying: a price from before a split
 From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.md#a-price-from-before-a-recorded-split).
 
-- A stored price is asked for once. When the price asked for after the drop does not fit the split either, the run is blocked all day and he places the orders by hand.
+- A real move of a split's size on the split's day is asked for again at each look and stays blocked. After the last pass no later pass asks, and he places the orders by hand (a Resume or an answer before the close still asks).
+- The price in the `old-price` row of a Resume's `blocked` answer is not in any message: the head of the list names it all the same, and the run page showed it.
 - The test is less sure for a small ratio: for 5 for 4 the middle is about 11% from either side, so a real move of that size blocks a right price or passes a stale one.
 - A real move of the size of a split on a counted split's day (about 42% or more) blocks a right price.
 - After an amendment between two ratios less than about 1.7 times apart (2 for 1 and 3 for 1, 3 for 1 to 4 for 1, 3 for 2 to 2 for 1), a price still in the first ratio's terms cannot be told from a right one (it would need the previous ratio stored): the list goes out on it. The market's price does not follow the provider's ratio, so this needs a wrong first record and a stale bar together.
@@ -58,11 +59,73 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 - A split recorded for the wrong day judges the price of that day only.
 - A price in the old terms with no record is caught only when its ratio is in the jump test's table, and a wrong price that has nothing to do with a split is not caught at all.
 - With no stored close of the trading day before, nothing is judged.
-- A crash between the record and the drop, or a drop that fails, leaves the old price stored: the run is blocked for the day rather than sent on it, except between close ratios (above).
-- He takes back "No split" after its list went out, with an old price stored: the run page shows the block's "No orders yet today" while orders are out, and no "no longer match" notice is sent. The next pass pauses the run and lists the orders to cancel; after the 15:00 pass no later pass corrects it that day.
-- After a record or an amendment drops the price, a run that had answered "No split" reads `no-price` on its page until a pass asks again; its sent day stands.
+- A crash between the record and the drop, or a drop that fails, leaves the old price stored: the run is blocked rather than sent on it until a later look asks again, except between close ratios (above). The same holds for a merge message, which goes out before the drop: a merge, an amendment between close ratios, an already paused run and a press within that one send.
+- He takes back "No split" after its list went out on a price from before the split: the run page shows the block's "No orders yet today" while orders are out, and no "no longer match" notice is sent. The next pass pauses the run and lists the orders to cancel; after the 15:00 pass no later pass corrects it that day.
+- With the price source down, the drop of a price leaves none: a "No split" pressed then sends nothing at once, and a later pass sends when a price is there (after the last pass, only a Resume or an answer asks).
+- A price request already running when a record drops the price can store the old one again; a later look drops it if it then blocks a run.
+- In one pass a ticker's price can be asked for twice while a run that answered "No split" has its day (`lookForJumps`, then `cancelDueDays`). Harmless.
 - The reason goes to Telegram once a day: a run blocked again the same day (the split entered again after a removal) hears of the cancel, and the run page says why.
+
+### Which split a press acts on, and events
+
+- A refused Resume closes the older splits with nothing to answer, and the split it names gets its event. The other paths still pick events near the split that speaks when they open or move one (pause, take-back, "No split, I am sure").
+- An IB run that has a "no split" to answer a record with ("The provider now records this split") and a newer pending split: "No split, I am sure" is refused naming the newer one, and "no split" for the newer one is refused while the older stands. "Count the split" or entering the split gets out.
+- MR and VR: a fill of the split's day sent as a screenshot, with the answer given a day later: the stop looks at today's fills only, so the list goes out without it. It can be booked afterwards (probed).
+- An older removed split with a newer split's question: Telegram speaks of what to do before you answer where that message only asks for a Resume, and the page says to book a filled order first, which the gate refuses for a fill of the newer split's day.
+- After a refused Resume closed an older removed split, the page shows no Take back for its answer until the newer split is answered; the route still takes it back.
+- An answer makes the run active while another split is still open: no orders go out, and the next pass pauses it again with one more message.
+- An IB run page can show a split's question before a pass has opened its event; "No split" is then refused (`ib-no-split-hold`, or `ib-none-not-hold` with another split's event open) until the next pass.
+- A move of an event onto an occupied day drops the replaced row's sent and asked marks, so one pause message can go out twice in a rare two-row case.
+- After "Count the split" and then a removal of that record, a stale "No split, I am sure" button says the run counts it; nothing is written.
+- An IB `updateStatus` and `updateSettings` still read before they update: with snapshot isolation on (off by default in the compose image) and a writer outside the run lock, the press fails and can be repeated.
+- A migration that fails half way cannot be rolled back (MariaDB does not roll back DDL): the way back is the backup, as for every migration here.
+
+### Messages and replies
+
+- A stale [Resume] button ignores its day: pressed on an old message it resumes a run he has paused himself since, and sends its orders. The reply says so.
+- A Resume, on a run page or from Telegram, names no split: it answers none and is refused while one has a question, but it closes every open split with nothing to answer, also one found after the page or message was read, and sends the orders on the new count. A split its own price look finds is closed by it too: on IB the recorder's notice and the new list then come from one press, and a split already stored with no message sent gets no notice, only the list, which names it.
+- A ratio amended after an answer that could send no list (probed, MR and VR, the price fetch down at the answer): the record then sends that first list on his old figures, with the notice that his answer stands.
+- The differing-answer notice offers Take back only. Once the page refuses it (an MR order of an earlier day since the answer, a newer VR cycle, a later fill), the notice names no other way to move the run to the new ratio.
+- `stillDenied` (`apps/server/src/wire/run-resume.ts`) serves only a "No split, I am sure" that names no day, which neither the page nor Telegram sends.
+- The IB banner is keyed on the split's day, so a refused press of a stale page loses its words when the re-read shows another split; nothing is stored and the banner shows the split asked now.
+- Answered while the split's prices are pending, then a fill of the day booked: at the record no list goes out and nothing says so.
+- "The next orders come tomorrow morning" is wrong on a Friday or before a holiday; other texts say "on the next trading morning".
+- An MR or VR `fill` reply says the books count the fill from tomorrow, but they count a booked fill at once.
+- An MR or VR list sent after an answer with figures does not repeat "cancel the old orders first" as IB's does (the pause message did), and after a Confirm no place on the VR page names the old rungs.
+- Where the orders out cannot be read back (a database error), the MR or VR pause message goes without the list, does not say so, and counts as told.
+- The MR or VR message's head asks how many shares he holds also for a run with none.
+- "How many do you hold now?": a count that includes a fill of the split's day not yet booked counts it twice when its screenshot is booked later.
+- With a fill of the split's day booked, the MR message says "You held" that count with the fill in it (it also says to delete the fill first, and no wrong answer can be stored).
+- An MR run with no shares whose list of orders is empty (after the close) is still told to book a fill first, on Telegram and on the run page, though a fill of the split's day is refused until the answer.
+- An MR list counts as sent when its rows are stored, also when no chat got the digest; the run page shows the orders.
+- After an answer on a run he had paused himself, his later Resume owes no list: where he had cancelled a morning order by hand, he gets "No new orders go out now" and no list that day.
+- A VR run with an old closed split event, resumed on a day with a fill, lists its rungs as "Voided, at the old prices" although no split voided them that day.
+- A Resume before 04:30 can send a VR ladder before today's price was tested for a jump (no price is stored yet, by ruling); the 04:30 pass tests it.
+- On a closed-calendar day an MR or VR pause message that failed at 07:30, on a ticker with no IB run, waits until the next 07:30 job; with the chat down before a holiday he gets the daily line that day and the full message on the next trading day.
+- A VR run with no shares that got a buy instruction at 07:30 and then a split: the pause message names nothing to cancel, since only ladder rungs are listed.
+- An active run and a split-paused run of one strategy on one ticker make an unpinned screenshot `ambiguous`; `/capture <runId>` works.
+
+### Web pages
+
+- IB Value is wrong while a price jump waits unanswered: the newest close is on the new share count and the books are not, so the run page, the IB list and the Dashboard count about half (double for a counted split and an old close), with no "Incomplete" note. Hiding it only while the row is blocked would miss the evening and the weekend: it needs the jump judged on the stored closes alone.
+- "Fix shares and price" and the split entry dialog send on their own: a refusal there does not read the run again.
+- When a pause could not be written, the banner's "Fix shares and price" is refused (failure state only).
+- On another IB run the banner says "The provider records a split" for a split he entered himself (the open split carries no source).
+- Older web texts (`splitHold.*`, `splitErr.*`) use another Korean word for "run" than Telegram.
+- An active run whose split is open but not yet paused is headed "Paused: ...".
+- Stale moments of one read: VR's ladder card after a refused answer, and the header Resume from the older run under the page's read error on a run he paused himself. Typed figures are lost after a refused "Edit figures".
+- The wording of the ratio hint ("7 : 10 turns 50 shares into 35.") reads as a statement about the run.
+- IB: after a Resume on a day with no order the note still says the orders are those of the earlier list, and the Cycles tab shows a cancelled list equal to the sent one where nothing changed.
+- Older tables are not laid out for a 390 px screen; they scroll sideways.
+
+### Proof and tooling
+
+- The smoke's SPAL story proves only a recorded split with a price already in the new terms; a stale price, a jump, a pending split and a removed split across strategies are proven by unit and route tests.
+- The rows of a pause for another cause (39 to 41 of the design) use a stand-in cause: piece 1b repeats them with its real one.
+- No test takes rows from before migration `0061` through all three migrations, and the three were never run together on a copy of production data.
+- The demo seed has no run with the new pause.
+- README does not describe the split-paused page (the orders to cancel and the only Resume are in the banner, the header has none).
 
 ### Agent docs
 
-- `docs/agentic_dev/shared/README.md` is full (8,190 of 8,192 bytes): its next topic row needs the index split.
+- `docs/agentic_dev/shared/README.md` is full (8,190 of 8,192 bytes): its next topic row needs the index split. Under 200 bytes from their caps too: `strategies/vr/capture.md`, `strategies/ib/day-plan.md`, `strategies/ib/confirm-checked.md`, `shared/capture-and-bot.md`, `strategies/mr/README.md`, `strategies/mr/capture.md`.

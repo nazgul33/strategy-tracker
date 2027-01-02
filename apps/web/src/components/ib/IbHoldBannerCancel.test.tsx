@@ -34,7 +34,7 @@ const CHECK = openSplit({ found: 'recorded', question: false });
 const UNTIL = 'The run stays paused until you resume it.';
 const MEANS =
   'The run stays paused until you resume it. Resume means the count is right. If it is wrong, fix it under "A split is assumed" below first.';
-const NO_SHARES = 'The run counts no shares now, so there is nothing to answer. Resume it when you want it to go on.';
+const NO_SHARES = 'The run counts no shares now, so there is no count to check. Resume it when you want it to go on.';
 
 interface Over {
   run?: IbRunDto;
@@ -114,6 +114,14 @@ describe('IbHoldBanner: what to cancel and the one Resume', () => {
     expect(text('splitUntilResume')).toBe(UNTIL);
   });
 
+  it('paused by him: the heading says the run stays paused, and it is not said again', async () => {
+    await mount(CHECK, { run: OWN });
+    expect(text('splitUntilResume')).toBeUndefined();
+    await mount(CHECK, { run: OWN, assumedSplits: [IB_ASSUMED_SPLIT] });
+    expect(text('splitUntilResume')).toBe(MEANS.slice(UNTIL.length + 1));
+    expect(banner()!.textContent!.split('until you resume it')).toHaveLength(2);
+  });
+
   it('says both counts where the assumed split alone gives another count than the run counts', async () => {
     await mount(CHECK, { shares: 45, assumedSplits: [IB_ASSUMED_SPLIT] });
     expect(text('ibHoldCounts')).toBe('The run counts 45 shares now. Compare with the broker, then resume.');
@@ -125,7 +133,7 @@ describe('IbHoldBanner: what to cancel and the one Resume', () => {
     expect(text('ibHoldSplitCounts')).toBeUndefined();
   });
 
-  it('with no shares says there is nothing to answer in place of the counts', async () => {
+  it('with no shares says there is no count to check in place of the counts', async () => {
     await mount(CHECK, { shares: 0 });
     expect(text('ibHoldNoShares')).toBe(NO_SHARES);
     expect(text('ibHoldCounts')).toBeUndefined();
@@ -163,11 +171,8 @@ describe('IbHoldBanner: what to cancel and the one Resume', () => {
     await mount(CHECK, { stale: true, assumedSplits: [IB_ASSUMED_SPLIT] });
     expect(buttons()).toEqual([]);
     expect(text('splitUntilResume')).toBeUndefined();
-    expect(lines()).toEqual(CANCEL_LINES);
+    expect(banner()).toBeNull();
     await mount(null, { stale: true });
-    expect(buttons()).toEqual([]);
-    expect(lines()).toEqual(CANCEL_LINES);
-    await mount(null, { stale: true, dayCancel: null });
     expect(banner()).toBeNull();
   });
 });

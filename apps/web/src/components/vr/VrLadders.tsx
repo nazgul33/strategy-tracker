@@ -1,8 +1,9 @@
-// The buy instruction, a waiting note, or the two ladder tables of the current cycle (none while a split is open).
+// The buy instruction, a waiting note, or the two ladder tables of the current cycle (none while a split is open or keeps the run paused).
 import type { VrRunDetailDto, VrRungDto } from '../../api.vr.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { causeOf, SplitPauseLine } from '../SplitPauseLine';
+import { bannerOwnsResume } from '../SplitPauseParts';
 import { EmptyNote, TableWrap, Td, Th } from '../ui';
 import { readPriceUsd } from '../pending/pendingText';
 
@@ -37,6 +38,10 @@ function LadderSide({ testId, title, rungs, total }: { testId: string; title: st
   );
 }
 
+/** A split is open, or one paused the run and none is open any more: no order of the run is live. */
+export const onSplit = (detail: Pick<VrRunDetailDto, 'run' | 'splitHold'>): boolean =>
+  Boolean(detail.splitHold) || bannerOwnsResume(detail.run, detail.splitHold);
+
 /** `listed`: the split banner above shows the orders to cancel, so it can be named as listing the rungs. */
 export function VrLadders({ detail, listed }: { detail: VrRunDetailDto; listed: boolean }) {
   const t = useT();
@@ -49,11 +54,12 @@ export function VrLadders({ detail, listed }: { detail: VrRunDetailDto; listed: 
       </p>
     );
   }
-  // with a split open no order is named: the rungs are not live, and a close in the old terms gives a wrong count to buy
-  if (detail.splitHold) {
+  // then no order is named: the rungs are not live, and a close in the old terms gives a wrong count to buy
+  if (onSplit(detail)) {
+    const split = detail.splitHold ?? null;
     return (
       <div data-testid="vrLadderOnSplit" className="text-sm text-muted-foreground">
-        {detail.splitHold.question && listed ? t('vr.ladderOnSplit') : <SplitPauseLine split={detail.splitHold} pauseCause={causeOf(detail.run)} />}
+        {split?.question && listed ? t('vr.ladderOnSplit') : <SplitPauseLine split={split} pauseCause={causeOf(detail.run)} />}
       </div>
     );
   }

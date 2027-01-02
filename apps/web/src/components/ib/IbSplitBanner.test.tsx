@@ -197,7 +197,7 @@ describe('IbSplitBanner', () => {
     await mount([IB_ASSUMED_SPLIT]);
     await h.clickId(`ibSplitAsAssumed-${DAY}`);
     expect(alertText()).toBe('That split is already answered. Take the answer back first.');
-    expect(changed).toBe(0);
+    expect(changed).toBe(1);
   });
 
   describe('two assumed splits', () => {
@@ -243,7 +243,7 @@ describe('IbSplitBanner', () => {
     await h.click('Confirm');
     expect(alertText()).toBe('This belongs to a cycle that has ended. An ended cycle cannot be changed.');
     expect(h.dialogOpen()).toBe(true);
-    expect(changed).toBe(0);
+    expect(changed).toBe(1);
     await h.click('Cancel');
     expect(alertText()).toBeUndefined();
   });
@@ -296,7 +296,7 @@ describe('IbSplitBanner', () => {
       await h.click('Confirm');
       expect(alertText()).toBe('Run #7 needs this split: without it its books would be wrong.');
       expect(h.dialogOpen()).toBe(true);
-      expect(changed).toBe(0);
+      expect(changed).toBe(1);
     });
 
     it("a provider's split has no remove button", async () => {

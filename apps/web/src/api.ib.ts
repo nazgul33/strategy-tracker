@@ -36,10 +36,10 @@ export interface IbApi {
   getRun(id: number): Promise<IbRunDetailDto>;
   /** A Resume answers what became of today's orders. */
   setStatus(id: number, status: RunStatus): Promise<TodayAnswerDto | undefined>;
-  /** "No split, I am sure" on a split recorded after that answer: 409 `split-counted` when the run counts it already. */
-  confirmNoSplit(id: number): Promise<TodayAnswerDto | undefined>;
-  /** "Count the split" on a split recorded after "no split": the shares the run counts then. 409 `ib-cycle-closed`. */
-  countSplit(id: number): Promise<{ shares: number }>;
+  /** "No split, I am sure" on a split of `effectiveOn` recorded after that answer: 409 `split-counted` when the run counts it already. */
+  confirmNoSplit(id: number, effectiveOn: string): Promise<TodayAnswerDto | undefined>;
+  /** "Count the split" on that split: the shares the run counts then. 409 `ib-cycle-closed`, `split-not-held` for a split not asked any more. */
+  countSplit(id: number, effectiveOn: string): Promise<{ shares: number }>;
   /** What the save would do to the order day's mode; `flip` null (or absent) means nothing to ask. */
   checkSettings(id: number, s: Partial<IbSettingsDto> & { costPpm?: number }): Promise<IbSettingsCheckDto>;
   /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' or 'next'. `orders`: what the save did about today's orders. */
@@ -193,8 +193,8 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     createRun: (input) => send<{ id: number }>('POST', '/api/ib/runs', createBody(input)),
     getRun: (id) => get<IbRunDetailDto>(base(id)),
     setStatus: (id, status) => send<{ today?: TodayAnswerDto }>('PATCH', base(id), { status }).then((r) => r.today),
-    confirmNoSplit: (id) => send<{ today?: TodayAnswerDto }>('POST', `${base(id)}/split-confirm-none`).then((r) => r.today),
-    countSplit: (id) => send<{ shares: number }>('POST', `${base(id)}/split-count`),
+    confirmNoSplit: (id, effectiveOn) => send<{ today?: TodayAnswerDto }>('POST', `${base(id)}/split-confirm-none`, { effectiveOn }).then((r) => r.today),
+    countSplit: (id, effectiveOn) => send<{ shares: number }>('POST', `${base(id)}/split-count`, { effectiveOn }),
     checkSettings: (id, s) => send<IbSettingsCheckDto>('POST', `${base(id)}/settings/check`, settingsBody(s)),
     saveSettings: (id, s, from) => send<{ orders: IbOrdersAnswer }>('POST', `${base(id)}/settings`, settingsBody(s, from)),
     takeBackReverseChange: (id, date) => send<unknown>('DELETE', `${base(id)}/reverse-changes/${date}`).then(() => undefined),

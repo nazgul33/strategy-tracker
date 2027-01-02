@@ -138,20 +138,6 @@ export async function cancelAgain(deps: IbAfterWriteDeps, run: IbRunRow, day: IS
   return delivery === null ? 'nothing' : delivery === 'none' ? 'failed' : 'sent'
 }
 
-/**
- * The order day's plan as it is now; with no stored price, as a split has dropped it (`dropOldTermsPrice`), on the price the day's orders were
- * made on, so that the drop alone does not count as a change.
- */
-async function planToJudge(run: IbRunRow, day: IbStoredDay, read: IbPlanDeps) {
-  const now = await orderDayPlan(run, read)
-  const made = (day.close ?? day.limit)?.price
-  if (now.plan.blocked !== 'no-price' || !made) return now
-  // the source only words the price in a message, which this plan is never put into
-  const source = made.source === 'regular' ? 'regular' as const : 'premarket' as const
-  const ref = { ticker: run.ticker, tradeDate: day.tradeDate, price: made.price, source, pricedAt: made.at }
-  return orderDayPlan(run, { ...read, repos: { ...read.repos, ibRefPriceRepo: { ...read.repos.ibRefPriceRepo, get: async () => ref } } })
-}
-
 /** Call under the run lock: marks the order day cancelled when the split changes it (`cancelForSplit`); null when it does not. */
 async function cancelLocked(id: number, effectiveOn: ISODate, day: ISODate, read: IbPlanDeps) {
   const { repos } = read
@@ -160,7 +146,7 @@ async function cancelLocked(id: number, effectiveOn: ISODate, day: ISODate, read
   if ((await repos.ibDayCancelRepo.get(id, day)) !== null) return null
   const [stored] = storedDaysOf(await repos.ibDayPlanRepo.forDates(id, [day]))
   if (stored === undefined) return null
-  const { cycle, plan } = await planToJudge(run, stored, read)
+  const { cycle, plan } = await orderDayPlan(run, read)
   if (plan.blocked === null && differsFrom(stored, plan, cycle.seq).length === 0) return null
   const logged = await markCancelledLocked(repos, id, day, { cause: 'split', splitOn: effectiveOn })
   return logged === null ? null : { run, logged }

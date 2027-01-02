@@ -109,12 +109,12 @@ export const IB_ASSUMED_CATALOG = {
   'ib-status-assumed': { en: '{n} days wait to be settled on the run page.', ko: '런 페이지에서 확정을 기다리는 날이 {n}일 있습니다.' },
   'ib-status-assumed-one': { en: '1 day waits to be settled on the run page.', ko: '런 페이지에서 확정을 기다리는 날이 1일 있습니다.' },
   'ib-paused-day': {
-    en: '⏸ {name}  {ticker} — paused, so no orders go out while it is paused. {n} days wait to be settled on the run page.',
-    ko: '⏸ {name}  {ticker} — 일시정지 중에는 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 {n}일 있습니다.',
+    en: '⏸ {name}  {ticker} — paused, so no orders go out. {n} days wait to be settled on the run page.',
+    ko: '⏸ {name}  {ticker} — 일시정지 중이라 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 {n}일 있습니다.',
   },
   'ib-paused-day-one': {
-    en: '⏸ {name}  {ticker} — paused, so no orders go out while it is paused. 1 day waits to be settled on the run page.',
-    ko: '⏸ {name}  {ticker} — 일시정지 중에는 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 1일 있습니다.',
+    en: '⏸ {name}  {ticker} — paused, so no orders go out. 1 day waits to be settled on the run page.',
+    ko: '⏸ {name}  {ticker} — 일시정지 중이라 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 1일 있습니다.',
   },
   'ib-status-paused': { en: 'Paused: no orders go out.', ko: '일시정지: 주문을 보내지 않습니다.' },
   'ib-cycle-ends-head': {
