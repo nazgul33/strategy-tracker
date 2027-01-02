@@ -83,7 +83,10 @@ From [strategies/ib/split-after.md](../../agentic_dev/strategies/ib/split-after.
 ### Messages and replies
 
 - A stale [Resume] button ignores its day: pressed on an old message it resumes a run he has paused himself since, and sends its orders. The reply says so.
-- A Resume, on a run page or from Telegram, names no split: it answers none and is refused while one has a question, but it closes every open split with nothing to answer, also one found after the page or message was read, and sends the orders on the new count.
+- A Resume, on a run page or from Telegram, names no split: it answers none and is refused while one has a question, but it closes every open split with nothing to answer, also one found after the page or message was read, and sends the orders on the new count. A split its own price look finds is closed by it too: on IB the recorder's notice and the new list then come from one press, and a split already stored with no message sent gets no notice, only the list, which names it.
+- A ratio amended after an answer that could send no list (probed, MR and VR, the price fetch down at the answer): the record then sends that first list on his old figures, with the notice that his answer stands.
+- The differing-answer notice offers Take back only. Once the page refuses it (an MR order of an earlier day since the answer, a newer VR cycle, a later fill), the notice names no other way to move the run to the new ratio.
+- `stillDenied` (`apps/server/src/wire/run-resume.ts`) serves only a "No split, I am sure" that names no day, which neither the page nor Telegram sends.
 - The IB banner is keyed on the split's day, so a refused press of a stale page loses its words when the re-read shows another split; nothing is stored and the banner shows the split asked now.
 - Answered while the split's prices are pending, then a fill of the day booked: at the record no list goes out and nothing says so.
 - "The next orders come tomorrow morning" is wrong on a Friday or before a holiday; other texts say "on the next trading morning".
