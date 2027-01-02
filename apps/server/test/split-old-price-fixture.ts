@@ -19,7 +19,8 @@ export const THREE_FOR_TWO = { name: 'a 3-for-2', split: ratio(3, 2), price: 801
 export const REVERSE = { name: 'a reverse 1-for-10', split: ratio(1, 10), price: 12_020_000n, shares: 3 }
 
 export const price = (x: AllWorld) => x.w.f.ib.refs.find((r) => r.tradeDate === TODAY)?.price ?? null
-export const newLists = (x: AllWorld) => x.sent.filter((s) => s.text.includes(NEW_LIST))
+/** The messages of a day's second list; one with the same orders as the list before begins with "Nothing changed". */
+export const newLists = (x: AllWorld) => x.sent.filter((s) => s.text.includes(NEW_LIST) || s.text.startsWith('Nothing changed.'))
 export const jumps = (x: AllWorld) => x.sent.filter((s) => JUMP.some((words) => s.text.includes(words)))
 export const lists = (x: AllWorld) => x.w.f.ib.logs.filter((l) => l.kind === 'morning')
 export const detail = async (x: AllWorld, id: number) => (await x.req('GET', `/ib/runs/${id}`)).body

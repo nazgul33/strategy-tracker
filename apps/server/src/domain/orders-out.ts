@@ -1,11 +1,14 @@
 import type { ISODate } from '@st/core'
 import type { IbOrder } from '@st/strategies/infinite-buying'
 import { vrBooks } from '@st/strategies/value-rebalancing'
+import { orderDay, type NyNow } from './ib/order-day'
 import type { IbDayPartFull, IbDelivery, IbRepos } from './ib/repo-types'
 import { isSentKind, ordersOf } from './ib/sent-orders'
 import type { OrderKind, OrderRecord } from './repo-types'
+import type { RunSplitAnswerRow, SplitEventRow } from './run-split-types'
+import { near } from './split-calendar'
 import type { SplitPauseRepos } from './split-pause-types'
-import type { SplitPauseRun } from './split-open'
+import type { PauseStrategy, SplitPauseRun } from './split-open'
 import type { OutOrder } from './today-answer'
 import { vrSplitsOf } from './vr/split-read'
 import { ladderOf, toEngineFill } from './vr/view'
@@ -124,8 +127,39 @@ export async function ibOrdersUnreadable(repos: SplitPauseRepos, runId: number, 
  * live parts, or, on a voided day, the orders of `listsToCancel`. `followedAnswerId` (VR): pass it ONLY for the split answer just stored by the act that calls; the ladder is
  * then read as it was before that answer, as he placed it. A later plain Resume passes none: the ladder already reflects older answers.
  */
-export function ordersOutOf(repos: SplitPauseRepos, run: SplitPauseRun, today: ISODate, followedAnswerId?: number): Promise<OutOrder[]> {
+export function ordersOutOf(
+  repos: SplitPauseRepos, run: Pick<SplitPauseRun, 'id' | 'strategy'>, today: ISODate, followedAnswerId?: number,
+): Promise<OutOrder[]> {
   if (run.strategy === 'mr') return mrOut(repos, run.id, today)
   if (run.strategy === 'vr') return vrOut(repos, run.id, followedAnswerId)
   return ibLists(repos, run.id, today).then(outOrdersOf)
+}
+
+/** MR's and IB's orders are for the order day and gone after its close; VR's rungs stand at any hour. */
+export const ordersStand = (strategy: PauseStrategy, now: NyNow): boolean => strategy === 'vr' || orderDay(now) === now.today
+
+type ListedRun = Pick<SplitPauseRun, 'id' | 'strategy' | 'status'>
+
+/** The answer by itself of an MR or VR run that held no shares, which closed the event; undefined for every other event. */
+export async function autoAnswer(repos: SplitPauseRepos, run: ListedRun, event: SplitEventRow): Promise<RunSplitAnswerRow | undefined> {
+  if (run.strategy === 'ib' || run.status !== 'paused' || event.closedBy !== 'answered') return undefined
+  return (await repos.runSplitRepo.listForRun(run.id)).find((a) => a.kind === 'auto' && near(a.effectiveOn, event.effectiveOn))
+}
+
+/** `unreadable`: a stored list cannot be read, so no order is named and every open one of the day is to be cancelled. */
+export interface CancelList { orders: OutOrder[]; unreadable: boolean }
+
+/**
+ * The orders to cancel of a run a split stopped, as its pause message and its run page name them. A VR ladder that was answered by itself is
+ * listed as he placed it. `event`: the one the message is about; with none, the run's newest.
+ */
+export async function cancelListOf(repos: SplitPauseRepos, run: ListedRun, now: NyNow, event?: SplitEventRow): Promise<CancelList> {
+  if (!ordersStand(run.strategy, now)) return { orders: [], unreadable: false }
+  if (run.strategy === 'ib' && await ibOrdersUnreadable(repos, run.id, now.today)) return { orders: [], unreadable: true }
+  let followed: RunSplitAnswerRow | undefined
+  if (run.strategy === 'vr') {
+    const newest = event ?? (await repos.splitEventRepo.listForRun(run.id)).sort((a, b) => a.openedAt - b.openedAt).at(-1)
+    followed = newest === undefined ? undefined : await autoAnswer(repos, run, newest)
+  }
+  return { orders: await ordersOutOf(repos, run, now.today, followed?.id), unreadable: false }
 }

@@ -55,10 +55,10 @@ export interface IbAgainHead {
 
 /** What a day's second list of orders starts with: what it replaces, and what to do about the orders of the first. */
 export function renderIbAgainHead(v: IbAgainHead, lang: Lang): string {
-  const head = t('ib-again-head', lang, { ticker: v.ticker, id: v.runId, time: v.replacesAt })
   const old = v.voided === null || v.voided.length > 0
-  // With the same orders, what he has at the broker stands: nothing to cancel first.
-  if (v.same) return [t('today-same', lang), head, ...(old ? [t('ib-again-filled-same', lang)] : [])].join('\n')
+  // With the same orders, what he has at the broker stands: nothing is replaced and nothing is to cancel.
+  if (v.same) return [t('today-same', lang), ...(old ? [t('ib-again-filled-same', lang)] : [])].join('\n')
+  const head = t('ib-again-head', lang, { ticker: v.ticker, id: v.runId, time: v.replacesAt })
   if (!old) return head
   const cancel = v.voided === null ? t('ib-day-cancelled-unreadable', lang)
     : t('ib-again-cancel', lang, { orders: v.voided.map((o) => splitOrderText(o, lang)).join(', ') })

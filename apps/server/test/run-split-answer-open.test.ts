@@ -16,7 +16,7 @@ describe.each(['mr', 'vr'] as const)('answering a split of a %s run', (kind) => 
     const run = await w.run(kind, shares)
     const row = [...w.f.runs, ...w.f.vr.runs].find((r) => r.id === run.id)!
     Object.assign(row, { status: 'paused', pauseCause: 'split', ...over })
-    const ref: SplitRunRef = { id: run.id, strategy: kind, ticker: run.ticker, status: row.status, createdAt: run.createdAt }
+    const ref: SplitRunRef = { id: run.id, strategy: kind, ticker: run.ticker, status: row.status, pauseCause: row.pauseCause, createdAt: run.createdAt }
     const answer = (input: Partial<SplitAnswerInput> = {}) =>
       answerSplit(w.repos, ref, { effectiveOn: TODAY, kind: 'none', sharesBefore: shares, ...input }, TODAY, AT)
     const edited = (sharesAfter = 60, extra: Partial<SplitAnswerInput> = {}) =>

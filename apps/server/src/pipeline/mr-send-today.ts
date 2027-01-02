@@ -73,10 +73,13 @@ async function listAgain(
 async function refusal(deps: DayDeps, run: RunRow, today: ISODate, answer: RunSplitAnswerRow | undefined): Promise<TodayAnswer | null> {
   const denied = answer?.kind === 'none'
   const todays = await deps.repos.orderRepo.listForRun(run.id, today)
-  if (todays.some((o) => !voidedForSplit(o))) return none('already-out')
+  if (todays.some((o) => o.status === 'open')) return none('already-out')
   // "No split" leaves what he had placed in the terms of the books: only with no row today is there nothing a fill could have taken from it.
   if (denied && todays.length === 0) return null
-  return fillRuleAnswer(deps.repos, mrRun(run), today, denied ? undefined : answer)
+  // Asked before the closed rows: a row that a fill closed, or was cancelled beside it, is no list that is out.
+  const stopped = await fillRuleAnswer(deps.repos, mrRun(run), today, denied ? undefined : answer)
+  if (stopped !== null) return stopped
+  return todays.some((o) => !voidedForSplit(o)) ? none('already-out') : null
 }
 
 /**

@@ -6,8 +6,9 @@ import { json, loginAs, makeDeps } from './http-fakes'
 import { IB_TODAY, addIbRun, ibFill, IB_PREV } from './ib-day-fixture'
 import { HALVED, pausingSetup } from './ib-split-pass-fixture'
 
-/** How a day's new list begins. */
+/** How a day's new list begins, and how one with the same orders as the list before does. */
 export const NEW_LIST = 'New orders for today'
+export const SAME_LIST = 'Nothing changed.'
 export const NOT_SENT = 'The new list for today was not sent.'
 
 /**
@@ -43,7 +44,7 @@ export async function secondSetup(o: Parameters<typeof pausingSetup>[0] = {}) {
   const voided = async () => { await s.pass('04:31'); await recorded(); await s.slot('10:45'); s.at('11:00') }
 
   const at = (hhmm: string) => Date.parse(`${IB_TODAY}T${hhmm}:00-05:00`) / 1000
-  const newLists = () => s.sent.filter((text) => text.includes(NEW_LIST))
+  const newLists = () => s.sent.filter((text) => text.includes(NEW_LIST) || text.startsWith(SAME_LIST))
   const full = (runId: number = s.runId) => s.f.repos.ibDayPlanRepo.full(runId, IB_TODAY)
   const voidedParts = (runId: number = s.runId) => s.f.repos.ibDayPlanRepo.voidedParts(runId, IB_TODAY)
   /** A second run on the ticker, holding what the first one holds. */

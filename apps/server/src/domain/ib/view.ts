@@ -18,7 +18,7 @@ import type { IbSplitBlock } from './split-block'
 import type { OpenSplitDto } from '../split-open'
 import { planFor } from './view-plan'
 import { cycleViewOf } from './view-cycles'
-import type { IbBooksView, IbFixedDay, IbRunDetail, IbRunSummary, IbRunView } from './view-types'
+import type { IbBooksView, IbDayCancelView, IbFixedDay, IbRunDetail, IbRunSummary, IbRunView } from './view-types'
 
 export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
 export { planFor, planView, type IbPlanSite } from './view-plan'
@@ -73,6 +73,7 @@ export function buildIbDetail(i: {
   /** The part rows and the cancel mark of the order day. */ stored: { rows: readonly IbDayPartRow[]; cancel: IbDayCancelRow | null }
   /** `IbRunDetail.marketClosed`; absent: false. */ marketClosed?: boolean
   /** `openSplitDto` of the run; absent: none. */ splitHold?: OpenSplitDto | null
+  /** `dayCancelView`'s; absent: none. */ dayCancel?: IbDayCancelView | null
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -103,10 +104,11 @@ export function buildIbDetail(i: {
     reverse: reverseView(parts, cycle, target, endedNow(i.morning, i.waiting ?? false, i.settle ?? null)),
     cashAdjustable: parts.run.status !== 'closed' && cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
     lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false, marketClosed: i.marketClosed ?? false,
+    dayCancel: i.dayCancel ?? null,
   }
 }
 
-export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waitingCount: number }): Omit<IbRunSummary, 'splitHold'> {
+export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waitingCount: number }): Omit<IbRunSummary, 'splitHold' | 'blocked'> {
   const a = assumption(i.parts, i.cycle)
   const books = booksView(i.parts, i.cycle, i.morning.date, a)
   return {
