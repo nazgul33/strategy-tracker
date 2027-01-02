@@ -1,9 +1,10 @@
 import type { ISODate } from '@st/core'
-import type { IbMorning } from '@st/strategies/infinite-buying'
+import { splitReaches } from '../run-split-hold'
+import { near } from '../split-calendar'
+import { jumpOn, type JumpSeen } from '../split-jump'
 import { bookFault } from './assumed-fit'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow } from './repo-types'
-import { splitJumpOf } from './split-check'
 import { pairsOf, touchedBy } from './split-merge'
 import { splitStates } from './splits'
 
@@ -11,10 +12,11 @@ import { splitStates } from './splits'
 export type IbSplitBlock =
   | { kind: 'merge'; ownerOn: ISODate; providerOn: ISODate; ratioNum: number; ratioDen: number }
   | { kind: 'books'; effectiveOn: ISODate; ratioNum: number; ratioDen: number; fault: string }
-  | { kind: 'jump'; ratioNum: number; ratioDen: number; lastClose: bigint; price: bigint }
+  /** `effectiveOn`, the jump's day, is what an answer is dated; a block read back from a log row may carry none. */
+  | { kind: 'jump'; effectiveOn?: ISODate; ratioNum: number; ratioDen: number; lastClose: bigint; price: bigint }
 
 /** The wire form of a block: its prices are decimal strings. */
-export type IbSplitBlockDto = Exclude<IbSplitBlock, { kind: 'jump' }> | { kind: 'jump'; ratioNum: number; ratioDen: number; lastClose: string; price: string }
+export type IbSplitBlockDto = Exclude<IbSplitBlock, { kind: 'jump' }> | { kind: 'jump'; effectiveOn?: ISODate; ratioNum: number; ratioDen: number; lastClose: string; price: string }
 
 export interface IbSplitBooksFault { effectiveOn: ISODate; ratioNum: number; ratioDen: number; fault: string }
 
@@ -32,15 +34,31 @@ export function splitBooksFault(parts: IbParts, cycle: IbCycleRow): IbSplitBooks
 }
 
 /**
- * The split block of the plan of `date`, the first that holds: `merge` (a pair of an owner's and a provider's split that touches the run),
- * `books` (the latest cycle, see `splitBooksFault`), `jump` (`splitJumpOf`: a pre-market price in a split band on `today`). Pure.
+ * The jump that blocks the plan of `today` (`jumpOn` of the stored closes and the day's stored price), of a run created before the jump's day,
+ * with or without shares. A split or manual correction dated that day or later closes it, and so does a "no split" near that day.
  */
-export function splitBlockFor(parts: IbParts, storedRef: IbRefPriceRow | null, morning: IbMorning, date: ISODate, today: ISODate): IbSplitBlock | null {
+export function openJumpOf(parts: IbParts, storedRef: IbRefPriceRow | null, today: ISODate): { effectiveOn: ISODate; seen: JumpSeen } | null {
+  const closes = parts.closes.map((c) => ({ tradeDate: c.date, close: c.close }))
+  const found = jumpOn({ today, closes, price: storedRef, splits: parts.priceSplits })
+  if (found === null) return null
+  const day = found.effectiveOn
+  if (!splitReaches(day, day, parts.run.createdAt)) return null
+  const closed = parts.corrections.some((c) => (c.kind === 'none' ? near(c.effectiveOn, day) : c.kind !== 'cash' && c.effectiveOn >= day))
+  return closed ? null : found
+}
+
+/**
+ * The split block of the plan of `date`, the first that holds: `merge` (a pair of an owner's and a provider's split that touches the run),
+ * `books` (the latest cycle, see `splitBooksFault`), `jump` (`openJumpOf`, only for the plan of `today`). Pure.
+ */
+export function splitBlockFor(parts: IbParts, storedRef: IbRefPriceRow | null, date: ISODate, today: ISODate): IbSplitBlock | null {
   const pair = pairsOf(parts.priceSplits).find((p) => touchedBy(parts, p))
   if (pair !== undefined) return { kind: 'merge', ...pair }
   const latest = parts.cycles.at(-1)
   const books = latest === undefined ? null : splitBooksFault(parts, latest)
   if (books !== null) return { kind: 'books', ...books }
-  const jump = splitJumpOf(parts, storedRef, morning, date, today)
-  return jump === null ? null : { kind: 'jump', ...jump }
+  const jump = date === today ? openJumpOf(parts, storedRef, today) : null
+  if (jump === null) return null
+  const { ratioNum, ratioDen, before, after } = jump.seen
+  return { kind: 'jump', effectiveOn: jump.effectiveOn, ratioNum, ratioDen, lastClose: before, price: after }
 }

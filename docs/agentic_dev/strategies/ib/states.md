@@ -26,13 +26,13 @@ stateDiagram-v2
 | (none) | `active` | `POST /api/ib/runs`: the run, its `ib_runs` row and cycle 1 in one transaction | `ibRunRepo.create` |
 | `active` | `paused` | the owner's pause, which opens an `owner` hold ([hold](states-more.md#hold)) and [cancels the day](day-cancel.md#the-owners-pause-cancels-the-day) whose orders are still open | `setIbStatus` |
 | `paused` | `active` | the owner's [resume](../../shared/split-resume.md#what-a-resume-does), which closes the open hold; refused 409 `split-unanswered` while a split has a question | `resumeRun` |
-| `active` | held | a [split hold](split-holds.md#a-split-hold-and-what-raised-it) (`closes`, `missing` or `premarket`) | `pauseForSplit` |
+| `active` | held | a [split hold](split-holds.md#a-split-hold-and-what-raised-it) (`closes`, `missing` or `premarket`) | `openSplitEvents`, `openRunEvent` |
 | held | `active` | an answer that [covers](split-holds.md#which-answer-covers-a-hold) the event, or his resume; [a record resumes nobody](split-holds.md#a-recorded-split-resumes-no-run) | `closeAnsweredEvent`, `resumeRun` |
 | any but `closed` | `closed` | close, which closes the open hold, clears `hold_reason` and the pause's cause and [stores the day](closed-run.md#a-closed-run-as-a-record) | `setIbStatus` |
 | `closed` | (none) | final: 409 `invalid transition` | `RUN_TRANSITIONS` |
 
 A paused or held run's plan is blocked `paused` ([plan blocked](states-plan.md#plan-blocked)); every status keeps a day whose orders went out assumed ([the day itself](assumed.md#the-day-itself-early-take-profits)).
-- Code: `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/db/repos-ib.ts` (`create`, `updateStatus`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`), `apps/server/src/domain/ib/corrections.ts` (`closeAnsweredEvent`), `apps/server/src/wire/run-resume.ts` (`resumeRun`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/schema-ib.ts` (`holdReason`)
+- Code: `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/db/repos-ib.ts` (`create`, `updateStatus`), `apps/server/src/wire/split-events.ts` (`openSplitEvents`, `openRunEvent`), `apps/server/src/domain/ib/corrections.ts` (`closeAnsweredEvent`), `apps/server/src/wire/run-resume.ts` (`resumeRun`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/schema-ib.ts` (`holdReason`)
 
 ## Cycle
 An `ib_cycles` row is frozen when it opens (pool, surplus, N, volatility, the opening reverse values), but for its fee rate, which a settings save rewrites while it is the latest and has not ended ([fee rate](engine.md#each-cycle-carries-its-own-fee-rate)). Its state is worked out: the replay of the latest cycle to the order day (`ensureCycle`) and the cycle's newest `ib_settles` record (`beginWrite`'s `ended`). Only the latest cycle takes writes, and nothing of an ended one changes ([the lock](writes.md#the-lock-beginwrite-and-landing)).

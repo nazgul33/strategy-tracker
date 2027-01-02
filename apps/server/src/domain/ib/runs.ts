@@ -55,7 +55,7 @@ export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
   ])
   return {
     ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0, cancelled: mark !== null, mark,
-    splitBlock: splitBlockFor(read.parts, storedRef, read.morning, read.target, deps.now.today),
+    splitBlock: splitBlockFor(read.parts, storedRef, read.target, deps.now.today),
   }
 }
 

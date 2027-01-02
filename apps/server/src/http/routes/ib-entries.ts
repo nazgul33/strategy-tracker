@@ -21,7 +21,7 @@ import { splitStates } from '../../domain/ib/splits'
 import { IbAnswerExistsError, IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbFillAfterEndError, IbRebookEndsNextError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { openSplitEvents } from '../../wire/split-events'
-import { sendIfWoken } from '../../wire/ib-woken'
+import { jumpBlocks, sendIfWoken } from '../../wire/ib-woken'
 import { openSplitDto, type OpenSplitDto } from '../../domain/split-open'
 import { near } from '../../domain/split-calendar'
 import { httpPauseDeps } from '../pause-deps'
@@ -92,16 +92,16 @@ export function ibRouteHelpers(deps: HttpDeps) {
 export function ibEntriesRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   const { readDeps, readBody, route, after } = ibRouteHelpers(deps)
-  const wokenToday = async (run: IbRunRow): Promise<{ today?: TodayAnswer }> => {
-    const today = await sendIfWoken(deps.repos, deps.splitHooks, run)
+  const wokenToday = async (run: IbRunRow, jumped?: boolean): Promise<{ today?: TodayAnswer }> => {
+    const today = await sendIfWoken(deps.repos, deps.splitHooks, run, jumped)
     return today === undefined ? {} : { today }
   }
   // Once the owner's split is stored or removed: first the run he acts on, whose day is cancelled when the books no longer give its sent orders
   // and which is sent what waits; then every other run of the ticker is stopped (`openSplitEvents`), and is sent nothing.
-  const afterOwnerSplit = async (run: IbRunRow, effectiveOn: ISODate, label: string): Promise<{ today?: TodayAnswer }> => {
+  const afterOwnerSplit = async (run: IbRunRow, effectiveOn: ISODate, label: string, jumped?: boolean): Promise<{ today?: TodayAnswer }> => {
     await cancelForSplit(httpAfterWriteDeps(deps), { ticker: run.ticker, effectiveOn }, label, run.id)
-    const woken = await wokenToday(run)
-    await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, [], label, new Set([run.id]))
+    const woken = await wokenToday(run, jumped)
+    await sendWaitingOrders(httpAfterWriteDeps(deps), run.ticker, label, new Set([run.id]))
     await openSplitEvents(httpPauseDeps(deps), run.ticker)
     return woken
   }
@@ -155,13 +155,14 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }))
   r.post('/runs/:id/corrections', route(async (c, run) => {
     const body = await readBody(c)
+    const jumped = body?.kind !== 'cash' && (await jumpBlocks(readDeps(), run))
     const id = await addIbCorrection(run, body, readDeps(), readAccept(body))
     // A cash correction answers no split.
     if (body?.kind === 'cash') {
       await after(run, 'a cash correction')
       return c.json({ id }, 201)
     }
-    const woken = await wokenToday(run)
+    const woken = await wokenToday(run, jumped)
     await afterSplitAnswer(run.ticker, httpAfterWriteDeps(deps), "the owner's answer")
     // A run the answer did not wake may be stopped by a split he has not heard of: he is told now.
     if (run.pauseCause === 'split' && woken.today === undefined) await openSplitEvents(httpPauseDeps(deps), run.ticker)
@@ -193,8 +194,9 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
 
   r.post('/runs/:id/splits', route(async (c, run) => {
     const body = await readBody(c)
+    const jumped = await jumpBlocks(readDeps(), run)
     const entered = await enterIbSplit(run, body, readDeps(), readAccept(body))
-    const woken = await afterOwnerSplit(run, body.effectiveOn, "the owner's split")
+    const woken = await afterOwnerSplit(run, body.effectiveOn, "the owner's split", jumped)
     return c.json(jsonBig({ ...entered, ...woken }), 201)
   }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {

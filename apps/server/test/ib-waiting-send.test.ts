@@ -32,7 +32,7 @@ describe('sendWaitingOrders', () => {
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.f.ib.holds.map((h) => [h.runId, h.reason, h.fromDate])).toEqual([[s.runId, 'no-data', IB_TODAY]])
       const log = spyOn(console, 'log')
-      expect(await sendWaitingOrders(sender(s), 'tqqq', [], 'a dismissal')).toEqual(new Set([s.runId]))
+      expect(await sendWaitingOrders(sender(s), 'tqqq', 'a dismissal')).toEqual(new Set([s.runId]))
       expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.logs[1]!.parts).toBe('both')
       expect(s.f.ib.plans.map((p) => p.part)).toEqual(['limit', 'close'])
@@ -147,7 +147,7 @@ describe('sendWaitingOrders', () => {
       const s = await dismissedAfterSkip(null)
       await s.f.repos.priceSplitPendingRepo.put([pending('TQQQ')])
       const log = spyOn(console, 'log')
-      expect(await sendWaitingOrders(sender(s), 'TQQQ', [], 'a dismissal')).toEqual(new Set())
+      expect(await sendWaitingOrders(sender(s), 'TQQQ', 'a dismissal')).toEqual(new Set())
       expect(log.mock.calls.filter((c) => c[0] === 'ib orders after a dismissal: a split of the ticker is pending, nothing is sent:')).toEqual([
         ['ib orders after a dismissal: a split of the ticker is pending, nothing is sent:', { ticker: 'TQQQ' }],
       ])
@@ -157,7 +157,7 @@ describe('sendWaitingOrders', () => {
       expect(s.sent).toHaveLength(1)
 
       await s.f.repos.priceSplitPendingRepo.remove('TQQQ', [IB_PREV])
-      expect(await sendWaitingOrders(sender(s), 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
+      expect(await sendWaitingOrders(sender(s), 'TQQQ', 'a dismissal')).toEqual(new Set([s.runId]))
       expect(kinds(s)).toEqual(['skipped', 'morning'])
     } finally {
       restore()

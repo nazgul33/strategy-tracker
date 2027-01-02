@@ -155,7 +155,8 @@ describe('POST /api/ib/runs/:id/resend', () => {
   test('a resend with an assumed split carries the "Split as assumed" button', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
-    await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
+    // the provider's closes are restated once the split is recorded; one left on the old basis would read as a jump
+    await seedClose(s, 'TQQQ', '2026-12-07', 50_000n)
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [])
     await seedRef(s.f, '2026-12-08', 50_000n)
     const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body

@@ -1,13 +1,11 @@
 import type { ISODate } from '@st/calendar'
-import { renderIbPausedDay, renderIbSplitHold } from '@st/telegram/ib'
+import { renderIbPausedDay } from '@st/telegram/ib'
 import { langOf } from '@st/telegram/i18n'
 import { dayDelivery } from '../domain/ib/delivery'
 import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import type { IbSplitBlock } from '../domain/ib/split-block'
-import { logPaused, pauseForJump } from '../domain/ib/split-hold'
+import { logPaused } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
-import { sendHoldMessage } from '../wire/ib-day-cancel'
 import { sendIbOrders } from '../wire/ib-orders'
 import { logStoredDay } from '../wire/ib-stored-send'
 import type { DayDeps } from './day'
@@ -32,15 +30,6 @@ export async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): P
   } finally {
     fresh.turn.done()
   }
-}
-
-/** A run whose plan is blocked by a pre-market jump: paused with a hold and the message, outside the run lock (`pauseForJump` takes it). */
-export async function holdForJump(deps: DayDeps, id: number, today: ISODate, block: Extract<IbSplitBlock, { kind: 'jump' }>): Promise<IbOutcome> {
-  const held = await pauseForJump(deps.repos, id, today, block)
-  if (!held) return 'nothing'
-  await sendHoldMessage({ repos: deps.repos, allowedChats: deps.allowedChatIds.length, runId: id, day: today }, held.logged, (sent) =>
-    notifyDay(deps, id, renderIbSplitHold({ ...held.view, sent }, langOf(deps.digestLang)), 'ib-split'))
-  return 'paused'
 }
 
 /**

@@ -1,7 +1,7 @@
 # IB: The reference price of a day
-Scope: the day's reference price (`storeReference`), who stores it, what follows a store (the jump hold and the fraction notice) and a day with no price.
+Scope: the day's reference price (`storeReference`), who stores it, what follows a store (the jump pause and the fraction notice) and a day with no price.
 Read with: [The 04:30 job](morning.md), [Telegram](telegram.md#the-reference-line), [Log](day-log.md), [Split holds](split-holds.md), [Expected splits](split-expected.md).
-Main code: `apps/server/src/domain/reference-price.ts`, `apps/server/src/wire/ib-price-today.ts`
+Main code: `apps/server/src/domain/reference-price.ts`, `apps/server/src/wire/split-jump.ts`
 
 ## The reference price of a day: storeReference
 The day's reference may be any price of today, from the pre-market or the regular session. `storeReference(deps, ticker, day)` answers, in this order:
@@ -24,20 +24,21 @@ A day with no stored reference has no orders: `planView` answers `blocked: 'no-p
 - Tests: `apps/server/test/ib-day-no-price.test.ts`, `apps/server/test/ib-view.test.ts`, `apps/server/test/ib-price-today-pass.test.ts`, `apps/server/test/ib-day-reference-candle.test.ts`, `apps/server/test/ib-log-check-ref.test.ts`
 
 ## Who stores the reference, and readings that never store
-Two paths store, each knowing the split state:
-1. Every pass that serves runs, for each distinct ticker of the active runs it is about to serve (a `retry` or `final` pass serves only the runs not served yet) that is not in the pending set (`storePassPrices`, before the loop). It never throws: a failing ticker is logged under `[ib-reference]`.
-2. The waiting orders' sender (`sendWaitingOrders`): after a recorded split and after the other events that unblock a skipped day ([the sender](split-after.md#the-waiting-orders-sender)). It stores nothing while a split of the ticker is pending.
+One path of the job and the senders stores, `testJumpNow`, which knows the split state and stores nothing while a split of the ticker is pending. Its callers:
+1. Every pass's `lookForJumps`, for each ticker with an active or paused run of any strategy, before the runs are planned. It never throws: a failing ticker is logged under `[splits]`.
+2. The waiting orders' sender (`sendIbDays`): after a recorded split and after the other events that unblock a skipped day ([the sender](split-after.md#the-waiting-orders-sender)).
+3. A pass's [owed cancels](day-cancel.md#a-pass-finds-the-cancels-still-owed).
 
-The candle job stores no reference; a stored candle is read by these two paths when the provider has no price.
+The candle job stores no reference; a stored candle is read by these paths when the provider has no price.
 
 A reading never stores: the run page (`loadIbDetail`) and `orderDayPlan` (the check after a write, a gained day or a split) read it through `readForPlan` with `ibRefPriceRepo.get` only.
-- Code: `apps/server/src/wire/ib-price-today.ts` (`storePassPrices`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`, `loadIbDetail`), `apps/server/src/domain/ib/day-change.ts` (`orderDayPlan`), `apps/server/src/wire/ib-after-split.ts` (`makeIbAfterSplit`), `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`)
+- Code: `apps/server/src/wire/split-jump.ts` (`testJumpNow`, `lookForJumps`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`, `loadIbDetail`), `apps/server/src/domain/ib/day-change.ts` (`orderDayPlan`), `apps/server/src/wire/ib-after-split.ts` (`makeIbAfterSplit`), `apps/server/src/wire/ib-waiting-send.ts` (`sendIbDays`)
 - Tests: `apps/server/test/ib-price-today-pass.test.ts`, `apps/server/test/ib-after-split-reference.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 3)
 
 ## A stored price: hold and tell
-Whichever path stores the row by its own insert (`storedNow`) calls `serveStoredPrice(env, ticker, runs)`: a call that finds the row stored does neither. It holds every active run of `runs` on the ticker that the price shows a split on (`holdSplitJumps`), tells a fractional move once (`noticePremarketFraction`; both in [split-holds.md](split-holds.md)) and answers the ids held. It sends no orders. A pass hands it every run it listed, the served ones too, for each ticker with a run still to serve. The other places that hold on a stored price: [the pre-market jump](split-holds.md#the-pre-market-jump).
-- Code: `apps/server/src/wire/ib-price-today.ts` (`serveStoredPrice`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/wire/ib-split-fraction.ts` (`noticePremarketFraction`, `PriceEnv`)
+`testJumpNow` runs `openSplitEvents` for the ticker whether or not its own insert wrote the row, which pauses every run a [jump](split-holds.md#the-pre-market-jump) stops, a run already sent included (orders sent are not replaced). Only when its own call stored the price (`storedNow`) does it then tell a fractional move once (`noticePremarketFraction`, [the notice](split-holds.md#the-fractional-notice)). It sends no orders.
+- Code: `apps/server/src/wire/split-jump.ts` (`testJumpNow`), `apps/server/src/wire/ib-split-fraction.ts` (`noticePremarketFraction`, `PriceEnv`)
 - Tests: `apps/server/test/ib-price-today-pass.test.ts`, `apps/server/test/ib-day-split-jump.test.ts`, `apps/server/test/ib-day-split-jump-flat.test.ts`, `apps/server/test/ib-two-runs-pass.test.ts`, `apps/server/test/ib-two-runs-sender.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 4)
 
@@ -49,7 +50,3 @@ Whichever path stores the row by its own insert (`storedNow`) calls `serveStored
 - Provisional orders are gone: a day with no stored price has no orders ([above](#no-price-of-today-no-plan)). With them went `isProvisionalRow`, `provisionalOnly`, `MESSAGE_KINDS`, `IbResendOpts.sendProvisional`, `replacesProvisional` and the Telegram keys `ib-provisional`, `ib-ref-provisional-close`, `ib-orders-replace-provisional` and `ib-skipped-provisional`. Old `ib_day_logs` rows may be of the kind `provisional` or hold `provisional: true` in their state; the run page and the log check still read them.
 - The replacement of provisional orders when the day's price arrives is gone, with `ib-premarket.ts` (`finalizeReference`, `replaceProvisional`, `AUTO_REPLACE_UNTIL`, `referenceAfterCandles`, `finalizePass`, `serveStoredReference`), the candle job's reference step (`PriceBarsDeps.reference`) and `IbResendOpts.afterProvisional`.
 - "Try fetching the current price" is gone: `POST /api/ib/runs/:id/reference` (`ib-reference.ts`, `ibReferenceRouter`), `fetch-reference.ts` (`fetchIbReference`, `fetchIbReferenceResult`, `IbReferenceOutcome`), `HttpDeps.askSplits`, `ibApi.fetchReference`, the Orders panel's button (`ibFetchRef`, `ibFetchRefNote`) and the `ib.fetchRef*` keys.
-
-## Known limits
-All in the [followups](../../../superpowers/followups/2026-12-05-ib-reference-price-followups.md):
-- A ticker of paused runs only has no reference stored by itself; [the two-step day followups](../../../superpowers/followups/2026-12-31-ib-two-step-day-followups.md#known-limits).

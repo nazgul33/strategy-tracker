@@ -41,13 +41,23 @@ async function vrOut(repos: SplitPauseRepos, runId: number, followedAnswerId?: n
   return (['buy', 'sell'] as const).flatMap((side) => ladder[side].map((r): OutOrder => ({ side, type: 'limit', shares: r.shares, price: r.price, then: null })))
 }
 
-async function ibOut(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<OutOrder[]> {
+/** The day's newest parts, live or voided. */
+async function ibParts(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<{ ordersJson: string }[]> {
   let parts: { ordersJson: string }[] = await repos.ibDayPlanRepo.forDates(runId, [today])
   if (parts.length === 0 && (await repos.ibDayCancelRepo.get(runId, today)) !== null) {
     const voided = await repos.ibDayPlanRepo.voidedParts(runId, today)
     parts = voided.filter((p) => p.voided === voided[0]!.voided)
   }
-  return parts.flatMap((p) => ordersOf(p.ordersJson) ?? [])
+  return parts
+}
+
+/** Whether a part of those cannot be read, so that an IB run's list is not the whole of what he may have at the broker. */
+export async function ibOrdersUnreadable(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<boolean> {
+  return (await ibParts(repos, runId, today)).some((p) => ordersOf(p.ordersJson) === null)
+}
+
+async function ibOut(repos: SplitPauseRepos, runId: number, today: ISODate): Promise<OutOrder[]> {
+  return (await ibParts(repos, runId, today)).flatMap((p) => ordersOf(p.ordersJson) ?? [])
     .map((o): OutOrder => ({ side: o.side, type: o.type === 'moc' ? 'market' : o.type, shares: o.shares, price: o.price, then: null }))
 }
 

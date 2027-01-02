@@ -26,15 +26,6 @@ export interface IbOrdersView {
   assumedDays: IbAssumedDayLine[]
 }
 export interface IbSplitMismatchLine { effectiveOn: string; ratioNum: number; ratioDen: number; recordedNum: number; recordedDen: number }
-export interface IbSplitHoldView {
-  runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null
-  /** What raised the hold: `premarket` words the two prices as the last close and today's price (pre-market or regular session); absent reads as the two closes. */
-  trigger?: 'closes' | 'missing' | 'premarket'
-  /** The orders out today, when there are some: the message then lists them to be cancelled. */
-  sent?: IbSplitHoldSent | null
-}
-/** `time`: the New York time (HH:MM) of the newest orders sent today; `orders`: every one of them, null when they cannot be read. */
-export interface IbSplitHoldSent { time: string; orders: IbOrderLine[] | null }
 export interface IbStatusView {
   runId: number; ticker: string; shares: number; cashCents: number; kind: string | null; reverseDay: number; t: string | null
   /** The open assumed days of the run's latest cycle. */

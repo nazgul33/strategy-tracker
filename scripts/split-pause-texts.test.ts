@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'bun:test';
 import en from '../apps/web/src/i18n/en.json';
 import ko from '../apps/web/src/i18n/ko.json';
+import { IB_CATALOG as ib } from '../packages/telegram/src/i18n-ib';
 import { SPLIT_PAUSE_CATALOG as telegram } from '../packages/telegram/src/i18n-split-pause';
 
 type Lang = 'en' | 'ko';
@@ -50,6 +51,12 @@ function but(text: string, ...changes: [from: string, to: string][]): string {
 describe('split pause: the web and Telegram', () => {
   it.each(SAME)('%s is Telegram\'s %s', (web, tg) => {
     for (const lang of LANGS) expect(WEB[lang][web]).toBe(telegram[tg][lang]);
+  });
+
+  it('a price jump nothing paused: the page says the daily message\'s sentence, without its name and its way to the page', () => {
+    const { en: tgEn, ko: tgKo } = ib['ib-no-orders-jump'];
+    expect(WEB.en['ib.jump.text']).toBe(but(tgEn, ['{name}  {ticker} — ', ''], [' on the run\'s page (Corrections, "Split")', ''], [' there', '']));
+    expect(WEB.ko['ib.jump.text']).toBe(but(tgKo, ['{name}  {ticker} — ', ''], ['런 페이지에서 ', ''], ['(보정 탭, "분할")', ''], ['거기서 ', '']));
   });
 
   it('today\'s fill: the web\'s four parts make Telegram\'s sentence', () => {

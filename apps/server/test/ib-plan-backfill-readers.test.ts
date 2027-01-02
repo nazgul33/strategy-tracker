@@ -5,9 +5,11 @@ import { dayChange, orderDayPlan } from '../src/domain/ib/day-change'
 import { logRow } from '../src/domain/ib/day-log'
 import { backfillDayPlans } from '../src/domain/ib/plan-backfill'
 import type { IbDelivery } from '../src/domain/ib/repo-types'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { nyInstant } from '../src/sim/ib-sim-prices'
 import { cancelDueDays } from '../src/wire/ib-due-cancels'
+import { openSplitEvents } from '../src/wire/split-events'
 import { IB_PREV, IB_TODAY, ibFill, silence } from './ib-day-fixture'
 import { holdingDay } from './ib-plan-fixture'
 
@@ -128,8 +130,9 @@ describe('a backfilled day that is the order day still', () => {
 
   test('a split recorded after the row cancels the day, as for any day', async () => {
     const d = await backfilled({ edit: (s) => { delete s.assumedSplits } })
+    d.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
     await split(d.f, '05:00')
-    await cancelDueDays(d.after)
+    await openSplitEvents(d.after)
     expect(d.f.ib.cancels).toEqual([{ runId: d.runId, tradeDate: IB_TODAY, by: { cause: 'split', splitOn: IB_TODAY } }])
     expect(d.sent).toHaveLength(1)
   })

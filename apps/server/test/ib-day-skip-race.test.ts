@@ -8,7 +8,7 @@ import { insertResend } from './ib-plan-fixture'
 
 /** Cycle 1 holds 10 shares and the orders sent on 12-07 sell them at that day's close: the run waits to be settled. */
 async function assumedSoldOut() {
-  const s = await ibDaySetup({ now: () => new Date(nyNow(IB_TODAY, '07:00').at * 1000) })
+  const s = await ibDaySetup({ now: () => new Date(nyNow(IB_TODAY, '07:00').at * 1000) }, { premarket: 1_101_000n })
   s.f.ib.cycles[0]!.startDate = '2026-12-02'
   await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
   await assumedKit(s.f, s.runId).sent(IB_PREV, [order('sell', 'loc', 'quarter', 1_050_000n, 10)])

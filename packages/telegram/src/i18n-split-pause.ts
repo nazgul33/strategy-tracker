@@ -166,7 +166,7 @@ export const SPLIT_PAUSE_CATALOG = {
     en: 'The market is closed today. The next orders come on the next trading morning.',
     ko: '오늘은 휴장입니다. 다음 주문은 다음 거래일 아침에 옵니다.',
   },
-  'today-before-morning': { en: 'Today\'s orders come with the 07:30 message.', ko: '오늘 주문은 07:30 메시지로 옵니다.' },
+  'today-before-morning': { en: 'It is before the morning run: today\'s orders come with it.', ko: '아직 아침 작업 전입니다. 오늘 주문은 아침 작업에서 옵니다.' },
   'today-no-price': { en: 'There is no price of today yet. The orders follow when there is one.', ko: '아직 오늘 가격이 없습니다. 가격이 생기면 주문을 보냅니다.' },
   'today-no-close': {
     en: 'There is no last close yet, so no orders go out now. Run the morning pipeline again once there is one.',

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { nyInstant } from '../src/sim/ib-sim-prices'
@@ -29,13 +30,13 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     expect(sent).toHaveLength(2)
   })
 
-  test('a price in a split band holds every holding run of the ticker before any is sent', async () => {
+  test('a price in a split band pauses every run of the ticker before any is sent', async () => {
     const { deps, f, runId, price } = await premarketSetup()
+    f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
     price.value = 50_000n
     const second = await addIbRun(f, 'TQQQ', 'Two')
     for (const id of [runId, second]) await ibFill(f, id, 'buy', 10, 100_000n, IB_PREV)
-    // the step before the loop pauses them, so the loop counts nothing
-    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 0, paused: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 0, paused: 2 })
     expect((await f.repos.ibRunRepo.list()).map((r) => r.holdReason)).toEqual(['split-suspected', 'split-suspected'])
     expect(f.ib.logs.filter((l) => l.kind === 'morning')).toEqual([])
   })
@@ -98,13 +99,13 @@ describe('the IB pass stores the day\'s price before it plans', () => {
     expect(s.f.ib.refs).toEqual([REF])
   })
 
-  test('a paused run\'s ticker is not asked for a price', async () => {
+  test('a paused run\'s ticker is looked at too: its price is stored', async () => {
     const s = await premarketSetup()
     await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
     s.price.value = 101_000n
     expect(await s.pass('04:30')).toEqual({ ...NONE, paused: 1 })
-    expect(s.preCalls).toEqual([])
-    expect(s.f.ib.refs).toEqual([])
+    expect(s.preCalls).toEqual([['TQQQ', IB_TODAY]])
+    expect(s.f.ib.refs).toEqual([REF])
   })
 
   test('a ticker with a split that cannot be recorded neither stores nor sends', async () => {
@@ -128,7 +129,7 @@ describe('the IB pass stores the day\'s price before it plans', () => {
   })
 })
 
-describe('inside a pass only the step before the loop stores the day\'s price', () => {
+describe('inside a pass only the jump look before the loop stores the day\'s price', () => {
   test('a price that appears after the step is not stored by the loop: both runs wait for the next pass', async () => {
     const s = await premarketSetup()
     const b = await addIbRun(s.f, 'TQQQ', 'T2')

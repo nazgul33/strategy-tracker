@@ -1,4 +1,4 @@
-// IB run page: header with the status actions and the screenshot upload, the split-hold, expected-split, assumed-split, split-merge, assumed-days and
+// IB run page: header with the status actions and the screenshot upload, the split-hold, price-jump, expected-split, assumed-split, split-merge, assumed-days and
 // waiting-fills banners, summary, today's orders and the Fills / Pending / Corrections / Cycles / Alerts tabs.
 // The Pending tab holds both the days that run on assumed fills and the screenshot fills that wait to be confirmed; its count
 // is the two added, and an upload that took rows in opens it.
@@ -13,6 +13,7 @@ import { IbCorrectionsPanel } from '../components/ib/IbCorrectionsPanel';
 import { IbExpectedSplitBanner } from '../components/ib/IbExpectedSplitBanner';
 import { IbFillsPanel } from '../components/ib/IbFillsPanel';
 import { IbHoldBanner } from '../components/ib/IbHoldBanner';
+import { IbJumpBanner } from '../components/ib/IbJumpBanner';
 import { IbOrdersPanel } from '../components/ib/IbOrdersPanel';
 import { IbPendingBanners } from '../components/ib/IbPendingBanners';
 import { IbPendingPanel } from '../components/ib/IbPendingPanel';
@@ -180,6 +181,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       <RunSplitNote note={splitNote} run={run} openOn={data.splitHold?.effectiveOn} />
 
       <IbHoldBanner run={run} hold={data.splitHold} books={data.books} today={data.today} onChanged={splitAnswered} onNote={setSplitNote} onResume={() => setStatus('active')} />
+      <IbJumpBanner runId={id} plan={data.plan} hold={data.splitHold} today={data.today} onChanged={splitAnswered} onNote={setSplitNote} />
       <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} books={data.books} lastClose={data.lastClose} onChanged={splitAnswered} onNote={setSplitNote} />
       <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} lastClose={data.lastClose?.close ?? null} closed={closed} onChanged={splitAnswered} onNote={setSplitNote} />
       {!closed && <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />}

@@ -72,6 +72,18 @@ export const IB_CATALOG = {
     en: 'IB run error — run #{id} ({ticker}) could not be processed this morning. Open the run\'s page in the web app to check it.',
     ko: 'IB 런 오류 — 런 #{id} ({ticker})을(를) 오늘 아침에 처리하지 못했습니다. 웹 앱에서 이 런의 페이지를 열어 확인하세요.',
   },
+  'ib-warn-look-error': {
+    en: '⚠️ IB — today\'s prices could not be checked for a stock split. The morning job went on; check the server log.',
+    ko: '⚠️ IB — 오늘 가격에서 주식 분할 여부를 확인하지 못했습니다. 아침 작업은 계속 진행했습니다. 서버 로그를 확인하세요.',
+  },
+  'ib-no-orders-jump': {
+    en: '{name}  {ticker} — No orders today ({date}): prices moved like a stock split ({before} → {after}), and the run is not paused for it. If it was a split, enter it on the run\'s page (Corrections, "Split"). If it was not, answer "No split" there.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 나가지 않습니다: 가격이 주식 분할처럼 움직였지만({before} → {after}) 이 런은 일시정지되지 않았습니다. 분할이었다면 런 페이지에서 입력하세요(보정 탭, "분할"). 분할이 아니었다면 거기서 "분할 없음"으로 답하세요.',
+  },
+  'ib-no-orders-split': {
+    en: '{name}  {ticker} — No orders today ({date}): a stock split applies to this run, and the run could not be paused for it. The next pass tries again; check the run\'s page.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 나가지 않습니다: 이 런에 해당하는 주식 분할이 있지만 런을 일시정지하지 못했습니다. 다음 작업에서 다시 시도합니다. 런 페이지를 확인하세요.',
+  },
   'ib-warn-list-error': {
     en: 'IB run error — the Infinite Buying runs could not be loaded this morning.',
     ko: 'IB 런 오류 — 오늘 아침 무한매수 런 목록을 불러오지 못했습니다.',
@@ -160,27 +172,6 @@ export const IB_CATALOG = {
   },
   'ib-split-gone': { en: 'There is no such split to answer any more.', ko: '답할 분할이 더 이상 없습니다.' },
   'ib-action-failed': { en: 'That did not work. Answer on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 답하세요.' },
-  'ib-split-head': {
-    en: '⚠️ {name}  {ticker} — prices moved like a stock split, and the provider reports none. The run is paused.',
-    ko: '⚠️ {name}  {ticker} — 가격이 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
-  },
-  'ib-split-head-nobars': {
-    en: '⚠️ {name}  {ticker} — a stock split may have happened. The run is paused.',
-    ko: '⚠️ {name}  {ticker} — 주식 분할이 있었을 수 있습니다. 런을 일시정지했습니다.',
-  },
-  'ib-split-head-premarket': {
-    en: '⚠️ {name}  {ticker} — today\'s price moved like a stock split from the last close, and the provider reports none. The run is paused.',
-    ko: '⚠️ {name}  {ticker} — 오늘 가격이 직전 종가에서 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
-  },
-  'ib-split-premarket': { en: 'Last close {lastDate} {lastClose}, today\'s price {date} {price}.', ko: '직전 종가 {lastDate} {lastClose}, 오늘 가격 {date} {price}.' },
-  'ib-split-cancel-list': {
-    en: 'Cancel these orders at your broker:',
-    ko: '증권사에서 다음 주문을 취소하세요:',
-  },
-  'ib-split-sent-cancel': {
-    en: 'The orders sent today at {time} New York were computed on the old share count: cancel them at your broker.',
-    ko: '오늘 뉴욕 시간 {time}에 보낸 주문은 이전 보유 수량으로 계산되었습니다. 증권사에서 취소하세요.',
-  },
   'ib-split-fraction': {
     en: '{ticker}: prices moved like a {num}-for-{den} split on {date} ({before} → {after}), and the provider reports none. Orders still go out. If it was a split, enter it on the run\'s page (Corrections, "Enter a split"). Runs: {runs}',
     ko: '{ticker}: {date}에 가격이 {num}대 {den} 분할처럼 움직였지만({before} → {after}) 가격 제공처는 분할을 보고하지 않았습니다. 주문은 그대로 나갑니다. 분할이었다면 런 페이지(보정 탭, "분할 입력")에서 입력하세요. 런: {runs}',
@@ -201,9 +192,6 @@ export const IB_CATALOG = {
     en: '{name}  {ticker} — No orders yet today ({date}): the assumed {num}-for-{den} split of {effectiveOn} leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split; the orders go out as soon as you do.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: {effectiveOn}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. 답하면 주문이 바로 나갑니다.',
   },
-  'ib-split-closes': { en: 'The last two closes: {prevDate} {prevClose}, {lastDate} {lastClose}.', ko: '최근 두 종가: {prevDate} {prevClose}, {lastDate} {lastClose}.' },
-  'ib-split-nobars': { en: 'No bars were found for the last two trading days ({prevDate}, {lastDate}).', ko: '최근 두 거래일({prevDate}, {lastDate})의 시세를 찾지 못했습니다.' },
-  'ib-split-nobars-nodates': { en: 'No bars were found for the last two trading days.', ko: '최근 두 거래일의 시세를 찾지 못했습니다.' },
   'ib-split-answer': {
     en: 'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split by hand, fix shares and price, or say there was no split.',
     ko: '오늘 주문은 없습니다. 웹 앱의 런 페이지에서 답하기 전까지 런은 일시정지 상태입니다: 분할 비율 입력, 수량과 가격 수정, 분할 아님.',

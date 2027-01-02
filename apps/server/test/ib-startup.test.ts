@@ -132,7 +132,7 @@ describe('the start-up pass: the calendar read first', () => {
     expect(await runIbStartupPass(stale.deps)).toEqual({ ...none, sent: 1 })
     expect(askedStale).toHaveLength(1)
     expect(seen).toEqual([[]]) // the read asked before the pass asked the provider anything
-    expect(stale.fetched).toEqual(['TQQQ'])
+    expect(stale.fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's request and the split check's
     expect(await stale.f.repos.settingsRepo.getAll()).toMatchObject({ [SPLIT_CALENDAR_READ_AT]: '2026-12-08T13:00:00.000Z' })
 
     const fresh = await ibDaySetup({ now: at('08:00') })

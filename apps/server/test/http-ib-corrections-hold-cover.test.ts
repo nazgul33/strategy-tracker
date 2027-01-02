@@ -108,8 +108,6 @@ describe('the Telegram "Split as assumed" of an older split', () => {
     await seedCloses(f, 'TQQQ', [['2026-12-01', 500_000n], [IB_PREV, 500_000n]])
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-01', numerator: 2, denominator: 1 }, [])
     await openHeld(f.repos, runId, IB_TODAY)
-    // He has heard of that hold: an event nobody was told of gets its own message from the press.
-    await f.repos.splitEventRepo.setTold(runId, IB_PREV, Date.parse(`${IB_TODAY}T09:00:00Z`) / 1000)
     const sent: [string, string][] = []
     const actions = makeIbActions({
       repos: f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
@@ -117,8 +115,10 @@ describe('the Telegram "Split as assumed" of an older split', () => {
     })
     await actions.onIbAction('c1', `ib:s:${runId}:2026-12-01`)
     expect(f.ib.corrections).toMatchObject([{ kind: 'split', effectiveOn: '2026-12-01', ratioNum: 2, ratioDen: 1 }])
-    expect(sent).toHaveLength(1)
+    // The hold's event was never told, so the press that leaves it open is followed by its pause message.
+    expect(sent).toHaveLength(2)
     expect(sent[0]![1]).toContain('booked as assumed')
+    expect(sent[1]![1]).toContain('is paused')
     expect(f.ib.runs.find((r) => r.id === runId)).toMatchObject(paused)
     expect(f.ib.holds).toMatchObject([{ toDate: null }])
   })

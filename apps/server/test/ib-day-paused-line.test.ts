@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { t } from '@st/telegram/i18n'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_TODAY, addIbRun, ibDaySetup, seedCloses } from './ib-day-fixture'
 import { insertLogRow } from './ib-plan-fixture'
@@ -28,7 +29,7 @@ describe('the paused line of the IB 04:30 job', () => {
     expect(sent).toEqual([LINE(2)])
     expect(f.notifications.filter((n) => n.runId === runId).map((n) => n.text)).toEqual([LINE(2)])
     expect(f.ib.logs.filter((l) => l.tradeDate === IB_TODAY).map((l) => l.kind)).toEqual(['paused'])
-    expect(f.ib.refs).toEqual([])
+    expect(f.ib.refs.map((r) => r.ticker)).toEqual(['TQQQ']) // the jump look stores the price of every live run's ticker
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
     expect(sent).toEqual([LINE(2)])
     expect(f.ib.logs.filter((l) => l.tradeDate === IB_TODAY)).toHaveLength(1)
@@ -44,15 +45,16 @@ describe('the paused line of the IB 04:30 job', () => {
     expect(day1.f.ib.logs.map((l) => [l.kind, l.tradeDate]).filter(([k]) => k === 'paused')).toEqual([['paused', IB_TODAY], ['paused', '2026-12-09']])
   })
 
-  test('the morning a hold is raised: the hold message only', async () => {
+  test('the morning a jump pauses the run: the pause message, then the paused line of the days to settle', async () => {
     const { f, deps, sent, runId } = await pausedWithTwoDays(null)
+    f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
     await f.repos.ibRunRepo.updateStatus(runId, 'active', null)
     await seedCloses(f, 'TQQQ', [['2026-12-04', 100_000n], ['2026-12-07', 50_000n]])
     expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(await f.repos.ibRunRepo.get(runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    expect(sent).toHaveLength(1)
-    expect(sent[0]).toContain('$5.00')
-    expect(sent[0]).toContain('The run is paused')
-    expect(sent.filter((s) => s.includes('no orders go out today'))).toEqual([])
+    expect(sent).toHaveLength(2)
+    expect(sent[0]).toContain('with 5.00')
+    expect(sent[0]).toContain('is paused.')
+    expect(sent[1]).toBe(LINE(2))
   })
 })

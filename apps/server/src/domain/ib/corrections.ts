@@ -18,6 +18,7 @@ import { orderDay, type NyNow } from './order-day'
 import type { IbClosing, IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { IbClosedAfterError, type IbWriteAccept } from './write-errors'
+import { openJumpOf } from './split-block'
 import { isSplitAnswerOn, splitAnsweredBy, splitStates, type IbSplitState } from './splits'
 
 const KINDS: readonly IbCorrectionRow['kind'][] = ['split', 'manual', 'cash', 'none']
@@ -157,7 +158,8 @@ export function closeAnsweredEvent(repos: IbAnswerRepos, run: IbRunRow, kind: Ib
  * Stores a split, manual, no-split or cash correction. Before anything is written, a "no split" with no open split event is refused
  * (`ib-no-split-hold`), a "no split" naming a day that no open event covers (`coversEvent`) is refused (`ib-none-not-hold`), and a manual answer
  * that no recorded split, no covered event and no expected split of the day answers is refused (`ib-manual-not-split`). A "no split" with no
- * date takes the oldest open event's day. An answer closes the events it answers (`closeAnsweredEvent`), which may wake the run. A "no split"
+ * date takes the oldest open event's day. An active run a price jump blocks (`openJumpOf`) takes a "no split" near the jump's day with or without an
+ * event, and a dateless one is then dated that day. An answer closes the events it answers (`closeAnsweredEvent`), which may wake the run. A "no split"
  * on the day of an older cycle's recorded split stores no row, only closes the event as resumed, and answers null.
  */
 export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbAnswerDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number | null> {
@@ -167,8 +169,13 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbAnswerDeps
     if (parsed.kind === 'cash') refuseClosed(current)
     const events = (await deps.repos.splitEventRepo.listForRun(run.id)).filter((e) => e.closedAt === null)
     const held = events.length > 0
-    if (parsed.kind !== 'cash' && parsed.effectiveOn === null && !held) throw new DomainError('ib-no-split-hold')
-    const effectiveOn = parsed.kind === 'cash' ? cashDate(parts, waiting) : (parsed.effectiveOn ?? events[0]!.effectiveOn)
+    // A jump blocks a run that no event may stand for (the pause not written, or closed or not started for it): "no split" is how he goes on.
+    const jumped = parsed.kind === 'none' && current.status === 'active'
+      ? openJumpOf(parts, await deps.repos.ibRefPriceRepo.get(current.ticker, deps.now.today), deps.now.today)?.effectiveOn ?? null
+      : null
+    if (parsed.kind !== 'cash' && parsed.effectiveOn === null && !held && jumped === null) throw new DomainError('ib-no-split-hold')
+    const effectiveOn = parsed.kind === 'cash' ? cashDate(parts, waiting) : (parsed.effectiveOn ?? events[0]?.effectiveOn ?? jumped!)
+    const answersJump = jumped !== null && near(effectiveOn, jumped)
     // A closed run takes no answer dated after its close date, whatever the kind (a "no split" marker included).
     refuseAfterClose(current, effectiveOn)
     // The recorded split a split, manual or no-split correction of this date answers; a cash correction answers none.
@@ -190,11 +197,11 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbAnswerDeps
       await endWrite(current, deps, target)
       return null
     }
-    if (parsed.kind === 'none' && split === undefined && !held) throw new DomainError('ib-no-split-hold')
+    if (parsed.kind === 'none' && split === undefined && !held && !answersJump) throw new DomainError('ib-no-split-hold')
     if (parsed.kind === 'manual' && split === undefined && (!held || uncovered) && !(await answersExpectedSplit(parts, deps, target, effectiveOn))) {
       throw new DomainError('ib-manual-not-split')
     }
-    if (parsed.kind === 'none' && split === undefined && parsed.effectiveOn !== null && uncovered) throw new DomainError('ib-none-not-hold')
+    if (parsed.kind === 'none' && split === undefined && parsed.effectiveOn !== null && uncovered && !answersJump) throw new DomainError('ib-none-not-hold')
     const ratio = parsed.kind === 'split' && split !== undefined ? recordedRatio(body, split) : {}
     const entry: NewIbCorrection = { ...parsed, ...ratio, runId: run.id, effectiveOn }
     // A "no split" answer that names no recorded split is a marker, not a books event: its date never refuses it.

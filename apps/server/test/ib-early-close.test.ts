@@ -91,7 +91,7 @@ describe('an early-close day: the start-up pass', () => {
     try {
       const s = await eveWaiting('11:50')
       expect(await runIbStartupPass(s.deps)).toEqual({ ...none, skipped: 1 })
-      expect(s.fetched).toEqual(['TQQQ'])
+      expect(s.fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's request and the split check's
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]).not.toBe(FINAL_EVE) // never the final pass
 
@@ -119,7 +119,7 @@ describe('an early-close day: the close guard', () => {
 
       const log = spyOn(console, 'log')
       const refs = [...s.f.ib.refs]
-      expect(await sendWaitingOrders(sender(s, '13:30'), 'TQQQ', [], 'a dismissal')).toEqual(new Set())
+      expect(await sendWaitingOrders(sender(s, '13:30'), 'TQQQ', 'a dismissal')).toEqual(new Set())
       expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:30', orderDay: '2026-12-28' }]])
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.f.ib.refs).toEqual(refs)
@@ -165,7 +165,7 @@ describe('an early-close day: the close guard', () => {
       const s = await eveWaiting()
       expect(await runIbSlot(s.deps)).toEqual({ ...none, skipped: 1 })
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-      expect(await sendWaitingOrders(sender(s, '12:30'), 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
+      expect(await sendWaitingOrders(sender(s, '12:30'), 'TQQQ', 'a dismissal')).toEqual(new Set([s.runId]))
       expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
       expect(s.sent).toHaveLength(2)
@@ -200,7 +200,7 @@ describe('a full day keeps 15:00 as the final pass', () => {
       const deps: IbWaitingSendDeps = {
         repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: at15('15:30'), fetchPriceOfToday: async (_t, d) => priceOfToday(PRE, d),
       }
-      expect(await sendWaitingOrders(deps, 'TQQQ', [], 'a dismissal')).toEqual(new Set([s.runId]))
+      expect(await sendWaitingOrders(deps, 'TQQQ', 'a dismissal')).toEqual(new Set([s.runId]))
       expect(kinds(s)).toEqual(['skipped', 'morning'])
       expect(s.f.ib.holds).toEqual([])
       expect(s.sent).toHaveLength(3)

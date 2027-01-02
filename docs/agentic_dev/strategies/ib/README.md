@@ -37,7 +37,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [reverse-settings.md](reverse-settings.md) | Reverse settings | `apps/server/src/domain/ib/settings-check.ts` |
 | [morning.md](morning.md) | The 04:30 job | `apps/server/src/pipeline/ib-day.ts` |
 | [market-closed.md](market-closed.md) | Closed answer, "market is open" | `apps/server/src/pipeline/ib-market-closed.ts` |
-| [reference.md](reference.md) | The reference price | `apps/server/src/wire/ib-price-today.ts` |
+| [reference.md](reference.md) | The reference price | `apps/server/src/wire/split-jump.ts` |
 | [telegram.md](telegram.md) | Orders, reply | `packages/telegram/src/ib.ts` |
 | [telegram-gained.md](telegram-gained.md) | The notice after gained candles or closes | `apps/server/src/wire/ib-after-candles.ts` |
 | [telegram-days.md](telegram-days.md) | Day messages | `apps/server/src/pipeline/ib-day-skip.ts` |

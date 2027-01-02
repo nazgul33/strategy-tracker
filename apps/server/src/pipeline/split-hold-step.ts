@@ -94,15 +94,17 @@ export function closeThrough(checked: CheckedClose, step: Pick<HoldStep, 'answer
 
 /**
  * The daily line of each run a split paused, and of each run he paused himself that has a split to answer: once a New York weekday, from
- * 07:30 on. A line that no chat's feed recorded is not counted, and a run that fails is logged and the others go on.
+ * 07:30 on. `messagesFollow` says of a ticker whether the caller runs its split events: a run on such a ticker whose pause message is still to
+ * be sent gets none, as that message is about to go and counts as the day's line. A line that no chat's feed recorded is not counted, and a run that fails is logged and the others go on.
  */
-export async function sendPauseLines(deps: DayDeps): Promise<void> {
+export async function sendPauseLines(deps: DayDeps, opts: { messagesFollow?: (ticker: string) => boolean } = {}): Promise<void> {
   const now = nyNowOf(deps)
   const weekday = new Date(`${now.today}T12:00:00Z`).getUTCDay()
   if (now.time < '07:30' || weekday === 0 || weekday === 6) return
   const { splitEventRepo } = deps.repos
   for (const run of await liveRuns(deps.repos)) {
     try {
+      if (opts.messagesFollow?.(run.ticker) && (await splitEventRepo.listForRun(run.id)).some((e) => e.closedAt === null && e.toldAt === null)) continue
       const text = await pauseLineText(deps.repos, run, now.today, langOf(deps.digestLang))
       if (text === null) continue
       const { claimed, before } = await splitEventRepo.claimPauseLine(run.id, now.today)

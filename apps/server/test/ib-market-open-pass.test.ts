@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { closedAnswer } from '../src/domain/ib/closed-answer'
+import { SPLIT_PAUSE_FROM } from '../src/domain/run-split-types'
 import { crossCheckOncePerDay } from '../src/pipeline/cross-check'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { cancelDueDays } from '../src/wire/ib-due-cancels'
@@ -93,7 +94,7 @@ describe('a pass on a closed answer with a marked run', () => {
     expect(planned(d)).toEqual([d.runId])
     expect([logsOf(d, so), logsOf(d, up)]).toEqual([[], []])
     expect(d.sent).toHaveLength(1)
-    expect(await runIbMorning(d.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
+    expect(await runIbMorning(d.deps, { kind: 'retry' })).toBe('idle') // the marked run is served
     expect(d.sent.slice(1)).toEqual([pressable('ib-market-closed-some')])
     expect(d.sentExtras.at(-1)).toEqual(keyboard(button(so, 'So'), button(up, 'Up')))
     expect(planned(d)).toEqual([d.runId])
@@ -191,29 +192,27 @@ describe('the pass for one run', () => {
   const statusOf = async (d: Day, id: number) => (await d.f.repos.ibRunRepo.get(id))!.status
   const toldOf = (d: Day, id: number) => d.f.notifications.filter((n) => n.runId === id).length
 
-  test.each(['stored', 'fetched'] as const)('a split-like price (%s) holds the pressed run alone, and the other when it is pressed', async (how) => {
+  test.each(['stored', 'fetched'] as const)('a split-like price (%s) pauses every run of the ticker at one run\'s press, each told once', async (how) => {
     const { d, other } = await twoOnOneTicker(how)
+    d.f.settings[SPLIT_PAUSE_FROM] = '2026-12-01'
     expect(await openMarket(d.deps, d.runId)).toBe('no-orders')
-    expect([await statusOf(d, d.runId), await statusOf(d, other)]).toEqual(['paused', 'active'])
-    expect([toldOf(d, d.runId), toldOf(d, other)]).toEqual([1, 0])
-    expect(d.f.ib.holds.map((h) => h.runId)).toEqual([d.runId])
-    expect(d.sent).toHaveLength(1)
-    expect(await openMarket(d.deps, other)).toBe('no-orders')
-    expect(await statusOf(d, other)).toBe('paused')
-    expect(toldOf(d, other)).toBe(1)
+    expect([await statusOf(d, d.runId), await statusOf(d, other)]).toEqual(['paused', 'paused'])
+    expect([toldOf(d, d.runId), toldOf(d, other)]).toEqual([1, 1])
     expect(d.f.ib.holds.map((h) => h.runId)).toEqual([d.runId, other])
+    expect(d.sent).toHaveLength(2)
     expect(d.f.ib.plans).toEqual([])
   })
 
-  /** Two runs whose days were fixed, then a split of today recorded: both cancels are owed. */
+  /** Two runs whose days were fixed on the owner's 2-for-1 of today, which is then removed: both cancels are owed. */
   async function twoOwed() {
-    const d = await fixedDay()
+    const d = await holdingDay({ premarket: 50_500n })
     const other = await addIbRun(d.f, 'TQQQ', 'Tq2')
     await ibFill(d.f, other, 'buy', 10, 100_000n, IB_PREV)
+    await d.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 })
+    for (const s of d.f.priceSplits) s.recordedAtMs ??= nyInstant(IB_TODAY, '04:00') * 1000
     await runIbMorning(d.deps, { kind: 'early' })
-    await d.f.repos.priceSplitRepo.recordGroup('TQQQ', [{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }], [], '2026-12-04')
-    for (const s of d.f.priceSplits) s.recordedAtMs ??= nyInstant(IB_TODAY, '05:00') * 1000
     expect(planned(d)).toEqual([d.runId, other])
+    expect(await d.f.repos.priceSplitRepo.removeOwner('TQQQ', IB_TODAY)).toBe(true)
     return { d, other }
   }
   const cancelled = (d: Day) => d.f.ib.cancels.map((c) => c.runId)
@@ -248,7 +247,7 @@ describe('the pass for one run', () => {
     expect(await openMarket(d.deps, d.runId)).toBe('no-orders')
     expect(d.sent).toHaveLength(1)
     expect(d.preCalls.map(([ticker]) => ticker)).toEqual(['TQQQ'])
-    expect(d.fetched).toEqual(['TQQQ'])
+    expect(d.fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look's request and the split check's
   })
 })
 

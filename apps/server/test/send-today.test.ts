@@ -31,7 +31,7 @@ describe('sendToday', () => {
       s.deps.now = AT_09_40
       expect(await sendToday(s.deps, s.runId)).toEqual({ kind: 'sent', same: false })
       expect(s.f.ib.plans.map((p) => p.part)).toEqual(['limit', 'close'])
-      expect(await sendToday(s.deps, s.runId)).toEqual({ kind: 'none', why: 'nothing-due' })
+      expect(await sendToday(s.deps, s.runId)).toEqual({ kind: 'none', why: 'already-out' })
     } finally {
       restore()
     }

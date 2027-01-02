@@ -69,9 +69,11 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     s.f.repos.ibDayPlanRepo.fix = async (parts, row) => { events.push(`log ${row.kind}`); return fix(parts, row) }
 
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 3, paused: 1, skipped: 0, waiting: 0, failed: 0 })
-    expect(events).toEqual(['ask TQQQ', 'ask SOXL', 'ask UPRO', 'log morning', 'log morning', 'log morning', 'log paused'])
+    const asks = ['ask TQQQ', 'ask SOXL', 'ask UPRO']
+    expect(events).toEqual([...asks, ...asks, 'log morning', 'log morning', 'log morning', 'log paused'])
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
-    expect(s.fetched).toEqual(['TQQQ', 'SOXL', 'UPRO', 'TQQQ', 'SOXL', 'UPRO'])
+    // The first pass asks for the jump look and for the splits; with the prices stored, the second for the splits alone.
+    expect(s.fetched).toEqual(['TQQQ', 'SOXL', 'UPRO', 'TQQQ', 'SOXL', 'UPRO', 'TQQQ', 'SOXL', 'UPRO'])
     expect(s.f.ib.logs).toHaveLength(4)
   })
 
@@ -203,7 +205,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     expect(s.f.priceSplits).toEqual([])
     expect(s.f.ib.refs).toEqual([])
     expect(s.preCalls).toEqual([])
-    expect(s.fetched).toEqual(['TQQQ'])
+    expect(s.fetched).toEqual(['TQQQ', 'TQQQ']) // the jump look, then the split check
     expect(await closesOf(s)).toEqual([[FRI, 1_000_000n], [IB_PREV, 1_000_000n]])
     expect(stateOf(s)).toMatchObject({ blocked: 'no-close', lastClose: null, shares: 10, cycleSeq: 1 })
     expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual([])
@@ -237,7 +239,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     const s = await ibDaySetup({}, { close: 'throw' })
     await seedCloses(s.f, 'TQQQ', [[IB_PREV, 100_000n]])
     expect(await quietly(() => runIbMorning(s.deps, { kind: 'early' }))).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
-    expect(s.fetched).toEqual(['TQQQ'])
+    expect(s.fetched).toEqual(['TQQQ', 'TQQQ'])
     expect(s.sent).toHaveLength(1)
     expect(s.sent[0]).toContain('Buy ')
     expect(s.sent[0]).toContain('Last close: $10.00')
@@ -249,7 +251,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     await addIbRun(s.f, 'TQQQ', 'T2')
     const other = await addIbRun(s.f, 'SOXL', 'Sx')
     const reported = s.deps.fetchLastClose
-    s.deps.fetchLastClose = async (ticker) => (ticker === 'TQQQ' ? reported(ticker) : { date: IB_PREV, close: 100_000n })
+    s.deps.fetchLastClose = async (ticker) => (ticker === 'TQQQ' ? reported(ticker) : { date: IB_PREV, close: 500_000n })
     expect(await quietly(() => runIbMorning(s.deps, { kind: 'early' }))).toEqual({ sent: 1, paused: 0, skipped: 2, waiting: 0, failed: 0 })
     expect(s.sent).toHaveLength(3)
     expect(s.sent[2]!.startsWith('Sx  SOXL')).toBe(true)

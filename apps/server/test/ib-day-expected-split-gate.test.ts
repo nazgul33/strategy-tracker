@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { makeSplitRecorder } from '../src/market/splits'
-import { runIbMorning } from '../src/pipeline/ib-day'
+import { IB_MORNING_STEPS, runIbMorning, type IbMorningSteps } from '../src/pipeline/ib-day'
 import { makeIbAfterSplit } from '../src/wire/ib-after-split'
 import { IB_PREV, IB_TODAY, silence, priceOfToday } from './ib-day-fixture'
 import { FRI, SPLIT, bar, waiting, type Setup } from './ib-expected-split-fixture'
@@ -51,12 +51,18 @@ describe('the IB 07:00 pass: a split recorded while the pass waits', () => {
     const restore = silence()
     try {
       const { s, record } = await recordingDuringFetch()
-      s.deps.fetchPriceOfToday = async () => {
-        await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-        await record()
-        // After the record: a day that went out before it would be cancelled by it.
-        await insertResend(s.f.repos, s.runId)
-        return null
+      s.deps.fetchPriceOfToday = async () => null
+      const close = s.deps.fetchLastClose
+      let asks = 0
+      s.deps.fetchLastClose = async (ticker) => {
+        // The split check's request, which follows the pass's list of its runs (the jump look's comes before that list).
+        if (++asks === 2) {
+          await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
+          await record()
+          // After the record: a day that went out before it would be cancelled by it.
+          await insertResend(s.f.repos, s.runId)
+        }
+        return close(ticker)
       }
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual(none)
       expect(rows(s)).toEqual([['resend', IB_TODAY]])
@@ -67,6 +73,12 @@ describe('the IB 07:00 pass: a split recorded while the pass waits', () => {
   })
 })
 
+/** The steps as they are; `started` runs after the last of them, so that what follows is the reads of the runs' plans. */
+const fromThePlan = (started: () => void): IbMorningSteps => ({
+  ...IB_MORNING_STEPS,
+  cancelDueDays: async (deps, only) => { await IB_MORNING_STEPS.cancelDueDays(deps, only); started() },
+})
+
 describe('the IB 07:00 pass: the one retry', () => {
   test('a run that is blocked again after its retry gets the skip written from the plan the retried skipped day reads: one row, the day hold, one message', async () => {
     const restore = silence()
@@ -74,9 +86,10 @@ describe('the IB 07:00 pass: the one retry', () => {
       const s = await waiting({ premarket: 1_010_000n }, { now: () => new Date('2026-12-08T15:00:00Z') })
       const list = s.f.repos.splitCalendarRepo.listForTicker
       let reads = 0
+      const steps = fromThePlan(() => { reads = 0 })
       // blocked when the plan reads the entries first, answered by the time the skipped day reads them (the second read), blocked again after that
       s.f.repos.splitCalendarRepo.listForTicker = async (ticker) => (++reads === 2 ? [] : list(ticker))
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, skipped: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' }, steps)).toEqual({ ...none, skipped: 1 })
       expect(reads).toBe(4)
       expect(rows(s)).toEqual([['skipped', IB_TODAY]])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'split-expected' })
@@ -94,9 +107,10 @@ describe('the IB 07:00 pass: the one retry', () => {
       const s = await waiting({ premarket: 1_010_000n }, { now: () => new Date('2026-12-08T15:00:00Z') })
       const list = s.f.repos.splitCalendarRepo.listForTicker
       let reads = 0
+      const steps = fromThePlan(() => { reads = 0 })
       // blocked when the plan reads the entries first (odd reads), answered by the time the skipped day reads them again (even reads), twice over
       s.f.repos.splitCalendarRepo.listForTicker = async (ticker) => (++reads % 2 === 1 ? list(ticker) : [])
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' }, steps)).toEqual({ ...none, failed: 1 })
       expect(reads).toBe(4)
       expect(rows(s)).toEqual([])
       expect(s.f.ib.holds).toEqual([])
