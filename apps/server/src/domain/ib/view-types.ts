@@ -10,7 +10,7 @@ import type { IbExpectedSplit } from './expected-split'
 import type { IbCancelBy, IbPlanPartName, IbPlanPrice } from './repo-types'
 import type { IbReverseView } from './reverse-view'
 import type { IbLastSettleView } from './settle-undo'
-import type { IbSplitBlock } from './split-block'
+import type { IbRowBlock, IbSplitBlock } from './split-block'
 import type { IbAssumedSplitView, IbSplitMismatchView } from './split-views'
 import type { IbCycleView } from './view-cycles'
 import type { OutOrder } from '../today-answer'
@@ -119,4 +119,6 @@ export interface IbRunSummary extends IbRunView {
   waitingCount: number
   /** As the detail's. */
   splitHold: OpenSplitDto | null
+  /** `rowBlockOf`'s: today's price blocks the orders of this active run. */
+  blocked: IbRowBlock | null
 }

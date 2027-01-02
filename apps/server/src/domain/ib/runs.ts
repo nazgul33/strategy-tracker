@@ -18,7 +18,7 @@ import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { reverseChoiceApplies } from './plan-blocked'
 import { reverseDayFor, withChange, type IbReverseCarried } from './reverse-change'
 import { checkReverseFits, parseIbSettingsPatch } from './settings-parse'
-import { splitBlockFor } from './split-block'
+import { rowBlockOf, splitBlockFor } from './split-block'
 import type { IbRepos, IbRunRow } from './repo-types'
 import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } from './view'
 
@@ -82,9 +82,14 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
 
 export async function loadIbSummaries(deps: IbViewDeps): Promise<IbRunSummary[]> {
   const runs = await deps.repos.ibRunRepo.list()
+  const { today } = deps.now
+  // The price of today of each ticker, read once.
+  const tickers = [...new Set(runs.map((run) => run.ticker))]
+  const refs = new Map(await Promise.all(tickers.map(async (t) => [t, await deps.repos.ibRefPriceRepo.get(t, today)] as const)))
   return Promise.all(runs.map((run) => withRunLock(run.id, async () => {
     const [read, waitingCount] = await Promise.all([readLocked(run, deps), deps.repos.ibPendingRepo.countPending(run.id)])
-    return { ...buildIbSummary({ ...read, waitingCount }), splitHold: await openSplitOf(read.parts.run, deps) }
+    const blocked = rowBlockOf(read.parts, refs.get(run.ticker) ?? null, today)
+    return { ...buildIbSummary({ ...read, waitingCount }), splitHold: await openSplitOf(read.parts.run, deps), blocked }
   })))
 }
 

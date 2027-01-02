@@ -176,3 +176,40 @@ describe('loadDashboard: infinite buying', () => {
     expect(JSON.stringify([f.ib.cycles, f.ib.fills, f.ib.holds, f.ib.logs], (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(before)
   })
 })
+
+describe('loadDashboard: a plan a price of today blocks', () => {
+  const FRIDAY = '2026-11-27'
+  /** An IB run with 9 shares and the close of the trading day before Friday, and Friday's price. */
+  async function priced(price: bigint) {
+    const f = makeFakes()
+    const id = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 200_000), ticker: 'TQQQ', name: 'I', costPpm: 0, startDate: '2026-11-02' })
+    f.ib.runs[0]!.createdAt = '2026-11-02 12:00:00'
+    await f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 9, price: 110_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
+    await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 120_000n }])
+    await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: FRIDAY, price, source: 'premarket' })
+    const owner = (effectiveOn: string) => f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn, numerator: 2, denominator: 1 })
+    const blockedOf = async () => (await loadDashboard({ repos: f.repos, today: FRIDAY, expectedClose: EXPECTED, ibAssumeBefore: FRIDAY })).groups[2].runs[0]!.blocked
+    return { f, id, owner, blockedOf }
+  }
+
+  test('a jump of today: split-jump', async () => {
+    expect(await (await priced(60_000n)).blockedOf()).toBe('split-jump')
+  })
+
+  test('a counted split of today and a price from before it: price-old-terms', async () => {
+    const s = await priced(120_000n)
+    await s.owner(FRIDAY)
+    expect(await s.blockedOf()).toBe('price-old-terms')
+  })
+
+  test('a paused run, a pair of splits to merge and an ordinary price: null', async () => {
+    const paused = await priced(60_000n)
+    await paused.f.repos.ibRunRepo.updateStatus(paused.id, 'paused')
+    expect(await paused.blockedOf()).toBeNull()
+    const merge = await priced(60_000n)
+    await merge.owner('2026-11-25')
+    await merge.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRIDAY, numerator: 2, denominator: 1 }, [])
+    expect(await merge.blockedOf()).toBeNull()
+    expect(await (await priced(120_000n)).blockedOf()).toBeNull()
+  })
+})

@@ -108,7 +108,7 @@ export function buildIbDetail(i: {
   }
 }
 
-export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waitingCount: number }): Omit<IbRunSummary, 'splitHold'> {
+export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waitingCount: number }): Omit<IbRunSummary, 'splitHold' | 'blocked'> {
   const a = assumption(i.parts, i.cycle)
   const books = booksView(i.parts, i.cycle, i.morning.date, a)
   return {

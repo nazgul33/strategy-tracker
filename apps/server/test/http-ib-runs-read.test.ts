@@ -18,7 +18,7 @@ describe('GET /api/ib/runs', () => {
         splits: 40, poolCents: 200_000, volatilityPpm: 150_000, takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000,
         midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30, compounding: false,
       },
-      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null, pendingCount: 0, waitingCount: 0, splitHold: null,
+      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null, pendingCount: 0, waitingCount: 0, splitHold: null, blocked: null,
     })
     expect(res.body[1]).toMatchObject({ id: b, status: 'closed', cycleSeq: 1 })
   })
@@ -178,3 +178,33 @@ describe('other runs', () => {
   })
 })
 
+
+describe('GET /api/ib/runs: a plan a price of today blocks', () => {
+  /** Two runs of one ticker with the close of the day before and today's price; the second is paused. */
+  async function priced(price: bigint) {
+    const s = await ibSetup(TUE_AM)
+    await newIbRun(s, { name: 'a' })
+    await newIbRun(s, { name: 'b' })
+    for (const run of s.f.ib.runs) run.createdAt = '2026-12-01 12:00:00'
+    s.f.ib.runs[1]!.status = 'paused'
+    await seedClose(s, 'TQQQ', '2026-12-07', 120_000n)
+    await seedRef(s.f, '2026-12-08', price)
+    const blocked = async () => (await s.req('GET', '/api/ib/runs')).body.map((r: { blocked: string | null }) => r.blocked)
+    return { s, blocked }
+  }
+
+  test('a jump of today: split-jump on the active run, null on the paused one', async () => {
+    const x = await priced(60_000n)
+    expect(await x.blocked()).toEqual(['split-jump', null])
+  })
+
+  test('a counted split of today and a price from before it: price-old-terms', async () => {
+    const x = await priced(120_000n)
+    await x.s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
+    expect(await x.blocked()).toEqual(['price-old-terms', null])
+  })
+
+  test('an ordinary price: null', async () => {
+    expect(await (await priced(120_000n)).blocked()).toEqual([null, null])
+  })
+})
