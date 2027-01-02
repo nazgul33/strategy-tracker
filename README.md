@@ -340,7 +340,7 @@ first. A cycle that looks finished while a day before its end is still assumed w
 starts the next cycle, and its orders are sent to you.
 
 A paused run with days to settle gets one 04:30 line each trading morning ("... paused, so no orders
-go out while it is paused. 3 days wait to be settled on the run page."). A closed run is
+go out. 3 days wait to be settled on the run page."). A closed run is
 a record: its figures freeze as of the day it was closed, nothing dated after that day can be booked,
 and splits after it are only listed on the Cycles tab, not assumed. It takes no cash, settings or
 owner's split change, and a closed run cannot be reopened (the close dialog says so). A waiting
@@ -529,10 +529,12 @@ run 12. They replace the list of 04:31.", then "Cancel first, if they are still 
 with the old orders, and "If one of those has filled, do not place the new list. Book the fill, and
 place by hand what you still want today." So cancel the old list's orders before you place the new
 ones. When the new orders are the old ones, it starts "Nothing changed. Place again only what you
-cancelled." and asks you to cancel nothing. On a day with a fill of today, booked or waiting in
-Pending, no new list is made: the reply to your answer names the fill ("You have a fill of today:
-...") and the voided orders, and what you still want today you place by hand. With no price of today
-yet, the next pass of the 04:30 job sends the list. A day you voided by pausing gets none.
+cancelled." and asks you to cancel nothing; if one of them has filled, do not place the others again.
+On a day with a fill of today, booked or waiting in Pending, no new list is made: the reply to your
+answer names the fill ("You have a fill of today: ...") and the voided orders, and what you still want
+today you place by hand. With no price of today yet, the next pass of the 04:30 job sends the list;
+after the last pass (15:00) none does, and you place by hand what you still want. A day you voided by
+pausing gets none.
 
 The orders are made on the position before today's fills, so they list a take-profit even when it has
 already filled. A message that shows them after that (orders that went out late in the day, or
@@ -1258,7 +1260,8 @@ then press **Resume** ("The expected split of TQQQ is gone. Resume the run."). W
 records the split first, you get "The split of TQQQ is recorded. Check the count and resume.", and
 nothing goes out until you press **Resume**. Orders that had already gone out that day are listed in
 the pause message, to cancel. With no price of today when you answer, the day waits, and the next
-pass of the job that finds one sends the orders.
+pass of the job that finds one sends the orders; after the last pass none does, and you place by hand
+what you still want.
 
 A run the split does not pause, one created on or after the split's day (say, that very morning) or
 whose entry is dated before the server first started with the split pause, still waits with its orders
@@ -1289,7 +1292,8 @@ split shown as assumed as on any morning after a recorded split (a run that has 
 alone, so a second record sends nothing). When the split is recorded after the close, nothing goes out
 by itself: the next morning's 04:30 job plans the run. If no reference price is stored and none can be
 fetched when a web answer unblocks the run, or when the provider reports the split, no orders go out:
-the day waits for a price, and the next pass of the job that finds one sends them.
+the day waits for a price, and the next pass of the job that finds one sends them (after the last pass
+none does).
 
 ### A mean-reversion or Value Rebalancing run on a split
 
@@ -1304,7 +1308,7 @@ Telegram), and a pending row stays pending.
 
 The app answers by itself when the ratio is known, the run held no shares before the split's day, has
 no fill dated on or after it and has nothing waiting to be booked. The run stays paused, and the
-message says "The run counts no shares now, so there is nothing to answer. Resume it when you want it
+message says "The run counts no shares now, so there is no count to check. Resume it when you want it
 to go on." A split that only the prices show is always asked.
 
 Otherwise the pause message asks: "You held 30 shares. How many do you hold now? Other numbers: on the
@@ -1312,10 +1316,15 @@ run page.", with the buttons **60 shares** (the split's own figure) and **No spl
 books cash in lieu, a line says so: "With 60 shares, an estimated $12.40 cash in lieu is booked too."
 When the ratio is not known (it cannot be read, or the split was only seen in the prices) it asks "If
 it was a split, enter the ratio and your share count on the run page. If not, press No split.". A run
-that held no shares and is still asked reads "The run holds no shares. Enter the ratio on the run page,
-or press No split." With fills dated on or after the split's day it names them, and only **No split** is
-offered: "Fills dated on or after the split: 1 on 2027-02-10. If it was a split: delete each on the
-run page, answer, then book each again. "No split" works at once."
+that held no shares and is still asked, because an order from before the split may have filled, reads
+"The run holds no shares, so the split changes no figure. If an order from before the split has filled,
+book that fill first. Then confirm the split, or press No split.", with **Confirm split** and **No
+split**; under a list of orders to cancel, whose own line speaks of a fill, it reads "The run holds no
+shares, so the split changes no figure. Confirm the split, or press No split.". With no shares and an
+unknown ratio it reads "The run holds no shares. Enter the ratio on the run page, or press No split."
+With fills dated on or after the split's day it names them, and only **No split** is offered: "Fills
+dated on or after the split: 1 on 2027-02-10. If it was a split: delete each on the run page, answer,
+then book each again. "No split" works at once."
 
 The run's page shows a banner headed "Paused: split 2 for 1, not answered", with how the split was
 found and the figures, and the buttons **Confirm**, **Edit figures** and **No split** (no **Confirm**
@@ -1333,7 +1342,12 @@ is added to its cash; a Value Rebalancing run reads its cycles and fills through
 cycle is rewritten. The run then goes on (a run you had paused yourself stays paused), and the reply
 says what became of today's orders. A mean-reversion run gets new orders on a trading day from 07:30
 to the close; otherwise the next morning plans. A Value Rebalancing run gets its ladder again, and
-when a cycle step is due the step makes the new one. After **No split** the old orders stand again:
+when a cycle step is due the step makes the new one. When you deleted fills to answer, nothing more
+goes out that day: book them again, and the next morning plans. While the provider's prices are not
+corrected yet, the orders follow when they are (Infinite Buying too). After a plain **Resume**, a
+mean-reversion order of today that you had cancelled by hand means no new list that day; an answer
+with figures makes the new list all the same, unless you gave **Broker filled** as the reason. After
+**No split** the old orders stand again:
 they are sent again, starting "Nothing changed. Place again only what you cancelled." With a fill of
 today, booked or waiting, no new list or ladder is made (after **No split** the old orders stand all
 the same): the reply names the fill and the orders you may have, with their figures after the split
@@ -1384,18 +1398,21 @@ A message that asks for a decision has buttons for it, or says where to make it 
 
   > TQQQ split 2 for 1 on 2027-02-10. Run 12 "TQQQ base" is paused.
   > Cancel at the broker, if they are still there: BUY LOC 14 @ 61.20, SELL LOC 30 @ 66.00.
-  > If one of them has filled already, book that fill first.
+  > If one of them has filled already, send that fill's screenshot before you answer. It waits in Pending.
   > You held 30 shares. How many do you hold now? Other numbers: on the run page.
 
-  with the buttons **60 shares** and **No split**. It asks you to cancel the listed orders (if one has
-  filled, book that fill first), then to answer. Mean reversion's orders are listed until the close,
-  Value Rebalancing's ladder at any hour, Infinite Buying's until the close (not for a run you had
-  paused yourself, nor when a message has told you to cancel them already, as after you remove a
-  split you entered). After the close and before 19:50 an Infinite Buying run's message names a sell
-  limit that can still fill: "Your sell limit 30 @ 66.00 can be live until 19:50. If it fills, book
-  the fill first." An Infinite Buying run's message ends with "The run counts 60 shares now. Compare
-  with the broker, then resume." (**Resume**) or "Enter the split, or answer "no split", on the run
-  page."
+  with the buttons **60 shares** and **No split**. It asks you to cancel the listed orders, then to
+  answer. If one has filled: a mean-reversion or Value Rebalancing run refuses a fill of the split's
+  day until you answer, so send its screenshot first, which waits in **Pending** (on a run you had
+  paused yourself, which takes no screenshot, book the fill after you answer); on an Infinite Buying
+  run, and where the message asks nothing, book the fill first. Mean reversion's orders are listed
+  until the close, Value Rebalancing's ladder at any hour, Infinite Buying's until the close (not
+  for a run you had paused yourself, nor when a message has told you to cancel them already, as
+  after you remove a split you entered). After the close and before 19:50 an Infinite Buying run's
+  message names a sell limit that can still fill: "Your sell limit 30 @ 66.00 can be live until
+  19:50. If it fills, book the fill first." An Infinite Buying run's message ends with "The run
+  counts 60 shares now. Compare with the broker, then resume." (**Resume**) or "Enter the split, or
+  answer "no split", on the run page."
 - Its first line says how the split was found. Seen in the prices: "A price check compared TQQQ 120.10
   (close of 2027-02-09) with 60.40 (2027-02-10, 04:31). That fits a split of 2 for 1. It can also be
   a real fall. Look at your share count at the broker. Run 12 "TQQQ base" is paused." Missing closes:
