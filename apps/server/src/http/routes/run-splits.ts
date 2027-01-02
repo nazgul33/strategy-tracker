@@ -90,7 +90,7 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
       }
       return refuse(c, e)
     }
-    // `cycleKept` (VR): the latest cycle's V, band and Pool stay from the old count, which the web says in the same words as the reply
+    // `cycleKept` (VR): the latest cycle's V, band and Pool stay from the old count, which the web says as the Telegram reply does
     const kept = stored.cycleKept ? { cycleKept: true } : {}
     return c.json(jsonBig({ answer: answerDto(stored.answer), today: await todayOf(deps, run.id), ...kept }), 201)
   })
